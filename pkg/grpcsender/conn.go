@@ -64,20 +64,29 @@ func (s *goawayScan) feed(p []byte) bool {
 			continue
 		}
 
-		n := copy(s.header[s.have:], p)
-		s.have += n
-		p = p[n:]
+		// A header that lies whole in this read is looked at where it is: the
+		// copy costs more than the rest of the walk of a small reply.
+		header := p
+		if s.have > 0 || len(p) < frameHeaderLen {
+			n := copy(s.header[s.have:], p)
+			s.have += n
+			p = p[n:]
 
-		if s.have < frameHeaderLen {
-			return false
+			if s.have < frameHeaderLen {
+				return false
+			}
+
+			s.have = 0
+			header = s.header[:]
+		} else {
+			p = p[frameHeaderLen:]
 		}
 
-		s.have = 0
-		if s.header[3] == typeGoaway {
+		if header[3] == typeGoaway {
 			return true
 		}
 
-		s.skip = int(s.header[0])<<16 | int(s.header[1])<<8 | int(s.header[2])
+		s.skip = int(header[0])<<16 | int(header[1])<<8 | int(header[2])
 	}
 
 	return false
