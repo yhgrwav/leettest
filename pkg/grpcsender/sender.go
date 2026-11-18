@@ -50,7 +50,7 @@ var rawCall = []grpc.CallOption{grpc.ForceCodec(rawCodec{})}
 const DefaultIdleTimeout = 30 * time.Minute
 
 // defaultIdle is DefaultIdleTimeout as the sender reads it; a variable only so
-// a test can shorten it. Nothing reads it yet.
+// a test can shorten it.
 var defaultIdle = DefaultIdleTimeout
 
 var (
@@ -102,12 +102,13 @@ type Options struct {
 	// ErrResponseTooLarge. A call in flight may buffer up to twice this.
 	MaxResponseBytes int
 	// IdleTimeout closes the connection after this long without calls
-	// (grpc.WithIdleTimeout); 0 keeps grpc-go's default. Connect refuses one
-	// shorter than the time its ctx leaves it, or set without a deadline:
-	// the idle timer would cut the first dial before it ends, and Connect
-	// would hang to its deadline. An idle timeout given in DialOptions is
-	// not seen by this check; with both set, this one is applied after
-	// DialOptions and wins.
+	// (grpc.WithIdleTimeout); 0 passes DefaultIdleTimeout, grpc-go's own
+	// default, so that our close is told from the other side's; the default is
+	// not checked below. Connect refuses one set shorter than the time its ctx
+	// leaves it, or set without a deadline: the idle timer would cut the first
+	// dial before it ends, and Connect would hang to its deadline. An idle
+	// timeout given in DialOptions is not seen by this check; with both set,
+	// this one is applied after DialOptions and wins.
 	IdleTimeout time.Duration
 	// DialOptions are passed through for cases the fields above do not cover,
 	// such as custom credentials or an in-process dialer in tests. Custom
@@ -339,7 +340,7 @@ func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, au
 	dialOpts := []grpc.DialOption{
 		grpc.WithTransportCredentials(trackingCreds{
 			TransportCredentials: creds, tracker: l.tracker, serverName: s.opts.ServerName,
-			watch: l.closes, idle: s.opts.IdleTimeout,
+			watch: l.closes, idle: s.idleTimeout(),
 		}),
 		grpc.WithStatsHandler(handler{streams: l.streams}),
 		// A retry by a service config policy may follow an attempt the target
@@ -370,12 +371,27 @@ func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, au
 	if authority != "" {
 		dialOpts = append(dialOpts, grpc.WithAuthority(authority))
 	}
+	if s.opts.IdleTimeout == 0 {
+		// Said out loud, before the caller's options so theirs win: our own idle
+		// close is then told from the other side's.
+		dialOpts = append(dialOpts, grpc.WithIdleTimeout(defaultIdle))
+	}
 	dialOpts = append(dialOpts, s.opts.DialOptions...)
 	if s.opts.IdleTimeout > 0 {
 		dialOpts = append(dialOpts, grpc.WithIdleTimeout(s.opts.IdleTimeout))
 	}
 
 	return dialOpts
+}
+
+// idleTimeout is the idle timeout grpc-go runs with: the one set, else the
+// default.
+func (s *Sender) idleTimeout() time.Duration {
+	if s.opts.IdleTimeout > 0 {
+		return s.opts.IdleTimeout
+	}
+
+	return defaultIdle
 }
 
 // connectMany opens Options.Connections connections, one per address in turn,
