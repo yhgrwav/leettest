@@ -363,10 +363,10 @@ func TestCloses_ATransportClosedBeforeTheServerSpokeIsNotIdle(t *testing.T) {
 }
 
 // Ground: contract — the same, by the other way out: a target that accepts and says nothing until
-// the connect gives up (a proxy in front of a dead backend does this). The transport is then closed
-// by grpc-go, not by the target, so a "heard the server" check kept to the read-error path passes
-// the test above and still counts this as the other side's idle close. Mutation "readAny checked
-// only when the read fails" turns it red.
+// the connect gives up (a proxy in front of a dead backend does this). The transport is then ended
+// by grpc-go, not by the target. Measured: grpc-go closes the raw connection under the transport, so
+// the wrapper sees a read error, not its own Close; the Close path before the first byte cannot be
+// reached end to end and is pinned in TestSettingsConn_ACloseBeforeAnyByteCountsNothing.
 func TestCloses_ATransportClosedByUsBeforeTheServerSpokeIsNotIdle(t *testing.T) {
 	lis, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
