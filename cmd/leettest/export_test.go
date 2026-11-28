@@ -442,11 +442,18 @@ func TestExportRun_AfterTheRunTheEndpointEqualsTheReport(t *testing.T) {
 
 		// The sum is the buckets' lower values: above 0 when some call began late
 		// (the report's maximum, exact), and no more than every call at that maximum.
+		// A zero maximum means no call began late: the sum is exactly 0, checked,
+		// not skipped.
 		maxNS, ok := jsonAt(t, report, "start_lag", "max", "ns").(float64)
-		if !ok || maxNS <= 0 {
-			t.Skipf("the report's start lag maximum is %v ns: no lag to sum", maxNS)
+		if !ok {
+			t.Fatalf("the report has no start_lag.max.ns: %v", maxNS)
 		}
-		if sum := valueOf(t, body, "leettest_start_lag_seconds_sum"); sum <= 0 || sum > count*maxNS/1e9 {
+		sum := valueOf(t, body, "leettest_start_lag_seconds_sum")
+		if maxNS <= 0 {
+			if sum != 0 {
+				t.Errorf("start_lag_seconds_sum = %v with the maximum lag %v ns: want 0", sum, maxNS)
+			}
+		} else if sum <= 0 || sum > count*maxNS/1e9 {
 			t.Errorf("start_lag_seconds_sum = %v, want within (0, %v] for %v calls with the maximum lag %v ns", sum, count*maxNS/1e9, count, maxNS)
 		}
 	})
