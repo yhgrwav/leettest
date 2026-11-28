@@ -96,6 +96,13 @@ func (r Result) CensorThreshold() time.Duration {
 // which decides it when the outcome is classified.
 const earlyAnswerPercent = 90
 
+// EarlyAnswer reports whether doneAt arrived before earlyAnswerPercent of the
+// budget the call went out with (sentAt..deadline): the target's own answer,
+// not a copy of our deadline. Zero sentAt or deadline: false.
+func EarlyAnswer(sentAt, deadline, doneAt time.Time) bool {
+	return false
+}
+
 // answeredEarly reports whether a timeout is the target's own answer, given
 // well before our deadline, rather than a call we stopped watching: a status
 // the target sent, arriving before earlyAnswerPercent of the budget the call

@@ -822,3 +822,49 @@ func TestPoolACallBegunAfterTheAbortIsNotRecordedBeforeItBegan(t *testing.T) {
 		t.Errorf("latency = %v, want no less than zero", result.Latency())
 	}
 }
+
+// Ground: boundary — EarlyAnswer is the one 0.9 rule, exported for grpcsender's
+// expiredCopy: a DEADLINE_EXCEEDED before 90% of the budget the call went out
+// with is the target's own answer, at or after it a copy of our deadline. The
+// number is written here on purpose, the same boundary values as answeredEarly's
+// table; a zero sentAt or deadline is never early.
+func TestEarlyAnswer_StartsAtNinetyPercentOfTheBudget(t *testing.T) {
+	sent := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
+	const budget = time.Second
+	deadline := sent.Add(budget)
+
+	for _, tc := range []struct {
+		name   string
+		answer time.Duration
+		want   bool
+	}{
+		{"one nanosecond before 90%", 900*time.Millisecond - 1, true},
+		{"exactly 90%", 900 * time.Millisecond, false},
+		{"one nanosecond after 90%", 900*time.Millisecond + 1, false},
+		{"95%", 950 * time.Millisecond, false},
+		{"at the deadline", budget, false},
+		{"half of the budget", 500 * time.Millisecond, true},
+	} {
+		if got := EarlyAnswer(sent, deadline, sent.Add(tc.answer)); got != tc.want {
+			t.Errorf("%s: EarlyAnswer = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+
+	if EarlyAnswer(time.Time{}, deadline, sent.Add(50*time.Millisecond)) {
+		t.Error("EarlyAnswer = true with a zero sentAt; want false")
+	}
+	if EarlyAnswer(sent, time.Time{}, sent.Add(50*time.Millisecond)) {
+		t.Error("EarlyAnswer = true with a zero deadline; want false")
+	}
+
+	// Near-zero moments: the zero guard must hold even when the budget does not
+	// saturate time.Duration. With the large times above, deadline.Sub saturates
+	// and budget*90/100 wraps, landing back on the send and masking a missing
+	// guard; here the budget is real, so only the guard keeps the answer false.
+	if EarlyAnswer(time.Time{}, time.Time{}.Add(time.Second), time.Time{}.Add(50*time.Millisecond)) {
+		t.Error("EarlyAnswer = true with a zero sentAt and a real budget; want false")
+	}
+	if EarlyAnswer(time.Time{}.Add(time.Second), time.Time{}, time.Time{}.Add(50*time.Millisecond)) {
+		t.Error("EarlyAnswer = true with a zero deadline and a real budget; want false")
+	}
+}
