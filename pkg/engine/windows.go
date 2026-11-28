@@ -59,7 +59,8 @@ type Window struct {
 	Start time.Duration
 	// Width is the span of the run the window covers: the planned width, but
 	// for the last window of a run that stopped early or does not divide into
-	// whole windows, where it is what was actually covered.
+	// whole windows, where it is what was actually covered. Windows shown past
+	// the sending end because they hold calls keep the full planned width.
 	Width time.Duration
 	// Sent and Failed are the calls scheduled in the window that went out, and
 	// those of them the totals call failed: the same definitions as the
@@ -193,9 +194,13 @@ func (s *Stats) coveredMeasuredLocked() time.Duration {
 	return max(0, end-s.warmup)
 }
 
-// windowViewsLocked copies every method's windows that were covered, the last
-// one as wide as what was actually covered. Callers hold Stats.mu; the
-// distributions are only referenced, to be snapshotted after it is released.
+// windowViewsLocked copies every method's windows up to the last one that holds
+// calls: a step scheduled past the sending end is binned into its own window,
+// and hiding it would lose the call from the view's sum. Without that reach the
+// last window is as wide as what was actually covered; with it every shown
+// window keeps the full planned width, the schedule's axis having really got
+// there. Callers hold Stats.mu; the distributions are only referenced, to be
+// snapshotted after it is released.
 func (s *Stats) windowViewsLocked() map[string]methodWindowView {
 	if s.windowWidth <= 0 || s.windowCount <= 0 {
 		return nil
@@ -210,15 +215,26 @@ func (s *Stats) windowViewsLocked() map[string]methodWindowView {
 			end = min(end, planned)
 		}
 
-		view := methodWindowView{outside: method.outsideWindows}
+		n0 := 0
 		if end > 0 {
-			n := min(int((end+s.windowWidth-1)/s.windowWidth), len(method.windows))
+			n0 = min(int((end+s.windowWidth-1)/s.windowWidth), len(method.windows))
+		}
+		n := n0
+		for i := len(method.windows) - 1; i >= n0; i-- {
+			if method.windows[i].sent > 0 {
+				n = i + 1
+				break
+			}
+		}
+
+		view := methodWindowView{outside: method.outsideWindows}
+		if n > 0 {
 			view.windows = make([]windowView, n)
 
 			for i := 0; i < n; i++ {
 				start := time.Duration(i) * s.windowWidth
 				width := s.windowWidth
-				if i == n-1 {
+				if i == n-1 && n == n0 {
 					width = end - start
 				}
 				view.windows[i] = windowView{
