@@ -369,7 +369,7 @@ func newBreakpointRun(s searchSetup, method string, started time.Time, plan brea
 		MethodsSource: s.source, Connections: s.cfg.App.Connections, Mode: s.cfg.App.Mode, Ramp: s.cfg.Load.Ramp,
 		Compression: s.cfg.App.Compression, Passport: s.passport,
 		MetadataRefresh: metadataRefreshOf(s.refresh, s.cfg.App.MetadataRefresh),
-		Closes:          closesOf(s.closes, s.cfg.App.IdleTimeout),
+		Closes:          closesOf(s.closes, s.cfg.App.IdleTimeout, s.connect),
 	}
 	if b := s.cfg.Load.Breakpoint; b != nil && b.RawPass != nil {
 		report.Thresholds = []threshold.Result{threshold.EvaluateSearch(res, b.Pass)}

@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yhgrwav/leettest/pkg/config"
 	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
@@ -178,6 +179,101 @@ func TestCloses_NoAdviceThatCannotBeFollowed(t *testing.T) {
 		if has := strings.Contains(got[0], "set app.idle_timeout"); has != tt.advice {
 			t.Errorf("G %v: advice %v in %q, want %v", tt.min, has, got[0], tt.advice)
 		}
+	}
+}
+
+// Ground: contract — the advice must be followable: the check before the start
+// refuses an app.idle_timeout shorter than -connect-timeout (equality is
+// accepted, but it is not "below"), so a value below X exists only when X is
+// above both the config minimum and the connect timeout. X is the rounded-down
+// shortest idle of the other side. Mutations "no connect floor", "< for <="
+// and "min for max" turn it red.
+func TestCloses_TheAdviceStaysAboveTheConnectTimeout(t *testing.T) {
+	tests := []struct {
+		name   string
+		closes *CloseStats
+		advice string // "" — no advice; the line itself stays
+		noLine bool
+	}{
+		{
+			"peer 3s, connect 10s: nothing below 3s is accepted",
+			&CloseStats{IdlePeer: 3, PeerIdleMin: 3 * time.Second, ConnectTimeout: 10 * time.Second},
+			"", false,
+		},
+		{
+			"peer 10.5s floors to 10s, connect 10s: equality is not below",
+			&CloseStats{IdlePeer: 1, PeerIdleMin: 10500 * time.Millisecond, ConnectTimeout: 10 * time.Second},
+			"", false,
+		},
+		{
+			"peer 11s, connect 10s: 10s is accepted",
+			&CloseStats{IdlePeer: 1, PeerIdleMin: 11 * time.Second, ConnectTimeout: 10 * time.Second},
+			"below 11s", false,
+		},
+		{
+			"peer 2s, connect 1s: the config minimum is accepted",
+			&CloseStats{IdlePeer: 1, PeerIdleMin: 2 * time.Second, ConnectTimeout: time.Second},
+			"below 2s", false,
+		},
+		{
+			"peer 25s, connect 30s: nothing below 25s is accepted",
+			&CloseStats{IdlePeer: 1, PeerIdleMin: 25 * time.Second, ConnectTimeout: 30 * time.Second},
+			"", false,
+		},
+		{
+			"our timer already below the peer's: no advice, whatever the connect timeout",
+			&CloseStats{IdlePeer: 1, PeerIdleMin: 3 * time.Second, IdleTimeout: 2 * time.Second, ConnectTimeout: time.Second},
+			"", false,
+		},
+		{
+			"no peer closes: no line at all",
+			&CloseStats{PeerIdleMin: 3 * time.Second, ConnectTimeout: 10 * time.Second},
+			"", true,
+		},
+		{
+			"connect timeout unknown (zero): the 1s minimum alone guards",
+			&CloseStats{IdlePeer: 1, PeerIdleMin: 3 * time.Second},
+			"below 3s", false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := closedNotes(closesRun(tt.closes))
+
+			if tt.noLine {
+				if len(got) != 0 {
+					t.Errorf("notes %q, want none", got)
+				}
+
+				return
+			}
+
+			if len(got) != 1 {
+				t.Fatalf("notes %q, want one line", got)
+			}
+
+			if tt.advice == "" {
+				if strings.Contains(got[0], "set app.idle_timeout") {
+					t.Errorf("an advice that cannot be followed: %q", got[0])
+				}
+
+				return
+			}
+
+			if want := "; set app.idle_timeout " + tt.advice; !strings.HasSuffix(got[0], want) {
+				t.Errorf("%q does not end with %q", got[0], want)
+			}
+		})
+	}
+}
+
+// Ground: contract — the advice's floor is the config's own minimum, one
+// constant: internal/cli keeps no copy that could drift from what the config
+// accepts.
+func TestCloses_TheFloorIsTheConfigsMinimum(t *testing.T) {
+	if config.MinIdleTimeout != time.Second {
+		t.Errorf("config.MinIdleTimeout = %v, want 1s: the shortest app.idle_timeout the config accepts", config.MinIdleTimeout)
 	}
 }
 

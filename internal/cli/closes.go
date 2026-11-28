@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/yhgrwav/leettest/pkg/config"
 )
 
 // CloseStats is how the connections of a run or a search were closed, as the
@@ -34,11 +36,12 @@ type CloseStats struct {
 	// IdleDefault is true when the key was left out and IdleTimeout is the
 	// default.
 	IdleDefault bool
+	// ConnectTimeout is the -connect-timeout the run was started with: the
+	// check before the start refuses an app.idle_timeout shorter than it, so
+	// an advice must stay above it to be followable. Zero when unknown: the
+	// config minimum alone guards the advice then.
+	ConnectTimeout time.Duration
 }
-
-// minIdleTimeout is the shortest app.idle_timeout the config accepts: an
-// advice to set a value below it cannot be followed.
-const minIdleTimeout = time.Second
 
 // closesNotes are the lines about how the connections were closed: one for the
 // closes with no call on the connection, one for those with calls on it; a
@@ -93,7 +96,7 @@ func idleAdvice(c *CloseStats) string {
 	}
 
 	below := floorIdle(c.PeerIdleMin)
-	if below <= minIdleTimeout {
+	if below <= config.MinIdleTimeout {
 		return ""
 	}
 

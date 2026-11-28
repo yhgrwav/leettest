@@ -31,9 +31,9 @@ import (
 // read oftener than that, and a token lives for minutes.
 const minMetadataRefresh = time.Second
 
-// minIdleTimeout is the shortest app.idle_timeout: a shorter one would close
+// MinIdleTimeout is the shortest app.idle_timeout: a shorter one would close
 // the connection between two calls of an ordinary run.
-const minIdleTimeout = time.Second
+const MinIdleTimeout = time.Second
 
 // ErrInvalidIdleTimeout is an app.idle_timeout below 1s, 0 and a negative one
 // included.
@@ -223,8 +223,8 @@ func (a *App) resolveIdleTimeout() error {
 		return nil
 	}
 
-	if d := *a.RawIdleTimeout; d < minIdleTimeout {
-		return fmt.Errorf("%w: %s is below the minimum of %s", ErrInvalidIdleTimeout, d, minIdleTimeout)
+	if d := *a.RawIdleTimeout; d < MinIdleTimeout {
+		return fmt.Errorf("%w: %s is below the minimum of %s", ErrInvalidIdleTimeout, d, MinIdleTimeout)
 	}
 
 	a.IdleTimeout = *a.RawIdleTimeout
