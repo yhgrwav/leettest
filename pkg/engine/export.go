@@ -110,8 +110,8 @@ type exportMethod struct {
 // the lock Record takes, each method's distribution under its own lock, never
 // nested; the plan's rate is read at the elapsed time taken under the same
 // lock as the counters. The run-wide start lag is copied like a method's
-// distribution, after the counters' lock is released. Methods come by name. Before Start, Started is false
-// and nothing else is filled.
+// distribution, after the counters' lock is released. Methods come by name.
+// Before Start, Started is false and nothing else is filled.
 func (s *Stats) ExportInto(dst *ExportView, buf *metrics.Buffer, bounds []time.Duration, calls []Call) {
 	s.mu.Lock()
 	if s.startedAt.IsZero() {
