@@ -103,17 +103,18 @@ func TestParseK6Summary_ReadsBothShapesOfValues(t *testing.T) {
 	}
 
 	r, _ := parseK6Summary([]byte(nested))
-	if r.Failed != 4 || r.Note != "dropped 1000 iterations" {
+	if r.Failed != 4 || r.Note != "dropped 1000 iterations (not started)" {
 		t.Errorf("nested: failed %d, note %q, want 4 and the dropped iterations named", r.Failed, r.Note)
 	}
 }
 
 // The note is read by a person: one dropped iteration is "1 iteration", as the
-// scenario block of the report says it.
+// scenario block of the report says it, and "(not started)" is k6's own meaning
+// of dropped_iterations: iterations that never started, so they hold no latency.
 func TestParseK6Summary_OneDroppedIterationIsSingular(t *testing.T) {
 	for count, want := range map[string]string{
-		"1": "dropped 1 iteration",
-		"2": "dropped 2 iterations",
+		"1": "dropped 1 iteration (not started)",
+		"2": "dropped 2 iterations (not started)",
 	} {
 		data := `{"metrics":{"grpc_req_duration":{"type":"trend","values":{"count":100,"p(50)":1,"p(99)":2}},` +
 			`"dropped_iterations":{"type":"counter","values":{"count":` + count + `}}}}`
@@ -124,6 +125,26 @@ func TestParseK6Summary_OneDroppedIterationIsSingular(t *testing.T) {
 		}
 		if r.Note != want {
 			t.Errorf("count %s: note %q, want %q", count, r.Note, want)
+		}
+	}
+}
+
+// Ground: boundary — nothing was dropped, so the note says nothing: a zero or
+// absent dropped_iterations must not print "0 iterations (not started)".
+func TestParseK6Summary_NoDropsNoNote(t *testing.T) {
+	for name, dropped := range map[string]string{
+		"a zero count": `"dropped_iterations":{"type":"counter","values":{"count":0}},`,
+		"no metric":    "",
+	} {
+		data := `{"metrics":{"grpc_req_duration":{"type":"trend","values":{"count":100,"p(50)":1,"p(99)":2}},` +
+			dropped + `"perf_errors":{"type":"counter","values":{"count":0}}}}`
+
+		r, err := parseK6Summary([]byte(data))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if r.Note != "" {
+			t.Errorf("%s: note %q, want empty", name, r.Note)
 		}
 	}
 }
@@ -141,7 +162,7 @@ func TestParseK6Summary_ASummaryOfARealRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Sent != 4986 || r.Failed != 0 || r.Note != "dropped 9 iterations" ||
+	if r.Sent != 4986 || r.Failed != 0 || r.Note != "dropped 9 iterations (not started)" ||
 		r.P50 < 314*time.Microsecond || r.P50 > 315*time.Microsecond || r.P99 < 13*time.Millisecond || r.P99 > 14*time.Millisecond {
 		t.Errorf("result = %+v", r)
 	}
