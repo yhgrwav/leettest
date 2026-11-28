@@ -118,7 +118,9 @@ func analyseResources(dir string, standCPUs int) resources {
 	}
 	// 100 percent is one core: the stand is at its cores at 90% of standCPUs × 100.
 	// A peak over a few readings of a long run says nothing about the rest of it.
-	if err != nil || !standSeen || 2*float64(len(standReadings)) < seconds {
+	// Neither cgroup nor host rows: the run's length is unknown, so the stand is
+	// unread, not judged by any number of readings.
+	if err != nil || !standSeen || (len(cg) == 0 && len(host) == 0) || 2*float64(len(standReadings)) < seconds {
 		r.Unread = append(r.Unread, "stand CPU")
 	} else if r.StandPeakCPU*100 >= float64(standBusyPercent*standCPUs*100) {
 		r.Marks = append(r.Marks, markStand)

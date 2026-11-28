@@ -176,6 +176,7 @@ func TestAnalyseResources_WhatCannotBeReadIsUnreadNeverClean(t *testing.T) {
 		{"no load after the run", quietStats, quietCg, "before,900,2.00,8\n", []string{"host load"}},
 		{"no load before the run", quietStats, quietCg, "after,2100,3.00,8\n", []string{"host load"}},
 		{"four stand readings in a 10 s run", statsEvery(1000, 4), tenSecondCg, tenSecondHost, []string{"stand CPU"}},
+		{"stand readings but no run length", statsEvery(1000, 10), "", "", []string{"stand CPU", "tool throttling", "host load"}},
 	} {
 		r := analyseResources(runDir(t, c.stats, c.cg, c.host), 4)
 		if !slices.Equal(r.Unread, c.unread) {
@@ -330,8 +331,10 @@ func TestSampler_NothingReadLeavesHeadersAndTheAnalysisUnread(t *testing.T) {
 	s.tick(context.Background())
 
 	r := analyseResources(dir, 4)
-	if !slices.Contains(r.Unread, "tool throttling") || slices.Contains(r.Unread, "stand CPU") {
-		t.Errorf("unread %v, want the throttling only (stats answered, cpu.stat did not)", r.Unread)
+	// The stand answered stats, but neither cgroup nor host rows exist: the run's
+	// length is unknown, so the stand is unread too, not judged by its readings.
+	if !slices.Contains(r.Unread, "tool throttling") || !slices.Contains(r.Unread, "stand CPU") {
+		t.Errorf("unread %v, want the throttling and the stand CPU (cpu.stat did not answer, no run length)", r.Unread)
 	}
 }
 
