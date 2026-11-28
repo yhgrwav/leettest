@@ -795,8 +795,10 @@ func TestScenario_TheIterationIsNotCountedAsACall(t *testing.T) {
 	}
 	// A step never sent ends the iteration there; the iteration is no timed call.
 	wantSteps(t, sc.Steps, [][5]int{{1, 0, 0, 0, 0}, {1, 0, 0, 1, 0}})
-	if sc.Latencies != 0 || sc.Censored != 0 {
-		t.Errorf("iteration observations %d, censored %d; want 0 and 0: a not-sent iteration is outside the percentiles", sc.Latencies, sc.Censored)
+	// The not-sent step is a later one (step 2): the iteration went out, so it is
+	// a lower bound in the scenario latency, not a hole (audit F2).
+	if sc.Latencies != 1 || sc.Censored != 1 {
+		t.Errorf("iteration observations %d, censored %d; want 1 and 1: a not-sent later step is a lower bound", sc.Latencies, sc.Censored)
 	}
 }
 
