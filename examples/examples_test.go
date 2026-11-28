@@ -32,6 +32,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/yhgrwav/leettest/internal/cli"
 	"github.com/yhgrwav/leettest/pkg/config"
@@ -298,15 +299,12 @@ func TestExamples_ProtoExamplesRunWithoutReflection(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: %v", call.Method, err)
 				}
-				req, err := method.NewRequest(nil)
-				if err != nil {
-					t.Fatal(err)
-				}
+				req := dynamicpb.NewMessage(method.Input)
 				if err := proto.Unmarshal(body, req); err != nil {
 					t.Fatal(err)
 				}
 
-				resp := method.NewResponse()
+				resp := dynamicpb.NewMessage(method.Output)
 				if err := conn.Invoke(ctx, method.Path, req, resp); err != nil {
 					t.Fatalf("%s on the stand without reflection: %v", call.Method, err)
 				}

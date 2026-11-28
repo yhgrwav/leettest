@@ -21,6 +21,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/yhgrwav/leettest/pkg/descriptor"
 	"github.com/yhgrwav/leettest/test/stand"
@@ -53,12 +54,8 @@ func TestStand_ServesWallet(t *testing.T) {
 	}
 
 	for name, m := range methods {
-		req, err := m.NewRequest(nil)
-		if err != nil {
-			t.Fatalf("%s: request: %v", name, err)
-		}
 		start := time.Now()
-		if err := conn.Invoke(ctx, "/"+name, req, m.NewResponse()); err != nil {
+		if err := conn.Invoke(ctx, "/"+name, dynamicpb.NewMessage(m.Input), dynamicpb.NewMessage(m.Output)); err != nil {
 			t.Errorf("%s: %v", name, err)
 
 			continue

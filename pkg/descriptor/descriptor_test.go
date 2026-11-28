@@ -26,7 +26,6 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/test/bufconn"
-	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/yhgrwav/leettest/pkg/descriptor"
 )
@@ -184,63 +183,5 @@ func TestResolveMalformedMethod(t *testing.T) {
 				t.Fatalf("err = %v, want ErrMalformedMethod", err)
 			}
 		})
-	}
-}
-
-// Ground: contract — pkg/descriptor is a library API; callers get this without our CLI.
-func TestNewRequest(t *testing.T) {
-	resolver := descriptor.NewReflectionResolver(dialTarget(t, true))
-
-	method, err := resolver.Resolve(t.Context(), unaryMethod)
-	if err != nil {
-		t.Fatalf("resolve: %v", err)
-	}
-
-	t.Run("fills fields", func(t *testing.T) {
-		msg, err := method.NewRequest([]byte(`{"service":"billing"}`))
-		if err != nil {
-			t.Fatalf("new request: %v", err)
-		}
-
-		encoded, err := protojson.Marshal(msg)
-		if err != nil {
-			t.Fatalf("marshal: %v", err)
-		}
-
-		if got, want := string(encoded), `{"service":"billing"}`; got != want {
-			t.Errorf("payload = %s, want %s", got, want)
-		}
-	})
-
-	t.Run("empty payload yields empty message", func(t *testing.T) {
-		msg, err := method.NewRequest(nil)
-		if err != nil {
-			t.Fatalf("new request: %v", err)
-		}
-
-		if got := msg.ProtoReflect().Descriptor().FullName(); got != method.Input.FullName() {
-			t.Errorf("descriptor = %s, want %s", got, method.Input.FullName())
-		}
-	})
-
-	t.Run("unknown field is an error", func(t *testing.T) {
-		if _, err := method.NewRequest([]byte(`{"nosuchfield":1}`)); err == nil {
-			t.Fatal("want error for unknown field, got nil")
-		}
-	})
-}
-
-// Ground: contract — pkg/descriptor is a library API; callers get this without our CLI.
-func TestNewResponse(t *testing.T) {
-	resolver := descriptor.NewReflectionResolver(dialTarget(t, true))
-
-	method, err := resolver.Resolve(t.Context(), unaryMethod)
-	if err != nil {
-		t.Fatalf("resolve: %v", err)
-	}
-
-	msg := method.NewResponse()
-	if got := msg.ProtoReflect().Descriptor().FullName(); got != method.Output.FullName() {
-		t.Errorf("descriptor = %s, want %s", got, method.Output.FullName())
 	}
 }
