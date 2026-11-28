@@ -844,6 +844,7 @@ func closesOf(src closesSource, idle, connect time.Duration) *cli.CloseStats {
 	return &cli.CloseStats{
 		IdleOurs: st.IdleOurs, IdlePeer: st.IdlePeer, Busy: st.Busy,
 		PeerIdleMin: st.PeerIdleMin, IdleTimeout: idle, IdleDefault: left,
+		ConnectTimeout: connect,
 	}
 }
 

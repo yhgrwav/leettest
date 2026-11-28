@@ -89,14 +89,17 @@ func closesNotes(c *CloseStats) []string {
 // idleAdvice is the way out of closes by the other side: an app.idle_timeout
 // below the shortest time one of them waited. Not given when our timer is
 // already below it (it would have closed first, so the other side's closes
-// came from something else), nor when no value could follow it.
+// came from something else), nor when no value could follow it: the config
+// accepts nothing under config.MinIdleTimeout, and the check before the start
+// refuses anything shorter than -connect-timeout, so the value must stay above
+// both.
 func idleAdvice(c *CloseStats) string {
 	if c.IdlePeer == 0 || c.IdleTimeout != 0 && c.IdleTimeout < c.PeerIdleMin {
 		return ""
 	}
 
 	below := floorIdle(c.PeerIdleMin)
-	if below <= config.MinIdleTimeout {
+	if below <= max(config.MinIdleTimeout, c.ConnectTimeout) {
 		return ""
 	}
 
