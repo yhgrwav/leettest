@@ -29,12 +29,15 @@ import (
 func TestClosesOf_LeftOutKeyIsTheDefaultAndJSONStaysNull(t *testing.T) {
 	src := func() grpcsender.CloseStats { return grpcsender.CloseStats{IdleOurs: 1} }
 
-	got := closesOf(src, 0)
+	got := closesOf(src, 0, 10*time.Second)
 	if got == nil || got.IdleTimeout != grpcsender.DefaultIdleTimeout || !got.IdleDefault {
 		t.Errorf("closesOf with the key left out = %+v, want IdleTimeout %v and IdleDefault", got, grpcsender.DefaultIdleTimeout)
 	}
+	if got.ConnectTimeout != 10*time.Second {
+		t.Errorf("closesOf with the key left out: ConnectTimeout %v, want the flag's 10s", got.ConnectTimeout)
+	}
 
-	got = closesOf(src, 50*time.Second)
+	got = closesOf(src, 50*time.Second, 10*time.Second)
 	if got == nil || got.IdleTimeout != 50*time.Second || got.IdleDefault {
 		t.Errorf("closesOf with the key set = %+v, want IdleTimeout 50s and no IdleDefault", got)
 	}

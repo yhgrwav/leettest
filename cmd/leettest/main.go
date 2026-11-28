@@ -461,7 +461,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 			eng: eng, stepBefore: stepBefore, stepAfter: &stepAfter, meter: meter, cores: cores,
 			cfg: cfg, configPath: flags.configPath, passport: passport, maxInFlight: flags.maxInFlight,
 			unchecked: unchecked, source: source, tripped: &tripped, calls: calls, refresh: refresh,
-			closes: closes,
+			closes: closes, connect: flags.connectTimeout,
 		})
 	}
 
@@ -800,6 +800,8 @@ type reportParts struct {
 	// closes is the sender's count of how its connections were closed; nil
 	// without a sender (-fake).
 	closes closesSource
+	// connect is -connect-timeout: the closes' advice must stay above it.
+	connect time.Duration
 }
 
 // metadataRefreshOf is the report's part about the refresh of app.metadata:
@@ -826,7 +828,8 @@ type closesSource func() grpcsender.CloseStats
 // closesOf is the report's part about how the connections were closed: nil
 // when the sender does not count. idle is app.idle_timeout as configured, 0
 // when left out: the closes then carry the default the sender ran with.
-func closesOf(src closesSource, idle time.Duration) *cli.CloseStats {
+// connect is -connect-timeout, the floor the advice must stay above.
+func closesOf(src closesSource, idle, connect time.Duration) *cli.CloseStats {
 	if src == nil {
 		return nil
 	}
@@ -841,6 +844,7 @@ func closesOf(src closesSource, idle time.Duration) *cli.CloseStats {
 	return &cli.CloseStats{
 		IdleOurs: st.IdleOurs, IdlePeer: st.IdlePeer, Busy: st.Busy,
 		PeerIdleMin: st.PeerIdleMin, IdleTimeout: idle, IdleDefault: left,
+		ConnectTimeout: connect,
 	}
 }
 
@@ -886,7 +890,7 @@ func buildReport(p reportParts) cli.RunReport {
 			StopOnErrors: p.cfg.Load.StopOnErrors.Text, IdleTimeout: p.cfg.App.IdleTimeout,
 		},
 		MetadataRefresh: metadataRefreshOf(p.refresh, p.cfg.App.MetadataRefresh),
-		Closes:          closesOf(p.closes, p.cfg.App.IdleTimeout),
+		Closes:          closesOf(p.closes, p.cfg.App.IdleTimeout, p.connect),
 	}
 	if p.tripped != nil {
 		run.Stop = p.tripped.Of(report)

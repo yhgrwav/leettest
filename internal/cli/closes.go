@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/yhgrwav/leettest/pkg/config"
 )
 
 // CloseStats is how the connections of a run or a search were closed, as the
@@ -34,11 +36,12 @@ type CloseStats struct {
 	// IdleDefault is true when the key was left out and IdleTimeout is the
 	// default.
 	IdleDefault bool
+	// ConnectTimeout is the -connect-timeout the run was started with: the
+	// check before the start refuses an app.idle_timeout shorter than it, so
+	// an advice must stay above it to be followable. Zero when unknown: the
+	// config minimum alone guards the advice then.
+	ConnectTimeout time.Duration
 }
-
-// minIdleTimeout is the shortest app.idle_timeout the config accepts: an
-// advice to set a value below it cannot be followed.
-const minIdleTimeout = time.Second
 
 // closesNotes are the lines about how the connections were closed: one for the
 // closes with no call on the connection, one for those with calls on it; a
@@ -86,14 +89,17 @@ func closesNotes(c *CloseStats) []string {
 // idleAdvice is the way out of closes by the other side: an app.idle_timeout
 // below the shortest time one of them waited. Not given when our timer is
 // already below it (it would have closed first, so the other side's closes
-// came from something else), nor when no value could follow it.
+// came from something else), nor when no value could follow it: the config
+// accepts nothing under config.MinIdleTimeout, and the check before the start
+// refuses anything shorter than -connect-timeout, so the value must stay above
+// both.
 func idleAdvice(c *CloseStats) string {
 	if c.IdlePeer == 0 || c.IdleTimeout != 0 && c.IdleTimeout < c.PeerIdleMin {
 		return ""
 	}
 
 	below := floorIdle(c.PeerIdleMin)
-	if below <= minIdleTimeout {
+	if below <= max(config.MinIdleTimeout, c.ConnectTimeout) {
 		return ""
 	}
 

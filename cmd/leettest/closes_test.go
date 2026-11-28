@@ -17,10 +17,14 @@ package main
 import (
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/yhgrwav/leettest/internal/cli"
+	"github.com/yhgrwav/leettest/pkg/breakpoint"
+	"github.com/yhgrwav/leettest/pkg/config"
+	"github.com/yhgrwav/leettest/pkg/engine"
 	"github.com/yhgrwav/leettest/pkg/grpcsender"
 )
 
@@ -29,7 +33,7 @@ import (
 // it; nil when there is no sender (-fake). The four numbers differ, so a swap
 // shows. Mutation "ours and peer swapped" turns it red.
 func TestClosesOf_IsTheSendersCount(t *testing.T) {
-	if got := closesOf(nil, time.Minute); got != nil {
+	if got := closesOf(nil, time.Minute, 0); got != nil {
 		t.Errorf("closesOf(nil) = %+v, want nil", got)
 	}
 
@@ -37,8 +41,11 @@ func TestClosesOf_IsTheSendersCount(t *testing.T) {
 		return grpcsender.CloseStats{IdleOurs: 12, IdlePeer: 3, Busy: 7, PeerIdleMin: 58300 * time.Millisecond}
 	}
 
-	want := &cli.CloseStats{IdleOurs: 12, IdlePeer: 3, Busy: 7, PeerIdleMin: 58300 * time.Millisecond, IdleTimeout: 50 * time.Second}
-	if got := closesOf(src, 50*time.Second); !reflect.DeepEqual(got, want) {
+	want := &cli.CloseStats{
+		IdleOurs: 12, IdlePeer: 3, Busy: 7, PeerIdleMin: 58300 * time.Millisecond,
+		IdleTimeout: 50 * time.Second, ConnectTimeout: 30 * time.Second,
+	}
+	if got := closesOf(src, 50*time.Second, 30*time.Second); !reflect.DeepEqual(got, want) {
 		t.Errorf("closesOf = %+v, want %+v", got, want)
 	}
 }
@@ -102,5 +109,60 @@ func TestSearch_TheReportCarriesTheClosesOfTheSender(t *testing.T) {
 		if got := closes[key]; got != 0.0 {
 			t.Errorf("closes.%s = %#v, want 0: nothing was closed", key, got)
 		}
+	}
+}
+
+// peerCloses is a sender's count with one close by the other side after 3s:
+// the advice's input, the shortest idle the report names.
+func peerCloses() grpcsender.CloseStats {
+	return grpcsender.CloseStats{IdlePeer: 1, PeerIdleMin: 3 * time.Second}
+}
+
+// Ground: contract — the wiring of a run: the report's closes carry the
+// -connect-timeout the run was started with, the floor the advice must stay
+// above. Mutation "buildReport passes 0 instead of the flag" turns it red.
+func TestBuildReport_TheClosesCarryTheConnectTimeout(t *testing.T) {
+	eng, err := engine.New(engine.Options{
+		Calls: []engine.Call{{
+			Method: "/pkg.Svc/Do", Timeout: time.Second,
+			Stages: []engine.Stage{{StartRPS: 1, TargetRPS: 1, Duration: time.Second}},
+		}},
+		Sender:      engine.FakeSender{},
+		MaxInFlight: 10,
+	})
+	if err != nil {
+		t.Fatalf("engine: %v", err)
+	}
+
+	var stepAfter atomic.Int64
+	report := buildReport(reportParts{
+		eng: eng, cfg: &config.MasterConfig{}, stepAfter: &stepAfter,
+		meter:  cli.NewCPUMeter(func() (time.Duration, error) { return 0, nil }, time.Now, time.Second),
+		closes: peerCloses, connect: 7 * time.Second,
+	})
+
+	if report.Closes == nil {
+		t.Fatalf("Closes = nil, want the sender's count")
+	}
+	if report.Closes.ConnectTimeout != 7*time.Second {
+		t.Errorf("Closes.ConnectTimeout = %v, want the flag's 7s", report.Closes.ConnectTimeout)
+	}
+}
+
+// Ground: contract — the same wiring for a search: one sender serves every
+// step, its closes carry the search's -connect-timeout. Mutation
+// "newBreakpointRun passes 0 instead of setup.connect" turns it red.
+func TestNewBreakpointRun_TheClosesCarryTheConnectTimeout(t *testing.T) {
+	s := searchSetupOf(engine.Call{Method: "/pkg.Svc/Do"})
+	s.connect = 7 * time.Second
+	s.closes = peerCloses
+
+	run := newBreakpointRun(s, "pkg.Svc/Do", time.Now(), breakpoint.Plan{}, breakpoint.Result{}, nil, "", nil)
+
+	if run.Closes == nil {
+		t.Fatalf("Closes = nil, want the sender's count")
+	}
+	if run.Closes.ConnectTimeout != 7*time.Second {
+		t.Errorf("Closes.ConnectTimeout = %v, want the flag's 7s", run.Closes.ConnectTimeout)
 	}
 }

@@ -268,10 +268,12 @@ closed with calls on them. A part with a zero is not printed, and when nothing w
 no line. With the key left out our closes are named `by the default idle timeout 30m0s`. A connection
 the other side closed before it sent a single byte (a refused connection, a failed handshake) is in
 no count, and one that was told to drain (a GOAWAY) while a call was on it counts as closed with
-calls on it, in whichever order the close and the end of the call came. For the closes by the other side the line names the shortest idle time after which it
-happened and, if that is not under `1s` and our own `app.idle_timeout` is not already below it,
-advises a value below it: `set app.idle_timeout below 59s`. The number is rounded down, so the
-advice never overstates the limit. The same counters are in the JSON: `connections.closed_*` for a
+calls on it, in whichever order the close and the end of the call came. For the closes by the
+other side the line names the shortest idle time after which it happened and advises a value
+below it: `set app.idle_timeout below 59s`. The advice is given only when a value below it would
+be accepted: the rounded idle time is above `1s` and above `-connect-timeout`, and our own
+`app.idle_timeout` is not already below it; otherwise there is no advice. The number is rounded
+down, so the advice never overstates the limit. The same counters are in the JSON: `connections.closed_*` for a
 run, the top-level `closes` for a search (one count for the whole search, none in its
 `breakpoint.runs`).
 
