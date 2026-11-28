@@ -156,7 +156,10 @@ func timedOutNotes(report engine.Report) []string {
 
 		// Both facts are about one method, so they make one note.
 		var lines []string
-		if m.TimedOut > 0 {
+		// A timeout the target answered itself, early, is not «no answer»: it
+		// stays among the failed-call codes as sent by the target.
+		stopped := m.TimedOut - m.AnsweredEarly
+		if stopped > 0 {
 			silence := ""
 			switch {
 			case m.SilentFrom != nil && m.LastAnswerAt != nil:
@@ -171,11 +174,12 @@ func timedOutNotes(report engine.Report) []string {
 			}
 
 			lines = append(lines, fmt.Sprintf("%s: %s%d of %d calls (%.1f%%) got no answer within %s%s.",
-				displayMethod(m.Method), rate, m.TimedOut, m.Sent, share(m.TimedOut, m.Sent),
+				displayMethod(m.Method), rate, stopped, m.Sent, share(stopped, m.Sent),
 				formatDuration(m.Timeout), silence))
-			if m.TimedOutAfterWait > 0 {
+			// The engine counts it over every timeout; the early answers are not "them".
+			if late := min(m.TimedOutAfterWait, stopped); late > 0 {
 				lines = append(lines, fmt.Sprintf("%d of them went out with less than half the timeout left: the target had\n"+
-					"the smaller part of it.", m.TimedOutAfterWait))
+					"the smaller part of it.", late))
 			}
 		}
 

@@ -90,10 +90,25 @@ func (r Result) CensorThreshold() time.Duration {
 	return threshold
 }
 
+// earlyAnswerPercent is how far into a call's budget, in percent, a
+// DEADLINE_EXCEEDED from the target must arrive to be its copy of our deadline
+// and not its own answer. The same line as expiredCopyPercent in grpcsender,
+// which decides it when the outcome is classified.
+const earlyAnswerPercent = 90
+
 // answeredEarly reports whether a timeout is the target's own answer, given
-// well before our deadline, rather than a call we stopped watching.
+// well before our deadline, rather than a call we stopped watching: a status
+// the target sent, arriving before earlyAnswerPercent of the budget the call
+// went out with. Such a call has a latency, not a bound. A timeout with no
+// status, with no deadline or with no send time is never early.
 func (r Result) answeredEarly() bool {
-	return false
+	if r.Category != CategoryTimeout || !r.CodeFromTarget || r.Deadline.IsZero() || r.SentAt.IsZero() {
+		return false
+	}
+
+	budget := r.Deadline.Sub(r.SentAt)
+
+	return r.DoneAt.Before(r.SentAt.Add(budget * earlyAnswerPercent / 100))
 }
 
 func (r Result) Latency() time.Duration {

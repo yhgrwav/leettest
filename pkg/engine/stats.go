@@ -620,8 +620,11 @@ type methodStats struct {
 	timedOut                        int
 	// timedOutLate counts timeouts sent with less than half the deadline left.
 	timedOutLate int
-	unsentOut    int
-	aborted      int
+	// answeredEarly counts the timeouts the target answered itself before our
+	// deadline: in timedOut, but recorded as measured.
+	answeredEarly int
+	unsentOut     int
+	aborted       int
 	// The method's share of the run's split of unsent calls and of warmup.
 	notSentGenerator, notSentStream, notSentConnection int
 	warmupSent, warmupFailed, warmupNotSent            int
@@ -1062,8 +1065,12 @@ func (s *Stats) Record(r Result) {
 	}
 	s.countWaits(gen, conn, stream)
 
+	early := r.answeredEarly()
 	if r.Category == CategoryTimeout {
 		method.timedOut++
+		if early {
+			method.answeredEarly++
+		}
 		if !r.Deadline.IsZero() && r.Deadline.Sub(r.SentAt) < r.Deadline.Sub(r.ScheduledAt)/2 {
 			method.timedOutLate++
 		}
@@ -1111,8 +1118,10 @@ func (s *Stats) Record(r Result) {
 	clientWait := max(0, r.QueueTime()) + r.ConnWait + r.StreamWait
 
 	// An abandoned call is known only to have lasted at least as long as its
-	// deadline, so it is recorded as a bound rather than as a measurement.
-	if r.Category == CategoryTimeout || r.Category == CategoryAborted {
+	// deadline, so it is recorded as a bound rather than as a measurement. A
+	// timeout the target answered well before the deadline is not abandoned:
+	// it is a measurement, and goes the way of a success below.
+	if (r.Category == CategoryTimeout || r.Category == CategoryAborted) && !early {
 		threshold := r.CensorThreshold()
 		method.latency.RecordCensored(threshold)
 		if win != nil {
@@ -1131,7 +1140,7 @@ func (s *Stats) Record(r Result) {
 		return
 	}
 
-	if r.Category == CategorySuccess {
+	if r.Category == CategorySuccess || early {
 		for _, w := range waited {
 			if w != nil {
 				w.Record(r.Latency())
@@ -1140,7 +1149,7 @@ func (s *Stats) Record(r Result) {
 	}
 
 	switch r.Category {
-	case CategorySuccess:
+	case CategorySuccess, CategoryTimeout:
 		method.latency.Record(r.Latency())
 		if win != nil {
 			win.latency.Record(r.Latency())
@@ -1161,18 +1170,19 @@ func (s *Stats) Record(r Result) {
 }
 
 // recordWarmup puts a warm-up call in the warm-up distribution by the rule of
-// the measured one: a success as measured, a timed-out or aborted call as a
-// lower bound, any other answer not at all. A nil distribution is a run
+// the measured one: a success, and a timeout the target answered before our
+// deadline, as measured; a timed-out or aborted call we stopped waiting for as
+// a lower bound; any other answer not at all. A nil distribution is a run
 // without a warm-up.
 func recordWarmup(dist *metrics.Latencies, r Result) {
 	if dist == nil {
 		return
 	}
 
-	switch r.Category {
-	case CategorySuccess:
+	switch {
+	case r.Category == CategorySuccess || r.answeredEarly():
 		dist.Record(r.Latency())
-	case CategoryTimeout, CategoryAborted:
+	case r.Category == CategoryTimeout || r.Category == CategoryAborted:
 		dist.RecordCensored(r.CensorThreshold())
 	}
 }
@@ -1386,6 +1396,7 @@ func (s *Stats) Report() Report {
 			InvalidLag:        method.timeline.invalidLag,
 			TimedOut:          method.timedOut,
 			TimedOutAfterWait: method.timedOutLate,
+			AnsweredEarly:     method.answeredEarly,
 			UnsentTimedOut:    method.unsentOut,
 
 			Aborted:           method.aborted,
@@ -1489,6 +1500,7 @@ func (s *Stats) Report() Report {
 			InvalidLag:        timelines[v.name].InvalidLag,
 			TimedOut:          timelines[v.name].TimedOut,
 			TimedOutAfterWait: timelines[v.name].TimedOutAfterWait,
+			AnsweredEarly:     timelines[v.name].AnsweredEarly,
 			UnsentTimedOut:    timelines[v.name].UnsentTimedOut,
 
 			Aborted:           timelines[v.name].Aborted,
