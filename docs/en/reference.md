@@ -1004,14 +1004,14 @@ The rest are plain counters.
 | `methods[].warmup.calls` | int | The observations behind the percentiles: successes and the timed-out or aborted calls as lower bounds; not the `warmup_sent` count |
 | `methods[].warmup.p50`, `methods[].warmup.p99` | percentile? | Latency from the scheduled moment, `lower_bound` as in `methods[].latency`; `p99` is `null` under 100 observations |
 | `methods[].warmup.response_bytes` | float? | The mean reply body of the warm-up's successes; `null` when none succeeded |
-| `methods[].latency` | object | Latency of successful calls, with timeouts and aborted calls as lower bounds |
+| `methods[].latency` | object | Latency of successful calls, with timeouts and aborted calls as lower bounds. A `DEADLINE_EXCEEDED` the target sent before 90% of the call's timeout is its own answer: recorded as measured, not as a bound |
 | `methods[].latency.min`, `methods[].latency.p50`, `methods[].latency.p90`, `methods[].latency.p95`, `methods[].latency.p99`, `methods[].latency.max` | percentile? | Minimum, percentiles, maximum |
 | `methods[].latency.p999` | percentile? | p99.9 by the same rule; null while the method has fewer than 1000 observations (`observations`), where p99.9 would be the max |
 | `methods[].p99_without_client_waits` | percentile? | p99 of the same calls without client-side waits; may come out slightly low |
 | `methods[].observations` | int | Observations behind the `latency` percentiles |
 | `methods[].censored` | int | Of them, only a lower bound is known |
 | `methods[].invalid_latencies` | int | Rejected as impossible (a negative latency) — a sign of a bug in the code, not in the target |
-| `methods[].timed_out` | int | Went out and got no answer within the timeout |
+| `methods[].timed_out` | int | Went out and ended as a timeout: no answer within the timeout, or a `DEADLINE_EXCEEDED` from the target. The report's «got no answer» note counts only the first kind |
 | `methods[].timed_out_after_wait` | int | Of `timed_out` — went out with less than half the timeout left |
 | `methods[].cut_off` | int | Went out and got no status |
 | `methods[].unreachable` | int | Never reached the target |
