@@ -110,6 +110,7 @@ func TestVerdict_ATieIsBrokenByAFixedOrder(t *testing.T) {
 func TestNotes_NoAnswerLineSaysHowManyWentOutLate(t *testing.T) {
 	r := oneStream()
 	r.Methods[0].TimedOut, r.Methods[0].TimedOutAfterWait = 48, 30
+	r.Methods[0].TimedOutAfterWaitStopped = 30
 
 	if text := strings.Join(reportNotes(r, ""), "\n"); !strings.Contains(text, "30 of them went out with less than half the timeout left") {
 		t.Errorf("no count of late-sent timeouts:\n%s", text)

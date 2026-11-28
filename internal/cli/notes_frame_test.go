@@ -51,7 +51,7 @@ func allNotesReport() engine.Report {
 		Methods: []engine.MethodReport{{
 			Method: "a.B/One", Sent: 150, Failed: 60, RPSLow: 50, RPSHigh: 50,
 			Timeout:  300 * time.Millisecond,
-			TimedOut: 48, TimedOutAfterWait: 30, UnsentTimedOut: 4,
+			TimedOut: 48, TimedOutAfterWait: 30, TimedOutAfterWaitStopped: 30, UnsentTimedOut: 4,
 			SilentFrom: &silentFrom, SentRPS: 50, LastAnswerAt: &lastAnswerAt,
 			SilentPlannedLow: 50, SilentPlannedHigh: 50,
 			Censored: 50, Aborted: 5,
