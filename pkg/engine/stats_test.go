@@ -553,3 +553,35 @@ func TestAnsweredEarly_CountsTheBudgetFromSentAt(t *testing.T) {
 		t.Errorf("answeredEarly = true at 360 ms of a 400 ms budget (90%%), want false")
 	}
 }
+
+// Ground: boundary — TimedOutAfterWaitStopped counts the late sends among the calls we stopped
+// waiting for: an early answer sent late is in TimedOutAfterWait, not here (the note's «of them»).
+func TestRecord_TimedOutAfterWaitStoppedSkipsEarlyAnswers(t *testing.T) {
+	stats := NewStats()
+	start := time.Now()
+	stats.Start(start, 0)
+
+	// A: sent at 600 ms of a 1 s budget, the target answered DEADLINE_EXCEEDED at 650 ms.
+	a := call(start, 0, 650*time.Millisecond, CategoryTimeout)
+	a.SentAt = start.Add(600 * time.Millisecond)
+	a.Deadline = start.Add(time.Second)
+	a.CodeFromTarget = true
+	stats.Record(a)
+
+	// B: sent on time, nobody answered, stopped at the deadline.
+	b := call(start, 0, time.Second, CategoryTimeout)
+	b.Deadline = start.Add(time.Second)
+	stats.Record(b)
+
+	// C: sent at 600 ms, nobody answered, stopped at the deadline: late and stopped.
+	c := call(start, 0, time.Second, CategoryTimeout)
+	c.SentAt = start.Add(600 * time.Millisecond)
+	c.Deadline = start.Add(time.Second)
+	stats.Record(c)
+
+	m := stats.Report().Methods[0]
+	if m.TimedOut != 3 || m.AnsweredEarly != 1 || m.TimedOutAfterWait != 2 || m.TimedOutAfterWaitStopped != 1 {
+		t.Errorf("timedOut %d, early %d, afterWait %d, afterWaitStopped %d; want 3, 1, 2, 1",
+			m.TimedOut, m.AnsweredEarly, m.TimedOutAfterWait, m.TimedOutAfterWaitStopped)
+	}
+}

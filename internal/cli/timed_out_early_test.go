@@ -86,6 +86,27 @@ func TestTimedOutNotes_UnsentTimeoutsAreStillSaidWhenEveryTimeoutWasEarly(t *tes
 	}
 }
 
+// Ground: boundary — the late line is about the stopped calls only. An early answer that went
+// out late is not one of "them": the engine's TimedOutAfterWait counts it, the note must not.
+// Scenario of the round-2 verdict: budget 1 s; A sent at 600 ms (400 ms left, late), the target
+// answered DEADLINE_EXCEEDED at 650 ms (early); B sent on time, stopped at 1 s.
+func TestTimedOutNotes_ALateEarlyAnswerIsNotAmongTheStopped(t *testing.T) {
+	report := timedOutMethod(2, 1)
+	report.Methods[0].TimedOutAfterWait = 1
+
+	got := timedOutNotes(report)
+	want := echoMethod + ": at 100 rps, 1 of 100 calls (1.0%) got no answer within 1.0s."
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("timedOutNotes:\n got %q\nwant %q (no late line: the stopped call went out on time)", got, want)
+	}
+
+	report.Methods[0].TimedOutAfterWaitStopped = 1
+	got = timedOutNotes(report)
+	if len(got) != 1 || !strings.HasSuffix(got[0], "\n1 of them went out with less than half the timeout left: the target had\nthe smaller part of it.") {
+		t.Errorf("timedOutNotes = %q, want the late line of the one stopped call sent late", got)
+	}
+}
+
 // Ground: boundary — «N of them went out with less than half the timeout left» is said of the
 // calls the line before it counts: never more of them than that line's calls. With no early answer
 // the number is the engine's, as before.
@@ -95,14 +116,16 @@ func TestTimedOutNotes_TheLateSentCountIsNotMoreThanTheCallsCounted(t *testing.T
 		timedOut     int
 		early        int
 		afterWait    int
+		lateStopped  int
 		wantLateLine string
 	}{
-		{"no early answer", 5, 0, 4, "4 of them went out with less than half the timeout left: the target had\nthe smaller part of it."},
-		{"three early of five", 5, 3, 4, "2 of them went out with less than half the timeout left: the target had\nthe smaller part of it."},
-		{"three early of five, one late", 5, 3, 1, "1 of them went out with less than half the timeout left: the target had\nthe smaller part of it."},
+		{"no early answer", 5, 0, 4, 4, "4 of them went out with less than half the timeout left: the target had\nthe smaller part of it."},
+		{"three early of five", 5, 3, 4, 2, "2 of them went out with less than half the timeout left: the target had\nthe smaller part of it."},
+		{"three early of five, one late", 5, 3, 1, 1, "1 of them went out with less than half the timeout left: the target had\nthe smaller part of it."},
 	} {
 		report := timedOutMethod(tc.timedOut, tc.early)
 		report.Methods[0].TimedOutAfterWait = tc.afterWait
+		report.Methods[0].TimedOutAfterWaitStopped = tc.lateStopped
 
 		got := timedOutNotes(report)
 		if len(got) != 1 || !strings.HasSuffix(got[0], "\n"+tc.wantLateLine) {

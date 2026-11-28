@@ -254,6 +254,10 @@ type MethodReport struct {
 	// not as a lower bound. TimedOut minus AnsweredEarly is the calls we
 	// stopped waiting for. Measured part only; a warm-up call is not counted.
 	AnsweredEarly int
+	// TimedOutAfterWaitStopped counts the calls we stopped waiting for that
+	// went out with less than half their timeout left: the «of them» line of
+	// the no-answer note. An early answer sent late is not here.
+	TimedOutAfterWaitStopped int
 	// SilentFrom is the first second, by when calls went out and counting
 	// warmup, from which on the target was heard on no call sent, and at
 	// least one sent then timed out. Calls never sent, or cut off by the
@@ -623,8 +627,11 @@ type methodStats struct {
 	// answeredEarly counts the timeouts the target answered itself before our
 	// deadline: in timedOut, but recorded as measured.
 	answeredEarly int
-	unsentOut     int
-	aborted       int
+	// timedOutLateStopped is timedOutLate without the early answers: the late
+	// sends among the calls we stopped waiting for.
+	timedOutLateStopped int
+	unsentOut           int
+	aborted             int
 	// The method's share of the run's split of unsent calls and of warmup.
 	notSentGenerator, notSentStream, notSentConnection int
 	warmupSent, warmupFailed, warmupNotSent            int
@@ -1073,6 +1080,9 @@ func (s *Stats) Record(r Result) {
 		}
 		if !r.Deadline.IsZero() && r.Deadline.Sub(r.SentAt) < r.Deadline.Sub(r.ScheduledAt)/2 {
 			method.timedOutLate++
+			if !early {
+				method.timedOutLateStopped++
+			}
 		}
 	}
 
@@ -1391,13 +1401,14 @@ func (s *Stats) Report() Report {
 		}
 		stages := s.methodStages[name]
 		entry := MethodReport{
-			Seconds:           method.timeline.export(stages, min(sendingEnded, planLength(stages))),
-			OutsideTimeline:   method.timeline.outside,
-			InvalidLag:        method.timeline.invalidLag,
-			TimedOut:          method.timedOut,
-			TimedOutAfterWait: method.timedOutLate,
-			AnsweredEarly:     method.answeredEarly,
-			UnsentTimedOut:    method.unsentOut,
+			Seconds:                  method.timeline.export(stages, min(sendingEnded, planLength(stages))),
+			OutsideTimeline:          method.timeline.outside,
+			InvalidLag:               method.timeline.invalidLag,
+			TimedOut:                 method.timedOut,
+			TimedOutAfterWait:        method.timedOutLate,
+			AnsweredEarly:            method.answeredEarly,
+			TimedOutAfterWaitStopped: method.timedOutLateStopped,
+			UnsentTimedOut:           method.unsentOut,
 
 			Aborted:           method.aborted,
 			NotSent:           method.unsentOut,
@@ -1495,13 +1506,14 @@ func (s *Stats) Report() Report {
 			ClientError:           v.clientError,
 			Rejected:              refusalOf(v.rejected),
 
-			Seconds:           timelines[v.name].Seconds,
-			OutsideTimeline:   timelines[v.name].OutsideTimeline,
-			InvalidLag:        timelines[v.name].InvalidLag,
-			TimedOut:          timelines[v.name].TimedOut,
-			TimedOutAfterWait: timelines[v.name].TimedOutAfterWait,
-			AnsweredEarly:     timelines[v.name].AnsweredEarly,
-			UnsentTimedOut:    timelines[v.name].UnsentTimedOut,
+			Seconds:                  timelines[v.name].Seconds,
+			OutsideTimeline:          timelines[v.name].OutsideTimeline,
+			InvalidLag:               timelines[v.name].InvalidLag,
+			TimedOut:                 timelines[v.name].TimedOut,
+			TimedOutAfterWait:        timelines[v.name].TimedOutAfterWait,
+			AnsweredEarly:            timelines[v.name].AnsweredEarly,
+			TimedOutAfterWaitStopped: timelines[v.name].TimedOutAfterWaitStopped,
+			UnsentTimedOut:           timelines[v.name].UnsentTimedOut,
 
 			Aborted:           timelines[v.name].Aborted,
 			NotSent:           timelines[v.name].NotSent,
