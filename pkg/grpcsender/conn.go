@@ -37,9 +37,60 @@ const (
 	maxSettingsLen = 16384
 
 	typeSettings       = 0x4
+	typeGoaway         = 0x7
 	settingMaxStreams  = 0x3
 	settingEntryLength = 6
 )
+
+// goawayScan finds the first GOAWAY in the bytes the target sent, however the
+// reads cut them: it keeps the frame header it is part way through and skips
+// each payload by its length, so a body is never read byte by byte.
+type goawayScan struct {
+	header [frameHeaderLen]byte
+	have   int
+	// skip is how much of the current frame's payload is still to come.
+	skip int
+}
+
+// feed takes the next bytes and reports whether a GOAWAY header was seen in
+// them. After true it is not called again.
+func (s *goawayScan) feed(p []byte) bool {
+	for len(p) > 0 {
+		if s.skip > 0 {
+			n := min(s.skip, len(p))
+			s.skip -= n
+			p = p[n:]
+
+			continue
+		}
+
+		// A header that lies whole in this read is looked at where it is: the
+		// copy costs more than the rest of the walk of a small reply.
+		header := p
+		if s.have > 0 || len(p) < frameHeaderLen {
+			n := copy(s.header[s.have:], p)
+			s.have += n
+			p = p[n:]
+
+			if s.have < frameHeaderLen {
+				return false
+			}
+
+			s.have = 0
+			header = s.header[:]
+		} else {
+			p = p[frameHeaderLen:]
+		}
+
+		if header[3] == typeGoaway {
+			return true
+		}
+
+		s.skip = int(header[0])<<16 | int(header[1])<<8 | int(header[2])
+	}
+
+	return false
+}
 
 // settingsReader picks the stream limit out of the target's first HTTP/2
 // frame, which RFC 9113 §3.4 requires to be SETTINGS.
@@ -237,31 +288,59 @@ func newLink(address string) *link {
 	return &link{address: address, tracker: tracker, streams: streams, closes: &closeWatch{streams: streams}}
 }
 
-// settingsConn reads the target's first frame as it passes. After it, a
-// read costs one bool check and one error check. Only the transport's reader
-// goroutine reads.
+// settingsConn reads the target's first frame as it passes, and looks for its
+// first GOAWAY until one comes. Only the transport's reader goroutine reads;
+// the close may come from another.
 type settingsConn struct {
 	net.Conn
 
 	reader  settingsReader
 	done    bool
 	tracker *connTracker
+	// scan looks for the first GOAWAY; scanning is false once it was found.
+	scan     goawayScan
+	scanning bool
 	// watch and idle say what a close of this transport is counted as; counted
 	// is set by whichever of the read error and our Close comes first.
 	watch   *closeWatch
 	idle    time.Duration
 	counted atomic.Bool
+	// heard is set once a byte came from the target: before it the connection
+	// was never up, whatever closed it. drained is set when the first GOAWAY was
+	// read with a stream open: the target told a connection with a call on it to
+	// drain, and its close is with that call whichever ends first.
+	heard   atomic.Bool
+	drained atomic.Bool
+}
+
+func newSettingsConn(conn net.Conn, tracker *connTracker, watch *closeWatch, idle time.Duration) *settingsConn {
+	return &settingsConn{Conn: conn, tracker: tracker, watch: watch, idle: idle, scanning: true}
 }
 
 func (c *settingsConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
-	if err != nil {
-		c.closed(false)
+
+	if n > 0 {
+		if !c.heard.Load() {
+			c.heard.Store(true)
+		}
+
+		if !c.done && c.reader.feed(p[:n]) {
+			c.done = true
+			c.tracker.announced(handshake{limit: c.reader.limit, announced: c.reader.announced})
+		}
+
+		if c.scanning && c.scan.feed(p[:n]) {
+			c.scanning = false
+
+			if open, _ := c.watch.streams.idleState(); open > 0 {
+				c.drained.Store(true)
+			}
+		}
 	}
 
-	if !c.done && n > 0 && c.reader.feed(p[:n]) {
-		c.done = true
-		c.tracker.announced(handshake{limit: c.reader.limit, announced: c.reader.announced})
+	if err != nil {
+		c.closed(false)
 	}
 
 	return n, err
@@ -279,9 +358,18 @@ func (c *settingsConn) Close() error {
 // side or the network ended it) and our own Close. A Close that follows a read
 // error, or a read error that follows a Close, is the same connection.
 func (c *settingsConn) closed(byClose bool) {
-	if c.counted.CompareAndSwap(false, true) {
-		c.watch.record(byClose, c.idle)
+	if !c.counted.CompareAndSwap(false, true) {
+		return
 	}
+
+	// Closed before the target said a byte: a refusal, a proxy in front of a dead
+	// backend, our own connect timeout. Never idle; the run shows it as failed
+	// calls.
+	if !c.heard.Load() {
+		return
+	}
+
+	c.watch.record(byClose, c.idle, c.drained.Load())
 }
 
 // closeWatch counts the closes of the transports of one connection, by what the
@@ -298,11 +386,12 @@ type closeWatch struct {
 	stats CloseStats
 }
 
-// record counts one close: ours when we closed it with no call on it and it had
-// been idle for the idle timeout, which is the only reason our own timer closes
-// an idle connection; the other side's, with how long it had been idle, for any
-// other close with no call on it.
-func (w *closeWatch) record(byClose bool, idle time.Duration) {
+// record counts one close: with a call on it, or after the target's GOAWAY that
+// found one on it (drained), busy; ours when we closed it with no call on it and
+// it had been idle for the idle timeout, which is the only reason our own timer
+// closes an idle connection; the other side's, with how long it had been idle,
+// for any other close with no call on it.
+func (w *closeWatch) record(byClose bool, idle time.Duration, drained bool) {
 	if w.ending.Load() {
 		return
 	}
@@ -314,7 +403,7 @@ func (w *closeWatch) record(byClose bool, idle time.Duration) {
 	defer w.mu.Unlock()
 
 	switch {
-	case open > 0:
+	case open > 0 || drained:
 		w.stats.Busy++
 	case byClose && idle > 0 && idleFor >= idle:
 		w.stats.IdleOurs++
@@ -365,7 +454,7 @@ func (c trackingCreds) ClientHandshake(ctx context.Context, authority string, ra
 
 	c.tracker.connected()
 
-	return &settingsConn{Conn: conn, tracker: c.tracker, watch: c.watch, idle: c.idle}, info, nil
+	return newSettingsConn(conn, c.tracker, c.watch, c.idle), info, nil
 }
 
 func (c trackingCreds) Clone() credentials.TransportCredentials {

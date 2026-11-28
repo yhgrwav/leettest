@@ -28,8 +28,12 @@ type CloseStats struct {
 	// after PeerIdleMin or more without calls; Busy those with calls on it.
 	IdleOurs, IdlePeer, Busy int
 	PeerIdleMin              time.Duration
-	// IdleTimeout is app.idle_timeout as configured, 0 when it was left out.
+	// IdleTimeout is the idle timeout the connections ran with: app.idle_timeout
+	// as configured, or the sender's default when the key was left out.
 	IdleTimeout time.Duration
+	// IdleDefault is true when the key was left out and IdleTimeout is the
+	// default.
+	IdleDefault bool
 }
 
 // minIdleTimeout is the shortest app.idle_timeout the config accepts: an
@@ -51,7 +55,12 @@ func closesNotes(c *CloseStats) []string {
 		var parts []string
 
 		if c.IdleOurs > 0 {
-			parts = append(parts, fmt.Sprintf("%d by app.idle_timeout %s", c.IdleOurs, c.IdleTimeout))
+			by := "app.idle_timeout"
+			if c.IdleDefault {
+				by = "the default idle timeout"
+			}
+
+			parts = append(parts, fmt.Sprintf("%d by %s %s", c.IdleOurs, by, c.IdleTimeout))
 		}
 
 		if c.IdlePeer > 0 {

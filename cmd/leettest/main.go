@@ -824,7 +824,8 @@ func metadataRefreshOf(src refreshSource, every time.Duration) *cli.MetadataRefr
 type closesSource func() grpcsender.CloseStats
 
 // closesOf is the report's part about how the connections were closed: nil
-// when the sender does not count. idle is app.idle_timeout as configured.
+// when the sender does not count. idle is app.idle_timeout as configured, 0
+// when left out: the closes then carry the default the sender ran with.
 func closesOf(src closesSource, idle time.Duration) *cli.CloseStats {
 	if src == nil {
 		return nil
@@ -832,9 +833,14 @@ func closesOf(src closesSource, idle time.Duration) *cli.CloseStats {
 
 	st := src()
 
+	left := idle == 0
+	if left {
+		idle = grpcsender.DefaultIdleTimeout
+	}
+
 	return &cli.CloseStats{
 		IdleOurs: st.IdleOurs, IdlePeer: st.IdlePeer, Busy: st.Busy,
-		PeerIdleMin: st.PeerIdleMin, IdleTimeout: idle,
+		PeerIdleMin: st.PeerIdleMin, IdleTimeout: idle, IdleDefault: left,
 	}
 }
 
