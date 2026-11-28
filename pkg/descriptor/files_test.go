@@ -842,23 +842,6 @@ func TestProtoResolver_MethodTypesAreTheFilesAndTheWellKnownOnes(t *testing.T) {
 	}
 }
 
-// NewRequest parses with the same types as the CLI does.
-// Ground: contract — a public method of pkg/descriptor must not parse an Any differently from the CLI.
-func TestMethod_NewRequestParsesAnAnyOfTheFilesTypes(t *testing.T) {
-	dir := tree(t, map[string]string{"any.proto": anyProto})
-	r := compile(t, dir, []string{"any.proto"}, []string{"."})
-
-	m, err := r.Resolve(t.Context(), "anytest.v1.Echo/Say")
-	if err != nil {
-		t.Fatalf("resolve: %v", err)
-	}
-
-	_, err = m.NewRequest([]byte(`{"item":{"@type":"type.googleapis.com/anytest.v1.Item","name":"x"}}`))
-	if err != nil {
-		t.Errorf("new request: %v", err)
-	}
-}
-
 // --- protoset ---------------------------------------------------------------
 
 func field(name string, num int32, kind descriptorpb.FieldDescriptorProto_Type, typeName string) *descriptorpb.FieldDescriptorProto {

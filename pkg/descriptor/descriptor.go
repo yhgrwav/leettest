@@ -25,9 +25,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 var (
@@ -48,22 +46,6 @@ type Method struct {
 	Types Types
 }
 
-// NewRequest builds the method's input message from payload, which is JSON; an
-// empty payload gives an empty message. An unknown field is an error, so a typo
-// in the config is caught here rather than silently dropped.
-func (m *Method) NewRequest(payload []byte) (proto.Message, error) {
-	msg := dynamicpb.NewMessage(m.Input)
-	if len(payload) == 0 {
-		return msg, nil
-	}
-
-	if err := m.UnmarshalOptions().Unmarshal(payload, msg); err != nil {
-		return nil, fmt.Errorf("build request for %s: %w", m.Path, err)
-	}
-
-	return msg, nil
-}
-
 // UnmarshalOptions are the protojson options a payload for the method is read
 // with: the method's own types where it has them, so an Any names a type of
 // the same files the method came from.
@@ -73,12 +55,6 @@ func (m *Method) UnmarshalOptions() protojson.UnmarshalOptions {
 	}
 
 	return protojson.UnmarshalOptions{Resolver: m.Types}
-}
-
-// NewResponse returns an empty message of the method's output type, for the
-// reply to be read into.
-func (m *Method) NewResponse() proto.Message {
-	return dynamicpb.NewMessage(m.Output)
 }
 
 // Resolver finds methods by name, "package.Service/Method". ReflectionResolver
