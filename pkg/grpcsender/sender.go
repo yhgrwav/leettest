@@ -772,24 +772,15 @@ func echoOfOurDeadline(code codes.Code, times callTimes, deadline time.Time) boo
 	return code == codes.Canceled && times.answered && !deadline.IsZero() && !times.answeredAt.Before(deadline)
 }
 
-// expiredCopyPercent is how far into a call's budget, in percent, a
-// DEADLINE_EXCEEDED must arrive to count as the target's copy of our deadline.
-const expiredCopyPercent = 90
-
 // expiredCopy reports whether a trailer is only the target's copy of our
-// deadline running out: DEADLINE_EXCEEDED arriving at or after
-// expiredCopyPercent of the budget the call went out with. grpc-go on the
-// target sends it by itself, frozen application or not, so it does not show
-// the target alive. One that came earlier is the target's own answer, such as
-// a dependency timing out.
+// deadline running out: a DEADLINE_EXCEEDED that is not engine.EarlyAnswer,
+// arriving at or after earlyAnswerPercent of the budget the call went out
+// with. grpc-go on the target sends it by itself, frozen application or not,
+// so it does not show the target alive. One that came earlier is the target's
+// own answer, such as a dependency timing out. The 0.9 line has one definition,
+// engine.EarlyAnswer; this is its inversion for the Heard flag.
 func expiredCopy(code codes.Code, times callTimes, deadline time.Time) bool {
-	if code != codes.DeadlineExceeded || deadline.IsZero() || times.sentAt.IsZero() {
-		return code == codes.DeadlineExceeded
-	}
-
-	budget := deadline.Sub(times.sentAt)
-
-	return !times.answeredAt.Before(times.sentAt.Add(budget * expiredCopyPercent / 100))
+	return code == codes.DeadlineExceeded && !engine.EarlyAnswer(times.sentAt, deadline, times.answeredAt)
 }
 
 // Conn is a connection calls go through, for resolving method schemas over
