@@ -249,6 +249,15 @@ type MethodReport struct {
 	// NotSent, in UnsentTimedOut.
 	TimedOutAfterWait int
 	UnsentTimedOut    int
+	// AnsweredEarly counts the TimedOut calls the target answered itself with
+	// DEADLINE_EXCEEDED well before our deadline: recorded at the latency seen,
+	// not as a lower bound. TimedOut minus AnsweredEarly is the calls we
+	// stopped waiting for. Measured part only; a warm-up call is not counted.
+	AnsweredEarly int
+	// TimedOutAfterWaitStopped counts the calls we stopped waiting for that
+	// went out with less than half their timeout left: the «of them» line of
+	// the no-answer note. An early answer sent late is not here.
+	TimedOutAfterWaitStopped int
 	// SilentFrom is the first second, by when calls went out and counting
 	// warmup, from which on the target was heard on no call sent, and at
 	// least one sent then timed out. Calls never sent, or cut off by the
@@ -615,8 +624,14 @@ type methodStats struct {
 	timedOut                        int
 	// timedOutLate counts timeouts sent with less than half the deadline left.
 	timedOutLate int
-	unsentOut    int
-	aborted      int
+	// answeredEarly counts the timeouts the target answered itself before our
+	// deadline: in timedOut, but recorded as measured.
+	answeredEarly int
+	// timedOutLateStopped is timedOutLate without the early answers: the late
+	// sends among the calls we stopped waiting for.
+	timedOutLateStopped int
+	unsentOut           int
+	aborted             int
 	// The method's share of the run's split of unsent calls and of warmup.
 	notSentGenerator, notSentStream, notSentConnection int
 	warmupSent, warmupFailed, warmupNotSent            int
@@ -1057,10 +1072,17 @@ func (s *Stats) Record(r Result) {
 	}
 	s.countWaits(gen, conn, stream)
 
+	early := r.answeredEarly()
 	if r.Category == CategoryTimeout {
 		method.timedOut++
+		if early {
+			method.answeredEarly++
+		}
 		if !r.Deadline.IsZero() && r.Deadline.Sub(r.SentAt) < r.Deadline.Sub(r.ScheduledAt)/2 {
 			method.timedOutLate++
+			if !early {
+				method.timedOutLateStopped++
+			}
 		}
 	}
 
@@ -1106,8 +1128,10 @@ func (s *Stats) Record(r Result) {
 	clientWait := max(0, r.QueueTime()) + r.ConnWait + r.StreamWait
 
 	// An abandoned call is known only to have lasted at least as long as its
-	// deadline, so it is recorded as a bound rather than as a measurement.
-	if r.Category == CategoryTimeout || r.Category == CategoryAborted {
+	// deadline, so it is recorded as a bound rather than as a measurement. A
+	// timeout the target answered well before the deadline is not abandoned:
+	// it is a measurement, and goes the way of a success below.
+	if (r.Category == CategoryTimeout || r.Category == CategoryAborted) && !early {
 		threshold := r.CensorThreshold()
 		method.latency.RecordCensored(threshold)
 		if win != nil {
@@ -1126,7 +1150,7 @@ func (s *Stats) Record(r Result) {
 		return
 	}
 
-	if r.Category == CategorySuccess {
+	if r.Category == CategorySuccess || early {
 		for _, w := range waited {
 			if w != nil {
 				w.Record(r.Latency())
@@ -1135,7 +1159,7 @@ func (s *Stats) Record(r Result) {
 	}
 
 	switch r.Category {
-	case CategorySuccess:
+	case CategorySuccess, CategoryTimeout:
 		method.latency.Record(r.Latency())
 		if win != nil {
 			win.latency.Record(r.Latency())
@@ -1156,18 +1180,19 @@ func (s *Stats) Record(r Result) {
 }
 
 // recordWarmup puts a warm-up call in the warm-up distribution by the rule of
-// the measured one: a success as measured, a timed-out or aborted call as a
-// lower bound, any other answer not at all. A nil distribution is a run
+// the measured one: a success, and a timeout the target answered before our
+// deadline, as measured; a timed-out or aborted call we stopped waiting for as
+// a lower bound; any other answer not at all. A nil distribution is a run
 // without a warm-up.
 func recordWarmup(dist *metrics.Latencies, r Result) {
 	if dist == nil {
 		return
 	}
 
-	switch r.Category {
-	case CategorySuccess:
+	switch {
+	case r.Category == CategorySuccess || r.answeredEarly():
 		dist.Record(r.Latency())
-	case CategoryTimeout, CategoryAborted:
+	case r.Category == CategoryTimeout || r.Category == CategoryAborted:
 		dist.RecordCensored(r.CensorThreshold())
 	}
 }
@@ -1376,12 +1401,14 @@ func (s *Stats) Report() Report {
 		}
 		stages := s.methodStages[name]
 		entry := MethodReport{
-			Seconds:           method.timeline.export(stages, min(sendingEnded, planLength(stages))),
-			OutsideTimeline:   method.timeline.outside,
-			InvalidLag:        method.timeline.invalidLag,
-			TimedOut:          method.timedOut,
-			TimedOutAfterWait: method.timedOutLate,
-			UnsentTimedOut:    method.unsentOut,
+			Seconds:                  method.timeline.export(stages, min(sendingEnded, planLength(stages))),
+			OutsideTimeline:          method.timeline.outside,
+			InvalidLag:               method.timeline.invalidLag,
+			TimedOut:                 method.timedOut,
+			TimedOutAfterWait:        method.timedOutLate,
+			AnsweredEarly:            method.answeredEarly,
+			TimedOutAfterWaitStopped: method.timedOutLateStopped,
+			UnsentTimedOut:           method.unsentOut,
 
 			Aborted:           method.aborted,
 			NotSent:           method.unsentOut,
@@ -1479,12 +1506,14 @@ func (s *Stats) Report() Report {
 			ClientError:           v.clientError,
 			Rejected:              refusalOf(v.rejected),
 
-			Seconds:           timelines[v.name].Seconds,
-			OutsideTimeline:   timelines[v.name].OutsideTimeline,
-			InvalidLag:        timelines[v.name].InvalidLag,
-			TimedOut:          timelines[v.name].TimedOut,
-			TimedOutAfterWait: timelines[v.name].TimedOutAfterWait,
-			UnsentTimedOut:    timelines[v.name].UnsentTimedOut,
+			Seconds:                  timelines[v.name].Seconds,
+			OutsideTimeline:          timelines[v.name].OutsideTimeline,
+			InvalidLag:               timelines[v.name].InvalidLag,
+			TimedOut:                 timelines[v.name].TimedOut,
+			TimedOutAfterWait:        timelines[v.name].TimedOutAfterWait,
+			AnsweredEarly:            timelines[v.name].AnsweredEarly,
+			TimedOutAfterWaitStopped: timelines[v.name].TimedOutAfterWaitStopped,
+			UnsentTimedOut:           timelines[v.name].UnsentTimedOut,
 
 			Aborted:           timelines[v.name].Aborted,
 			NotSent:           timelines[v.name].NotSent,
