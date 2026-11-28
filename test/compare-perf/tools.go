@@ -308,7 +308,7 @@ func parseK6Summary(data []byte) (toolResult, error) {
 		if int(dropped) == 1 {
 			noun = "iteration"
 		}
-		r.Note = fmt.Sprintf("dropped %d %s", int(dropped), noun)
+		r.Note = fmt.Sprintf("dropped %d %s (not started)", int(dropped), noun)
 	}
 
 	return r, nil
