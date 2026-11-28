@@ -64,7 +64,7 @@ type Result struct {
 	IterationTick time.Time
 	// Iteration marks the result of a whole scenario iteration, filed under
 	// the scenario's name in its own entry and never as a call. ScheduledAt is
-	// the tick; Deadline, DoneAt and the category are the ending step's.
+	// the tick; SentAt, Deadline, DoneAt and the category are the ending step's.
 	Iteration bool
 	// IterationStep is the index of the step an iteration ended at, 0 for
 	// step 1: the one that failed, was aborted, or the last on success. An
@@ -464,7 +464,9 @@ func (p *WorkerPool) iterate(r *poolRun, first Request, out chan<- Result) {
 
 // iterationResult is the result of an iteration that ended at step index k with
 // last, the result of the step that ended it: the tick as its schedule, and the
-// deadline, end and outcome of that step.
+// send, deadline, end and outcome of that step. The send is the last step's, so
+// the early-answer rule budgets from the step that ended the iteration, not from
+// step 1.
 func iterationResult(first Request, one, last Result, k int) Result {
 	return Result{
 		Method:        first.scenario.Scenario,
@@ -475,7 +477,7 @@ func iterationResult(first Request, one, last Result, k int) Result {
 		Iteration:     true,
 		IterationStep: k,
 		Outcome: Outcome{
-			Category: last.Category, Err: last.Err, SentAt: one.SentAt, DoneAt: last.DoneAt,
+			Category: last.Category, Err: last.Err, SentAt: last.SentAt, DoneAt: last.DoneAt,
 			NotSent: last.NotSent, NotSentOn: last.NotSentOn,
 			Code: last.Code, CodeFromTarget: last.CodeFromTarget,
 		},

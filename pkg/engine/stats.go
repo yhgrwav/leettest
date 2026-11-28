@@ -357,9 +357,11 @@ type RefusalLatency struct {
 
 // ScenarioReport is a scenario's iterations as a unit. Latency runs from the
 // iteration's tick to the end of its last step, by the rule of a call:
-// successes are measured, a timed-out or aborted iteration is a lower bound,
-// any other failure is counted in ByCategory and not timed. Warm-up iterations
-// are in none of it.
+// successes and a timeout the target answered early are measured; a timed-out
+// or aborted iteration is a lower bound; so is an iteration whose later step
+// never went out, clamped to the moment that step gave up, while one whose
+// first step never went out is not timed; any other failure is counted in
+// ByCategory and not timed. Warm-up iterations are in none of it.
 type ScenarioReport struct {
 	Name string
 	// Iterations counts the measured iterations that ended; ByCategory splits
@@ -762,8 +764,15 @@ func (s *Stats) recordIteration(r Result) {
 	s.mu.Unlock()
 
 	switch {
+	case r.NotSent && r.IterationStep > 0:
+		// The iteration went out (step 1 was answered) and a later step gave up
+		// before going out: a lower bound, clamped to the moment it gave up as an
+		// abort's is — nothing was in flight past it, so the full budget would
+		// claim more than was observed.
+		sc.latency.RecordCensored(min(r.CensorThreshold(), r.Latency()))
 	case r.NotSent:
-	case r.Category == CategorySuccess:
+		// The first step never went out: the iteration tells nothing of the target.
+	case r.Category == CategorySuccess || r.answeredEarly():
 		sc.latency.Record(r.Latency())
 	case r.Category == CategoryTimeout || r.Category == CategoryAborted:
 		sc.latency.RecordCensored(r.CensorThreshold())
