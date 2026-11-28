@@ -163,6 +163,88 @@ func TestWindows_TheSumOfTheWindowsIsTheMethodsTotals(t *testing.T) {
 	}
 }
 
+// Ground: boundary — an early stop hides the windows past the sending end, but
+// a step scheduled there is still counted: the shown windows plus the outside
+// count must still add up to the method's totals, and the folded histogram must
+// still hold every observation (F3, reviews/fable-audit-numbers.md).
+func TestWindows_AnEarlyStopKeepsTheSumOfTheWindowsTheMethodsTotals(t *testing.T) {
+	start := time.Now()
+	stats := NewStats()
+	stats.SetWindows(60 * time.Second) // 60 windows of 1 s
+	stats.Reserve(60*time.Second+time.Minute, "a")
+	stats.Start(start, 0)
+	stats.EndSending(start.Add(30400 * time.Millisecond)) // stopped at 30.4 s, the plan not walked
+
+	stats.Record(call(start, 10*time.Second, 10*time.Second+time.Millisecond, CategorySuccess))
+
+	// An iteration ticked at 30.3 s; its second step is scheduled past the sending end.
+	step := call(start, 31100*time.Millisecond, 31100*time.Millisecond+time.Millisecond, CategorySuccess)
+	step.IterationTick = start.Add(30300 * time.Millisecond)
+	stats.Record(step)
+
+	m := stats.Report().Methods[0]
+	if m.Sent != 2 {
+		t.Fatalf("sent = %d, want 2: the oracle is wrong", m.Sent)
+	}
+
+	var sent int
+	var folded []*metrics.Snapshot
+	for _, w := range m.Windows {
+		sent += w.Sent
+		folded = append(folded, w.Latency)
+	}
+	if sent+m.OutsideWindows != m.Sent {
+		t.Errorf("sum of window sent %d + outside %d = %d, want the method's %d",
+			sent, m.OutsideWindows, sent+m.OutsideWindows, m.Sent)
+	}
+	if got := metrics.Merge(folded...); int(got.Count()) != m.Latencies {
+		t.Errorf("windows' observations %d, want the method's %d", got.Count(), m.Latencies)
+	}
+
+	// The view reaches the hidden window 31, and the extended windows stay on
+	// the common axis at the full planned width (the schedule really got there).
+	if len(m.Windows) != 32 {
+		t.Fatalf("windows = %d, want 32 (0..30 covered + the 31st holding the step)", len(m.Windows))
+	}
+	for i, w := range m.Windows {
+		if w.Start != time.Duration(i)*time.Second || w.Width != time.Second {
+			t.Errorf("window %d: start %s width %s, want the common axis at the full width", i, w.Start, w.Width)
+		}
+	}
+}
+
+// Ground: boundary — the hidden window's failed and censored calls survive the
+// early stop too: the failed sum and the folded censored count follow the method.
+func TestWindows_AnEarlyStopKeepsFailedAndCensoredOfTheHiddenWindow(t *testing.T) {
+	start := time.Now()
+	stats := NewStats()
+	stats.SetWindows(60 * time.Second)
+	stats.Reserve(60*time.Second+time.Minute, "a")
+	stats.Start(start, 0)
+	stats.EndSending(start.Add(30400 * time.Millisecond))
+
+	stats.Record(call(start, 10*time.Second, 10*time.Second+time.Millisecond, CategorySuccess))
+
+	step := call(start, 31100*time.Millisecond, 31100*time.Millisecond+120*time.Millisecond, CategoryTimeout)
+	step.IterationTick = start.Add(30300 * time.Millisecond)
+	step.Deadline = start.Add(31100*time.Millisecond + 120*time.Millisecond)
+	stats.Record(step)
+
+	m := stats.Report().Methods[0]
+	var failed int
+	var folded []*metrics.Snapshot
+	for _, w := range m.Windows {
+		failed += w.Failed
+		folded = append(folded, w.Latency)
+	}
+	if failed != m.Failed {
+		t.Errorf("sum of window failed %d, want the method's %d", failed, m.Failed)
+	}
+	if got := metrics.Merge(folded...); int(got.CensoredCount()) != m.Censored {
+		t.Errorf("windows' censored %d, want the method's %d", got.CensoredCount(), m.Censored)
+	}
+}
+
 // Ground: contract (A5, T3) — the width rounds up, so 60 windows always reach
 // the end; and a window is never under a second.
 func TestWindows_WidthRoundsUpToANanosecondAndIsAtLeastASecond(t *testing.T) {
