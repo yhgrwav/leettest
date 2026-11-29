@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/ru/stability.md](../ru/stability.md) bei ecdd128, 2026-11-10. Bei Abweichungen gilt die
+> Übersetzt aus [docs/ru/stability.md](../ru/stability.md) bei a31b22b, 2026-11-10. Bei Abweichungen gilt die
 > russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/stability.md).
