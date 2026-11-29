@@ -337,7 +337,7 @@ Latenz), setzt diesen Anker nicht; eine Probe ohne Anker gilt als erholt, und de
 einem Hinweis (`no baseline: the first step measured too few calls for a p99, the knee was not
 checked`).
 
-Die Suche kann auch ein Szenario nehmen (noch nicht veröffentlicht): Der Aufruf mit `scenario` und
+Die Suche kann auch ein Szenario nehmen: Der Aufruf mit `scenario` und
 `steps` ist der Kopf, und `from`, `to` und `step` zählen Iterationen pro Sekunde, nicht Anfragen.
 Jeder Schritt des Szenarios wird für sich beurteilt; der Bericht nennt den Schritt, der als erster
 brach (`broke_step` im JSON). `p99_limit` ist mit einem Szenario nicht erlaubt, und `pass` an einem

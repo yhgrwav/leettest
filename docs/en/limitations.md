@@ -35,10 +35,10 @@ or cannot. Here is which.
   target.
 - **A connection reset without an RST.** A NAT or a firewall can silently forget an idle
   connection: the client learns of it only at the next call, and that call looks like `timed_out`,
-  not like a close. The cure is `app.idle_timeout` (not released yet) below the idle limit on
+  not like a close. The cure is `app.idle_timeout` below the idle limit on
   their path; the report counts the closes the client saw (the `closed with no call on it:`
   line), and a silently forgotten connection is not among them.
-- **A rare wrong close cause.** If `app.idle_timeout` (not released yet) closes an idle connection
+- **A rare wrong close cause.** If `app.idle_timeout` closes an idle connection
   and the first call on the new one dies before its headers go out — for example, the deadline
   expires while dialing — then the target's later close of the connection (a GOAWAY with no open
   calls) can land in the `closed with no call on it:` line as closed by our timer, although the
@@ -87,7 +87,7 @@ or cannot. Here is which.
   inside a scenario, one iteration at a time: see [call chaining](chaining.md).
   A pool of values shared by calls at different rates is not there.
 - **Token refresh** during a long run — planned, see the [roadmap](roadmap.md).
-- **Keepalive** (pings on the connection) — not yet. The cure for idle is `app.idle_timeout` (not released yet):
+- **Keepalive** (pings on the connection) — not yet. The cure for idle is `app.idle_timeout`:
   the client closes an idle connection itself, before the proxy does, and opens a new one at the
   next call.
 - **Every call of a method goes out with the same body** unless a `dataset` is set. With a

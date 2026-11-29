@@ -42,11 +42,11 @@ The config, a dataset, a report for `compare` and the settings file are UTF-8; a
 | `app.cert`, `app.key` | A client certificate and its key in PEM, for a service with mTLS. Only together, needs TLS |
 | `app.server_name` | The name to check the service's certificate against when it does not name the address in `target`. Needs TLS |
 | `app.metadata` | Headers of every call: `authorization`, `x-api-key` and so on. `${NAME}` is taken from an environment variable, `${file:PATH}` from a file |
-| `app.metadata_refresh` | (not released yet) How often to read the files named by `${file:PATH}` again during the run: `5m`, `30s`, at least `1s`. Left out — every file is read once, at the start. Needs a header that reads a file. The report prints a `metadata refresh:` line under `settings:` |
+| `app.metadata_refresh` | How often to read the files named by `${file:PATH}` again during the run: `5m`, `30s`, at least `1s`. Left out — every file is read once, at the start. Needs a header that reads a file. The report prints a `metadata refresh:` line under `settings:` |
 | `app.max_response_size` | The largest reply a call accepts: `16MiB`, `512KB`. The unit is required (`MB` = 10⁶ bytes, `MiB` = 2²⁰), below 2 GiB. Left out — 4 MiB, as in gRPC. A larger reply is a `bad response`. A call in flight may buffer up to twice the limit: by default up to 8 MiB each |
 | `app.connections` | How many connections to open to the target, a whole number from 1 to 256. Left out — 1. Calls take the connections in turn, and the report prints a `Connections:` block, a row per connection |
 | `app.compression` | Compress request bodies: `gzip`. Left out — none. The report prints `bytes: <raw> -> <wire> per call` under the method |
-| `app.idle_timeout` | (not released yet) How long a connection may have no call on it before the client closes it: `50s`, `1m30s`, at least `1s` and at least `-connect-timeout`. Left out — 30 minutes, grpc-go's default. The next call opens the connection again. Set it below the idle limit of the proxy or balancer in front of the target. The value is printed in the `settings:` line. More under "Connection idle" below |
+| `app.idle_timeout` | How long a connection may have no call on it before the client closes it: `50s`, `1m30s`, at least `1s` and at least `-connect-timeout`. Left out — 30 minutes, grpc-go's default. The next call opens the connection again. Set it below the idle limit of the proxy or balancer in front of the target. The value is printed in the `settings:` line. More under "Connection idle" below |
 | `app.mode` | `local` or `real`, written exactly so (`Real` is an error, so is a key with no value). Left out — `local`. `real` marks a run against a system that serves users and needs `load.ramp` (a ramp from 0 to `rps`) before it sends a call, otherwise exit 1; with `load.breakpoint` it asks for the ramp the same way: it runs from 0 to `breakpoint.from` before the search's first step, and without it the search does not start (exit 1). The report prints the mode under `name`, for `local` too. There is no flag for it, but a `real` run asks before the first call (see `-yes`). It also needs `load.stop_on_errors`, except for a search. |
 | `app.proto.files` | The `.proto` files whose services to load, for a service without reflection. Paths are relative to the config file's directory. Each file must lie under one of `import_paths` |
 | `app.proto.import_paths` | Where to look for the files and their imports, as `protoc -I`. Paths are relative to the config file's directory. Left out — that directory. The well-known types (`google/protobuf/…`) need no path |
@@ -75,7 +75,7 @@ The config, a dataset, a report for `compare` and the settings file are UTF-8; a
 | `load.calls[].steps[].dataset_order` | `file` (left out) or `random`: the order of the step's records. Needs the step's `dataset` |
 | `load.calls[].steps[].dataset_seed` | The seed of a random order, a whole number from 0 to 9007199254740991, as `load.calls[].dataset_seed`. Needs `dataset_order: random` on the step |
 | `load.calls[].steps[].extract` | As `load.calls[].extract`, for the step's own reply: a later step reads the names as `{{extract.<name>}}`, see [below](#extract-a-value-from-an-earlier-reply). A name is taken once in a scenario, by the call or by one step |
-| `load.calls[].steps[].pass` | (not released yet) The limits of the step's own row, with the keys of `load.calls[].pass` (see [below](#pass-limits)); the call's own `pass` judges the first step and is not inherited. A latency limit is below the step's timeout, `p999` needs the call's `rps` and `duration` |
+| `load.calls[].steps[].pass` | The limits of the step's own row, with the keys of `load.calls[].pass` (see [below](#pass-limits)); the call's own `pass` judges the first step and is not inherited. A latency limit is below the step's timeout, `p999` needs the call's `rps` and `duration` |
 | `load.calls[].pass` | The limits a run must meet to pass: `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, see [below](#pass-limits). Left out — no limits |
 | `load.breakpoint.from` | The first step's rate of a breaking-point search, calls a second. A whole number from 1; a fractional one is a config error (`rps must be a whole number of requests: 100.5`). Required: left out or below 1 — `invalid breakpoint: breakpoint.from: breaking-point plan: from 0, want at least 1 rps`, exit 1. The first step must measure at least 100 calls, `from` × (`hold` − `settle`), otherwise it is refused before any load with `invalid breakpoint: the first step measures 8 calls, a p99 needs 100: raise from, hold or lower settle`. With `app.mode: real` the ramp runs from 0 to `from` |
 | `load.breakpoint.to` | No step goes above this rate. A whole number, at least `from` (equal to `from` — one step). Required: left out or below `from` — `invalid breakpoint: breakpoint.to: breaking-point plan: to 50 is below from 100`, exit 1. If the search reaches the last step and it holds, the outcome is `held_all` |
@@ -130,7 +130,7 @@ Every key is in [`examples/pass.yaml`](../../examples/pass.yaml), a search's lim
 A config with a wrong `pass` is an error before the start (exit code 1), not a run without the
 check. An empty `pass: {}` is an error too.
 
-In a scenario (not released yet) `pass` also stands under a step, and the call's own judges the
+In a scenario `pass` also stands under a step, and the call's own judges the
 head: the rules are in [Scenario](#scenario-steps-after-a-call) (`pass` in a scenario).
 
 **Each limit gets a verdict**: `pass`, `fail` or `unknown`. The report prints a `Thresholds:` block
@@ -247,7 +247,7 @@ p99, so a dead or slow backend behind a name is not averaged away. Calls are not
 The service's service config is ignored: retries and the balancing policy from it are not
 applied. A production client that applies them will see other categories and p99.
 
-**Connection idle.** (not released yet) `app.idle_timeout` is how long a connection may have no
+**Connection idle.** `app.idle_timeout` is how long a connection may have no
 call on it before the client closes it; the next call opens the connection again and waits for it.
 Left out — 30 minutes, grpc-go's default. The key is a duration (`50s`, `1m30s`), at least `1s`:
 `0s` and a negative one are errors (there is no off, leave the key out), and a bare number is an
@@ -578,7 +578,7 @@ against its own method: a typo in a step's method or field is a config error.
 The in-flight need is counted over the sum of the step timeouts (`rps` × Σ step timeouts); when it
 is above `-max-in-flight` the run does not start, and the only advice is `-max-in-flight <N>`.
 
-**`pass` in a scenario** (not released yet) is a limit per row, not per iteration. The call's `pass`
+**`pass` in a scenario** is a limit per row, not per iteration. The call's `pass`
 judges the head, step 1, and the steps do not inherit it; `steps[].pass` judges the row of its
 step. The keys and checks are the call's (see [Pass limits](#pass-limits)), with two substitutions
 for a step: a latency limit is below the step's own `timeout`, and `p999` takes the call's `rps` and
@@ -899,19 +899,19 @@ measured calls only. The first column is the field's full path.
 | `settings.ramp_us` | int | `load.ramp` as configured, in whole microseconds; 0 without one. A search: the ramp before the first step; `breakpoint.runs[0].report.settings.ramp_us` is the same, the other runs have 0 |
 | `settings.stop_on_errors` | string? | `load.stop_on_errors` as written: `"5%"`, `"100%"` stays `"100%"`; `null` — left out. |
 | `settings.compression` | string? | `app.compression` as configured: `"gzip"`, `null` — left out |
-| `settings.idle_timeout_us` | int? | (not released yet) `app.idle_timeout` in whole microseconds; `null` — left out, which is grpc-go's 30 minutes |
-| `metadata_refresh` | object? | (not released yet) What the re-reading of the `${file:PATH}` files did, counted from the connection; `null` without `app.metadata_refresh`. A search has it once at the top level, its runs in `breakpoint.runs` carry `null` |
-| `metadata_refresh.interval_us` | int | (not released yet) `app.metadata_refresh` in whole microseconds |
-| `metadata_refresh.reads` | int | (not released yet) Reads after the start; the first one, at the load, is not counted |
-| `metadata_refresh.changed` | int | (not released yet) Successful reads that gave a different value |
-| `metadata_refresh.failures` | int | (not released yet) Reads that failed; the last good value stayed in use |
-| `metadata_refresh.failing_at_end` | bool | (not released yet) `true` when the last read failed |
-| `metadata_refresh.last_error` | string? | (not released yet) The text of the last failed read: the header, the file and the reason, never the value. `null` until a read failed; stays after a recovery |
-| `closes` | object? | (not released yet) How the connections of a search were closed: one count for the whole search. `null` without a sender (`-fake`). A run has the same numbers in `connections`; the runs in `breakpoint.runs` carry none |
-| `closes.closed_idle_ours` | int? | (not released yet) Connections with no call on them closed by our `app.idle_timeout`; `null` — the sender does not count |
-| `closes.closed_idle_peer` | int? | (not released yet) Connections with no call on them closed by the other side or the network; `null` — the sender does not count |
-| `closes.closed_busy` | int? | (not released yet) Connections closed with calls on them; `null` — the sender does not count |
-| `closes.peer_idle_min_us` | int? | (not released yet) The shortest idle time without calls after which the other side closed a connection, in whole microseconds; `null` until there was such a close |
+| `settings.idle_timeout_us` | int? | `app.idle_timeout` in whole microseconds; `null` — left out, which is grpc-go's 30 minutes |
+| `metadata_refresh` | object? | What the re-reading of the `${file:PATH}` files did, counted from the connection; `null` without `app.metadata_refresh`. A search has it once at the top level, its runs in `breakpoint.runs` carry `null` |
+| `metadata_refresh.interval_us` | int | `app.metadata_refresh` in whole microseconds |
+| `metadata_refresh.reads` | int | Reads after the start; the first one, at the load, is not counted |
+| `metadata_refresh.changed` | int | Successful reads that gave a different value |
+| `metadata_refresh.failures` | int | Reads that failed; the last good value stayed in use |
+| `metadata_refresh.failing_at_end` | bool | `true` when the last read failed |
+| `metadata_refresh.last_error` | string? | The text of the last failed read: the header, the file and the reason, never the value. `null` until a read failed; stays after a recovery |
+| `closes` | object? | How the connections of a search were closed: one count for the whole search. `null` without a sender (`-fake`). A run has the same numbers in `connections`; the runs in `breakpoint.runs` carry none |
+| `closes.closed_idle_ours` | int? | Connections with no call on them closed by our `app.idle_timeout`; `null` — the sender does not count |
+| `closes.closed_idle_peer` | int? | Connections with no call on them closed by the other side or the network; `null` — the sender does not count |
+| `closes.closed_busy` | int? | Connections closed with calls on them; `null` — the sender does not count |
+| `closes.peer_idle_min_us` | int? | The shortest idle time without calls after which the other side closed a connection, in whole microseconds; `null` until there was such a close |
 | `passport` | object? | The machine and the config the run was made with, for telling runs apart. A search has it once at the top level, its runs in `breakpoint.runs` do not |
 | `passport.config_sha256` | string | SHA-256 of the config file's bytes as read, 64 hex digits |
 | `passport.os`, `passport.arch` | string | `GOOS` and `GOARCH` of the generator, such as `linux` and `amd64` |
@@ -951,10 +951,10 @@ measured calls only. The first column is the field's full path.
 | `connections.per_connection[].p99` | percentile? | p99 of the connection's calls; `null` without a call that has a latency |
 | `connections.per_connection[].first_limit`, `connections.per_connection[].last_limit` | int? | The connection's stream limit at its first and last handshake; `null` — not announced |
 | `connections.per_connection[].limit_changes` | int | Handshakes of the connection that announced a limit different from the one before |
-| `connections.closed_idle_ours` | int? | (not released yet) Connections with no call on them closed by our `app.idle_timeout`; `null` — the sender does not count |
-| `connections.closed_idle_peer` | int? | (not released yet) Connections with no call on them closed by the other side or the network; `null` — the sender does not count |
-| `connections.closed_busy` | int? | (not released yet) Connections closed with calls on them; `null` — the sender does not count |
-| `connections.peer_idle_min_us` | int? | (not released yet) The shortest idle time without calls after which the other side closed a connection, in whole microseconds; `null` until there was such a close |
+| `connections.closed_idle_ours` | int? | Connections with no call on them closed by our `app.idle_timeout`; `null` — the sender does not count |
+| `connections.closed_idle_peer` | int? | Connections with no call on them closed by the other side or the network; `null` — the sender does not count |
+| `connections.closed_busy` | int? | Connections closed with calls on them; `null` — the sender does not count |
+| `connections.peer_idle_min_us` | int? | The shortest idle time without calls after which the other side closed a connection, in whole microseconds; `null` until there was such a close |
 | `client_waits` | object | Calls that waited on the client side over the floor, by cause ([reading the report](report.md#reading-the-report)) |
 | `client_waits.generator_calls`, `client_waits.stream_calls`, `client_waits.connection_calls` | int | All such calls, sent or not. A sent call can count for several causes |
 | `client_waits.generator_tail_calls`, `client_waits.stream_tail_calls`, `client_waits.connection_tail_calls` | int | Only among the p99 tail and the unsent: these pick `tail_wait_cause` |
@@ -993,9 +993,9 @@ The rest are plain counters.
 | Field | Type | Meaning |
 |---|---|---|
 | `methods[].method` | string | The row's key. A method that appears once in the run is the full method name; a method repeated in the run is `<method> (<scenario>, step <n>)`, `n` counted from 1. A plain call is always written as the bare method |
-| `methods[].grpc_method` | string | (not released yet) The full name of the gRPC method the row called. Equals `methods[].method` while the method is not repeated |
-| `methods[].scenario` | string? | (not released yet) The scenario the row belongs to; `null` for a plain call |
-| `methods[].step` | int? | (not released yet) The step's number in the scenario, from 1; `null` for a plain call |
+| `methods[].grpc_method` | string | The full name of the gRPC method the row called. Equals `methods[].method` while the method is not repeated |
+| `methods[].scenario` | string? | The scenario the row belongs to; `null` for a plain call |
+| `methods[].step` | int? | The step's number in the scenario, from 1; `null` for a plain call |
 | `methods[].invalid_reason` | string? | The method measured nothing about load: `request_error`, `client_error`, `bad_response`, `mixed`; `null` — it did |
 | `methods[].sent`, `methods[].failed`, `methods[].aborted`, `methods[].not_sent`, `methods[].not_sent_generator`, `methods[].not_sent_stream`, `methods[].not_sent_connection`, `methods[].warmup_sent`, `methods[].warmup_failed`, `methods[].warmup_not_sent` | int | The method's share of the run's fields of the same name |
 | `methods[].rps` | float? | `sent/s`: calls sent divided by the sending time of this method; `null` — no calls |
@@ -1125,11 +1125,11 @@ as in the run above, a plain run's other fields are not at the top level. Every 
 | `breakpoint.errors_limit` | string | The error limit the search used, as a percent: `"1%"` by default. A step broke over it; `100%` means errors do not break a step |
 | `breakpoint.why` | string? | The cause of the run that ended the search, from a closed list: `errors`, `p99_limit`, `p99_vs_base`, `connection`, `no_recovery`, `generator`, `in_flight_cap`, `stream_limit`, `stream_wait`, `client_errors`, `clock_step`, `request_errors`; `null` — no cause. `client_errors`: the limit is crossed only with failures on the client's side, the target's own are within it; the outcome is `run_limit` |
 | `breakpoint.stop_reason` | string? | Who ended the search: `dataset_exhausted` (a `dataset_reuse: false` file ran out), `seq_overflow` (a `{{seq}}` did not fit its field; only in builds newer than the last release), `requested` (stopped by the user); `null` — the search ended itself |
-| `breakpoint.scenario` | string? | (not released yet) The name of the searched scenario; `null` — the search is over one call |
-| `breakpoint.rate_unit` | string | (not released yet) What the rates of the search count: `iterations` — iterations of a scenario per second, `calls` — calls per second |
-| `breakpoint.broke_step` | object? | (not released yet) The step that broke first in the run that ended the search; `null` — a call, or no step is named. `why` names the cause of the whole search and `broke_step` the step that first hit its own knee or errors, so they can name different steps: with `why: "errors"` and `broke_step.step: 1`, step 1 may have broken at the knee (its p99 3.4× up, no errors) while step 3 is the one with 7% errors |
-| `breakpoint.broke_step.step` | int | (not released yet) The step's place in the scenario, from 1: the head is 1 |
-| `breakpoint.broke_step.method` | string | (not released yet) The method of the step's row, as in `methods[].method` of the run's report |
+| `breakpoint.scenario` | string? | The name of the searched scenario; `null` — the search is over one call |
+| `breakpoint.rate_unit` | string | What the rates of the search count: `iterations` — iterations of a scenario per second, `calls` — calls per second |
+| `breakpoint.broke_step` | object? | The step that broke first in the run that ended the search; `null` — a call, or no step is named. `why` names the cause of the whole search and `broke_step` the step that first hit its own knee or errors, so they can name different steps: with `why: "errors"` and `broke_step.step: 1`, step 1 may have broken at the knee (its p99 3.4× up, no errors) while step 3 is the one with 7% errors |
+| `breakpoint.broke_step.step` | int | The step's place in the scenario, from 1: the head is 1 |
+| `breakpoint.broke_step.method` | string | The method of the step's row, as in `methods[].method` of the run's report |
 | `breakpoint.notes` | []string | The search's notes, text for people in ASCII; do not parse |
 | `breakpoint.runs` | []object | Every run in order |
 | `breakpoint.runs[].kind` | string | `step`, `repeat` or `probe` |
@@ -1138,9 +1138,9 @@ as in the run above, a plain run's other fields are not at the top level. Every 
 | `breakpoint.runs[].broken` | bool | `true` — the run broke the target |
 | `breakpoint.runs[].recovered` | bool? | For a `probe`: the target is back within 1.5× of the baseline p99; `null` for a `step` and a `repeat` |
 | `breakpoint.runs[].why` | string? | The run's cause, the same closed list as `breakpoint.why`; `null` — no cause |
-| `breakpoint.runs[].broke_step` | object? | (not released yet) The step that broke first in this run; `null` — a call, or no step is named |
-| `breakpoint.runs[].broke_step.step` | int | (not released yet) The step's place in the scenario, from 1: the head is 1 |
-| `breakpoint.runs[].broke_step.method` | string | (not released yet) The method of the step's row |
+| `breakpoint.runs[].broke_step` | object? | The step that broke first in this run; `null` — a call, or no step is named |
+| `breakpoint.runs[].broke_step.step` | int | The step's place in the scenario, from 1: the head is 1 |
+| `breakpoint.runs[].broke_step.method` | string | The method of the step's row |
 | `breakpoint.runs[].report` | object | This run's full report, the same object as a plain run's JSON (fields above) |
 
 ## Comparing reports: `leettest compare`

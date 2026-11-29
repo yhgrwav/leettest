@@ -264,7 +264,7 @@ raise from, hold or lower settle`——后续各级和探测按最佳通过级�
 （带有已测量延迟的请求太少）不会设定这个基准；没有基准的探测视为已恢复，报告会在备注中说明
 （`no baseline: the first step measured too few calls for a p99, the knee was not checked`）。
 
-搜索也可以带一个场景（尚未发布）：带 `scenario` 和 `steps` 的调用是头部，`from`、`to` 和 `step` 计的是
+搜索也可以带一个场景：带 `scenario` 和 `steps` 的调用是头部，`from`、`to` 和 `step` 计的是
 每秒迭代数，而不是请求数。场景的每个步骤各自判定；报告会点名最先崩溃的步骤（JSON 中的 `broke_step`）。
 场景不允许配 `p99_limit`，步骤上的 `pass` 会和调用上的一样被拒绝：搜索的限值是
 `breakpoint.pass.held_rps`，以每秒迭代数计。
