@@ -40,10 +40,10 @@ selbst oder kann es nicht. Hier steht, was genau.
 - **Eine Verbindung, die ohne RST zurückgesetzt wird.** Ein NAT oder eine Firewall kann eine
   leerlaufende Verbindung still vergessen: Der Client erfährt es erst beim nächsten Aufruf, und der
   sieht aus wie `timed_out`, nicht wie ein Schließen. Die Abhilfe ist
-  `app.idle_timeout` (noch nicht veröffentlicht) unter dem Leerlauf-Limit auf ihrem Weg; der Bericht
+  `app.idle_timeout` unter dem Leerlauf-Limit auf ihrem Weg; der Bericht
   zählt die Schließungen, die der Client gesehen hat (die Zeile `closed with no call on it:`), und
   eine still vergessene Verbindung ist nicht darunter.
-- **Eine seltene falsche Schließungsursache.** Wenn `app.idle_timeout` (noch nicht veröffentlicht)
+- **Eine seltene falsche Schließungsursache.** Wenn `app.idle_timeout`
   eine leerlaufende Verbindung schließt und der erste Aufruf auf der neuen stirbt, bevor seine Header
   rausgehen — zum Beispiel läuft die Deadline beim Verbinden ab —, dann kann das spätere Schließen der
   Verbindung durch das Ziel (ein GOAWAY ohne offene Aufrufe) in der Zeile `closed with no call on it:`
@@ -96,7 +96,7 @@ selbst oder kann es nicht. Hier steht, was genau.
   für Aufrufe mit verschiedenem Tempo gibt es nicht.
 - **Token-Erneuerung** in einem langen Lauf — geplant, siehe [Plan](roadmap.md).
 - **Keepalive** (Pings auf der Verbindung) — noch nicht. Der Schutz gegen Leerlauf ist
-  `app.idle_timeout` (noch nicht veröffentlicht): Der Client schließt eine leerlaufende Verbindung
+  `app.idle_timeout`: Der Client schließt eine leerlaufende Verbindung
   selbst, vor dem Proxy, und öffnet beim nächsten Aufruf eine neue.
 - **Jeder Aufruf einer Methode geht mit demselben Body raus,** solange kein `dataset` gesetzt ist.
   Mit `dataset` sind die Anfragen verschieden, doch das heißt nicht, dass das Ziel ebenso viele
