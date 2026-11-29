@@ -17,6 +17,7 @@ package grpcsender
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -32,12 +33,16 @@ import (
 
 // --- a connection the test can hold ----------------------------------------
 
-// writeGate holds every write the client makes once armed, until released, so
-// the client's writer goroutine stands still while the rest of the transport
-// goes on.
+// writeGate holds the client's answer to the target's GOAWAY ping once armed,
+// until released, so the client's writer goroutine stands still while the rest
+// of the transport goes on. Only that write is held: it is written after the
+// GOAWAY was read, which is the moment the rig's order rests on. Holding the
+// first write of any kind is not enough — under load the client may write a
+// ping of its own (BDP) before the GOAWAY arrives, and holding that one lets
+// the call end before the drain is read.
 type writeGate struct {
 	armed atomic.Bool
-	// held gets a value when a write meets the gate.
+	// held gets a value when the GOAWAY ping's answer meets the gate.
 	held chan struct{}
 	open chan struct{}
 	once sync.Once
@@ -56,7 +61,7 @@ type gatedConn struct {
 }
 
 func (c gatedConn) Write(p []byte) (int, error) {
-	if c.gate.armed.Load() {
+	if c.gate.armed.Load() && holdsPingAck(p) {
 		select {
 		case c.gate.held <- struct{}{}:
 		default:
@@ -66,6 +71,129 @@ func (c gatedConn) Write(p []byte) (int, error) {
 	}
 
 	return c.Conn.Write(p)
+}
+
+// holdsPingAck reports whether p carries a PING frame with the ACK flag set,
+// however the writer coalesced it with other frames. The target's GOAWAY ping
+// is the only ping it sends here, so its answer is the one write guaranteed to
+// come after the GOAWAY was read.
+func holdsPingAck(p []byte) bool {
+	const (
+		framePing = 0x6
+		flagAck   = 0x1
+	)
+
+	for len(p) >= frameHeaderLen {
+		length := int(p[0])<<16 | int(p[1])<<8 | int(p[2])
+		if p[3] == framePing && p[4]&flagAck != 0 {
+			return true
+		}
+
+		end := frameHeaderLen + length
+		if end > len(p) {
+			return false
+		}
+
+		p = p[end:]
+	}
+
+	return false
+}
+
+// Ground: contract — the drain rig holds only the answer to the target's GOAWAY
+// ping, never the first write of any kind. Under load the client writes a ping
+// of its own (BDP) before the GOAWAY arrives; holding that one lets the call end
+// before the drain is read, and the close is then counted as idle, not busy
+// (TestCloses_ADrainIsBusyWhicheverEndsFirst under load). Mutation "the gate
+// holds any armed write" turns the own-ping case red.
+func TestWriteGate_HoldsOnlyTheGoawayPingAnswer(t *testing.T) {
+	ping := frame(0x6, make([]byte, 8)) // a ping of the client's own, no ACK
+	ack := append([]byte{0, 0, 8, 0x6, 0x1, 0, 0, 0, 0}, make([]byte, 8)...)
+	// The answer coalesced with a window update ahead of it: still the answer.
+	coalesced := append(frame(0x8, make([]byte, 4)), ack...)
+
+	client, server := net.Pipe()
+	t.Cleanup(func() { _ = client.Close(); _ = server.Close() })
+
+	go func() { _, _ = io.Copy(io.Discard, server) }()
+
+	g := newWriteGate()
+	c := gatedConn{Conn: client, gate: g}
+	g.armed.Store(true)
+
+	// A ping of the client's own passes: it is not the drain's answer, so the
+	// gate must not rest the order on it.
+	own := make(chan struct{})
+	go func() { _, _ = c.Write(ping); close(own) }()
+
+	select {
+	case <-own:
+	case <-time.After(closesWait):
+		t.Fatal("the gate held a ping of the client's own: only the GOAWAY ping's answer may be held")
+	}
+
+	select {
+	case <-g.held:
+		t.Fatal("the gate signalled held on a ping of the client's own")
+	default:
+	}
+
+	// The GOAWAY ping's answer is held until released.
+	answer := make(chan struct{})
+	go func() { _, _ = c.Write(ack); close(answer) }()
+
+	select {
+	case <-g.held:
+	case <-time.After(closesWait):
+		t.Fatal("the gate did not hold the GOAWAY ping's answer")
+	}
+
+	select {
+	case <-answer:
+		t.Fatal("the answer went through while the gate was armed")
+	default:
+	}
+
+	g.release()
+
+	select {
+	case <-answer:
+	case <-time.After(closesWait):
+		t.Fatal("the answer did not go through after release")
+	}
+
+	// The answer is found however the writer coalesced it with other frames.
+	if !holdsPingAck(coalesced) {
+		t.Fatal("the answer coalesced with a window update was not recognised")
+	}
+}
+
+// Ground: boundary — the answer is recognised by its frame, not by its place in
+// the write: a ping without ACK is the client's own, a truncated frame is not
+// yet a frame, and frames ahead of the answer are skipped by their length.
+func TestHoldsPingAck(t *testing.T) {
+	ack := append([]byte{0, 0, 8, 0x6, 0x1, 0, 0, 0, 0}, make([]byte, 8)...)
+
+	for _, tc := range []struct {
+		name string
+		p    []byte
+		want bool
+	}{
+		{"the answer", ack, true},
+		{"a ping of the client's own", frame(0x6, make([]byte, 8)), false},
+		{"the answer behind a window update", append(frame(0x8, make([]byte, 4)), ack...), true},
+		{"the answer behind a settings frame", append(frame(frameSettings, settings(0x3, 100)), ack...), true},
+		{"no ping", frame(frameSettings, nil), false},
+		{"the answer's header, payload still to come", ack[:frameHeaderLen+2], true},
+		{"a truncated header", ack[:frameHeaderLen-1], false},
+		{"nothing", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := holdsPingAck(tc.p); got != tc.want {
+				t.Fatalf("holdsPingAck = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
 
 // --- a call that ends late --------------------------------------------------
