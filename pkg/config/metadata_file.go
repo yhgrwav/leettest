@@ -198,6 +198,13 @@ func readMetadataFile(path string) (value, reason string) {
 	case strings.ContainsAny(text, "\r\n"):
 		return "", "has a line break inside the value (one at the end is cut)"
 	case !printableASCII(text):
+		// A leading UTF-8 BOM is the one non-ASCII start an editor writes by
+		// default; name it so the user knows what to remove. The value is a
+		// secret: it is refused, never trimmed.
+		if strings.HasPrefix(text, string(byteOrderMark)) {
+			return "", "has a UTF-8 byte order mark at the start; remove it (only printable ASCII %x20-%x7E is allowed)"
+		}
+
 		return "", "has a byte outside printable ASCII (%x20-%x7E)"
 	}
 
