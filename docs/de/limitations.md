@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/ru/limitations.md](../ru/limitations.md) bei 46c2f53, 2026-11-17. Bei Abweichungen gilt die
+> Übersetzt aus [docs/ru/limitations.md](../ru/limitations.md) bei a31b22b, 2026-11-17. Bei Abweichungen gilt die
 > russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/limitations.md).

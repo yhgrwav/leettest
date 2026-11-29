@@ -2,7 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/ru/limitations.md](../ru/limitations.md)，对应 46c2f53，2026-11-17。如有出入，以俄文版为准。
+> 译自 [docs/ru/limitations.md](../ru/limitations.md)，对应 a31b22b，2026-11-17。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/limitations.md)。
 
 LeetTest 只看得到客户端一侧：发出负载的机器和进程（下文称“生成器”），以及返回的结果。目标服务的资源它既
