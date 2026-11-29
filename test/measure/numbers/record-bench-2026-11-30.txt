@@ -1,0 +1,15 @@
+building the pkg/metrics test binary (linux/amd64)
+image debian:stable-slim, container --cpus 1, GOMAXPROCS=1, benchtime 2s, count 3
+docker server 29.8.0
+
+goos: linux
+goarch: amd64
+pkg: github.com/yhgrwav/leettest/pkg/metrics
+cpu: AMD Ryzen 9 5900X 12-Core Processor            
+BenchmarkLatenciesRecord         	324021540	         7.359 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLatenciesRecord         	328830012	         7.371 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLatenciesRecord         	326538013	         7.423 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLatenciesRecordParallel 	236647186	        10.80 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLatenciesRecordParallel 	226216382	        10.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLatenciesRecordParallel 	233866450	        10.27 ns/op	       0 B/op	       0 allocs/op
+PASS

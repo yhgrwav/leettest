@@ -1,0 +1,284 @@
+# compare-perf plan
+
+rows [1], tools leettest,ghz,k6, runs 3, duration 20s, tool cores 1, stand cores 4
+images: debian:stable-slim (stand, leettest, ghz), golang:1.27.1 (build ghz v0.121.0), grafana/k6:2.3.0 (k6)
+row 1 ladder (24 steps, x1.25, at most 200000): [1000 1250 1550 1950 2450 3050 3800 4750 5950 7450 9300 11650 14550 18200 22750 28400 35550 44400 55500 69400 86750 108400 135550 169400]
+row 1 order: step by step, all tools at each rate (runs go round the tools, the order shifted), a tool that does not hold a step drops out
+row 1 control: after the ladder the fastest tool again with 4 core(s) (GOMAXPROCS 4) from its highest held rate up to the first it does not hold, 3 run(s) each; it holds no more than with 1: row 1 is the stand's limit and the table says so; folders row1-<tool>-c4-<rate>-<run>
+held: the first 2s of every run (from the first arrival at the stand) and its last whole second are skipped for all tools, the arrivals in the head printed; a run holds with at least 99.9% of the planned calls of the window between them at the stand in it, and no second of it under 99% of the rate
+a tool's report that cannot be parsed is recorded in the run (result.json, raw output kept) and the row goes on; row 1's verdict reads the stand only, rows 2 and 3 mark the run "не разобран"
+every run: a sampler reads docker stats and the cgroup's cpu.stat of both containers about once a second (docker exec runs a short process inside the container, counted in its CPU) and the VM's load before and after; Resource marks: "stand at its cores" when the stand used 90% or more of its CPU limit in any sampled second, "tool throttled" when the tool's container was throttled in 10% or more of the cgroup's periods, "host busy" when the Docker VM's one-minute load average before or after the run was above its CPU count; the thresholds are hypotheses. A marked run stays in the table. The files are in the run's folder (docker-stats.csv, cgroup-cpu.csv, host.csv).
+row 2: 1000 rps; row 3: 500 rps, stand delay 20ms
+tool call timeout 5s; every tool: one container, --cpus=1, GOMAXPROCS=1, the stand's address as an IP
+connections: leettest 1, ghz 1, k6 one per virtual user (100); in flight: leettest -max-in-flight = ceil(rate × 5.1) + 2 (its start check, not reached against a stand that answers at once), ghz -c 50, k6 100 virtual users
+
+stand:
+  docker run -d --name leetperf-stand-N --network leetperf-net --cpus=4 -v <out>/bin:/perf:ro -v <out>/runs/<run>:/data debian:stable-slim /perf/stand -addr 0.0.0.0:50051 -delay 0s -arrivals /data/arrivals.txt
+
+leettest:
+  docker run --rm --name leetperf-leettest-N --network leetperf-net --cpus=1 -e GOMAXPROCS=1 -v <out>/bin:/perf:ro -v <out>/runs/<run>:/data debian:stable-slim /perf/leettest -c /data/leettest.yaml -output json -max-in-flight 5102
+  percentiles: HDR histogram, 3 significant digits; latency counted from the scheduled send time
+  /data/leettest.yaml:
+    app:
+      target:
+        ip: <stand-ip>
+        port: 50051
+      tls: false
+      connections: 1
+    
+    load:
+      calls:
+        - method: grpc.health.v1.Health/Check
+          rps: 1000
+          duration: 20s
+          timeout: 5s
+ghz:
+  docker run --rm --name leetperf-ghz-N --network leetperf-net --cpus=1 -e GOMAXPROCS=1 -v <out>/bin:/perf:ro -v <out>/runs/<run>:/data debian:stable-slim /perf/ghz --insecure --call grpc.health.v1.Health/Check -d {} --rps 1000 -z 20s -t 5s --duration-stop wait --connections 1 -c 50 --async -O json -o /data/ghz.json <stand-ip>:50051
+  percentiles: nearest rank over the exact latencies of successful calls; counted from the send
+
+k6:
+  docker run --rm --name leetperf-k6-N --network leetperf-net --cpus=1 -e GOMAXPROCS=1 -e K6_NO_USAGE_REPORT=true -v <out>/bin:/perf:ro -v <out>/runs/<run>:/data grafana/k6:2.3.0 run --quiet --no-color /data/k6.js
+  percentiles: exact values, linear interpolation between neighbours; counted from the invoke
+  /data/k6.js:
+    import grpc from 'k6/net/grpc';
+    import { Counter } from 'k6/metrics';
+    
+    const client = new grpc.Client();
+    const errors = new Counter('perf_errors');
+    
+    export const options = {
+      scenarios: {
+        open: {
+          executor: 'constant-arrival-rate',
+          rate: 1000,
+          timeUnit: '1s',
+          duration: '20s',
+          preAllocatedVUs: 100,
+          maxVUs: 100,
+        },
+      },
+      summaryTrendStats: ['count', 'min', 'p(50)', 'p(90)', 'p(95)', 'p(99)', 'max'],
+    };
+    
+    export default function () {
+      if (__ITER === 0) {
+        client.connect('<stand-ip>:50051', { plaintext: true, reflect: true, timeout: '5s' });
+      }
+      const res = client.invoke('grpc.health.v1.Health/Check', {}, { timeout: '5s' });
+      if (!res || res.status !== grpc.StatusOK) {
+        errors.add(1);
+      }
+    }
+    
+    export function handleSummary(data) {
+      return { '/data/k6-summary.json': JSON.stringify(data) };
+    }
+free cores needed: 4 (a tool) + 4 (the stand) + the harness, Docker and the host
+runs at most: row 1 288 (each tool stops at its first point that does not hold; the control, if any, is in it), rows 2 and 3 9 each; 288 runs at an assumed 35s each is at most 2h48m0s
+row1 leettest c1   1000 rps run 1: held true, arrived 17001 of 17000 in the window (2003 arrivals in the skipped head), lowest second 999, tool says sent 20000 failed 0 invalid
+row1 ghz      c1   1000 rps run 1: held true, arrived 17000 of 17000 in the window (2005 arrivals in the skipped head), lowest second 999, tool says sent 19996 failed 0 
+row1 k6       c1   1000 rps run 1: held true, arrived 17000 of 17000 in the window (2010 arrivals in the skipped head), lowest second 999, tool says sent 19996 failed 0 dropped 5 iterations (not started)
+row1 ghz      c1   1000 rps run 2: held true, arrived 17000 of 17000 in the window (2004 arrivals in the skipped head), lowest second 999, tool says sent 19996 failed 0 
+row1 k6       c1   1000 rps run 2: held true, arrived 17001 of 17000 in the window (2009 arrivals in the skipped head), lowest second 999, tool says sent 19995 failed 0 dropped 6 iterations (not started)
+row1 leettest c1   1000 rps run 2: held true, arrived 17000 of 17000 in the window (2003 arrivals in the skipped head), lowest second 999, tool says sent 20000 failed 0 invalid
+row1 k6       c1   1000 rps run 3: held true, arrived 17000 of 17000 in the window (2014 arrivals in the skipped head), lowest second 999, tool says sent 19998 failed 0 dropped 3 iterations (not started)
+row1 leettest c1   1000 rps run 3: held true, arrived 17000 of 17000 in the window (2003 arrivals in the skipped head), lowest second 1000, tool says sent 20000 failed 0 invalid
+row1 ghz      c1   1000 rps run 3: held true, arrived 17000 of 17000 in the window (2019 arrivals in the skipped head), lowest second 1000, tool says sent 19996 failed 0 
+row1 ghz      c1   1250 rps run 1: held true, arrived 21248 of 21250 in the window (2507 arrivals in the skipped head), lowest second 1248, tool says sent 25002 failed 0 
+row1 k6       c1   1250 rps run 1: held true, arrived 21250 of 21250 in the window (2490 arrivals in the skipped head), lowest second 1249, tool says sent 24975 failed 0 dropped 27 iterations (not started)
+row1 leettest c1   1250 rps run 1: held true, arrived 21251 of 21250 in the window (2503 arrivals in the skipped head), lowest second 1249, tool says sent 25000 failed 0 invalid
+row1 k6       c1   1250 rps run 2: held true, arrived 21250 of 21250 in the window (2481 arrivals in the skipped head), lowest second 1248, tool says sent 24966 failed 0 dropped 36 iterations (not started)
+row1 leettest c1   1250 rps run 2: held true, arrived 21249 of 21250 in the window (2504 arrivals in the skipped head), lowest second 1249, tool says sent 25000 failed 0 invalid
+row1 ghz      c1   1250 rps run 2: held true, arrived 21251 of 21250 in the window (2505 arrivals in the skipped head), lowest second 1249, tool says sent 24994 failed 0 
+row1 leettest c1   1250 rps run 3: held true, arrived 21251 of 21250 in the window (2503 arrivals in the skipped head), lowest second 1249, tool says sent 25000 failed 0 invalid
+row1 ghz      c1   1250 rps run 3: held true, arrived 21249 of 21250 in the window (2505 arrivals in the skipped head), lowest second 1249, tool says sent 24993 failed 0 
+row1 k6       c1   1250 rps run 3: held true, arrived 21250 of 21250 in the window (2488 arrivals in the skipped head), lowest second 1248, tool says sent 24975 failed 0 dropped 27 iterations (not started)
+row1 k6       c1   1550 rps run 1: held true, arrived 26349 of 26350 in the window (3044 arrivals in the skipped head), lowest second 1548, tool says sent 30919 failed 0 dropped 81 iterations (not started)
+row1 leettest c1   1550 rps run 1: held true, arrived 26349 of 26350 in the window (3105 arrivals in the skipped head), lowest second 1549, tool says sent 31000 failed 0 invalid
+row1 ghz      c1   1550 rps run 1: held true, arrived 26351 of 26350 in the window (3106 arrivals in the skipped head), lowest second 1548, tool says sent 30993 failed 0 
+row1 leettest c1   1550 rps run 2: held true, arrived 26350 of 26350 in the window (3104 arrivals in the skipped head), lowest second 1548, tool says sent 31000 failed 0 invalid
+row1 ghz      c1   1550 rps run 2: held true, arrived 26351 of 26350 in the window (3107 arrivals in the skipped head), lowest second 1549, tool says sent 30993 failed 0 
+row1 k6       c1   1550 rps run 2: held true, arrived 26352 of 26350 in the window (3053 arrivals in the skipped head), lowest second 1548, tool says sent 30926 failed 0 dropped 75 iterations (not started)
+row1 ghz      c1   1550 rps run 3: held true, arrived 26349 of 26350 in the window (3107 arrivals in the skipped head), lowest second 1548, tool says sent 30994 failed 0 
+row1 k6       c1   1550 rps run 3: held true, arrived 26348 of 26350 in the window (3039 arrivals in the skipped head), lowest second 1548, tool says sent 30912 failed 0 dropped 89 iterations (not started)
+row1 leettest c1   1550 rps run 3: held true, arrived 26349 of 26350 in the window (3105 arrivals in the skipped head), lowest second 1549, tool says sent 31000 failed 0 invalid
+row1 leettest c1   1950 rps run 1: held true, arrived 33148 of 33150 in the window (3902 arrivals in the skipped head), lowest second 1948, tool says sent 39000 failed 0 invalid
+row1 ghz      c1   1950 rps run 1: held true, arrived 33150 of 33150 in the window (3911 arrivals in the skipped head), lowest second 1948, tool says sent 38996 failed 0 
+row1 k6       c1   1950 rps run 1: held true, arrived 33148 of 33150 in the window (3915 arrivals in the skipped head), lowest second 1948, tool says sent 38815 failed 0 dropped 186 iterations (not started)
+row1 ghz      c1   1950 rps run 2: held true, arrived 33150 of 33150 in the window (3909 arrivals in the skipped head), lowest second 1948, tool says sent 38994 failed 0 
+row1 k6       c1   1950 rps run 2: held true, arrived 33148 of 33150 in the window (3788 arrivals in the skipped head), lowest second 1948, tool says sent 38835 failed 0 dropped 166 iterations (not started)
+row1 leettest c1   1950 rps run 2: held true, arrived 33148 of 33150 in the window (3902 arrivals in the skipped head), lowest second 1948, tool says sent 39000 failed 0 invalid
+row1 k6       c1   1950 rps run 3: held true, arrived 33151 of 33150 in the window (3928 arrivals in the skipped head), lowest second 1948, tool says sent 38821 failed 0 dropped 181 iterations (not started)
+row1 leettest c1   1950 rps run 3: held true, arrived 33148 of 33150 in the window (3902 arrivals in the skipped head), lowest second 1948, tool says sent 39000 failed 0 invalid
+row1 ghz      c1   1950 rps run 3: held true, arrived 33150 of 33150 in the window (3911 arrivals in the skipped head), lowest second 1948, tool says sent 38992 failed 0 
+row1 ghz      c1   2450 rps run 1: held true, arrived 41650 of 41650 in the window (4914 arrivals in the skipped head), lowest second 2450, tool says sent 48991 failed 0 
+row1 k6       c1   2450 rps run 1: held true, arrived 41650 of 41650 in the window (4923 arrivals in the skipped head), lowest second 2448, tool says sent 48755 failed 0 dropped 246 iterations (not started)
+row1 leettest c1   2450 rps run 1: held true, arrived 41650 of 41650 in the window (4903 arrivals in the skipped head), lowest second 2448, tool says sent 49000 failed 0 invalid
+row1 k6       c1   2450 rps run 2: held true, arrived 41650 of 41650 in the window (4917 arrivals in the skipped head), lowest second 2448, tool says sent 48723 failed 0 dropped 278 iterations (not started)
+row1 leettest c1   2450 rps run 2: held true, arrived 41650 of 41650 in the window (4903 arrivals in the skipped head), lowest second 2450, tool says sent 49000 failed 0 invalid
+row1 ghz      c1   2450 rps run 2: held true, arrived 41650 of 41650 in the window (4915 arrivals in the skipped head), lowest second 2450, tool says sent 48990 failed 0 
+row1 leettest c1   2450 rps run 3: held true, arrived 41650 of 41650 in the window (4904 arrivals in the skipped head), lowest second 2449, tool says sent 49000 failed 0 invalid
+row1 ghz      c1   2450 rps run 3: held true, arrived 41650 of 41650 in the window (4916 arrivals in the skipped head), lowest second 2448, tool says sent 48991 failed 0 
+row1 k6       c1   2450 rps run 3: held true, arrived 41650 of 41650 in the window (4896 arrivals in the skipped head), lowest second 2450, tool says sent 48744 failed 0 dropped 257 iterations (not started)
+row1 k6       c1   3050 rps run 1: held true, arrived 51850 of 51850 in the window (6107 arrivals in the skipped head), lowest second 3050, tool says sent 60665 failed 0 dropped 336 iterations (not started)
+row1 leettest c1   3050 rps run 1: held true, arrived 51850 of 51850 in the window (6104 arrivals in the skipped head), lowest second 3049, tool says sent 61000 failed 0 invalid
+row1 ghz      c1   3050 rps run 1: held true, arrived 51850 of 51850 in the window (6118 arrivals in the skipped head), lowest second 3049, tool says sent 60988 failed 0 
+row1 leettest c1   3050 rps run 2: held true, arrived 51850 of 51850 in the window (6104 arrivals in the skipped head), lowest second 3049, tool says sent 61000 failed 0 invalid
+row1 ghz      c1   3050 rps run 2: held true, arrived 51851 of 51850 in the window (6123 arrivals in the skipped head), lowest second 3049, tool says sent 60988 failed 0 
+row1 k6       c1   3050 rps run 2: held true, arrived 51850 of 51850 in the window (6078 arrivals in the skipped head), lowest second 3050, tool says sent 60733 failed 0 dropped 268 iterations (not started)
+row1 ghz      c1   3050 rps run 3: held true, arrived 51850 of 51850 in the window (6119 arrivals in the skipped head), lowest second 3049, tool says sent 60994 failed 0 
+row1 k6       c1   3050 rps run 3: held true, arrived 51850 of 51850 in the window (6085 arrivals in the skipped head), lowest second 3047, tool says sent 60615 failed 0 dropped 386 iterations (not started)
+row1 leettest c1   3050 rps run 3: held true, arrived 51850 of 51850 in the window (6103 arrivals in the skipped head), lowest second 3049, tool says sent 61000 failed 0 invalid
+row1 leettest c1   3800 rps run 1: held true, arrived 64600 of 64600 in the window (7605 arrivals in the skipped head), lowest second 3799, tool says sent 76000 failed 0 invalid
+row1 ghz      c1   3800 rps run 1: held true, arrived 64600 of 64600 in the window (7629 arrivals in the skipped head), lowest second 3799, tool says sent 75987 failed 0 
+row1 k6       c1   3800 rps run 1: held true, arrived 64600 of 64600 in the window (7604 arrivals in the skipped head), lowest second 3796, tool says sent 75473 failed 0 dropped 528 iterations (not started)
+row1 ghz      c1   3800 rps run 2: held true, arrived 64600 of 64600 in the window (7630 arrivals in the skipped head), lowest second 3799, tool says sent 75993 failed 0 
+row1 k6       c1   3800 rps run 2: held true, arrived 64601 of 64600 in the window (7629 arrivals in the skipped head), lowest second 3799, tool says sent 75548 failed 0 dropped 453 iterations (not started)
+row1 leettest c1   3800 rps run 2: held true, arrived 64601 of 64600 in the window (7604 arrivals in the skipped head), lowest second 3799, tool says sent 76000 failed 0 invalid
+row1 k6       c1   3800 rps run 3: held true, arrived 64601 of 64600 in the window (7576 arrivals in the skipped head), lowest second 3789, tool says sent 75546 failed 0 dropped 455 iterations (not started)
+row1 leettest c1   3800 rps run 3: held true, arrived 64600 of 64600 in the window (7604 arrivals in the skipped head), lowest second 3799, tool says sent 76000 failed 0 invalid
+row1 ghz      c1   3800 rps run 3: held true, arrived 64600 of 64600 in the window (7637 arrivals in the skipped head), lowest second 3800, tool says sent 75989 failed 0 
+row1 ghz      c1   4750 rps run 1: held true, arrived 80750 of 80750 in the window (9543 arrivals in the skipped head), lowest second 4749, tool says sent 94981 failed 0 
+row1 k6       c1   4750 rps run 1: held true, arrived 80671 of 80750 in the window (9415 arrivals in the skipped head), lowest second 4716, tool says sent 94164 failed 0 dropped 837 iterations (not started)
+row1 leettest c1   4750 rps run 1: held true, arrived 80750 of 80750 in the window (9506 arrivals in the skipped head), lowest second 4749, tool says sent 95000 failed 0 invalid
+row1 k6       c1   4750 rps run 2: held true, arrived 80741 of 80750 in the window (9417 arrivals in the skipped head), lowest second 4710, tool says sent 94422 failed 0 dropped 579 iterations (not started) [tool throttled]
+row1 leettest c1   4750 rps run 2: held true, arrived 80750 of 80750 in the window (9504 arrivals in the skipped head), lowest second 4749, tool says sent 95000 failed 0 invalid
+row1 ghz      c1   4750 rps run 2: held true, arrived 80748 of 80750 in the window (9537 arrivals in the skipped head), lowest second 4748, tool says sent 94982 failed 0 
+row1 leettest c1   4750 rps run 3: held true, arrived 80750 of 80750 in the window (9503 arrivals in the skipped head), lowest second 4749, tool says sent 95000 failed 0 invalid
+row1 ghz      c1   4750 rps run 3: held true, arrived 80750 of 80750 in the window (9532 arrivals in the skipped head), lowest second 4748, tool says sent 94981 failed 0 
+row1 k6       c1   4750 rps run 3: held true, arrived 80693 of 80750 in the window (9398 arrivals in the skipped head), lowest second 4722, tool says sent 94347 failed 0 dropped 654 iterations (not started)
+row1 k6       c1   5950 rps run 1: held false, arrived 100249 of 101150 in the window (11801 arrivals in the skipped head), lowest second 5840, tool says sent 117036 failed 0 dropped 1965 iterations (not started) [tool throttled]
+row1 leettest c1   5950 rps run 1: held true, arrived 101150 of 101150 in the window (11907 arrivals in the skipped head), lowest second 5949, tool says sent 119000 failed 0 invalid
+row1 ghz      c1   5950 rps run 1: held true, arrived 101150 of 101150 in the window (12032 arrivals in the skipped head), lowest second 5941, tool says sent 118976 failed 0 
+row1 leettest c1   5950 rps run 2: held true, arrived 101150 of 101150 in the window (11905 arrivals in the skipped head), lowest second 5949, tool says sent 119000 failed 0 invalid
+row1 ghz      c1   5950 rps run 2: held true, arrived 101149 of 101150 in the window (12020 arrivals in the skipped head), lowest second 5946, tool says sent 118980 failed 0 
+row1 k6       c1   5950 rps run 2: held false, arrived 100257 of 101150 in the window (11729 arrivals in the skipped head), lowest second 5807, tool says sent 117233 failed 0 dropped 1768 iterations (not started) [tool throttled]
+row1 ghz      c1   5950 rps run 3: held true, arrived 101150 of 101150 in the window (12054 arrivals in the skipped head), lowest second 5949, tool says sent 118974 failed 0 
+row1 k6       c1   5950 rps run 3: held false, arrived 100076 of 101150 in the window (11492 arrivals in the skipped head), lowest second 5837, tool says sent 116850 failed 0 dropped 2151 iterations (not started) [tool throttled]
+row1 leettest c1   5950 rps run 3: held true, arrived 101150 of 101150 in the window (11907 arrivals in the skipped head), lowest second 5948, tool says sent 119000 failed 0 invalid
+row1 ghz      c1   7450 rps run 1: held true, arrived 126651 of 126650 in the window (15177 arrivals in the skipped head), lowest second 7442, tool says sent 148966 failed 0 
+row1 leettest c1   7450 rps run 1: held true, arrived 126650 of 126650 in the window (14909 arrivals in the skipped head), lowest second 7449, tool says sent 149000 failed 0 invalid
+row1 leettest c1   7450 rps run 2: held true, arrived 126649 of 126650 in the window (14905 arrivals in the skipped head), lowest second 7449, tool says sent 149000 failed 0 invalid
+row1 ghz      c1   7450 rps run 2: held true, arrived 126651 of 126650 in the window (15161 arrivals in the skipped head), lowest second 7414, tool says sent 148973 failed 0  [tool throttled]
+row1 ghz      c1   7450 rps run 3: held true, arrived 126650 of 126650 in the window (15167 arrivals in the skipped head), lowest second 7441, tool says sent 148973 failed 0  [tool throttled]
+row1 leettest c1   7450 rps run 3: held true, arrived 126651 of 126650 in the window (14908 arrivals in the skipped head), lowest second 7449, tool says sent 149000 failed 0 invalid
+row1 leettest c1   9300 rps run 1: held true, arrived 158101 of 158100 in the window (18612 arrivals in the skipped head), lowest second 9297, tool says sent 186000 failed 0 invalid
+row1 ghz      c1   9300 rps run 1: held false, arrived 158101 of 158100 in the window (18923 arrivals in the skipped head), lowest second 9201, tool says sent 185968 failed 0  [tool throttled]
+row1 ghz      c1   9300 rps run 2: held true, arrived 158147 of 158100 in the window (18922 arrivals in the skipped head), lowest second 9263, tool says sent 185967 failed 0  [tool throttled]
+row1 leettest c1   9300 rps run 2: held true, arrived 158098 of 158100 in the window (18609 arrivals in the skipped head), lowest second 9298, tool says sent 186000 failed 0 invalid
+row1 leettest c1   9300 rps run 3: held true, arrived 158100 of 158100 in the window (18613 arrivals in the skipped head), lowest second 9298, tool says sent 186000 failed 0 invalid
+row1 ghz      c1   9300 rps run 3: held true, arrived 158099 of 158100 in the window (18829 arrivals in the skipped head), lowest second 9231, tool says sent 185968 failed 0  [tool throttled]
+row1 ghz      c1  11650 rps run 1: held false, arrived 198215 of 198050 in the window (23538 arrivals in the skipped head), lowest second 11533, tool says sent 232937 failed 0  [tool throttled]
+row1 leettest c1  11650 rps run 1: held true, arrived 198050 of 198050 in the window (23323 arrivals in the skipped head), lowest second 11647, tool says sent 233000 failed 0 invalid
+row1 leettest c1  11650 rps run 2: held true, arrived 198051 of 198050 in the window (23317 arrivals in the skipped head), lowest second 11647, tool says sent 233000 failed 0 invalid
+row1 ghz      c1  11650 rps run 2: held false, arrived 198053 of 198050 in the window (23514 arrivals in the skipped head), lowest second 11498, tool says sent 232937 failed 0  [tool throttled]
+row1 ghz      c1  11650 rps run 3: held false, arrived 198195 of 198050 in the window (23556 arrivals in the skipped head), lowest second 11484, tool says sent 232958 failed 0  [tool throttled]
+row1 leettest c1  11650 rps run 3: held true, arrived 198049 of 198050 in the window (23320 arrivals in the skipped head), lowest second 11648, tool says sent 233000 failed 0 invalid
+row1 leettest c1  14550 rps run 1: held true, arrived 247349 of 247350 in the window (29119 arrivals in the skipped head), lowest second 14546, tool says sent 291000 failed 0 invalid
+row1 leettest c1  14550 rps run 2: held true, arrived 247348 of 247350 in the window (29121 arrivals in the skipped head), lowest second 14547, tool says sent 291000 failed 0 invalid [tool throttled]
+row1 leettest c1  14550 rps run 3: held true, arrived 247349 of 247350 in the window (29120 arrivals in the skipped head), lowest second 14547, tool says sent 291000 failed 0 complete
+row1 leettest c1  18200 rps run 1: held true, arrived 309404 of 309400 in the window (36445 arrivals in the skipped head), lowest second 18198, tool says sent 364000 failed 0 invalid
+row1 leettest c1  18200 rps run 2: held true, arrived 309399 of 309400 in the window (36433 arrivals in the skipped head), lowest second 18193, tool says sent 364000 failed 0 invalid
+row1 leettest c1  18200 rps run 3: held true, arrived 309398 of 309400 in the window (36448 arrivals in the skipped head), lowest second 18197, tool says sent 364000 failed 0 invalid [tool throttled]
+row1 leettest c1  22750 rps run 1: held true, arrived 386754 of 386750 in the window (45528 arrivals in the skipped head), lowest second 22745, tool says sent 455000 failed 0 invalid [tool throttled]
+row1 leettest c1  22750 rps run 2: held true, arrived 386748 of 386750 in the window (45549 arrivals in the skipped head), lowest second 22726, tool says sent 455000 failed 0 invalid [tool throttled]
+row1 leettest c1  22750 rps run 3: held true, arrived 386738 of 386750 in the window (45559 arrivals in the skipped head), lowest second 22739, tool says sent 455000 failed 0 invalid [tool throttled]
+row1 leettest c1  28400 rps run 1: held true, arrived 482751 of 482800 in the window (56909 arrivals in the skipped head), lowest second 28338, tool says sent 568000 failed 0 invalid [tool throttled]
+row1 leettest c1  28400 rps run 2: held true, arrived 482803 of 482800 in the window (56989 arrivals in the skipped head), lowest second 28314, tool says sent 568000 failed 0 invalid [tool throttled]
+row1 leettest c1  28400 rps run 3: held true, arrived 482798 of 482800 in the window (56855 arrivals in the skipped head), lowest second 28329, tool says sent 568000 failed 0 invalid [tool throttled]
+row1 leettest c1  35550 rps run 1: held true, arrived 604359 of 604350 in the window (71154 arrivals in the skipped head), lowest second 35539, tool says sent 711000 failed 0 invalid [tool throttled]
+row1 leettest c1  35550 rps run 2: held true, arrived 604382 of 604350 in the window (71147 arrivals in the skipped head), lowest second 35540, tool says sent 711000 failed 0 invalid [tool throttled]
+row1 leettest c1  35550 rps run 3: held true, arrived 604351 of 604350 in the window (71178 arrivals in the skipped head), lowest second 35542, tool says sent 711000 failed 0 invalid [tool throttled]
+row1 leettest c1  44400 rps run 1: held false, arrived 111424 of 754800 in the window (41554 arrivals in the skipped head), lowest second 0, tool says sent 853812 failed 750327 invalid [tool throttled]
+row1 leettest c1  44400 rps run 2: held false, arrived 37282 of 754800 in the window (40718 arrivals in the skipped head), lowest second 0, tool says sent 812057 failed 750239 invalid [tool throttled]
+row1 leettest c1  44400 rps run 3: held false, arrived 49158 of 754800 in the window (32068 arrivals in the skipped head), lowest second 0, tool says sent 834604 failed 787118 invalid [tool throttled]
+row1 leettest c4  35550 rps run 1: held true, arrived 604349 of 604350 in the window (71133 arrivals in the skipped head), lowest second 35543, tool says sent 711000 failed 0 complete
+row1 leettest c4  35550 rps run 2: held true, arrived 604351 of 604350 in the window (71154 arrivals in the skipped head), lowest second 35541, tool says sent 711000 failed 0 complete
+row1 leettest c4  35550 rps run 3: held true, arrived 604350 of 604350 in the window (71144 arrivals in the skipped head), lowest second 35545, tool says sent 711000 failed 0 complete
+row1 leettest c4  44400 rps run 1: held true, arrived 754806 of 754800 in the window (88860 arrivals in the skipped head), lowest second 44392, tool says sent 888000 failed 0 complete
+row1 leettest c4  44400 rps run 2: held true, arrived 754808 of 754800 in the window (88836 arrivals in the skipped head), lowest second 44386, tool says sent 888000 failed 0 complete
+row1 leettest c4  44400 rps run 3: held true, arrived 754796 of 754800 in the window (88867 arrivals in the skipped head), lowest second 44392, tool says sent 888000 failed 0 complete
+row1 leettest c4  55500 rps run 1: held true, arrived 943501 of 943500 in the window (111067 arrivals in the skipped head), lowest second 55493, tool says sent 1110000 failed 0 complete
+row1 leettest c4  55500 rps run 2: held true, arrived 943491 of 943500 in the window (111054 arrivals in the skipped head), lowest second 55491, tool says sent 1110000 failed 0 complete
+row1 leettest c4  55500 rps run 3: held true, arrived 943495 of 943500 in the window (111075 arrivals in the skipped head), lowest second 55491, tool says sent 1110000 failed 0 complete
+row1 leettest c4  69400 rps run 1: held true, arrived 1179802 of 1179800 in the window (138917 arrivals in the skipped head), lowest second 69364, tool says sent 1388000 failed 0 complete
+row1 leettest c4  69400 rps run 2: held true, arrived 1179810 of 1179800 in the window (138930 arrivals in the skipped head), lowest second 69385, tool says sent 1388000 failed 0 complete
+row1 leettest c4  69400 rps run 3: held true, arrived 1179802 of 1179800 in the window (138857 arrivals in the skipped head), lowest second 69366, tool says sent 1388000 failed 0 complete
+row1 leettest c4  86750 rps run 1: held true, arrived 1474748 of 1474750 in the window (173601 arrivals in the skipped head), lowest second 86331, tool says sent 1735000 failed 0 complete
+row1 leettest c4  86750 rps run 2: held true, arrived 1474743 of 1474750 in the window (173691 arrivals in the skipped head), lowest second 86697, tool says sent 1735000 failed 0 complete
+row1 leettest c4  86750 rps run 3: held true, arrived 1474743 of 1474750 in the window (173631 arrivals in the skipped head), lowest second 86590, tool says sent 1735000 failed 0 complete
+row1 leettest c4 108400 rps run 1: held false, arrived 45395 of 1842800 in the window (107803 arrivals in the skipped head), lowest second 0, tool says sent 777863 failed 660279 invalid [tool throttled]
+row1 leettest c4 108400 rps run 2: held false, arrived 42604 of 1842800 in the window (173606 arrivals in the skipped head), lowest second 0, tool says sent 727117 failed 288887 invalid [tool throttled]
+row1 leettest c4 108400 rps run 3: held false, arrived 26951 of 1842800 in the window (146596 arrivals in the skipped head), lowest second 0, tool says sent 720937 failed 131253 invalid
+
+## Row 1: rate one core holds (stand answers at once)
+
+Held: the first 2s of every run, counted from the first arrival at the stand, and its last whole second are left out for all tools; at least 99.9% of the planned calls of the window between them reach the stand in it, and the lowest second of it is at least 99% of the rate; a point holds when more than half of its 3 runs do. Run 20s each, tool container 1 core(s), stand 4 core(s). All tools climb the same steps together; connections: leettest 1, ghz 1, k6 one per virtual user (100); in flight: leettest -max-in-flight = ceil(rate × 5.1) + 2 (its start check, not reached against a stand that answers at once), ghz -c 50, k6 100 virtual users. The tools' own numbers in the tables are read from their reports; a report that could not be read is marked "не разобран", the verdict does not depend on it. Resource marks: "stand at its cores" when the stand used 90% or more of its CPU limit in any sampled second, "tool throttled" when the tool's container was throttled in 10% or more of the cgroup's periods, "host busy" when the Docker VM's one-minute load average before or after the run was above its CPU count; the thresholds are hypotheses. A marked run stays in the table. The files are in the run's folder (docker-stats.csv, cgroup-cpu.csv, host.csv).
+
+### leettest: holds 35550 rps, did not hold 44400 rps
+
+| rate | runs held | arrived / planned (window: after the skipped head, before the last second) | lowest second / rate | arrivals in the skipped head | tool says sent | tool says failed | resource marks |
+|---|---|---|---|---|---|---|---|
+| 1000 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.999–1.000] | 2003 [2003–2003] | 20000 [20000–20000] | 0 [0–0] | none |
+| 1250 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.999–0.999] | 2503 [2503–2504] | 25000 [25000–25000] | 0 [0–0] | none |
+| 1550 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.999–0.999] | 3105 [3104–3105] | 31000 [31000–31000] | 0 [0–0] | none |
+| 1950 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.999–0.999] | 3902 [3902–3902] | 39000 [39000–39000] | 0 [0–0] | none |
+| 2450 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [0.999–1.000] | 4903 [4903–4904] | 49000 [49000–49000] | 0 [0–0] | none |
+| 3050 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 6104 [6103–6104] | 61000 [61000–61000] | 0 [0–0] | none |
+| 3800 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 7604 [7604–7605] | 76000 [76000–76000] | 0 [0–0] | none |
+| 4750 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 9504 [9503–9506] | 95000 [95000–95000] | 0 [0–0] | none |
+| 5950 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 11907 [11905–11907] | 119000 [119000–119000] | 0 [0–0] | none |
+| 7450 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 14908 [14905–14909] | 149000 [149000–149000] | 0 [0–0] | none |
+| 9300 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 18612 [18609–18613] | 186000 [186000–186000] | 0 [0–0] | none |
+| 11650 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 23320 [23317–23323] | 233000 [233000–233000] | 0 [0–0] | none |
+| 14550 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 29120 [29119–29121] | 291000 [291000–291000] | 0 [0–0] | run 2: tool throttled |
+| 18200 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 36445 [36433–36448] | 364000 [364000–364000] | 0 [0–0] | run 3: tool throttled |
+| 22750 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [0.999–1.000] | 45549 [45528–45559] | 455000 [455000–455000] | 0 [0–0] | run 1: tool throttled; run 2: tool throttled; run 3: tool throttled |
+| 28400 | 3 of 3 | 1.000 [1.000–1.000] | 0.998 [0.997–0.998] | 56909 [56855–56989] | 568000 [568000–568000] | 0 [0–0] | run 1: tool throttled; run 2: tool throttled; run 3: tool throttled |
+| 35550 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 71154 [71147–71178] | 711000 [711000–711000] | 0 [0–0] | run 1: tool throttled; run 2: tool throttled; run 3: tool throttled |
+| 44400 | 0 of 3 | 0.065 [0.049–0.148] | 0.000 [0.000–0.000] | 40718 [32068–41554] | 834604 [812057–853812] | 750327 [750239–787118] | run 1: tool throttled; run 2: tool throttled; run 3: tool throttled |
+
+### ghz: holds 9300 rps, did not hold 11650 rps
+
+| rate | runs held | arrived / planned (window: after the skipped head, before the last second) | lowest second / rate | arrivals in the skipped head | tool says sent | tool says failed | resource marks |
+|---|---|---|---|---|---|---|---|
+| 1000 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.999–1.000] | 2005 [2004–2019] | 19996 [19996–19996] | 0 [0–0] | none |
+| 1250 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.998–0.999] | 2505 [2505–2507] | 24994 [24993–25002] | 0 [0–0] | none |
+| 1550 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.999–0.999] | 3107 [3106–3107] | 30993 [30993–30994] | 0 [0–0] | none |
+| 1950 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.999–0.999] | 3911 [3909–3911] | 38994 [38992–38996] | 0 [0–0] | none |
+| 2450 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [0.999–1.000] | 4915 [4914–4916] | 48991 [48990–48991] | 0 [0–0] | none |
+| 3050 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 6119 [6118–6123] | 60988 [60988–60994] | 0 [0–0] | none |
+| 3800 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 7630 [7629–7637] | 75989 [75987–75993] | 0 [0–0] | none |
+| 4750 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 9537 [9532–9543] | 94981 [94981–94982] | 0 [0–0] | none |
+| 5950 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.998–1.000] | 12032 [12020–12054] | 118976 [118974–118980] | 0 [0–0] | none |
+| 7450 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.995–0.999] | 15167 [15161–15177] | 148973 [148966–148973] | 0 [0–0] | run 2: tool throttled; run 3: tool throttled |
+| 9300 | 2 of 3 | 1.000 [1.000–1.000] | 0.993 [0.989–0.996] | 18922 [18829–18923] | 185968 [185967–185968] | 0 [0–0] | run 1: tool throttled; run 2: tool throttled; run 3: tool throttled |
+| 11650 | 0 of 3 | 1.001 [1.000–1.001] | 0.987 [0.986–0.990] | 23538 [23514–23556] | 232937 [232937–232958] | 0 [0–0] | run 1: tool throttled; run 2: tool throttled; run 3: tool throttled |
+
+### k6: holds 4750 rps, did not hold 5950 rps
+
+| rate | runs held | arrived / planned (window: after the skipped head, before the last second) | lowest second / rate | arrivals in the skipped head | tool says sent | tool says failed | resource marks |
+|---|---|---|---|---|---|---|---|
+| 1000 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.999–0.999] | 2010 [2009–2014] | 19996 [19995–19998] | 0 [0–0] | none |
+| 1250 | 3 of 3 | 1.000 [1.000–1.000] | 0.998 [0.998–0.999] | 2488 [2481–2490] | 24975 [24966–24975] | 0 [0–0] | none |
+| 1550 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.999–0.999] | 3044 [3039–3053] | 30919 [30912–30926] | 0 [0–0] | none |
+| 1950 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.999–0.999] | 3915 [3788–3928] | 38821 [38815–38835] | 0 [0–0] | none |
+| 2450 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.999–1.000] | 4917 [4896–4923] | 48744 [48723–48755] | 0 [0–0] | none |
+| 3050 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [0.999–1.000] | 6085 [6078–6107] | 60665 [60615–60733] | 0 [0–0] | none |
+| 3800 | 3 of 3 | 1.000 [1.000–1.000] | 0.999 [0.997–1.000] | 7604 [7576–7629] | 75546 [75473–75548] | 0 [0–0] | none |
+| 4750 | 3 of 3 | 0.999 [0.999–1.000] | 0.993 [0.992–0.994] | 9415 [9398–9417] | 94347 [94164–94422] | 0 [0–0] | run 2: tool throttled |
+| 5950 | 0 of 3 | 0.991 [0.989–0.991] | 0.981 [0.976–0.982] | 11729 [11492–11801] | 117036 [116850–117233] | 0 [0–0] | run 1: tool throttled; run 2: tool throttled; run 3: tool throttled |
+
+### Control: leettest with 4 core(s) instead of 1, from 35550 rps
+
+| rate | runs held | arrived / planned (window: after the skipped head, before the last second) | lowest second / rate | arrivals in the skipped head | tool says sent | tool says failed | resource marks |
+|---|---|---|---|---|---|---|---|
+| 35550 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 71144 [71133–71154] | 711000 [711000–711000] | 0 [0–0] | none |
+| 44400 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 88860 [88836–88867] | 888000 [888000–888000] | 0 [0–0] | none |
+| 55500 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [1.000–1.000] | 111067 [111054–111075] | 1110000 [1110000–1110000] | 0 [0–0] | none |
+| 69400 | 3 of 3 | 1.000 [1.000–1.000] | 1.000 [0.999–1.000] | 138917 [138857–138930] | 1388000 [1388000–1388000] | 0 [0–0] | none |
+| 86750 | 3 of 3 | 1.000 [1.000–1.000] | 0.998 [0.995–0.999] | 173631 [173601–173691] | 1735000 [1735000–1735000] | 0 [0–0] | none |
+| 108400 | 0 of 3 | 0.023 [0.015–0.025] | 0.000 [0.000–0.000] | 146596 [107803–173606] | 727117 [720937–777863] | 288887 [131253–660279] | run 1: tool throttled; run 2: tool throttled |
+
+With 4 cores leettest holds 86750 rps, more than the 35550 with 1: the stand was not the limit at the tools' numbers above.
+
