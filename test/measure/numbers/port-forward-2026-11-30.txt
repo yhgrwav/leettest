@@ -1,0 +1,11 @@
+building the stand and leettest (linux/amd64)
+stand: debian:stable-slim, 4 cores, answers immediately; generators: 4 cores each, one connection
+rate 1000, 20s per run, warmup 5s, 3 repeats, published port 50051
+docker server 29.8.0
+
+network1   p99     0.627 ms   outcome complete (exit 0)
+forward1   p99     1.766 ms   outcome complete (exit 0)
+forward2   p99     1.812 ms   outcome complete (exit 0)
+network2   p99     0.626 ms   outcome complete (exit 0)
+network3   p99     0.628 ms   outcome complete (exit 0)
+forward3   p99     1.751 ms   outcome complete (exit 0)

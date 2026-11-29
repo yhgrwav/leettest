@@ -1,0 +1,42 @@
+# The 0.1% bucket error promised in docs/ru/reference.md («Пределы: pass») and
+# docs/ru/report.md («Поля JSON»): the guard, its worst observed error, and the
+# mutation that shows the guard checks something.
+#
+# Guard: TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent,
+# pkg/metrics/bound_test.go. One measured value on every bucket edge of the run
+# histogram (3 significant figures, 1ns to 1h), p99 read from both the Snapshot
+# and the Buffer: the reported value must be at most 1/1024 above the true one,
+# the pass bound at most 1/1024 below the reported value. 1/1024 = 0.0977%,
+# under the promised 0.1%. The bottom of a bucket is the worst case.
+#
+# Run from the repository root:
+#
+#   go test -count=1 -run TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent -v ./pkg/metrics
+#
+# 2026-11-30, AMD Ryzen 9 5900X (12 cores / 24 logical), Windows 11 Pro,
+# go1.27.1 windows/amd64. The check is arithmetic on bucket edges, not a timing:
+# the host and its load do not move it.
+
+=== RUN   TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent
+    bound_test.go:212: 67 bucket edges, both read paths: the value is at worst 0.0977% above the true one, the pass bound 0.0976% below the value; the docs promise 0.1%
+--- PASS: TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent (0.06s)
+PASS
+ok  	github.com/yhgrwav/leettest/pkg/metrics	0.414s
+
+# Mutation: significantFigures 3 -> 2 in pkg/metrics/latencies.go, the histogram
+# the run records into; nothing else changed. 194 of the checks fail and the
+# worst error becomes 0.7812% = 1/128, the coarser bucket. First lines and tail:
+
+--- FAIL: TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent (0.01s)
+    bound_test.go:201: buffer: one value 1.023µs: p99 = 1.023µs, pass bound 1.02µs — more than 1/1024 (0.1%) below it
+    bound_test.go:201: snapshot: one value 1.023µs: p99 = 1.023µs, pass bound 1.02µs — more than 1/1024 (0.1%) below it
+    bound_test.go:201: snapshot: one value 2.047µs: p99 = 2.047µs, pass bound 2.04µs — more than 1/1024 (0.1%) below it
+    bound_test.go:201: buffer: one value 2.047µs: p99 = 2.047µs, pass bound 2.04µs — more than 1/1024 (0.1%) below it
+    bound_test.go:198: snapshot: one value 2.048µs: p99 = 2.063µs, 15ns above it — more than 1/1024 (0.1%)
+    ...
+    bound_test.go:212: 67 bucket edges, both read paths: the value is at worst 0.7812% above the true one, the pass bound 0.7752% below the value; the docs promise 0.1%
+FAIL
+FAIL	github.com/yhgrwav/leettest/pkg/metrics	0.360s
+
+# Reverted (significantFigures back to 3, pkg/metrics/latencies.go unchanged in
+# the commit): green again, the output above.

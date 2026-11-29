@@ -158,6 +158,60 @@ func TestMergeKeepsTheSmallestAndLargestThreshold(t *testing.T) {
 	}
 }
 
+// Ground: boundary — the docs promise a percentile at most 0.1% above the
+// true value and a pass bound at most 0.1% below it (reference.md «Пределы»,
+// report.md «Поля JSON»). Three significant figures make a bucket at most
+// 1/1024 of its bottom wide, and 1/1024 < 0.1%; the worst case is a value
+// exactly on a bucket's bottom. Checked on every bucket of the run histogram,
+// bottom and top, on both read paths. A coarser histogram (fewer figures) or a
+// percentile that reads another edge turns this red.
+func TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent(t *testing.T) {
+	// The flat width-one range is exact; a few of its values, then both edges
+	// of every doubling bucket up to the hour. The bottom is the worst case:
+	// the reported top of its sub-bucket is a full sub-bucket width above it.
+	// The last bucket's top is past the hour, so the largest value the
+	// histogram keeps stands in for it.
+	values := []time.Duration{0, 1, 2, 1023, 2047}
+	for idx := 2 * subBucketHalfCount; lowestValueAt(idx) <= highestTrackableNanos; idx += subBucketHalfCount {
+		bottom := lowestValueAt(idx)
+		top := min(bottom+subBucketHalfCount*subBucketWidthAt(idx)-1, highestTrackableNanos)
+		values = append(values, time.Duration(bottom), time.Duration(top))
+	}
+
+	// The worst error seen, logged for the record the docs cite; the checks
+	// below stay in integers.
+	var worstOver, worstUnder float64
+
+	for _, v := range values {
+		l := NewLatencies()
+		l.Record(v)
+
+		snap, buf := bothPercentiles(t, l)
+		for name, q := range map[string]Quantile{"snapshot": snap, "buffer": buf} {
+			if !q.Defined || !q.Exact {
+				t.Fatalf("%s: one measured value %v: p99 = %+v, want an exact defined percentile", name, v, q)
+			}
+			if q.Value < v {
+				t.Errorf("%s: one value %v: p99 = %v, below the value itself", name, v, q.Value)
+			}
+			if over := q.Value - v; 1024*over > v {
+				t.Errorf("%s: one value %v: p99 = %v, %v above it — more than 1/1024 (0.1%%)", name, v, q.Value, over)
+			}
+			if under := q.Value - q.Low; 1024*under > q.Value {
+				t.Errorf("%s: one value %v: p99 = %v, pass bound %v — more than 1/1024 (0.1%%) below it", name, v, q.Value, q.Low)
+			}
+			if v > 0 {
+				worstOver = max(worstOver, 100*float64(q.Value-v)/float64(v))
+			}
+			if q.Value > 0 {
+				worstUnder = max(worstUnder, 100*float64(q.Value-q.Low)/float64(q.Value))
+			}
+		}
+	}
+
+	t.Logf("%d bucket edges, both read paths: the value is at worst %.4f%% above the true one, the pass bound %.4f%% below the value; the docs promise 0.1%%", len(values), worstOver, worstUnder)
+}
+
 // Ground: contract — the bucket edges computed here are the library's own: a
 // histogram holding one value reports its bucket's bottom as Min and its top
 // as Max. Checked from 1ns to the hour at every figure count a histogram here
