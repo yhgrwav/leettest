@@ -338,15 +338,21 @@ func (b Breakpoint) validate() error {
 	return fmt.Errorf("%w: breakpoint.%s: %w", ErrBreakpoint, key, err)
 }
 
-// windowCalls is the calls rps sends in window, rounded down: whole seconds
-// first, so the product cannot overflow for a window of any length.
+// windowCalls is the calls rps sends in window, rounded down. A product that
+// would overflow int64 saturates at MaxInt64/2 instead: the count only feeds an
+// "enough calls for a percentile" check, where any huge value passes. Whole
+// seconds are counted first, then the sub-second remainder, each guarded.
 func windowCalls(rps int64, window time.Duration) int64 {
 	secs := int64(window / time.Second)
 	if secs > 0 && rps > math.MaxInt64/secs/2 {
 		return math.MaxInt64 / 2
 	}
+	frac := int64(window % time.Second)
+	if frac > 0 && rps > math.MaxInt64/frac {
+		return math.MaxInt64 / 2
+	}
 
-	return rps*secs + rps*int64(window%time.Second)/int64(time.Second)
+	return rps*secs + rps*frac/int64(time.Second)
 }
 
 // validateSearch refuses what a search cannot run with: more than one call,
