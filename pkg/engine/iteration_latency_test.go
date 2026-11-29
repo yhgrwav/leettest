@@ -140,6 +140,9 @@ func TestIterationLatency_ANotSentLaterStepIsClampedToItsEnd(t *testing.T) {
 	if n := snap.CountAtOrAbove(25 * ms); n != 1 {
 		t.Errorf("%d observations at or above 25ms; want 1: the bound is the moment the step gave up", n)
 	}
+	if n := snap.CountAtOrAbove(26 * ms); n != 0 {
+		t.Errorf("%d observations at or above 26ms; want 0: the bound is the 25ms end, not the end plus a margin", n)
+	}
 }
 
 // Ground: contract — an early DEADLINE_EXCEEDED from the target on the last step is the target's
@@ -233,6 +236,9 @@ func TestIterationLatency_ANotSentLaterStepWithNoDeadlineIsBoundedByItsEnd(t *te
 	if n := snap.CountAtOrAbove(40 * ms); n != 1 {
 		t.Errorf("%d observations at or above 40ms; want 1: the bound is the 40ms end", n)
 	}
+	if n := snap.CountAtOrAbove(41 * ms); n != 0 {
+		t.Errorf("%d observations at or above 41ms; want 0: the bound is the 40ms end, not the end plus a margin", n)
+	}
 }
 
 // Ground: contract — a warm-up iteration is out of the measured numbers entirely, a not-sent
@@ -312,5 +318,43 @@ func TestIterationResult_CarriesTheLastStepsSend(t *testing.T) {
 	}
 	if !got.answeredEarly() {
 		t.Error("iteration answeredEarly = false; want true: the last step's own budget decides")
+	}
+}
+
+// Ground: contract — early is budgeted from the LAST step's send, not the tick, at the report
+// level: step 2 went out at tick+990ms with its own 1s budget and the target's DEADLINE_EXCEEDED
+// at tick+1840ms is 85% of that budget (early), but 92.5% from the tick (late if budgeted from
+// step 1). The iteration is measured at 1840ms, not censored at the 1990ms deadline.
+func TestIterationLatency_EarlyIsBudgetedFromTheLastStepsSendNotTheTick(t *testing.T) {
+	start := time.Now()
+	ms := time.Millisecond
+	tick := start
+
+	first := Request{ScheduledAt: tick, scenario: &Call{Method: "a/One", Scenario: "flow"}}
+	one := Result{
+		Method: "a/One", ScheduledAt: tick, BegunAt: tick, Deadline: tick.Add(time.Second),
+		Outcome: Outcome{Category: CategorySuccess, SentAt: tick, DoneAt: tick.Add(990 * ms)},
+	}
+	last := Result{
+		Method: "a/Two", ScheduledAt: tick.Add(990 * ms), Deadline: tick.Add(1990 * ms),
+		Outcome: Outcome{
+			Category: CategoryTimeout, CodeFromTarget: true, Code: "DeadlineExceeded",
+			SentAt: tick.Add(990 * ms), DoneAt: tick.Add(1840 * ms),
+		},
+	}
+
+	stats := iterStats(t, []Result{iterationResult(first, one, last, 1)}, start, 0)
+	sc := scenarioOf(t, stats.Report(), "flow")
+	if sc.Latencies != 1 || sc.Censored != 0 {
+		t.Errorf("observations %d, censored %d; want 1 and 0: the early answer is measured from the last step's send", sc.Latencies, sc.Censored)
+	}
+	if !sc.P99.Defined || !sc.P99.Exact {
+		t.Errorf("p99 %+v; want defined and exact", sc.P99)
+	}
+	if sc.P99.Floor() > 1840*ms {
+		t.Errorf("p99 floor %v; want at most the 1840ms the iteration took", sc.P99.Floor())
+	}
+	if n := stats.scenarios["flow"].latency.Snapshot().CountAtOrAbove(1990 * ms); n != 0 {
+		t.Errorf("%d observations at or above the 1990ms deadline; want 0: measured, not a bound at the deadline", n)
 	}
 }
