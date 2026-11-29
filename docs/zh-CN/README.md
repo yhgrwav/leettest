@@ -541,7 +541,7 @@ Prometheus 把它和服务自身的指标放在一起抓取。没有默认地址
 
 ## 支持项目
 
-USDT (TRC20)：`TGi6i9DgBHQV6RNzVSMQmgamGrYh5RdZYH`
+[地址和二维码](../support.md)。
 
 ## 许可证
 

@@ -636,7 +636,7 @@ KI-Agenten, und für den Agenten [AGENTS.md](../../AGENTS.md). Das CLA ist eine 
 
 ## Projekt unterstützen
 
-USDT (TRC20): `TGi6i9DgBHQV6RNzVSMQmgamGrYh5RdZYH`
+[Adresse und QR-Code](../support.md).
 
 ## Lizenz
 
