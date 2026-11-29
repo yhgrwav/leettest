@@ -38,6 +38,12 @@ or cannot. Here is which.
   not like a close. The cure is `app.idle_timeout` (not released yet) below the idle limit on
   their path; the report counts the closes the client saw (the `closed with no call on it:`
   line), and a silently forgotten connection is not among them.
+- **A rare wrong close cause.** If `app.idle_timeout` (not released yet) closes an idle connection
+  and the first call on the new one dies before its headers go out — for example, the deadline
+  expires while dialing — then the target's later close of the connection (a GOAWAY with no open
+  calls) can land in the `closed with no call on it:` line as closed by our timer, although the
+  target closed it. The case is rare: latency and the verdict do not move, only the close cause
+  lies.
 - **The network between the generator and the target.** Everything between them goes into the
   latency and looks like the target's time. The tool does not know the network delay separately and
   gives no verdict on it. On our stand at 1000 RPS, through Docker Desktop port forwarding p99 was
