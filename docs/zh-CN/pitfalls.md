@@ -2,7 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/ru/pitfalls.md](../ru/pitfalls.md)，对应 0e32d00，2026-11-10。如有出入，以俄文版为准。
+> 译自 [docs/ru/pitfalls.md](../ru/pitfalls.md)，对应 9127e4f，2026-11-29。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/pitfalls.md)。
 
 下面列出已知的压测测量误差和不便之处，以及 LeetTest 对它们的处理。哪个工具有哪些特性，连同来源见

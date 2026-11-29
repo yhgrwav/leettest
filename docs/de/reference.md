@@ -3,7 +3,7 @@
 [Русский](../ru/reference.md) · [English](../en/reference.md) · [Deutsch](reference.md) · [简体中文](../zh-CN/reference.md)
 [← Startseite](README.md)
 
-> Übersetzt aus [docs/ru/reference.md](../ru/reference.md) bei 46c2f53, 2026-11-17. Bei
+> Übersetzt aus [docs/ru/reference.md](../ru/reference.md) bei 9127e4f, 2026-11-29. Bei
 > Abweichungen gilt die russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/reference.md).
@@ -43,10 +43,12 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `app.ca` | Eine PEM-Datei mit Zertifikaten, mit denen der Dienst statt mit den System-Zertifikaten geprüft wird. Braucht TLS |
 | `app.cert`, `app.key` | Ein Client-Zertifikat und sein Schlüssel in PEM, für einen Dienst mit mTLS. Nur zusammen, braucht TLS |
 | `app.server_name` | Der Name, gegen den das Zertifikat des Dienstes geprüft wird, wenn es die Adresse aus `target` nicht nennt. Braucht TLS |
-| `app.metadata` | Header jedes Aufrufs: `authorization`, `x-api-key` usw. `${NAME}` kommt aus einer Umgebungsvariable |
+| `app.metadata` | Header jedes Aufrufs: `authorization`, `x-api-key` usw. `${NAME}` kommt aus einer Umgebungsvariable, `${file:PATH}` aus einer Datei |
+| `app.metadata_refresh` | (noch nicht veröffentlicht) Wie oft die Dateien aus `${file:PATH}` während des Laufs erneut gelesen werden: `5m`, `30s`, mindestens `1s`. Weggelassen — jede Datei wird einmal gelesen, beim Start. Braucht einen Header, der eine Datei liest. Der Bericht druckt eine Zeile `metadata refresh:` unter `settings:` |
 | `app.max_response_size` | Die größte Antwort, die ein Aufruf annimmt: `16MiB`, `512KB`. Die Einheit ist Pflicht (`MB` = 10⁶ Bytes, `MiB` = 2²⁰), unter 2 GiB. Weggelassen — 4 MiB, wie in gRPC. Eine größere Antwort ist eine `bad response`. Ein laufender Aufruf kann bis zum Doppelten des Limits puffern: standardmäßig bis zu 8 MiB je Aufruf |
 | `app.connections` | Wie viele Verbindungen zum Ziel geöffnet werden, eine ganze Zahl von 1 bis 256. Weggelassen — 1. Die Aufrufe nehmen die Verbindungen reihum, der Bericht druckt einen Block `Connections:`, eine Zeile je Verbindung |
 | `app.compression` | Anfragekörper komprimieren: `gzip`. Weggelassen — keine. Der Bericht druckt unter der Methode `bytes: <raw> -> <wire> per call` |
+| `app.idle_timeout` | (noch nicht veröffentlicht) Nach wie viel Zeit ohne einen einzigen Aufruf auf einer Verbindung der Client sie schließt: `50s`, `1m30s`, mindestens `1s` und mindestens `-connect-timeout`. Weggelassen — 30 Minuten, der Standard von grpc-go. Der nächste Aufruf öffnet die Verbindung erneut. Setzen Sie ihn unter das Leerlauf-Limit des Proxys oder Balancers vor dem Ziel. Der Wert wird in der Zeile `settings:` gedruckt. Mehr unter „Leerlauf einer Verbindung" unten |
 | `app.mode` | `local` oder `real`, genau so geschrieben (`Real` ist ein Fehler, ebenso ein Schlüssel ohne Wert). Weggelassen — `local`. `real` kennzeichnet einen Lauf gegen ein System, das Menschen nutzen, und verlangt vor dem ersten Aufruf `load.ramp` (einen Anlauf von 0 auf `rps`), sonst Exit 1; mit `load.breakpoint` ist der Anlauf ebenso nötig: Er geht vor dem ersten Schritt der Suche von 0 auf `breakpoint.from`, und ohne ihn startet die Suche nicht (Exit 1). Der Bericht druckt den Modus unter `name`, auch bei `local`. Ein Flag dafür gibt es nicht, aber ein Lauf `real` fragt vor dem ersten Aufruf (siehe `-yes`). Verlangt auch `load.stop_on_errors`, außer bei einer Suche. |
 | `app.proto.files` | `.proto`-Dateien, aus denen die Dienste genommen werden, für einen Dienst ohne Reflection. Pfade gelten ab dem Verzeichnis der Konfigurationsdatei. Jede Datei muss in einem der `import_paths` liegen |
 | `app.proto.import_paths` | Wo die Dateien und ihre Imports gesucht werden, wie bei `protoc -I`. Pfade gelten ab dem Verzeichnis der Konfigurationsdatei. Weggelassen — dieses Verzeichnis. Für Standardtypen (`google/protobuf/…`) braucht es keinen Pfad |
@@ -131,6 +133,10 @@ Alle Schlüssel stehen in [`examples/pass.yaml`](../../examples/pass.yaml), die 
 Eine Konfiguration mit falschem `pass` ist ein Fehler vor dem Start (Exit-Code 1), kein Lauf ohne
 die Prüfung. Auch ein leeres `pass: {}` ist ein Fehler.
 
+In einem Szenario (noch nicht veröffentlicht) steht `pass` auch unter einem Schritt, und das des
+Aufrufs selbst beurteilt den Kopf: die Regeln stehen im Abschnitt
+[Szenario](#szenario-schritte-nach-dem-aufruf) (`pass` in einem Szenario).
+
 **Jede Grenze bekommt ein Urteil**: `pass`, `fail` oder `unknown`. Der Bericht gibt einen Block
 `Thresholds:` mit dem schlechtesten Urteil und eine Zeile je Grenze aus; das JSON hat das Feld
 `thresholds`.
@@ -200,6 +206,29 @@ Feld geht `${NAME}` so raus, wie es geschrieben ist. Es gibt kein Flag für Head
 nie in `ps` oder der Shell-Historie landet. Das Werkzeug gibt Header-Werte nirgends aus: nicht im
 Bericht, nicht während des Laufs, nicht in Fehlern.
 
+**Ein Token aus einer Datei.** `${file:PATH}` wird durch den Inhalt einer Datei ersetzt, auch
+innerhalb eines Werts: `Bearer ${file:token.txt}`. PATH ist alles bis zur ersten `}`, so wie
+geschrieben, ohne `${NAME}` und ohne `~`; ein relativer Pfad gilt ab dem Verzeichnis der
+Konfigurationsdatei. Genau ein Zeilenumbruch am Ende der Datei wird abgeschnitten, Leerzeichen
+bleiben. Eine leere Datei, ein Zeilenumbruch darin, ein Byte außerhalb von druckbarem ASCII, eine
+Datei über 64 KiB, ein Verzeichnis und eine Datei, die sich nicht lesen lässt, sind Fehler; die
+Meldung nennt den Header und die Datei, nie den Wert. `user-agent` kann nicht aus einer Datei kommen.
+Die Rechte der Datei werden nicht geprüft. `-fake` liest keine Dateien, und ein Dry Run druckt
+`${file:PATH}`, wo der Wert stand.
+
+Mit `app.metadata_refresh` werden die Dateien während des Laufs in diesem Intervall erneut gelesen,
+und ein neuer Wert geht mit den Aufrufen raus, die nach dem Lesen gemacht werden; ein Aufruf im Flug
+und ein davor geöffneter Stream behalten den alten. Ein fehlgeschlagenes Lesen wird nicht angewandt:
+der letzte gute Wert bleibt in Gebrauch, der Lauf geht weiter, und der Exit-Code ändert sich nicht.
+stderr bekommt eine Zeile beim ersten fehlgeschlagenen Lesen; der Bericht zählt sie alle:
+`metadata refresh: every 5m0s, 12 reads, 3 changed, 0 failed`, und bei Fehlschlägen
+`…; the last good value stayed in use; last error: …`. Die Zähler laufen ab der Verbindung,
+Reflection eingeschlossen. Ein Token, das veraltet ist, zeigt sich als `Unauthenticated` vom Ziel:
+setzen Sie für einen langen Lauf `load.stop_on_errors`. Schreiben Sie das Token atomar (rename), wie
+Kubernetes und gcloud: eine Datei, die an Ort und Stelle überschrieben wird, kann halb geschrieben
+gelesen werden, ein halbes Token ist noch druckbares ASCII, und das Ziel antwortet `Unauthenticated`,
+was der Bericht zeigt.
+
 **Header.** Namen werden kleingeschrieben, wie HTTP/2 sie ohnehin trägt. Ein Konfigurationsfehler
 vor dem Start: ein Schlüssel, der mit `grpc-` beginnt (von gRPC reserviert), Pseudo-Header wie
 `:path`, ein Schlüssel, der auf `-bin` endet (binäre Header werden noch nicht unterstützt), `content-type` und `te` (die schreibt der Transport
@@ -229,6 +258,40 @@ untergeht. Aufrufe werden nicht wiederholt.
 Die Service Config des Dienstes wird ignoriert: Wiederholungen und Balancing-Strategie daraus werden
 nicht angewandt. Ein produktiver Client, der sie anwendet, sieht andere Kategorien und ein anderes
 p99.
+
+**Leerlauf einer Verbindung.** (noch nicht veröffentlicht) `app.idle_timeout` ist, wie lange eine
+Verbindung keinen einzigen Aufruf auf sich haben darf, bevor der Client sie schließt; der nächste
+Aufruf öffnet die Verbindung erneut und wartet auf sie. Weggelassen — 30 Minuten, der Standard von
+grpc-go. Der Schlüssel ist eine Dauer (`50s`, `1m30s`), mindestens `1s`: `0s` und eine negative sind
+Fehler (ein Aus gibt es nicht, lassen Sie den Schlüssel weg), und eine nackte Zahl ist auch ein
+Fehler. Er kann nicht kürzer sein als `-connect-timeout` (standardmäßig 10s): der Leerlauf-Timer
+würde die erste Verbindung kappen; das ist ein Fehler vor dem Start, auch in `-dry-run`. Mit `-fake`
+wird der Schlüssel angenommen und tut nichts. Setzen Sie ihn unter das Leerlauf-Limit des Proxys
+oder Balancers vor dem Ziel: ALB, nginx und envoy haben jeweils ein eigenes, prüfen Sie die
+Einstellung. Sonst schließt der Proxy die Verbindung still, und der Client erfährt es erst beim
+nächsten Aufruf. Bei `connections: N` hat jede Verbindung einen eigenen Timer, und die Aufrufe gehen
+reihum, sodass eine Verbindung 1/N der Aufrufe bekommt und ihre Pausen N-mal länger sind. Bei
+`connections: 1` und einem Namen aus DNS löst das Verlassen des Leerlaufs den Namen erneut auf und
+kann auf einer anderen Adresse landen. Der Wert wird in der Zeile `settings:` gedruckt
+(`idle_timeout 50s`) und liegt im JSON als `settings.idle_timeout_us`.
+
+Der Bericht sagt in zwei Zeilen von `notes`, wie die Verbindungen geschlossen wurden:
+`closed with no call on it:` für die ohne einen einzigen Aufruf darauf geschlossenen, aufgeteilt in
+die von unserem `app.idle_timeout` geschlossenen und die von der Gegenseite oder dem Netz
+geschlossenen, und `closed while calls were on it:` für die mit Aufrufen darauf geschlossenen. Ein
+Teil mit einer Null wird nicht gedruckt, und wenn nichts geschlossen wurde, gibt es keine Zeile. Ist
+der Schlüssel weggelassen, heißen unsere Schließungen `by the default idle timeout 30m0s`. Eine
+Verbindung, die die Gegenseite geschlossen hat, bevor sie ein einziges Byte geschickt hat (eine
+abgelehnte Verbindung, ein fehlgeschlagener Handshake), ist in keinem Zähler, und eine, der man das
+Beenden aufgetragen hat (ein GOAWAY), während ein Aufruf auf ihr lief, zählt als mit Aufrufen darauf
+geschlossen, in welcher Reihenfolge das Schließen und das Ende des Aufrufs auch kamen. Für die
+Schließungen durch die Gegenseite nennt die Zeile die kürzeste Leerlaufzeit, nach der es geschah, und
+rät zu einem Wert darunter: `set app.idle_timeout below 59s`. Der Rat wird nur gegeben, wenn ein Wert
+darunter angenommen würde: die gerundete Leerlaufzeit ist über `1s` und über `-connect-timeout`, und
+unser eigenes `app.idle_timeout` steht nicht schon darunter; sonst gibt es keinen Rat. Die Zahl wird
+abgerundet, damit der Rat das Limit nie zu hoch ansetzt. Dieselben Zähler liegen im JSON:
+`connections.closed_*` bei einem Lauf, das oberste `closes` bei einer Suche (eine Zählung für die
+ganze Suche, keine in ihren `breakpoint.runs`).
 
 **Fehler vor dem Start.** Alles, was sich vor dem Lauf wissen lässt, heißt Exit-Code 1 und kein
 einziger Aufruf ans Ziel: eine Datei nicht gefunden oder kein PEM, ein Zertifikat, das nicht zu
@@ -368,7 +431,8 @@ Ein Szenario-Schritt schaltet die Platzhalter mit seinem eigenen
   von der Grenze gestoppten Lauf nennen den Schritt mit dem engsten Feld (`steps[k]`). Im JSON ist
   `seq_overflow.method` weiterhin die Methode des Aufrufs.
 - **Der Body des Schritts wird im Worker gebaut**, nachdem der vorige Schritt zu Ende ist; die Bauzeit
-  geht in den Startverzug des Schritts. `-dry-run` gibt den Body des Aufrufs aus, bisher ohne Schritte.
+  geht in den Startverzug des Schritts. `-dry-run` sendet eine Iteration eines Szenarios: den Aufruf,
+  dann seine Schritte der Reihe nach (siehe „Prüfen vor der Last").
 
 ### Extract: ein Wert aus einer früheren Antwort
 
@@ -467,8 +531,8 @@ Ein Schritt nimmt seinen Body aus einer Datei, wie der Aufruf.
   der Datei werden nicht ersetzt: Bei einem Aufruf mit `templates: true` ist ein Datensatz mit `{{`
   ein Fehler mit der Zeilennummer; schreiben Sie `templates: false` am Schritt, damit die Klammern
   als Text rausgehen.
-- **`dataset_reuse: false` im Schritt wird noch nicht unterstützt**, ebenso wenig wie `rps`,
-  `duration` und `pass`.
+- **`dataset_reuse: false` im Schritt wird noch nicht unterstützt**, ebenso wenig wie `rps` und
+  `duration`.
 - **Im Bericht** trägt die Methodenzeile des Schritts die Zeile zum dataset und `methods[].dataset`.
   `used` zählt die Iterationen, die mit dem Schritt rausgingen, nicht die erreichten Schritte.
 
@@ -546,9 +610,31 @@ Die Erwartung für Anfragen im Flug rechnet mit der Summe der Timeouts der Schri
 Timeouts der Schritte); liegt sie über `-max-in-flight`, startet der Lauf nicht, und es gibt einen
 einzigen Rat: `-max-in-flight <N>`.
 
-Noch nicht unterstützt, und der Lauf lehnt sie ab: ein Szenario zusammen mit `pass`, zusammen mit der
-Suche nach dem Bruchpunkt (`load.breakpoint`) und `-dry-run` mit einem Szenario. Der Live-Bildschirm
-und die Prometheus-Metriken zeigen das Szenario nicht, man sieht es nur im Bericht.
+**`pass` in einem Szenario** (noch nicht veröffentlicht) ist eine Grenze je Zeile, nicht je
+Iteration. Das `pass` des Aufrufs beurteilt den Kopf, Schritt 1, und die Schritte erben es nicht;
+`steps[].pass` beurteilt die Zeile seines Schritts. Die Schlüssel und Prüfungen sind die des Aufrufs
+(siehe [Grenzen: pass](#grenzen-pass)), mit zwei Ersetzungen für einen Schritt: eine Latenzgrenze
+liegt unter dem eigenen `timeout` des Schritts, und `p999` nimmt `rps` und `duration` des Aufrufs.
+Die Grenzen werden in der Reihenfolge der Konfiguration geprüft: der Kopf, seine Schritte, der
+nächste Aufruf; die `method` einer Grenze im Bericht und im JSON ist der Schlüssel der Zeile, die sie
+beurteilt hat (siehe unten). Der `errors`-Anteil eines Schritts wird über die Aufrufe gezählt, die den
+Schritt erreicht haben: Iterationen, die früher scheiterten, liegen im Szenarioblock, nicht im Anteil
+des Schritts. Ein Schritt, den kein Aufruf erreicht hat, hat nichts zu beurteilen: `unknown`,
+`nothing_sent`, Exit-Code `2`. Eine Grenze auf die ganze Iteration wird noch nicht unterstützt.
+
+Die Suche nach dem Bruchpunkt kann ein Szenario nehmen (`load.breakpoint` mit dem Aufruf des
+Szenarios, siehe [die Suche](../en/report.md#breaking-point-search)); dann werden
+`breakpoint.p99_limit` und `pass` unter dem Aufruf oder seinen Schritten abgelehnt, die Grenze der
+Suche ist `breakpoint.pass.held_rps`. Der Live-Bildschirm und die Prometheus-Metriken zeigen das
+Szenario nicht, man sieht es nur im Bericht.
+
+Eine Methode, die im Lauf mehr als einmal vorkommt (in mehreren Schritten oder in einem Schritt und
+einem einfachen Aufruf), bekommt Zeilen mit dem Schlüssel `<Methode> (<Szenario>, Schritt <n>)`, `n`
+ab 1, der Kopf ist Schritt 1; ein einfacher Aufruf bleibt die nackte Methode. Der Schlüssel steht in
+der Methodentabelle, im Szenarioblock, in `methods[].method`, `scenarios[].steps[].method`,
+`stop.method` und im `method`-Label der Prometheus-Metriken; der Pfad der gRPC-Methode liegt in
+`methods[].grpc_method`. Bekannte Grenze: ein langer Schlüssel verschiebt die Spalten der Tabelle;
+die Spaltenbreite ändert sich dafür nicht.
 
 Im Textbericht folgt auf die Methodentabelle der Szenarioblock: die Iterationen und ihre Ergebnisse,
 die Latenz der Iteration (vom Takt des Zeitplans bis zum Ende des letzten Schritts; das p99 wird
@@ -667,6 +753,14 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
   einer Meldung werden als `\xNN` geschrieben.
 - **Daten.** Ein Aufruf mit `dataset` sendet den ersten Datensatz der Datei, was auch
   `dataset_order`, `dataset_seed` und `dataset_reuse` sagen; der Block nennt `record 1 of N`.
+- **Ein Szenario** ist eine Iteration: der Aufruf, dann seine Schritte der Reihe nach, mit den Werten,
+  die die Schritte aus früheren Antworten nehmen (`extract`). Jeder Schritt hat einen eigenen Block:
+  `1/2 scenario pay, step 2 of 3, wallet.Wallet/Check: success, OK, 1.20ms`; die Nummer `k/N` ist die
+  Nummer des `load.calls`-Eintrags, eine für alle seine Schritte. Der erste Schritt, der nicht
+  `success` ist (oder dessen Antwort den nötigen Wert nicht enthält), stoppt die Iteration, und die
+  Schritte danach werden als `… step 3 of 3, <Methode>: not reached` gedruckt. Daten werden wie bei
+  einem einfachen Aufruf genommen: Datensatz 1 und `seq` 1. Strg+C während eines Szenarios druckt
+  keine seiner Blöcke, und es zählt als ein nicht ausgeführter Aufruf.
 - **Metadaten** sind eine Zeile nach den Blöcken: Schlüssel klein geschrieben, wie sie hinausgehen,
   sortiert, Werte so, wie die Konfiguration sie schreibt, also bleibt `${ENV}` unaufgelöst. Keine
   Metadaten — keine Zeile.
@@ -935,7 +1029,7 @@ unten den Typ „percentile?" hat.
 | `unchecked[].reason` | string | `reflection_off` oder `reflection_failed` |
 | `unchecked[].error` | string | Text für Menschen, ändert sich mit grpc-go |
 | `thresholds` | []object? | Urteile über die `pass`-Grenzen, ein Objekt je Grenze, alle mit denselben Schlüsseln; die, die nicht zu einer Grenze gehören, sind `null`. `null` — keine Grenzen gesetzt (keine leere Liste, die sich als „alles bestanden“ läse). Eine Suche schreibt es auf oberster Ebene |
-| `thresholds[].method` | string? | Die Methode mit führendem Schrägstrich, wie der Bericht sie nennt; `null` — die Grenze einer Suche |
+| `thresholds[].method` | string? | Der Schlüssel der Zeile, die die Grenze beurteilt hat, mit führendem Schrägstrich, derselbe wie `methods[].method` dieser Zeile (`/pkg.Svc/Get (checkout, step 2)` für eine wiederholte Methode eines Szenarios); `null` — die Grenze einer Suche |
 | `thresholds[].key` | string | `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, `held_rps` |
 | `thresholds[].verdict` | string | `pass`, `fail`, `unknown` |
 | `thresholds[].reason` | string? | Warum `unknown`, aus der Liste: `incomplete`, `invalid`, `few_observations`, `run_limit`, `generator`, `stream`, `client_errors`, `nothing_sent`, `censored`; `null` bei `pass` und `fail` |
@@ -954,8 +1048,8 @@ Die übrigen sind einfache Zähler.
 
 | Feld | Typ | Bedeutung |
 |---|---|---|
-| `methods[].method` | string | Der Schlüssel der Zeile: der volle Methodenname, bei einer wiederholten Methode `<Methode> (<Szenario>, Schritt <n>)` |
-| `methods[].grpc_method` | string | (nicht veröffentlicht) Der volle Name der gRPC-Methode, die die Zeile aufgerufen hat |
+| `methods[].method` | string | Der Schlüssel der Zeile. Eine Methode, die im Lauf einmal vorkommt, ist der volle Methodenname; eine im Lauf wiederholte Methode ist `<Methode> (<Szenario>, Schritt <n>)`, `n` ab 1 gezählt. Ein einfacher Aufruf wird immer als die nackte Methode geschrieben |
+| `methods[].grpc_method` | string | (nicht veröffentlicht) Der volle Name der gRPC-Methode, die die Zeile aufgerufen hat. Stimmt mit `methods[].method` überein, solange die Methode nicht wiederholt ist |
 | `methods[].scenario` | string? | (nicht veröffentlicht) Das Szenario der Zeile; `null` bei einem einfachen Aufruf |
 | `methods[].step` | int? | (nicht veröffentlicht) Die Nummer des Schritts im Szenario, ab 1; `null` bei einem einfachen Aufruf |
 | `methods[].invalid_reason` | string? | Die Methode hat nichts über Last gemessen: `request_error`, `client_error`, `bad_response`, `mixed`; `null` — sie hat |
@@ -971,14 +1065,14 @@ Die übrigen sind einfache Zähler.
 | `methods[].warmup.calls` | int | Beobachtungen hinter den Perzentilen (Erfolge und zeitüberschrittene oder abgebrochene Aufrufe als Untergrenzen), nicht die Zahl `warmup_sent` |
 | `methods[].warmup.p50`, `methods[].warmup.p99` | percentile? | Latenz ab dem geplanten Zeitpunkt, `lower_bound` wie in `methods[].latency`; `p99` ist unter 100 Beobachtungen `null` |
 | `methods[].warmup.response_bytes` | float? | Mittlerer Antwortkörper der Warm-up-Erfolge; `null`, wenn keiner erfolgreich war |
-| `methods[].latency` | object | Latenz erfolgreicher Aufrufe, mit Timeouts und abgebrochenen Aufrufen als Untergrenzen |
+| `methods[].latency` | object | Latenz erfolgreicher Aufrufe, mit Timeouts und abgebrochenen Aufrufen als Untergrenzen. Ein `DEADLINE_EXCEEDED`, das das Ziel vor 90 % des Timeouts des Aufrufs geschickt hat, ist seine eigene Antwort: als gemessen aufgezeichnet, nicht als Grenze |
 | `methods[].latency.min`, `methods[].latency.p50`, `methods[].latency.p90`, `methods[].latency.p95`, `methods[].latency.p99`, `methods[].latency.max` | percentile? | Minimum, Perzentile, Maximum |
 | `methods[].latency.p999` | percentile? | p99.9 nach derselben Regel; null, solange die Methode weniger als 1000 Beobachtungen (`observations`) hat, dann wäre p99.9 das Maximum |
 | `methods[].p99_without_client_waits` | percentile? | p99 derselben Aufrufe ohne Wartezeiten auf Client-Seite; kann etwas zu niedrig ausfallen |
 | `methods[].observations` | int | Beobachtungen hinter den Perzentilen von `latency` |
 | `methods[].censored` | int | Davon ist nur eine Untergrenze bekannt |
 | `methods[].invalid_latencies` | int | Als unmöglich verworfen (eine negative Latenz) — ein Zeichen für einen Fehler im Code, nicht im Ziel |
-| `methods[].timed_out` | int | Ging raus und bekam innerhalb des Timeouts keine Antwort |
+| `methods[].timed_out` | int | Ging raus und endete als Timeout: keine Antwort innerhalb des Timeouts, oder ein `DEADLINE_EXCEEDED` vom Ziel. Der Hinweis „got no answer" des Berichts zählt nur die erste Art |
 | `methods[].timed_out_after_wait` | int | Aus `timed_out` — ging raus, als weniger als die Hälfte des Timeouts übrig war |
 | `methods[].cut_off` | int | Ging raus und bekam keinen Status |
 | `methods[].unreachable` | int | Hat das Ziel nie erreicht |
@@ -1059,7 +1153,7 @@ Ein Objekt je Szenario. Gezählt wird in Iterationen: der Aufruf und die Schritt
 | `scenarios[].categories` | object | Das Ergebnis jeder Iteration in einer der 11 Kategorien ([Kategorien](../en/report.md#reading-the-report), englisch); alle Schlüssel sind immer da, die Summe ist `iterations` |
 | `scenarios[].categories.success`, `scenarios[].categories.request_error`, `scenarios[].categories.overload`, `scenarios[].categories.failure`, `scenarios[].categories.timed_out`, `scenarios[].categories.cut_off`, `scenarios[].categories.unreachable`, `scenarios[].categories.client_error`, `scenarios[].categories.bad_response`, `scenarios[].categories.aborted`, `scenarios[].categories.unclassified` | int | Wie viele Iterationen mit diesem Ergebnis endeten |
 | `scenarios[].latency` | object | Latenz der Iteration: vom Takt des Zeitplans bis zum Ende des letzten Schritts |
-| `scenarios[].latency.p50`, `scenarios[].latency.p99` | percentile? | Perzentile über `observations`; `lower_bound` wie bei `methods[].latency`: eine Iteration, die ein Timeout oder ein Stopp abbrach, dauerte mindestens so lange. `p99` ist `null` unter 100 Beobachtungen |
+| `scenarios[].latency.p50`, `scenarios[].latency.p99` | percentile? | Perzentile über `observations`; `lower_bound` wie bei `methods[].latency`: eine Iteration, die ein Timeout oder ein Stopp abbrach, dauerte mindestens so lange. Eine Iteration, deren späterer Schritt nie rausging, ist eine Untergrenze bis zu dem Moment, in dem der Schritt aufgab; ein nicht gesendeter erster Schritt wird nicht gemessen. Ein frühes `DEADLINE_EXCEEDED` vom Ziel ist seine eigene Antwort, gemessen, wie bei `methods[].latency`. `p99` ist `null` unter 100 Beobachtungen |
 | `scenarios[].observations` | int | Iterationen mit einer Latenz |
 | `scenarios[].censored` | int | Davon nur von unten bekannte |
 | `scenarios[].steps` | []object | Die Schritte der Reihe nach, der erste ist der Aufruf selbst |
@@ -1088,7 +1182,7 @@ obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoin
 | `breakpoint.stop_reason` | string? | Wer die Suche beendet hat: `dataset_exhausted` (eine Datei mit `dataset_reuse: false` war aufgebraucht), `seq_overflow` (ein `{{seq}}` passte nicht in sein Feld; nur in Builds, die neuer sind als das letzte Release), `requested` (vom Nutzer gestoppt); `null` — die Suche endete von selbst |
 | `breakpoint.scenario` | string? | (nicht veröffentlicht) Name des gesuchten Szenarios; `null` — die Suche läuft über einen Aufruf |
 | `breakpoint.rate_unit` | string | (nicht veröffentlicht) Was die Raten der Suche zählen: `iterations` — Iterationen eines Szenarios pro Sekunde, `calls` — Aufrufe pro Sekunde |
-| `breakpoint.broke_step` | object? | (nicht veröffentlicht) Der Schritt, der im Lauf, der die Suche beendet hat, als erster brach; `null` — ein Aufruf oder kein Schritt benannt |
+| `breakpoint.broke_step` | object? | (nicht veröffentlicht) Der Schritt, der im Lauf, der die Suche beendet hat, als erster brach; `null` — ein Aufruf oder kein Schritt benannt. `why` nennt die Ursache der ganzen Suche und `broke_step` den Schritt, der als erster an seinen eigenen Knick oder an Fehler stieß, daher können sie verschiedene Schritte nennen: bei `why: "errors"` und `broke_step.step: 1` konnte Schritt 1 am Knick brechen (sein p99 3,4-mal hoch, keine Fehler), während Schritt 3 der mit 7 % Fehlern ist |
 | `breakpoint.broke_step.step` | int | (nicht veröffentlicht) Platz des Schritts im Szenario, ab 1: der Kopf ist 1 |
 | `breakpoint.broke_step.method` | string | (nicht veröffentlicht) Methode der Zeile des Schritts, wie in `methods[].method` des Berichts des Laufs |
 | `breakpoint.notes` | []string | Hinweise der Suche, Text für Menschen in ASCII; nicht auswerten |
