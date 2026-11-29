@@ -2,7 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/ru/report.md](../ru/report.md)，对应 46c2f53，2026-11-17。如有出入，以俄文版为准。
+> 译自 [docs/ru/report.md](../ru/report.md)，对应 9127e4f，2026-11-29。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/report.md)。
 
 这里汇集了原先在 README 中的章节：如何阅读报告、限值、退出码、JSON、断点搜索、运行对比。每个字段和标志见
@@ -263,6 +263,11 @@ load:
 raise from, hold or lower settle`——后续各级和探测按最佳通过级的 p99 来判断。p99 仍然没有得出的一级
 （带有已测量延迟的请求太少）不会设定这个基准；没有基准的探测视为已恢复，报告会在备注中说明
 （`no baseline: the first step measured too few calls for a p99, the knee was not checked`）。
+
+搜索也可以带一个场景（尚未发布）：带 `scenario` 和 `steps` 的调用是头部，`from`、`to` 和 `step` 计的是
+每秒迭代数，而不是请求数。场景的每个步骤各自判定；报告会点名最先崩溃的步骤（JSON 中的 `broke_step`）。
+场景不允许配 `p99_limit`，步骤上的 `pass` 会和调用上的一样被拒绝：搜索的限值是
+`breakpoint.pass.held_rps`，以每秒迭代数计。
 
 结果（JSON 中的 `outcome`）是封闭列表：`broke`（撑住 X，在 Y 崩溃）、`broke_at_first`（在第一级就崩溃——
 请从更低的开始）、`held_all`（撑住了一直到 `to` 的所有级）、`run_limit`（生成器、连接上限或

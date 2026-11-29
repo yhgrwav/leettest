@@ -3,7 +3,7 @@
 [Русский](../ru/reference.md) · [English](../en/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
 [← 首页](README.md)
 
-> 译自 [docs/ru/reference.md](../ru/reference.md)，对应 46c2f53，2026-11-17。如有出入，以俄文版为准。
+> 译自 [docs/ru/reference.md](../ru/reference.md)，对应 9127e4f，2026-11-29。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/reference.md)。
 
 每个配置字段、每个命令行参数，以及工具在启动前检查什么。如何阅读报告见
@@ -41,10 +41,12 @@ load:
 | `app.ca` | 用于校验服务的 PEM 证书文件，替代系统证书。需要 TLS |
 | `app.cert`、`app.key` | PEM 格式的客户端证书及其私钥，用于要求 mTLS 的服务。必须同时设置，需要 TLS |
 | `app.server_name` | 当服务证书不包含 `target` 中的地址时，用来校验证书的名称。需要 TLS |
-| `app.metadata` | 每次调用的请求头：`authorization`、`x-api-key` 等。`${NAME}` 取自环境变量 |
+| `app.metadata` | 每次调用的请求头：`authorization`、`x-api-key` 等。`${NAME}` 取自环境变量，`${file:PATH}` 取自文件 |
+| `app.metadata_refresh` | （未发布）运行期间多久重新读取一次 `${file:PATH}` 的文件：`5m`、`30s`，不小于 `1s`。省略时——每个文件只在启动时读取一次。需要一个读取文件的请求头。报告在 `settings:` 下打印 `metadata refresh:` 行 |
 | `app.max_response_size` | 一次调用接受的最大应答：`16MiB`、`512KB`。单位必填（`MB` = 10⁶ 字节，`MiB` = 2²⁰），小于 2 GiB。省略时为 4 MiB，与 gRPC 相同。更大的应答算作 `bad response`。在途的调用最多可能缓冲上限的两倍：默认每个最多 8 MiB |
 | `app.connections` | 向目标打开多少条连接，1 到 256 的整数。省略时为 1。调用在这些连接间轮流进行，报告打印一个 `Connections:` 块，每条连接一行 |
 | `app.compression` | 压缩请求体：`gzip`。省略时不压缩。报告在方法下打印 `bytes: <raw> -> <wire> per call` |
+| `app.idle_timeout` | （未发布）一条连接上多久没有任何调用后客户端就关闭它：`50s`、`1m30s`，不小于 `1s`，且不小于 `-connect-timeout`。省略时——30 分钟，grpc-go 的默认值。下一次调用会重新打开连接。请把它设到目标前面的代理或负载均衡器的空闲上限之下。该值打印在 `settings:` 行中。详见下文「连接空闲」 |
 | `app.mode` | `local` 或 `real`，必须原样书写（`Real` 是错误，没有值的键也是）。省略时为 `local`。`real` 表示对有人在使用的系统施压，并且在发出第一个调用之前要求有 `load.ramp`（从 0 爬升到 `rps`），否则退出码为 1；配合 `load.breakpoint` 时同样要求爬升：它在搜索第一级之前从 0 爬升到 `breakpoint.from`，没有它搜索不会启动（退出码 1）。报告在 `name` 下打印该模式，`local` 也一样。没有对应的命令行参数，但 `real` 运行在第一次调用之前会询问（见 `-yes`）。还要求有 `load.stop_on_errors`（搜索除外）。 |
 | `app.proto.files` | 提供服务定义的 `.proto` 文件，用于没有 reflection 的服务。路径从配置文件所在目录算起。每个文件必须位于某个 `import_paths` 之内 |
 | `app.proto.import_paths` | 在哪里查找这些文件及其 import，与 `protoc -I` 相同。路径从配置文件所在目录算起。省略时为该目录。标准类型（`google/protobuf/…`）不需要路径 |
@@ -123,6 +125,9 @@ load:
 
 `pass` 写错的配置会在启动前报错（退出码 1），而不是不做检查就运行。空的 `pass: {}` 同样报错。
 
+在场景中（未发布），`pass` 也可以写在步骤下面，而调用自己的 `pass` 判定头部：规则见
+[场景](#场景调用之后的步骤)一节（场景中的 `pass`）。
+
 **每个限值都有一个结论**：`pass`、`fail` 或 `unknown`。报告会输出 `Thresholds:` 块，给出最差的结论，
 并为每个限值一行；JSON 中是 `thresholds` 字段。
 
@@ -177,6 +182,22 @@ app:
 token 不会出现在 `ps` 或 shell 历史中。工具不会在任何地方输出请求头的值：报告中、运行期间、错误
 信息中都不会。
 
+**来自文件的 token。** `${file:PATH}` 会被替换为文件的内容，也可以出现在值的内部：
+`Bearer ${file:token.txt}`。PATH 是到第一个 `}` 为止的全部内容，按原样书写，不含 `${NAME}`，也不含
+`~`；相对路径从配置文件所在目录算起。恰好裁掉文件末尾的一个换行，空格保留。空文件、内部有换行、
+超出可打印 ASCII 的字节、超过 64 KiB 的文件、目录，以及无法读取的文件，都是错误；错误信息会点名
+请求头和文件，绝不输出值。`user-agent` 不能来自文件。不检查文件的权限。`-fake` 不读取文件，dry run
+会在原本放值的地方打印 `${file:PATH}`。
+
+设置 `app.metadata_refresh` 后，运行期间会按这个间隔重新读取文件，新值随读取之后发出的调用一起
+发出；读取之前已在途的调用和已打开的流仍用旧值。读取失败不会生效：最后一个好的值继续使用，运行
+继续，退出码不变。第一次读取失败时 stderr 给出一行；报告统计全部：
+`metadata refresh: every 5m0s, 12 reads, 3 changed, 0 failed`，有失败时则是
+`…; the last good value stayed in use; last error: …`。计数从连接起算，包括 reflection。过期的 token
+会表现为目标返回的 `Unauthenticated`：长时间运行请设置 `load.stop_on_errors`。请像 Kubernetes 和
+gcloud 那样原子地写入 token（rename）：就地改写的文件可能被读到写了一半的内容，半个 token 仍是可打印
+ASCII，目标会回答 `Unauthenticated`，这会显示在报告里。
+
 **请求头。** 名称转为小写，HTTP/2 本来也是这样传输的。以下是启动前的配置错误：以 `grpc-` 开头的
 键（gRPC 保留）、`:path` 之类的伪请求头、以 `-bin` 结尾的键（暂不支持二进制请求头）、`content-type` 和 `te`（由传输层自己写入）、
 `connection`、`keep-alive`、`proxy-connection`、`transfer-encoding`、`upgrade`（HTTP/2 中没有这些）、
@@ -199,6 +220,28 @@ DNS 解析为 M 个地址的名字在启动前解析一次，第 i 条连接使�
 背后的宕机或缓慢的后端不会被平均掉。调用不会重试。
 服务下发的 service config 会被忽略：其中的重试和负载均衡策略不会生效。应用这些策略的生产客户端
 会看到不同的类别和 p99。
+
+**连接空闲。**（未发布）`app.idle_timeout` 是一条连接上多久没有任何调用后客户端就关闭它；下一次
+调用会重新打开连接并等待它就绪。省略时——30 分钟，grpc-go 的默认值。这个键是一个时长（`50s`、
+`1m30s`），不小于 `1s`：`0s` 和负值都是错误（没有关闭这一说，把键去掉即可），裸数字也是错误。它不能
+短于 `-connect-timeout`（默认 10s）：否则空闲定时器会掐断第一条连接；这是启动前的错误，`-dry-run`
+也一样。配合 `-fake` 时这个键会被接受但不起任何作用。请把它设到目标前面的代理或负载均衡器的空闲
+上限之下：ALB、nginx 和 envoy 各有自己的上限，请检查相应设置。否则代理会悄悄关闭连接，客户端只有在
+下一次调用时才会发现。设置 `connections: N` 时，每条连接有自己的定时器，调用轮流进行，所以一条连接
+得到 1/N 的调用，其上的空闲间隔是 N 倍长。设置 `connections: 1` 且地址来自 DNS 名字时，退出空闲状态
+会重新解析名字，可能落到另一个地址上。该值打印在 `settings:` 行中（`idle_timeout 50s`），在 JSON 中是
+`settings.idle_timeout_us`。
+
+报告在 `notes` 的两行中说明连接是如何关闭的：`closed with no call on it:` 对应上面没有任何调用就被
+关闭的连接，分为被我们的 `app.idle_timeout` 关闭的和被对端或网络关闭的；
+`closed while calls were on it:` 对应上面还有调用时被关闭的连接。为零的部分不打印，如果没有任何关闭
+就没有这一行。省略这个键时，我们的关闭记作 `by the default idle timeout 30m0s`。对端在发出哪怕一个字节之前就关闭的连接（被拒绝的
+连接、失败的握手）不计入任何计数；而在还有调用时被要求收尾（GOAWAY）的连接，无论关闭和调用结束谁先
+谁后，都算作上面有调用时被关闭。对于对端关闭的情况，这一行会给出发生关闭前最短的空闲时间，并建议设
+一个低于它的值：`set app.idle_timeout below 59s`。只有当低于它的值能被接受时才给出建议：舍入后的空闲
+时间大于 `1s` 且大于 `-connect-timeout`，而我们自己的 `app.idle_timeout` 还没有低于它；否则没有建议。
+数字向下舍入，使建议不会高估上限。同样的计数也在 JSON 中：运行是 `connections.closed_*`，搜索是顶层的
+`closes`（整个搜索一份计数，`breakpoint.runs` 中没有）。
 
 **启动前的错误。** 运行前能知道的一切都意味着退出码 1，且不会向目标发出任何调用：文件不存在或
 不是 PEM、证书与私钥不匹配、目标证书过期或不包含该地址（提示：`server_name`）、目标在握手后立即
@@ -317,7 +360,7 @@ reflection 已关闭、拒绝了请求，或根本没有应答。
   关于被上限停止的运行的那一行，都会点出字段最窄的步骤（`steps[k]`）。JSON 中的 `seq_overflow.method`
   仍然是调用的方法。
 - **步骤的请求体在 worker 中构建**，在上一个步骤结束之后；构建所花的时间计入该步骤的启动延迟。
-  `-dry-run` 打印调用的请求体，暂不含步骤。
+  `-dry-run` 发送场景的一次迭代：调用，然后按顺序发出它的各步骤（见「压测前检查」）。
 
 ### Extract：较早应答中的值
 
@@ -398,7 +441,7 @@ reflection 已关闭、拒绝了请求，或根本没有应答。
 - **不能与步骤的 `data` 或步骤上的 `templates: true` 同用。** 文件中的记录不做替换：在带
   `templates: true` 的调用上，含 `{{` 的记录是错误，附行号；在步骤上写 `templates: false`，让花括号
   按文本发出。
-- **步骤中的 `dataset_reuse: false` 暂不支持**，`rps`、`duration` 和 `pass` 也一样。
+- **步骤中的 `dataset_reuse: false` 暂不支持**，`rps` 和 `duration` 也一样。
 - **在报告中**，步骤的方法行带有 dataset 的那一行和 `methods[].dataset`。`used` 统计随步骤一起发出的
   迭代数，而不是到达的步骤数。
 
@@ -462,8 +505,21 @@ load:
 在途等待按各步骤超时之和计算（`rps` × 各步骤超时之和）；如果它高于 `-max-in-flight`，运行不会启动，
 建议只有一条：`-max-in-flight <N>`。
 
-暂不支持，运行会拒绝：场景与 `pass` 同用、与崩溃点搜索（`load.breakpoint`）同用，以及场景加 `-dry-run`。
+**场景中的 `pass`**（未发布）是按行而不是按迭代的限值。调用的 `pass` 判定头部（第 1 步），各步骤
+不继承它；`steps[].pass` 判定其所在步骤的行。键和检查与调用相同（见 [Pass 限值](#pass-限值)），对步骤
+有两处替换：延迟限值低于步骤自己的 `timeout`，`p999` 取调用的 `rps` 和 `duration`。限值按配置顺序检查：
+头部、它的各步骤、下一个调用；报告与 JSON 中某个限值的 `method` 是它所判定的行的键（见下文）。步骤的
+`errors` 占比按到达该步骤的调用计算：更早失败的迭代落在场景块里，而不是步骤的占比里。没有任何调用到达
+的步骤无从判定：`unknown`、`nothing_sent`，退出码 `2`。针对整次迭代的限值暂不支持。
+
+崩溃点搜索可以带一个场景（`load.breakpoint` 配上场景的调用，见[搜索](../en/report.md#breaking-point-search)）；
+此时 `breakpoint.p99_limit` 以及调用或其步骤下的 `pass` 都会被拒绝，搜索的限值是 `breakpoint.pass.held_rps`。
 实时屏幕和 Prometheus 指标不显示场景，只能在报告中看到。
+
+在运行中出现不止一次的方法（在多个步骤中，或在一个步骤和一个普通调用中）会得到键为
+`<方法> (<场景>, 步骤 <n>)` 的行，`n` 从 1 起，头部是第 1 步；普通调用仍写作裸方法。这个键出现在方法表、
+场景块、`methods[].method`、`scenarios[].steps[].method`、`stop.method` 以及 Prometheus 指标的 `method`
+标签中；gRPC 方法的路径在 `methods[].grpc_method` 中。已知的局限：长键会挤动表格的列；列宽不会因此改变。
 
 文本报告中，方法表之后是场景块：迭代及其结果、迭代的延迟（从计划的节拍到最后一步结束；观测数少于最小值时
 不打印 p99），以及每个步骤一行：有多少次迭代到达该步骤、有多少在其上失败、被中止、没有发出、没有到达。
@@ -560,6 +616,11 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
 - **超过 4096 字节的正文或消息** 在此处截断，并以 `… (N bytes in all)` 结尾，N 是隐藏密钥之后的长度。消息中的控制字符写成 `\xNN`。
 - **数据。** 带 `dataset` 的调用发送文件的第一条记录，无论 `dataset_order`、`dataset_seed` 和 `dataset_reuse` 怎么写；
   该块会写明 `record 1 of N`。
+- **场景** 是一次迭代：调用，然后按顺序发出它的各步骤，带上步骤从更早响应中取到的值（`extract`）。
+  每个步骤有自己的块：`1/2 scenario pay, step 2 of 3, wallet.Wallet/Check: success, OK, 1.20ms`；编号
+  `k/N` 是 `load.calls` 条目的编号，它的所有步骤共用一个。第一个不是 `success` 的步骤（或其响应缺少所需
+  值的步骤）会终止迭代，其后的步骤打印为 `… step 3 of 3, <方法>: not reached`。数据按普通调用取：第 1 条
+  记录、`seq` 为 1。场景期间按 Ctrl+C 不打印它的任何块，它算作一个未完成的调用。
 - **元数据** 是块之后的一行：键为小写（与实际发出的一致）并排序，值与配置中所写一致，所以 `${ENV}` 保持未展开。没有元数据就没有这一行。
 - **密钥。** 元数据中代入的每个 `${NAME}` 的值，在 `message:` 和 `response:` 中都会被替换为 `${NAME}`：把请求头原样回显的服务，
   不会把密钥带到屏幕或 CI 日志里，带有它的响应读作 `{"tenant":"${TENANT}"}`，而不是 `acme`。无法识别的是 `bytes` 字段中的 base64 密钥。
@@ -774,7 +835,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `unchecked[].reason` | string | `reflection_off` 或 `reflection_failed` |
 | `unchecked[].error` | string | 给人看的文本，随 grpc-go 变化 |
 | `thresholds` | []object? | `pass` 限值的结论，每个限值一个对象，键都相同；不属于该限值的键为 `null`。`null`——没有设置限值（不是空列表，空列表会被读成“全部通过”）。搜索把它写在顶层 |
-| `thresholds[].method` | string? | 带前导斜杠的方法，与报告中的写法一致；`null`——搜索的限值 |
+| `thresholds[].method` | string? | 该限值所判定的行的键，带前导斜杠，与那一行的 `methods[].method` 相同（场景重复方法形如 `/pkg.Svc/Get (checkout, step 2)`）；`null`——搜索的限值 |
 | `thresholds[].key` | string | `p50`、`p90`、`p95`、`p99`、`p999`、`errors`、`held_rps` |
 | `thresholds[].verdict` | string | `pass`、`fail`、`unknown` |
 | `thresholds[].reason` | string? | 为什么是 `unknown`，取自列表：`incomplete`、`invalid`、`few_observations`、`run_limit`、`generator`、`stream`、`client_errors`、`nothing_sent`、`censored`；`pass` 和 `fail` 时为 `null` |
@@ -792,8 +853,8 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 
 | 字段 | 类型 | 含义 |
 |---|---|---|
-| `methods[].method` | string | 行的键：方法全名；重复出现的方法写作 `<方法> (<场景>, 步骤 <n>)` |
-| `methods[].grpc_method` | string | （未发布）该行调用的 gRPC 方法全名 |
+| `methods[].method` | string | 行的键。在运行中只出现一次的方法写作方法全名；在运行中重复出现的方法写作 `<方法> (<场景>, 步骤 <n>)`，`n` 从 1 起。普通调用始终写作裸方法 |
+| `methods[].grpc_method` | string | （未发布）该行调用的 gRPC 方法全名。方法未重复时与 `methods[].method` 相同 |
 | `methods[].scenario` | string? | （未发布）该行所属的场景；普通调用为 `null` |
 | `methods[].step` | int? | （未发布）场景中的步骤号，从 1 起；普通调用为 `null` |
 | `methods[].invalid_reason` | string? | 该方法没有测到任何与负载相关的内容：`request_error`、`client_error`、`bad_response`、`mixed`；`null`——测到了 |
@@ -809,14 +870,14 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].warmup.calls` | int | 百分位背后的观测数（成功，以及超时或中止的调用作为下界），不是 `warmup_sent` 的计数 |
 | `methods[].warmup.p50`, `methods[].warmup.p99` | percentile? | 自计划时刻起的延迟，`lower_bound` 同 `methods[].latency`；观测少于 100 时 `p99` 为 `null` |
 | `methods[].warmup.response_bytes` | float? | 预热成功调用的响应体平均大小；无成功时为 `null` |
-| `methods[].latency` | object | 成功调用的延迟，超时和被截断的调用作为下界 |
+| `methods[].latency` | object | 成功调用的延迟，超时和被截断的调用作为下界。目标在调用超时的 90% 之前发来的 `DEADLINE_EXCEEDED` 是它自己的应答：记为已测量，而不是下界 |
 | `methods[].latency.min`、`methods[].latency.p50`、`methods[].latency.p90`、`methods[].latency.p95`、`methods[].latency.p99`、`methods[].latency.max` | percentile? | 最小值、百分位、最大值 |
 | `methods[].latency.p999` | percentile? | 按同一规则得出的 p99.9；方法的观测数（`observations`）少于 1000 时为 null，此时 p99.9 只会是最大值 |
 | `methods[].p99_without_client_waits` | percentile? | 同一批调用去掉客户端侧等待后的 p99；可能略微偏低 |
 | `methods[].observations` | int | `latency` 百分位背后的观测数 |
 | `methods[].censored` | int | 其中只知道下界的数量 |
 | `methods[].invalid_latencies` | int | 被判为不可能而丢弃的（负延迟）——说明代码有缺陷，而不是目标 |
-| `methods[].timed_out` | int | 已发出且在超时内没有得到应答 |
+| `methods[].timed_out` | int | 已发出并以超时结束：超时内没有应答，或目标发来 `DEADLINE_EXCEEDED`。报告的「got no answer」备注只统计前一种 |
 | `methods[].timed_out_after_wait` | int | `timed_out` 中发出时剩余时间不到超时一半的调用 |
 | `methods[].cut_off` | int | 已发出但没有得到状态 |
 | `methods[].unreachable` | int | 从未到达目标 |
@@ -894,7 +955,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `scenarios[].categories` | object | 每次迭代在 11 个类别之一中的结果（[类别](../en/report.md#reading-the-report)，英文）；所有键始终存在，总和等于 `iterations` |
 | `scenarios[].categories.success`、`scenarios[].categories.request_error`、`scenarios[].categories.overload`、`scenarios[].categories.failure`、`scenarios[].categories.timed_out`、`scenarios[].categories.cut_off`、`scenarios[].categories.unreachable`、`scenarios[].categories.client_error`、`scenarios[].categories.bad_response`、`scenarios[].categories.aborted`、`scenarios[].categories.unclassified` | int | 以该结果结束的迭代数 |
 | `scenarios[].latency` | object | 迭代的延迟：从计划的节拍到最后一步结束 |
-| `scenarios[].latency.p50`、`scenarios[].latency.p99` | percentile? | 基于 `observations` 的百分位；`lower_bound` 同 `methods[].latency`：被超时或停止中断的迭代，至少持续了这么久。观测少于 100 时 `p99` 为 `null` |
+| `scenarios[].latency.p50`、`scenarios[].latency.p99` | percentile? | 基于 `observations` 的百分位；`lower_bound` 同 `methods[].latency`：被超时或停止中断的迭代，至少持续了这么久。后续步骤没有发出的迭代，是到该步骤放弃那一刻为止的下界；没有发出的第一个步骤不计时。目标早早发来的 `DEADLINE_EXCEEDED` 是它自己的应答，按已测量计，同 `methods[].latency`。观测少于 100 时 `p99` 为 `null` |
 | `scenarios[].observations` | int | 有延迟的迭代数 |
 | `scenarios[].censored` | int | 其中只知道下界的 |
 | `scenarios[].steps` | []object | 按顺序的步骤，第一个是调用本身 |
@@ -922,7 +983,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `breakpoint.stop_reason` | string? | 谁结束了搜索：`dataset_exhausted`（`dataset_reuse: false` 的文件用完了）、`seq_overflow`（`{{seq}}` 放不进字段；仅在比最近一次发布更新的构建中）、`requested`（用户停止）；`null`——搜索自行结束 |
 | `breakpoint.scenario` | string? | （未发布）被搜索的场景名称；`null` — 搜索针对单个调用 |
 | `breakpoint.rate_unit` | string | （未发布）搜索的速率所计的单位：`iterations` — 场景每秒迭代数，`calls` — 每秒调用数 |
-| `breakpoint.broke_step` | object? | （未发布）结束搜索的那次运行中最先崩溃的步骤；`null` — 调用，或未指明步骤 |
+| `breakpoint.broke_step` | object? | （未发布）结束搜索的那次运行中最先崩溃的步骤；`null` — 调用，或未指明步骤。`why` 给出整个搜索的原因，`broke_step` 给出最先撞上自己的拐点或错误的步骤，因此两者可能点名不同的步骤：`why: "errors"` 且 `broke_step.step: 1` 时，第 1 步可能是因拐点崩溃（p99 涨了 3.4 倍，没有错误），而 7% 的错误在第 3 步 |
 | `breakpoint.broke_step.step` | int | （未发布）步骤在场景中的位置，从 1 起：头部为 1 |
 | `breakpoint.broke_step.method` | string | （未发布）该步骤所在行的方法，与该次运行报告的 `methods[].method` 一致 |
 | `breakpoint.notes` | []string | 搜索的说明，面向人的 ASCII 文本；不要解析 |

@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/ru/limitations.md](../ru/limitations.md) bei 46c2f53, 2026-11-17. Bei Abweichungen gilt die
+> Übersetzt aus [docs/ru/limitations.md](../ru/limitations.md) bei 9127e4f, 2026-11-29. Bei Abweichungen gilt die
 > russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/limitations.md).
@@ -37,6 +37,18 @@ selbst oder kann es nicht. Hier steht, was genau.
   Uhr in Schritten von etwa 0,5 ms, und ein Lauf gegen einen schnellen Dienst wird für ungültig
   erklärt (`clock_step`, Exit-Code 2): Die Uhr ist gröber als ein Viertel des p50, oder der Schritt
   ist im Lauf auf 1 µs oder mehr gewachsen. Messen Sie von Linux aus, neben dem Ziel.
+- **Eine Verbindung, die ohne RST zurückgesetzt wird.** Ein NAT oder eine Firewall kann eine
+  leerlaufende Verbindung still vergessen: Der Client erfährt es erst beim nächsten Aufruf, und der
+  sieht aus wie `timed_out`, nicht wie ein Schließen. Die Abhilfe ist
+  `app.idle_timeout` (noch nicht veröffentlicht) unter dem Leerlauf-Limit auf ihrem Weg; der Bericht
+  zählt die Schließungen, die der Client gesehen hat (die Zeile `closed with no call on it:`), und
+  eine still vergessene Verbindung ist nicht darunter.
+- **Eine seltene falsche Schließungsursache.** Wenn `app.idle_timeout` (noch nicht veröffentlicht)
+  eine leerlaufende Verbindung schließt und der erste Aufruf auf der neuen stirbt, bevor seine Header
+  rausgehen — zum Beispiel läuft die Deadline beim Verbinden ab —, dann kann das spätere Schließen der
+  Verbindung durch das Ziel (ein GOAWAY ohne offene Aufrufe) in der Zeile `closed with no call on it:`
+  als von unserem Timer geschlossen landen, obwohl das Ziel sie geschlossen hat. Der Fall ist selten:
+  Latenz und Urteil bewegen sich nicht, nur die Schließungsursache lügt.
 - **Das Netz zwischen Generator und Ziel.** Alles dazwischen geht in die Latenz ein und sieht aus
   wie die Zeit des Ziels. Die Netzverzögerung kennt das Werkzeug nicht gesondert und fällt darüber
   kein Urteil. Auf unserem Teststand war p99 bei 1000 RPS über die Portweiterleitung von Docker
@@ -83,6 +95,9 @@ selbst oder kann es nicht. Hier steht, was genau.
   Anfrage einer anderen einsetzen.~~ Das geht, innerhalb eines Szenarios und einer Iteration: siehe [Verkettung von Aufrufen](chaining.md). Einen gemeinsamen Pool von Werten
   für Aufrufe mit verschiedenem Tempo gibt es nicht.
 - **Token-Erneuerung** in einem langen Lauf — geplant, siehe [Plan](roadmap.md).
+- **Keepalive** (Pings auf der Verbindung) — noch nicht. Der Schutz gegen Leerlauf ist
+  `app.idle_timeout` (noch nicht veröffentlicht): Der Client schließt eine leerlaufende Verbindung
+  selbst, vor dem Proxy, und öffnet beim nächsten Aufruf eine neue.
 - **Jeder Aufruf einer Methode geht mit demselben Body raus,** solange kein `dataset` gesetzt ist.
   Mit `dataset` sind die Anfragen verschieden, doch das heißt nicht, dass das Ziel ebenso viele
   verschiedene Anfragen gesehen hat: Die Zeile `data:` im Bericht zeigt, wie viele Anfragen der

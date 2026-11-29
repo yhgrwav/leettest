@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/ru/report.md](../ru/report.md) bei 46c2f53, 2026-11-17. Bei Abweichungen gilt die
+> Übersetzt aus [docs/ru/report.md](../ru/report.md) bei 9127e4f, 2026-11-29. Bei Abweichungen gilt die
 > russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/report.md).
@@ -336,6 +336,13 @@ beurteilt. Eine Stufe, bei der p99 trotzdem nicht zustande kam (zu wenige Aufruf
 Latenz), setzt diesen Anker nicht; eine Probe ohne Anker gilt als erholt, und der Bericht sagt das in
 einem Hinweis (`no baseline: the first step measured too few calls for a p99, the knee was not
 checked`).
+
+Die Suche kann auch ein Szenario nehmen (noch nicht veröffentlicht): Der Aufruf mit `scenario` und
+`steps` ist der Kopf, und `from`, `to` und `step` zählen Iterationen pro Sekunde, nicht Anfragen.
+Jeder Schritt des Szenarios wird für sich beurteilt; der Bericht nennt den Schritt, der als erster
+brach (`broke_step` im JSON). `p99_limit` ist mit einem Szenario nicht erlaubt, und `pass` an einem
+Schritt wird abgelehnt wie am Aufruf: die Grenze der Suche ist `breakpoint.pass.held_rps`, in
+Iterationen pro Sekunde.
 
 Das Ergebnis (`outcome` im JSON) ist eine geschlossene Liste: `broke` (hielt X, brach bei Y),
 `broke_at_first` (brach schon auf der ersten Stufe — beginnen Sie tiefer), `held_all` (hielt alles bis
