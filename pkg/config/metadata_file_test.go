@@ -115,11 +115,14 @@ var bytePosition = regexp.MustCompile(`(?i)(byte|position|offset|index|column)\s
 // trailing line break cut ("\n" or "\r\n"); spaces stay. What is empty after
 // that, has a line break inside (a second trailing one too), a byte outside
 // %x20-%x7E, is over 64 KiB is refused with one reason, the key and the path
-// once. The message holds neither the content nor the place of a byte (spec §4.1).
+// once. A leading UTF-8 byte order mark is refused by name, so the user knows
+// what to remove; a mark inside the value is a byte outside the range. The
+// message holds neither the content nor the place of a byte (spec §4.1).
 func TestMetadataFile_TheValueIsTheWholeFileMinusOneTrailingBreak(t *testing.T) {
 	const (
 		lineBreak = "has a line break inside the value (one at the end is cut)"
 		outside   = "has a byte outside printable ASCII (%x20-%x7E)"
+		bom       = "has a UTF-8 byte order mark at the start; remove it (only printable ASCII %x20-%x7E is allowed)"
 		empty     = "is empty"
 		large     = "is larger than 64 KiB"
 	)
@@ -139,13 +142,19 @@ func TestMetadataFile_TheValueIsTheWholeFileMinusOneTrailingBreak(t *testing.T) 
 		{name: "only a break", content: "\n", why: empty},
 		{name: "empty file", content: "", why: empty},
 		{name: "non-ASCII", content: topSecret + "é", why: outside},
-		{name: "byte order mark", content: "\xef\xbb\xbf" + topSecret, why: outside},
+		{name: "byte order mark", content: "\xef\xbb\xbf" + topSecret, why: bom},
+		{name: "byte order mark only", content: "\xef\xbb\xbf", why: bom},
+		{name: "byte order mark with a trailing break", content: "\xef\xbb\xbf" + topSecret + "\n", why: bom},
+		{name: "byte order mark inside", content: topSecret + "\xef\xbb\xbf" + "x", why: outside},
+		{name: "a lone EF is not a mark", content: "\xefabc", why: outside},
 		{name: "64 KiB and a byte", content: topSecret + strings.Repeat("a", 64<<10+1-len(topSecret)), why: large},
 		// The limit is the size of the file, the line break in it included.
 		{name: "64 KiB and a trailing break", content: strings.Repeat("a", 64<<10) + "\n", why: large},
 		// The order of the checks: size, empty, line break, byte range.
 		{name: "size beats the byte range", content: topSecret + "é" + strings.Repeat("a", 64<<10), why: large},
 		{name: "a break beats the byte range", content: "x\né", why: lineBreak},
+		{name: "size beats the byte order mark", content: "\xef\xbb\xbf" + strings.Repeat("a", 64<<10), why: large},
+		{name: "a break beats the byte order mark", content: "\xef\xbb\xbfx\ny", why: lineBreak},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			inTempDir(t)
