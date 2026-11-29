@@ -17,8 +17,11 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/rand/v2"
+	"os"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -195,5 +198,143 @@ func TestDispatcher_MergesInScheduleOrder(t *testing.T) {
 		if counts[method] != want {
 			t.Errorf("%s: %d requests, want %d", method, counts[method], want)
 		}
+	}
+}
+
+// dispatcherSendSelectLine is the line of the select in dispatcher.go that holds
+// the send to out: the one place Run waits on its reader.
+func dispatcherSendSelectLine(t testing.TB) int {
+	t.Helper()
+
+	src, err := os.ReadFile("dispatcher.go")
+	if err != nil {
+		t.Fatalf("read dispatcher.go: %v", err)
+	}
+
+	lines := strings.Split(string(src), "\n")
+	for i, l := range lines {
+		if !strings.Contains(l, "case out <- ") {
+			continue
+		}
+		for j := i; j >= 0; j-- {
+			if strings.HasPrefix(strings.TrimSpace(lines[j]), "select {") {
+				return j + 1
+			}
+		}
+	}
+
+	t.Fatal("no `case out <- ` in dispatcher.go")
+
+	return 0
+}
+
+// dispatcherStandsInSendAt reports whether some goroutine of the stack dump is
+// blocked in a select (or a bare send) whose own frame is Dispatcher.Run at
+// dispatcher.go:line. The line, not only the function: a wait elsewhere in Run
+// or in a callee (the wait for the next tick is inside waitUntil) is not the send.
+func dispatcherStandsInSendAt(dump string, line int) bool {
+	at := fmt.Sprintf("dispatcher.go:%d ", line)
+
+	for _, g := range strings.Split(dump, "\n\n") {
+		lines := strings.SplitN(g, "\n", 4)
+		if len(lines) < 3 {
+			continue
+		}
+
+		blocked := strings.Contains(lines[0], "[select") || strings.Contains(lines[0], "[chan send")
+		if blocked && strings.Contains(lines[1], "(*Dispatcher).Run(") && strings.Contains(lines[2], at) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// dispatcherStandsInSend reads the stacks of the running test: Run has no seam
+// in the send.
+func dispatcherStandsInSend(line int) bool {
+	buf := make([]byte, 1<<20)
+	buf = buf[:runtime.Stack(buf, true)]
+
+	return dispatcherStandsInSendAt(string(buf), line)
+}
+
+// Ground: the helper above decides when TestDispatcherRunStopsOnCancelWhileStandingInTheSend
+// cancels. Only the select with the send counts: a goroutine blocked in waitUntil
+// (called from Run), in another line of Run, or in the same line of another
+// function does not.
+// Mutation: the blocking point moved into waitUntil leaves the dump with
+// waitUntil in frame 1, and the helper says false.
+func TestDispatcherStandsInSendCountsOnlyTheSendSelect(t *testing.T) {
+	const line = 115
+
+	frame := func(state, fn, file string) string {
+		return "goroutine 8 [" + state + "]:\n" +
+			"github.com/yhgrwav/leettest/pkg/engine." + fn + "(0x1, {0x2, 0x3})\n" +
+			"\tC:/x/pkg/engine/" + file + " +0x2df\n" +
+			"github.com/yhgrwav/leettest/pkg/engine.TestDispatcherRunStopsOnCancelWhileStandingInTheSend.func1()\n" +
+			"\tC:/x/pkg/engine/dispatcher_test.go:300 +0x4d\n"
+	}
+
+	for name, tc := range map[string]struct {
+		dump string
+		want bool
+	}{
+		"select at the send":      {frame("select", "(*Dispatcher).Run", "dispatcher.go:115"), true},
+		"chan send at the send":   {frame("chan send", "(*Dispatcher).Run", "dispatcher.go:115"), true},
+		"another line of Run":     {frame("select", "(*Dispatcher).Run", "dispatcher.go:107"), false},
+		"inside waitUntil":        {frame("select", "waitUntil", "dispatcher.go:240"), false},
+		"waitUntil on that line":  {frame("select", "waitUntil", "dispatcher.go:115"), false},
+		"sleeping at the send":    {frame("sleep", "(*Dispatcher).Run", "dispatcher.go:115"), false},
+		"another file, same line": {frame("select", "(*Dispatcher).Run", "scheduler.go:115"), false},
+		"no goroutine":            {"", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := dispatcherStandsInSendAt(tc.dump, line); got != tc.want {
+				t.Errorf("dispatcherStandsInSendAt = %v, want %v for\n%s", got, tc.want, tc.dump)
+			}
+		})
+	}
+}
+
+// Ground: contract — Dispatcher.Run returns on cancel when nobody reads: it
+// stands in the send to out, and the context is its only way out. The engine's
+// mover is the Dispatcher, so the cancel that stops a run must unblock this
+// send too, as it does the Scheduler's (TestRunStopsOnCancelWhileStandingInTheSend).
+// Mutation: remove `case <-ctx.Done()` from that select, the run never returns
+// and the guard fails the test.
+func TestDispatcherRunStopsOnCancelWhileStandingInTheSend(t *testing.T) {
+	const guard = 10 * time.Second
+
+	d := NewDispatcher([]Call{{Method: "a.B/C", Stages: []Stage{{StartRPS: 1000, TargetRPS: 1000, Duration: time.Hour}}}})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Nothing receives from out: the first request builds and Run waits on it for good.
+	out := make(chan Request)
+	errc := make(chan error, 1)
+
+	go func() { errc <- d.Run(ctx, out) }()
+
+	line := dispatcherSendSelectLine(t)
+	limit := time.Now().Add(guard)
+	for !dispatcherStandsInSend(line) {
+		if time.Now().After(limit) {
+			t.Fatalf("Run did not reach the send to out within %s", guard)
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+
+	cancel()
+
+	select {
+	case err := <-errc:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("error = %v, want %v", err, context.Canceled)
+		}
+	case <-time.After(guard):
+		t.Fatalf("Run did not return within %s of the cancel while standing in the send to out", guard)
 	}
 }
