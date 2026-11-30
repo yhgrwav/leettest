@@ -2,7 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/ru/pitfalls.md](../ru/pitfalls.md) bei 9127e4f, 2026-11-29. Bei
+> Übersetzt aus [docs/ru/pitfalls.md](../ru/pitfalls.md) bei 0941507, 2026-12-01. Bei
 > Abweichungen gilt die russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/pitfalls.md).
@@ -81,10 +81,11 @@ Der Mittelwert zweier p99 ist kein p99 — sie dürfen nicht gemittelt werden. A
 nur Verteilungen, daher wird die Zusammenfassung über Methoden aus zusammengeführten Histogrammen
 berechnet, nicht aus fertigen Perzentilen.
 
-Dazu die Kosten der Metrikerfassung. Ein Mutex um ein gemeinsames Latenz-Slice macht den Generator
-bei hoher RPS zu seinem eigenen Engpass. Wir schreiben in HDR-Histogramme: ein Schreibvorgang
-kostet einige zehn Nanosekunden (eine Schätzung; die Benchmarks des Pakets `pkg/metrics` liegen im
-Repository, eine eigene Auswertung für 5000 RPS gibt es nicht).
+Separat — die Kosten der Metrikerfassung. Ein Mutex um ein gemeinsames Latenz-Slice macht den
+Generator bei hoher RPS zu seinem eigenen Engpass. Wir schreiben in HDR-Histogramme: ein
+Schreibvorgang kostet etwa 7 ns, mit acht schreibenden Goroutinen auf einem Kern — 10–11 ns,
+ohne Allokationen (Benchmarks `BenchmarkLatenciesRecord` und `BenchmarkLatenciesRecordParallel`
+in `pkg/metrics`; Lauf auf Linux in Docker — [Messungen](../measurements.md)).
 
 ## Vorbereitung und Tippfehler
 

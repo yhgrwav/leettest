@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/pitfalls.md](../ru/pitfalls.md) at 9127e4f, 2026-11-29. If they
+> Translated from [docs/ru/pitfalls.md](../ru/pitfalls.md) at 0941507, 2026-12-01. If they
 > differ, the Russian one is right.
 
 A list of known measurement errors and inconveniences of load testing, and what LeetTest does
@@ -77,9 +77,10 @@ so the summary across methods is computed from merged histograms, not from ready
 percentiles.
 
 Separately — the cost of recording metrics. A mutex around a shared latency slice makes the
-generator its own bottleneck at high RPS. We record into HDR histograms: a write costs tens of
-nanoseconds (an estimate; benchmarks of the `pkg/metrics` package are in the repository, there is
-no separate output at 5000 RPS).
+generator its own bottleneck at high RPS. We write into HDR histograms: a write costs about 7 ns,
+with eight writing goroutines on one core — 10–11 ns, without allocations (benchmarks
+`BenchmarkLatenciesRecord` and `BenchmarkLatenciesRecordParallel` in `pkg/metrics`; run on
+Linux in Docker — [measurements](../measurements.md)).
 
 ## Preparation and typos
 
