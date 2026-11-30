@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/why.md](../ru/why.md) at feb2d1d, 2026-11-09. If they differ, the
+> Translated from [docs/ru/why.md](../ru/why.md) at a5d9a47, 2026-12-01. If they differ, the
 > Russian one is right.
 
 LeetTest is a tool for gRPC. The main question it answers: at what load does the service stop
@@ -64,8 +64,10 @@ connection for each); LeetTest with one connection. Three runs of 20 seconds, th
 rows show the median. A rate in the first row holds when, leaving out the first two seconds and the
 last one, at least 99.9% of the planned calls reach the stand and no second falls under 99% of the
 rate; a point counts when at least two of the three runs held it. LeetTest with four cores held
-108,400 requests a second, so the stand was not the limit in the first row. One machine: 24 logical
-cores, Linux in WSL2 under Docker Desktop, 12–13 October 2026.
+86,750 requests a second, but not 108,400, so the stand was not the limit in the first row. One machine: 24 logical
+cores, Linux in WSL2 under Docker Desktop. First row measured
+30 November 2026 — [run](../../test/measure/numbers/rps-1core-2026-11-30.txt), second and third —
+12–13 October 2026.
 
 To reproduce (needs Docker and Go; run it from the repository root):
 
