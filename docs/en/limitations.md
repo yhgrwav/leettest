@@ -46,8 +46,9 @@ or cannot. Here is which.
   lies.
 - **The network between the generator and the target.** Everything between them goes into the
   latency and looks like the target's time. The tool does not know the network delay separately and
-  gives no verdict on it. On our stand at 1000 RPS, through Docker Desktop port forwarding p99 was
-  38 ms, inside the Docker network 2 ms.
+  gives no verdict on it. Docker Desktop port forwarding adds delay: on our stand at 1000 RPS p99
+  through the forwarding was higher than inside the Docker network (the run —
+  [measurements](../measurements.md)).
 - **An L4 balancer.** By default all the load goes over one connection, and it lands on one
   backend: behind an L4 balancer (a Kubernetes ClusterIP, an NLB) and when DNS returns several
   addresses. "Does not hold X" is about that backend, not the service, and the report will not show
