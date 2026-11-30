@@ -262,7 +262,7 @@ func (m *searchModel) body(inner int) string {
 // line; the outcome above the table stays.
 func (m *searchModel) finalReport(above, inner int) string {
 	var report bytes.Buffer
-	PrintBreakpoint(&report, BreakpointRun{Method: m.method, Plan: m.plan, Result: *m.result})
+	PrintBreakpoint(&report, BreakpointRun{Method: m.method, Plan: m.plan, Result: *m.result, Runs: m.runReports()})
 	lines := strings.Split(strings.TrimRight(report.String(), "\n"), "\n")
 
 	// A line the frame wraps takes more than one.
@@ -296,6 +296,23 @@ func (m *searchModel) finalReport(above, inner int) string {
 	kept := append(slices.Clone(lines[:head+1]), counter)
 
 	return strings.Join(append(kept, lines[head+1+drop:]...), "\n")
+}
+
+// runReports pairs each step with the run it made, as the text report's aligned
+// does, so the first step's ramp by second prints on the screen too. Only the
+// first step ramps; its ramp is the part of the engine's warm-up window beyond
+// the settle, read from the report the step already left (no new state).
+func (m *searchModel) runReports() []RunReport {
+	steps := m.result.Steps
+	runs := make([]RunReport, len(steps))
+	for i := range steps {
+		runs[i] = RunReport{Report: steps[i].Report, Settings: &RunSettings{Warmup: m.plan.Settle}}
+	}
+	if len(runs) > 0 {
+		runs[0].Settings.Ramp = max(0, steps[0].Report.Warmup-m.plan.Settle)
+	}
+
+	return runs
 }
 
 // header is the status line and the search's place: which run of which
