@@ -130,7 +130,7 @@ func TestLoadValidate(t *testing.T) {
 		{name: "no calls", load: config.Load{}, wantErr: config.ErrNoCalls},
 		{name: "negative warmup", load: config.Load{Warmup: -time.Second, Calls: []config.Call{call}}, wantErr: config.ErrInvalidWarmup},
 		{name: "broken call", load: config.Load{Calls: []config.Call{{}}}, wantErr: config.ErrInvalidMethod},
-		{name: "method in two calls", load: config.Load{Calls: []config.Call{call, call}}, wantErr: config.ErrDuplicateMethod},
+		{name: "method in two calls", load: config.Load{Calls: []config.Call{call, call}}},
 		// The ban compares raw strings, which is the report's key only while the
 		// config takes one spelling per method: another spelling must be refused,
 		// not treated as a second method.
@@ -149,53 +149,50 @@ func TestLoadValidate(t *testing.T) {
 	}
 }
 
-// Two plain calls of one method stay a refusal when a method may stand more than
-// once elsewhere (A1): they would share one report row. The message names both
-// places, the second by its path and the first by its number, and says the two
-// ways out. Mutation 11 (allow them again) dies here and in TestLoadValidate.
-// Ground: contract — verdict spec §4; a row never silently merges two calls (П12/П13).
-func TestLoadValidate_TwoPlainCallsNameBothPlaces(t *testing.T) {
+// Two plain calls of one method are two rows (reviews/one-method-twice.md):
+// the first keeps the bare method, the next has "(call k)", and Validate
+// accepts them, identical ones included — a row never silently merges two
+// calls (П12/П13), it tells them apart. The refusal that stood here is gone.
+// Ground: contract — the acceptance is pinned where the refusal was.
+func TestLoadValidate_TwoPlainCallsAreAccepted(t *testing.T) {
 	call := config.Call{Method: "wallet.v1.WalletService/GetBalance", RPS: 800, Duration: time.Minute}
 	other := withMethod(call, "wallet.v1.WalletService/Transfer")
 
 	for _, tc := range []struct {
 		name string
 		load config.Load
-		want []string
 	}{
-		{"calls 0 and 1", config.Load{Calls: []config.Call{call, call}}, []string{"load.calls[1]", "call 0", "wallet.v1.WalletService/GetBalance", "step of a scenario"}},
-		{"calls 0 and 2", config.Load{Calls: []config.Call{call, other, call}}, []string{"load.calls[2]", "call 0", "wallet.v1.WalletService/GetBalance", "step of a scenario"}},
+		{"two identical calls", config.Load{Calls: []config.Call{call, call}}},
+		{"calls 0 and 2", config.Load{Calls: []config.Call{call, other, call}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := tc.load.Validate()
-
-			if !errors.Is(err, config.ErrDuplicateMethod) {
-				t.Fatalf("error = %v, want %v", err, config.ErrDuplicateMethod)
-			}
-			for _, want := range tc.want {
-				if !strings.Contains(err.Error(), want) {
-					t.Errorf("error = %q, want it to contain %q", err, want)
-				}
+			if err := tc.load.Validate(); err != nil {
+				t.Fatalf("error = %v, want none: two plain calls of one method are two rows", err)
 			}
 		})
 	}
 }
 
-// The same refusal from a file, where the user reads it: the second call by its
-// path, the first by its number.
-// Ground: contract — verdict spec §4.
-func TestParse_TwoPlainCallsOfOneMethodAreRefused(t *testing.T) {
+// The same acceptance from a file: both calls stay as written, in order, each
+// with its own rate — nothing merged or dropped.
+// Ground: contract — the config keeps every call; the report tells them apart.
+func TestParse_TwoPlainCallsOfOneMethodAreAccepted(t *testing.T) {
 	raw := scenarioCall("") + "    - method: " + getBalance + "\n      rps: 5\n      duration: 1s\n"
 
-	_, err := config.Parse([]byte(raw))
-
-	if !errors.Is(err, config.ErrDuplicateMethod) {
-		t.Fatalf("error = %v, want %v", err, config.ErrDuplicateMethod)
+	cfg, err := config.Parse([]byte(raw))
+	if err != nil {
+		t.Fatalf("Parse() = %v, want two plain calls of one method accepted", err)
 	}
-	for _, want := range []string{"load.calls[1]", "call 0", "step of a scenario"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error = %q, want it to contain %q", err, want)
-		}
+
+	calls := cfg.Load.Calls
+	if len(calls) != 2 {
+		t.Fatalf("len(Calls) = %d, want 2: nothing merged or dropped", len(calls))
+	}
+	if calls[0].Method != getBalance || calls[1].Method != getBalance {
+		t.Errorf("methods %q, %q, want both %q", calls[0].Method, calls[1].Method, getBalance)
+	}
+	if calls[0].RPS != 10 || calls[1].RPS != 5 {
+		t.Errorf("rps %d, %d, want 10 and 5: each call keeps its own", calls[0].RPS, calls[1].RPS)
 	}
 }
 

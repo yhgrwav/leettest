@@ -21,13 +21,16 @@ import (
 
 // RowKeys is the key of the report row of every call and every step of calls:
 // [i][0] is call i (the head of a scenario), [i][k+1] is calls[i].Next[k].
-// A plain call's key is always its Method. A head or step of a scenario has
-// its Method for a key when that method appears once among all calls and steps
-// of the run, and "<method> (<scenario>, step <n>)" when it appears more than
-// once, n counted from 1 with the head as step 1.
+// The first plain call of a method keeps the bare method for a key; every
+// next plain call of it has "<method> (call <k>)", k counted from 1 among the
+// plain calls of the method (the bare one is the first). A head or step of a
+// scenario has its Method for a key when that method appears once among all
+// calls and steps of the run, and "<method> (<scenario>, step <n>)" when it
+// appears more than once, n counted from 1 with the head as step 1.
 //
-// A bare name is never left to a repeated method: a scenario added before a
-// plain call would otherwise rename the plain call's row.
+// The first plain call stays bare so a run compared with an older one pairs
+// the same row. A scenario row is never left bare beside a repeat: a scenario
+// added before a plain call would otherwise rename the plain call's row.
 func RowKeys(calls []Call) [][]string {
 	seen := make(map[string]int, len(calls))
 	for i := range calls {
@@ -38,12 +41,18 @@ func RowKeys(calls []Call) [][]string {
 		}
 	}
 
+	plain := make(map[string]int, len(calls))
 	keys := make([][]string, len(calls))
 	for i := range calls {
 		call := &calls[i]
 
 		keys[i] = make([]string, 0, len(call.Next)+1)
-		keys[i] = append(keys[i], rowKeyOf(call.Method, call.Scenario, 1, seen))
+		if call.Scenario == "" {
+			plain[call.Method]++
+			keys[i] = append(keys[i], plainKeyOf(call.Method, plain[call.Method]))
+		} else {
+			keys[i] = append(keys[i], rowKeyOf(call.Method, call.Scenario, 1, seen))
+		}
 
 		for k := range call.Next {
 			keys[i] = append(keys[i], rowKeyOf(call.Next[k].Method, call.Scenario, k+2, seen))
@@ -53,8 +62,18 @@ func RowKeys(calls []Call) [][]string {
 	return keys
 }
 
-// rowKeyOf is the key of the row of method, step n of scenario; a plain call
-// has no scenario, so its key is its method.
+// plainKeyOf is the key of the k-th plain call of method, k from 1: the first
+// keeps the bare method, every next has its number among the plain calls.
+func plainKeyOf(method string, k int) string {
+	if k < 2 {
+		return method
+	}
+
+	return method + " (call " + strconv.Itoa(k) + ")"
+}
+
+// rowKeyOf is the key of the row of method, step n of scenario: the bare
+// method when it stands once in the run, the scenario and step when it repeats.
 func rowKeyOf(method, scenario string, n int, seen map[string]int) string {
 	if scenario == "" || seen[method] < 2 {
 		return method

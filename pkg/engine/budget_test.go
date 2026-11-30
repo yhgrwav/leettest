@@ -242,19 +242,25 @@ func TestNew_HugeBudgetDoesNotOverflowIntoAPass(t *testing.T) {
 	}
 }
 
-// Ground: contract — the report is keyed by method: two calls to one method would merge into a
-// row that states one call's rate and timeout for both (review of #52: 500 + 500 RPS read as 500).
-func TestNew_MethodInTwoCallsIsRejected(t *testing.T) {
-	err := newWithCap(5000,
+// Ground: contract — two plain calls of one method are two rows, each with its
+// own rate and timeout (reviews/one-method-twice.md): New accepts them, and the
+// in-flight budget counts every call on its own, not one per method.
+func TestNew_MethodInTwoCallsIsAcceptedAndBudgetedPerCall(t *testing.T) {
+	calls := []Call{
 		budgetCall("a", 500, time.Second),
 		budgetCall("b", 10, time.Second),
 		budgetCall("a", 500, 2*time.Second),
-	)
-
-	if !errors.Is(err, ErrDuplicateMethod) {
-		t.Fatalf("err = %v, want %v", err, ErrDuplicateMethod)
 	}
-	if want := "call 2: method appears in more than one call: a, as call 0"; err.Error() != want {
-		t.Errorf("err = %q, want %q: the user must see which calls collide", err, want)
+
+	if err := newWithCap(5000, calls...); err != nil {
+		t.Fatalf("err = %v, want none: two plain calls of one method are two rows", err)
+	}
+
+	err := newWithCap(1, calls...)
+	if !errors.Is(err, ErrInFlightBudget) {
+		t.Fatalf("err = %v, want %v", err, ErrInFlightBudget)
+	}
+	if want := "plus 3, one per configured call for the call on its window's edge)"; !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %q, want it to contain %q: the budget counts three calls, not two methods", err, want)
 	}
 }

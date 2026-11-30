@@ -247,6 +247,18 @@ func TestScenario_Refusals(t *testing.T) {
 		{"two scenarios with one name, both repeating a method", scenarioCall("      scenario: s\n      steps:\n"+oneStep+oneStep) +
 			"    - method: " + getHistory + "\n      rps: 5\n      duration: 1s\n      scenario: s\n      steps:\n" + oneStep + oneStep,
 			config.ErrDuplicateMethod, nil},
+		// The generated keys of repeated plain calls are in the namespace too
+		// (reviews/one-method-twice.md): a scenario named as one is refused,
+		// whichever comes first in the file.
+		{"scenario named as a repeated plain call's key", scenarioCall("") +
+			"    - method: " + getBalance + "\n      rps: 5\n      duration: 1s\n" +
+			"    - method: " + getHistory + "\n      rps: 5\n      duration: 1s\n      scenario: " + getBalance + " (call 2)\n      steps:\n" + oneStep,
+			config.ErrDuplicateMethod, nil},
+		{"scenario named as a repeated plain call's key, the scenario first",
+			scenarioCall("      scenario: "+getBalance+" (call 2)\n      steps:\n"+oneStep) +
+				"    - method: " + getBalance + "\n      rps: 5\n      duration: 1s\n" +
+				"    - method: " + getBalance + "\n      rps: 5\n      duration: 1s\n",
+			config.ErrDuplicateMethod, nil},
 		// GUARD (green at once): a repeated step is checked like any step, the repeat
 		// does not hide a bad key.
 		{"repeated step with a bad timeout", step("        - method: " + transfer + "\n          timeout: 0s\n"), config.ErrInvalidTimeout,
@@ -282,8 +294,8 @@ func TestScenario_Refusals(t *testing.T) {
 // A method may stand more than once in a run (A1): in one scenario, as the head
 // and as a step, in two scenarios, and as a plain call beside a scenario. Each
 // of these was ErrDuplicateMethod. Parse keeps every step as written, in order:
-// nothing is merged or dropped. Mutation 11 (two plain calls allowed again) is
-// the refusal test in load_test.go, not here.
+// nothing is merged or dropped. Two plain calls of one method are accepted too
+// (reviews/one-method-twice.md); that acceptance is pinned in load_test.go.
 // Ground: contract — verdict spec §1 and §4, read-after-write (Get, Update, Get).
 func TestScenario_RepeatedMethodsAreAccepted(t *testing.T) {
 	stepsOf := func(methods ...string) string {
@@ -333,6 +345,14 @@ func TestScenario_RepeatedMethodsAreAccepted(t *testing.T) {
 		{"a scenario's head and a plain call after it",
 			scenarioCall("      scenario: s\n      steps:\n"+stepsOf(transfer)) + plainAfter(getBalance),
 			[]shape{{getBalance, "s", []string{transfer}}, {getBalance, "", nil}}},
+		{"two plain calls of one method",
+			scenarioCall("") + plainAfter(getBalance),
+			[]shape{{getBalance, "", nil}, {getBalance, "", nil}}},
+		// Only the plain calls count toward "(call k)": one plain call and a
+		// scenario head of the method give no "(call 2)" row, so the name is free.
+		{"a scenario named as a call number the run has not",
+			scenarioCall("") + scenarioAfter(getBalance, getBalance+" (call 2)", transfer),
+			[]shape{{getBalance, "", nil}, {getBalance, getBalance + " (call 2)", []string{transfer}}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, err := config.Parse([]byte(tc.cfg))

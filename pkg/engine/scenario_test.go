@@ -923,6 +923,8 @@ func TestNew_ScenarioNamesAndMethodsShareOneNamespace(t *testing.T) {
 		{"method as a call and as a step", []Call{plain("a/Two"), flow("s1", "a/One", "a/Two")}, nil, nil},
 		{"method twice in one scenario", []Call{flow("s1", "a/One", "a/Two", "a/One")}, nil, nil},
 		{"first method repeated as a step", []Call{flow("s1", "a/One", "a/One")}, nil, nil},
+		{"two plain calls of one method", []Call{plain("a/One"), plain("a/One")}, nil, nil},
+		{"name is a repeated plain call's key", []Call{plain("a/One"), plain("a/One"), flow("a/One (call 2)", "a/P", "a/Q")}, ErrDuplicateMethod, []string{"a/One (call 2)", "call 2", "call 1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := CheckOptions(Options{Calls: tc.calls, MaxInFlight: 100})

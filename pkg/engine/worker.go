@@ -317,7 +317,7 @@ func (r *poolRun) launch(p *WorkerPool, req Request, out chan<- Result) error {
 	go func() {
 		defer r.wg.Done()
 
-		if req.scenario != nil {
+		if req.scenario != nil && len(req.scenario.Next) > 0 {
 			p.iterate(r, req, out)
 
 			return
@@ -362,6 +362,13 @@ func (p *WorkerPool) send(r *poolRun, req Request, out chan<- Result, release fu
 	result, ok := p.call(r, req, release)
 	if !ok {
 		return
+	}
+
+	// A repeated plain call carries its call here (it has no steps): the
+	// report row is its key, set after Send as iterate sets a step's. The
+	// sender saw the real method; a call whose key is its method carries nil.
+	if req.scenario != nil {
+		result.Method = req.scenario.rowKey()
 	}
 
 	// Delivered after an abort too: the collector reads until the pool has

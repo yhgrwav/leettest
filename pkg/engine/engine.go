@@ -421,9 +421,9 @@ func CheckOptions(opts Options) error {
 	}
 	// The names of scenarios, the keys of the rows (RowKeys) and the methods of
 	// all calls and steps are one namespace, in which a method may repeat (each
-	// repeat has a row of its own) and nothing else may: two plain calls of one
-	// method have one key, a scenario named as another scenario, a method or a
-	// key would be read as that row.
+	// repeat has a row of its own, a repeated plain call keyed "(call k)") and
+	// nothing else may: a scenario named as another scenario, a method or a key
+	// would be read as that row.
 	var (
 		keys      = RowKeys(opts.Calls)
 		scenarios = make(map[string]int, len(opts.Calls))
