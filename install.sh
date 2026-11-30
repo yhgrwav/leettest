@@ -99,10 +99,12 @@ main() {
 	staged=$dir/.leettest.$$
 	cp "$tmp/leettest" "$staged" || die "cannot write to $dir"
 	chmod 755 "$staged" || die "cannot make $staged executable"
+	"$staged" -version || {
+		rm -f "$staged"
+		die "the new binary for $dir/leettest does not run (a noexec mount, or a binary for another architecture?); nothing was replaced"
+	}
 	mv -f "$staged" "$dir/leettest" || die "cannot write $dir/leettest"
 
-	"$dir/leettest" -version ||
-		die "installed $dir/leettest, but it does not run (a noexec mount, or a binary for another architecture?)"
 	echo "Installed $dir/leettest"
 
 	case ":${PATH:-}:" in

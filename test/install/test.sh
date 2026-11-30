@@ -11,16 +11,16 @@
 #   archive               leettest_<version without v>_<linux|darwin>_<amd64|arm64>.tar.gz,
 #                         next to checksums.txt, as goreleaser publishes them
 #   exit status           0 installed; 1 any refusal, with a message, nothing installed (except a
-#                         binary that does not run: it stays, see below)
+#                         binary that does not run: it is never installed, see below)
 #   missing tool          curl, tar, or both sha256sum and shasum absent: the script's own message
 #                         names the tool ("curl is required"), not the shell's "not found"
 #   unknown version       LEETTEST_VERSION with no release: exit 1, the tag named in the message,
 #                         no fallback to the latest release
 #   Rosetta               Darwin with uname -m x86_64 and `sysctl -n hw.optional.arm64` printing 1
 #                         installs the arm64 archive; any other answer, or no sysctl, amd64
-#   binary does not run   `leettest -version` failing after the copy: exit 1, "installed
-#                         <dir>/leettest, but it does not run ..." (the file is there, and is
-#                         left), no "Installed" line
+#   new binary does not run `leettest -version` failing on the staged copy: exit 1, "the new
+#                         binary for <dir>/leettest does not run ..." (nothing was replaced,
+#                         the staged copy is removed), no "Installed" line
 #   failed install        a failing cp, chmod or mv, or TERM/INT after the copy, leaves no temp copy
 #                         in the directory
 #   latest                resolved by asking https://github.com/yhgrwav/leettest/releases/latest,
@@ -491,21 +491,41 @@ elif [ "$host_os" = Darwin ]; then
 		"$(sysctl -n hw.optional.arm64 2>&1 | head -1)" "$host_os" "$host_arch"
 fi
 
-# --- installed, but does not run (offline) ----------------------------------------------------
-# The file is in place, and the message says so; "Installed" is never printed for it. The
-# binary stays where it is for the user to inspect.
+# --- new binary does not run (offline) ------------------------------------------------------
+# Nothing is replaced: the staged copy is verified before the mv, and removed on failure.
 
 for kind in exit1 badinterp; do
-	start "installed binary does not run: $kind"
+	start "new binary does not run: $kind"
 	fixture v9.9.9 "$kind"
 	dir=$work/norun-$kind/bin
 	reset_tmp
 	run "TMPDIR=$work/tmp" "LEETTEST_INSTALL_DIR=$dir" LEETTEST_VERSION=v9.9.9 \
 		"LEETTEST_BASE_URL=file://$work/fixture"
 	expect_status 1
-	expect_out "installed $dir/leettest, but it does not run"
+	expect_out "the new binary for $dir/leettest does not run"
+	expect_out "nothing was replaced"
 	reject_out "Installed"
-	[ -e "$dir/leettest" ] || fail "the binary was deleted"
+	expect_no_binary "$dir"
+	expect_no_stray "$dir"
+	expect_tmp_empty
+done
+
+# --- a bad update keeps the working binary (offline) ----------------------------------------
+
+for kind in exit1 badinterp; do
+	start "bad update keeps the working binary: $kind"
+	fixture v9.9.9 "$kind"
+	dir=$work/keep-$kind/bin
+	mkdir -p "$dir"
+	printf '#!/bin/sh\necho leettest v0.0.0\n' > "$dir/leettest"
+	chmod 755 "$dir/leettest"
+	reset_tmp
+	run "TMPDIR=$work/tmp" "LEETTEST_INSTALL_DIR=$dir" LEETTEST_VERSION=v9.9.9 \
+		"LEETTEST_BASE_URL=file://$work/fixture"
+	expect_status 1
+	expect_out "the new binary for $dir/leettest does not run"
+	reject_out "Installed"
+	grep -q "leettest v0.0.0" "$dir/leettest" || fail "the working binary was replaced"
 	expect_no_stray "$dir"
 	expect_tmp_empty
 done
