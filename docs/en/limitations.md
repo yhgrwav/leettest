@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/limitations.md](../ru/limitations.md) at 9127e4f, 2026-11-29. If they
+> Translated from [docs/ru/limitations.md](../ru/limitations.md) at cda38dc, 2026-11-30. If they
 > differ, the Russian one is right.
 
 LeetTest sees only the client side: the machine and process that send the load (the generator,
@@ -46,8 +46,9 @@ or cannot. Here is which.
   lies.
 - **The network between the generator and the target.** Everything between them goes into the
   latency and looks like the target's time. The tool does not know the network delay separately and
-  gives no verdict on it. On our stand at 1000 RPS, through Docker Desktop port forwarding p99 was
-  38 ms, inside the Docker network 2 ms.
+  gives no verdict on it. Docker Desktop port forwarding adds delay: on our stand at 1000 RPS p99
+  through the forwarding was higher than inside the Docker network (the run —
+  [measurements](../measurements.md)).
 - **An L4 balancer.** By default all the load goes over one connection, and it lands on one
   backend: behind an L4 balancer (a Kubernetes ClusterIP, an NLB) and when DNS returns several
   addresses. "Does not hold X" is about that backend, not the service, and the report will not show
@@ -79,6 +80,38 @@ or cannot. Here is which.
   compared with the run's p50 by the last digit. The windows take memory: about 74 KB per
   method-window pair, about 250 MB at 50 methods. The warm-up histogram is about 600 KB per
   method; with many methods that have a warm-up the memory adds up.
+
+## How many RPS the generator's cores hold
+
+The measured curve of "generator cores -> held rate" against a reference stand that responds
+immediately. Machine and config: AMD Ryzen 9 5900X (12 cores, 24 logical), Windows 11 Pro,
+Docker Desktop 29.8.0 (Linux containers in WSL2; VM 24 CPU, 16 GB), Go 1.27.1. The generator is a
+Linux binary in a container, `--cpus` and `GOMAXPROCS` set to the number of cores, 4 connections,
+timeout 1 s, `-max-in-flight` = ⌈rps×(timeout+0,1)⌉+2, 20 s per run, 3 repeats; the stand has
+8 cores (control 12). The rate is considered held if at least 2/3 of runs are valid (`complete`)
+and at least 99.9% of the window's planned calls reached the stand (first 2 s and the last whole
+second skipped). The ladder is ×1,25; 1 and 4 cores are cited from
+[the one-core measurement](../measurements.md#сколько-запросов-в-секунду-держит-одно-ядро).
+
+| Generator cores | Holds, RPS |
+|---|---|
+| 1 | 35 550 |
+| 4 | 86 750 |
+| 8 | 86 750 |
+| 12 | 108 400 |
+
+The ceiling is honest. Generator capacity grows with cores: 12 cores hold 108 400 at ~80% of their
+CPU quota, while at 135 550 it is already CPU-bound (~97% quota, throttling ~11%) and collapses —
+the generator saturates between 108 400 and 135 550. 8 cores at 108 400 are valid in only 1/3 of
+runs (CPU edge), so they hold 86 750. Above the held rate, a run does not degrade smoothly but
+collapses (`generator_late`, `in_flight_cap`, exit code 2). The early wall at 108 400 with a
+4-core stand was due to the stand, not the generator: with 8 cores the stand delivers 108 400
+fully (3/3 `complete`, 0 failed), while the generator is at ~80% of its quota (958–977% out of
+1200%). An 8-core stand saturates around 108 400 (~82% CPU, second-to-second jitter); a VM with
+24 CPU does not place a 12-core generator and a noticeably larger stand without contention —
+generator capacity above 135 550 was not measured in this run.
+
+Run, command, and raw numbers — [measurements](../measurements.md#кривая-ядер-генератора).
 
 ## What it does not do yet
 
