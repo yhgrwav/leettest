@@ -33,16 +33,17 @@ import (
 
 // --- a connection the test can hold ----------------------------------------
 
-// writeGate holds the client's answer to the target's GOAWAY ping once armed,
-// until released, so the client's writer goroutine stands still while the rest
-// of the transport goes on. Only that write is held: it is written after the
-// GOAWAY was read, which is the moment the rig's order rests on. Holding the
-// first write of any kind is not enough — under load the client may write a
-// ping of its own (BDP) before the GOAWAY arrives, and holding that one lets
-// the call end before the drain is read.
+// writeGate holds a ping answer the client writes after the drain's GOAWAY was
+// read, once armed, until released, so the client's writer goroutine stands
+// still while the rest of the transport goes on. The rig's order rests on that
+// read: the call is let go only once held, so the GOAWAY finds it open. Neither
+// the first write of any kind nor the first ping answer will do — the target
+// also sends a BDP ping when the call's data arrives, and under load the
+// client's answer to that one can be written after the arm but before the
+// GOAWAY is read; holding it lets the call end before the drain is read.
 type writeGate struct {
 	armed atomic.Bool
-	// held gets a value when the GOAWAY ping's answer meets the gate.
+	// held gets a value when a ping answer written after the GOAWAY meets the gate.
 	held chan struct{}
 	open chan struct{}
 	once sync.Once
@@ -58,10 +59,24 @@ type gatedConn struct {
 	net.Conn
 
 	gate *writeGate
+	// scan watches the reads for the first GOAWAY; sawGoaway says it came.
+	// Per connection: the gate is shared, the drain is one connection's.
+	scan      goawayScan
+	sawGoaway atomic.Bool
 }
 
-func (c gatedConn) Write(p []byte) (int, error) {
-	if c.gate.armed.Load() && holdsPingAck(p) {
+func (c *gatedConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+
+	if n > 0 && !c.sawGoaway.Load() && c.scan.feed(p[:n]) {
+		c.sawGoaway.Store(true)
+	}
+
+	return n, err
+}
+
+func (c *gatedConn) Write(p []byte) (int, error) {
+	if c.gate.armed.Load() && c.sawGoaway.Load() && holdsPingAck(p) {
 		select {
 		case c.gate.held <- struct{}{}:
 		default:
@@ -74,9 +89,9 @@ func (c gatedConn) Write(p []byte) (int, error) {
 }
 
 // holdsPingAck reports whether p carries a PING frame with the ACK flag set,
-// however the writer coalesced it with other frames. The target's GOAWAY ping
-// is the only ping it sends here, so its answer is the one write guaranteed to
-// come after the GOAWAY was read.
+// however the writer coalesced it with other frames. Which ping it answers is
+// told by the read side (sawGoaway), not by the frame: after the GOAWAY the
+// only ping the target sends is the GOAWAY's own.
 func holdsPingAck(p []byte) bool {
 	const (
 		framePing = 0x6
@@ -100,12 +115,15 @@ func holdsPingAck(p []byte) bool {
 	return false
 }
 
-// Ground: contract — the drain rig holds only the answer to the target's GOAWAY
-// ping, never the first write of any kind. Under load the client writes a ping
-// of its own (BDP) before the GOAWAY arrives; holding that one lets the call end
-// before the drain is read, and the close is then counted as idle, not busy
-// (TestCloses_ADrainIsBusyWhicheverEndsFirst under load). Mutation "the gate
-// holds any armed write" turns the own-ping case red.
+// Ground: contract — the drain rig holds a ping answer only once the GOAWAY was
+// read on that connection, never the first write of any kind nor an answer
+// written before the drain. The target sends a BDP ping when the call's data
+// arrives; under load the client's answer to it can be written after the arm
+// but before the GOAWAY is read, and holding that one lets the call end before
+// the drain is read, the close then counted idle, not busy
+// (TestCloses_ADrainIsBusyWhicheverEndsFirst under load). Mutations "the gate
+// holds any armed write" and "the gate ignores whether the GOAWAY was read"
+// turn the before-GOAWAY cases red.
 func TestWriteGate_HoldsOnlyTheGoawayPingAnswer(t *testing.T) {
 	ping := frame(0x6, make([]byte, 8)) // a ping of the client's own, no ACK
 	ack := append([]byte{0, 0, 8, 0x6, 0x1, 0, 0, 0, 0}, make([]byte, 8)...)
@@ -118,27 +136,46 @@ func TestWriteGate_HoldsOnlyTheGoawayPingAnswer(t *testing.T) {
 	go func() { _, _ = io.Copy(io.Discard, server) }()
 
 	g := newWriteGate()
-	c := gatedConn{Conn: client, gate: g}
+	c := &gatedConn{Conn: client, gate: g}
 	g.armed.Store(true)
 
-	// A ping of the client's own passes: it is not the drain's answer, so the
-	// gate must not rest the order on it.
+	// A ping answer written before the GOAWAY was read passes: it answers the
+	// target's BDP ping, not the drain, and holding it would rest the order on
+	// a write that can come before the drain.
+	early := make(chan struct{})
+	go func() { _, _ = c.Write(ack); close(early) }()
+
+	select {
+	case <-early:
+	case <-time.After(closesWait):
+		t.Fatal("the gate held a ping answer written before the GOAWAY was read")
+	}
+
+	select {
+	case <-g.held:
+		t.Fatal("the gate signalled held before the GOAWAY was read")
+	default:
+	}
+
+	// A ping of the client's own passes too: it is no answer at all.
 	own := make(chan struct{})
 	go func() { _, _ = c.Write(ping); close(own) }()
 
 	select {
 	case <-own:
 	case <-time.After(closesWait):
-		t.Fatal("the gate held a ping of the client's own: only the GOAWAY ping's answer may be held")
+		t.Fatal("the gate held a ping of the client's own")
 	}
 
-	select {
-	case <-g.held:
-		t.Fatal("the gate signalled held on a ping of the client's own")
-	default:
+	// The drain's GOAWAY arrives on the read side.
+	go func() { _, _ = server.Write(frame(frameGoaway, goawayPayload())) }()
+
+	buf := make([]byte, 64)
+	if _, err := c.Read(buf); err != nil {
+		t.Fatalf("read the GOAWAY: %v", err)
 	}
 
-	// The GOAWAY ping's answer is held until released.
+	// Now the answer is held until released.
 	answer := make(chan struct{})
 	go func() { _, _ = c.Write(ack); close(answer) }()
 
@@ -304,7 +341,7 @@ func newDrainRig(t *testing.T, endFirst bool, next *backend, idle time.Duration)
 			return nil, err
 		}
 
-		return gatedConn{Conn: c, gate: r.gate}, nil
+		return &gatedConn{Conn: c, gate: r.gate}, nil
 	}
 
 	opts := Options{
