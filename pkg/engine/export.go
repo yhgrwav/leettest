@@ -235,12 +235,18 @@ func callOf(calls []Call, keys [][]string, key string) *Call {
 	return nil
 }
 
-// scenarioKeys is RowKeys(calls) when some call is a scenario, nil otherwise:
-// a plain plan allocates nothing per scrape.
+// scenarioKeys is RowKeys(calls) when some call is a scenario or a method
+// stands as two plain calls (the second row is keyed "(call 2)"), nil
+// otherwise: a plain plan without repeats allocates nothing per scrape.
 func scenarioKeys(calls []Call) [][]string {
 	for i := range calls {
 		if calls[i].Scenario != "" {
 			return RowKeys(calls)
+		}
+		for j := 0; j < i; j++ {
+			if calls[j].Method == calls[i].Method {
+				return RowKeys(calls)
+			}
 		}
 	}
 

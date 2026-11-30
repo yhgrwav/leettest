@@ -669,12 +669,14 @@ func (l Load) Validate() error {
 }
 
 // reportNames is the report's namespace: a method may stand in the run many
-// times (calls, heads, steps), but two plain calls of one method share a row,
-// and a scenario's name stands where a method does in the report and the JSON,
-// so it may be neither another scenario's name nor any method of the run.
+// times (calls, heads, steps), each repeat with a row of its own — a repeated
+// plain call is keyed "<method> (call k)" — and a scenario's name stands where
+// a method does in the report and the JSON, so it may be neither another
+// scenario's name nor any method or row key of the run.
 type reportNames struct {
-	plain     map[string]int    // method of a plain call -> the call's index
+	plain     map[string]int    // method of a plain call -> how many plain calls of it so far
 	methods   map[string]string // every method of the run -> its first place
+	keys      map[string]string // generated key of a repeated plain call -> its place
 	scenarios map[string]string // scenario name -> its place
 	named     []scenarioName    // scenario names in file order
 }
@@ -685,26 +687,25 @@ func newReportNames(calls int) *reportNames {
 	return &reportNames{
 		plain:     make(map[string]int, calls),
 		methods:   make(map[string]string, calls),
+		keys:      map[string]string{},
 		scenarios: map[string]string{},
 	}
 }
 
-// claim records the names call i takes and refuses the two plain calls of one
-// method and a scenario name already taken by another scenario. A scenario name
-// against the methods is judged after every call is seen (refuseScenarioNamesOfMethods):
-// it must not depend on which stands first in the file.
+// claim records the names call i takes and refuses a scenario name already
+// taken by another scenario. A scenario name against the methods and the row
+// keys is judged after every call is seen (refuseScenarioNamesOfMethods): it
+// must not depend on which stands first in the file.
 func (n *reportNames) claim(call *Call, i int) []error {
 	var errs []error
 	at := fmt.Sprintf("load.calls[%d]", i)
 
 	if call.Method != "" {
 		if !call.isScenario() {
-			if j, ok := n.plain[call.Method]; ok {
-				errs = append(errs, fmt.Errorf(
-					"%s.method: %w: %q is also the method of call %d: two plain calls share one report row, keep one plain call per method or repeat the method as a step of a scenario",
-					at, ErrDuplicateMethod, call.Method, j))
-			} else {
-				n.plain[call.Method] = i
+			n.plain[call.Method]++
+			if k := n.plain[call.Method]; k > 1 {
+				key := call.Method + " (call " + strconv.Itoa(k) + ")"
+				n.keys[key] = fmt.Sprintf("the row key of call %d", i)
 			}
 		}
 		n.noteMethod(call.Method, fmt.Sprintf("the method of call %d", i))
@@ -740,6 +741,11 @@ func (n *reportNames) refuseScenarioNamesOfMethods() []error {
 	var errs []error
 	for _, s := range n.named {
 		if owner, ok := n.methods[s.name]; ok {
+			errs = append(errs, fmt.Errorf("%s: %w: %q is already %s", s.at, ErrDuplicateMethod, s.name, owner))
+
+			continue
+		}
+		if owner, ok := n.keys[s.name]; ok {
 			errs = append(errs, fmt.Errorf("%s: %w: %q is already %s", s.at, ErrDuplicateMethod, s.name, owner))
 		}
 	}

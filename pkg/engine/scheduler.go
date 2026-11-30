@@ -44,8 +44,10 @@ type Request struct {
 	// KeepResponse says whether to keep the response body; needed for the
 	// dependency graph, always false in the MVP.
 	KeepResponse bool
-	// scenario is the call, for a call with steps and nil otherwise: the worker
-	// runs its Next one after another inside this request's in-flight slot.
+	// scenario is the call, for a call with steps or a repeated plain call
+	// whose row key is not its method, and nil otherwise: the worker runs its
+	// Next one after another inside this request's in-flight slot, and a
+	// repeated plain call's key is read from it after Send.
 	// One pointer keeps Request small (a field per request is paid by every
 	// call), and it points at a Call that outlives the run: a copy made for one
 	// request would be an allocation per request.
@@ -171,6 +173,11 @@ func (c *Call) newRequest(scheduledAt time.Time) Request {
 	if len(c.Next) > 0 {
 		req.scenario = c
 		req.StepRows = c.stepRows()
+	} else if c.key != "" && c.key != c.Method {
+		// A repeated plain call: the pointer carries its row key to the
+		// result, as it carries a scenario's. A call whose key is its method
+		// (every plain call of a run without repeats) carries nothing.
+		req.scenario = c
 	}
 
 	return req
