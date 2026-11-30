@@ -16,6 +16,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -68,7 +69,9 @@ func TestRun_APassOnTwoPlainCallsJudgesEachRow(t *testing.T) {
 // alone and names it by its key, with that row's own planned rate; the good
 // row of the same method is not judged for it. Exit 3, stop.method is a
 // methods[] key. Mutation: the trip named by the bare method (the line names
-// the first call, the plan offered is the first call's).
+// the first call, the plan offered is the first call's); the starved-generator
+// skip removed (under stress load the run ends invalid, exit 2, and the test
+// goes red on its premise).
 func TestRun_AnErrorSpikeOnTwoPlainCallsNamesTheTrippedRow(t *testing.T) {
 	addr := startPassTarget(t, false)
 	cfg := dryConfig(t, addr, "", "    - method: "+checkMethod+"\n      rps: 50\n      duration: 20s\n"+
@@ -80,6 +83,11 @@ func TestRun_AnErrorSpikeOnTwoPlainCallsNamesTheTrippedRow(t *testing.T) {
 	began := time.Now()
 	res := runCLI(t.Context(), t, 40*time.Second, "-json-file", path, "-c", cfg)
 	took := time.Since(began)
+
+	// A starved generator ends the run invalid, and invalid outranks the
+	// spike's incomplete (exitCode): the stop assertions' premise is gone.
+	doc, _ := os.ReadFile(path)
+	skipIfStarved(t, res.err, doc)
 
 	if !errors.Is(res.err, ErrIncomplete) || exitCode(res.err) != 3 {
 		t.Fatalf("err = %v (exit %d), want ErrIncomplete, exit 3\nstderr:\n%s", res.err, exitCode(res.err), res.stderr)
