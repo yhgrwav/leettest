@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/first-run.md](../../ru/guide/first-run.md)，对应 feb2d1d，2026-11-10。如有出入，以俄文版为准。
+> 译自 [docs/ru/guide/first-run.md](../../ru/guide/first-run.md)，对应 3a4ad62，2026-12-01。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/first-run.md)。
 
 这里讲的是从安装到第一份报告的路径：安装 LeetTest，为两个方法写好配置，运行并读懂结果。为此不需要你自己的
@@ -12,8 +12,8 @@
 ## 在哪里运行
 
 请在 Linux 或 macOS 上、紧挨着服务运行：同一网络、同一集群或 CI 的 runner 上。位于 LeetTest 与服务之间的
-一切都会计入延迟，看起来像服务的耗时：在每秒 1000 个请求下，经 Docker Desktop 端口转发 p99 为 38 毫秒，在
-Docker 网络内部为 2 毫秒（我们的测试台，单台机器；在其他条件下数字会不同）。
+一切都会计入延迟，看起来像服务的耗时：例如，与直接 Docker 网络相比，Docker Desktop 端口转发会
+增加延迟（我们的测试台运行——[测量](../../measurements.md)；在其他条件下，数值会有所不同）。
 
 Windows 适合试用。在我们的 Windows 11 机器上时钟步长约为 0.5 毫秒（LeetTest 自己测量并打印），对快速服务的
 运行 LeetTest 可能判为无效（`clock_step`，退出码 2）：时钟步长与延迟本身相当。要做测量请用 Linux。关于运行
@@ -189,7 +189,8 @@ load:
 - `connections`——有多少条连接承载负载（默认 1）。在 L4 负载均衡器之后，一条连接只对一个服务实例施压；
   两条及以上时报告中会出现 `Connections:` 块——每条连接一行。
 
-多个方法——`calls` 中的多项，每项有自己的速率。一个方法——一项。
+多个方法——`calls` 中的多个调用，每个有自己的速率。一个方法也可能出现多次：报告通过键
+`方法 (call 2)`、`方法 (call 3)` 区分调用。
 
 ```sh
 export LEETTEST_TOKEN=demo
