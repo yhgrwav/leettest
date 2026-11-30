@@ -3,7 +3,7 @@
 [Русский](../ru/reference.md) · [English](reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Home](README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at 9127e4f, 2026-11-29. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at bccd014, 2026-12-01. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report
@@ -159,7 +159,9 @@ limit).
   value may be a little above it (100.008 ms against `p99: 100ms`: `pass`). A script that compares
   `value.ns` with the limit itself can disagree with the verdict at that edge. `value.us` (cut at
   the microsecond) may equal `limit_us` beside a `fail`. A lower bound over the limit is a `fail`:
-  the real value is larger still.
+  the real value is larger still. Both bucket edges are held within 0.1 % by the test
+  `TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent` in `pkg/metrics`: bucket edges up to one
+  hour, worst error 0.0977 % — [measurements](../measurements.md).
 - The share counts every failed call and every call not sent for lack of a connection, over all
   counted. For a `fail` only the failures the target decided count: requests the client rejected,
   client errors and bad responses say nothing of the target.
@@ -765,8 +767,8 @@ than was planned.
 ## Where to run
 
 On Linux next to the target: in the same network, the same cluster, a CI runner. Everything between
-the generator and the target goes into the latency and looks like the target's time: on our stand at
-1000 RPS, through Docker Desktop port forwarding p99 was 38 ms, inside the Docker network 2 ms.
+the generator and the target goes into the latency and looks like the target's time: Docker Desktop
+port forwarding adds latency compared to the Docker network (a run on our stand — [measurements](../measurements.md)).
 
 - The exact call schedule is Linux-only. In a container with a CPU quota under two cores, rare start
   lags up to the quota period (usually 100 ms) are possible; the report shows them.
@@ -1160,6 +1162,11 @@ searches or two runs — and prints what changed. Flags come before the files.
 The exit codes are the same for both formats: `0` within the limits or none given, `1` a report that
 could not be read or flags that do not fit, `2` reports that cannot be compared or a limit that
 cannot be decided, `4` a limit missed (also beside a check that cannot be decided).
+
+The p99 rise is computed and judged by the printed `ns` — the top of the histogram bucket, as in the
+run report; the bucket's bottom, which is what fixed limits (`pass`, `p99_limit`) are compared
+against, is not substituted here. The true p99 difference lies in [after-low − before-high,
+after-high − before-low], where low and high are the bucket edges of each p99.
 
 `compare` does not read a report's `scenarios` block: the steps' methods are compared as ordinary
 methods.

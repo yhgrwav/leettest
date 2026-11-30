@@ -3,7 +3,7 @@
 [Русский](../ru/reference.md) · [English](../en/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
 [← 首页](README.md)
 
-> 译自 [docs/ru/reference.md](../ru/reference.md)，对应 9127e4f，2026-11-29。如有出入，以俄文版为准。
+> 译自 [docs/ru/reference.md](../ru/reference.md)，对应 bccd014，2026-12-01。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/reference.md)。
 
 每个配置字段、每个命令行参数，以及工具在启动前检查什么。如何阅读报告见
@@ -150,7 +150,9 @@ load:
   最多高出 0.1 %。只有这个最小值高于限值时才算超限，所以恰好在限值上的调用算通过，尽管打印的值可能
   略高于限值（100.008 ms 对 `p99: 100ms`：`pass`）。自行把 `value.ns` 与限值比较的脚本，在这个边界上
   可能与结论不一致。`fail` 旁边的 `value.us`（截断到微秒）可能等于 `limit_us`。高于限值的下界算
-  `fail`：真实值还要更大。
+  `fail`：真实值还要更大。两个边界均由 `pkg/metrics` 中的测试
+  `TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent` 保持在 0.1 % 以内：桶边缘最大到一小时，
+  最差误差 0.0977 % — [测量](../measurements.md)。
 - 占比统计所有失败的调用，以及因没有连接而未发出的调用，除以所有被统计的调用。对 `fail` 只计由目标
   决定的失败：被客户端拒绝的请求、客户端错误和错误的响应都说明不了目标。
 - 限值那一行绝不与其结论矛盾：如果四舍五入到三位有效数字的值会落在所输出限值的错误一侧，就输出精确值。
@@ -517,9 +519,11 @@ load:
 实时屏幕和 Prometheus 指标不显示场景，只能在报告中看到。
 
 在运行中出现不止一次的方法（在多个步骤中，或在一个步骤和一个普通调用中）会得到键为
-`<方法> (<场景>, 步骤 <n>)` 的行，`n` 从 1 起，头部是第 1 步；普通调用仍写作裸方法。这个键出现在方法表、
-场景块、`methods[].method`、`scenarios[].steps[].method`、`stop.method` 以及 Prometheus 指标的 `method`
-标签中；gRPC 方法的路径在 `methods[].grpc_method` 中。已知的局限：长键会挤动表格的列；列宽不会因此改变。
+`<方法> (<场景>, 步骤 <n>)` 的行，`n` 从 1 起，头部是第 1 步。普通调用也可能重复：第一个保持为裸方法，
+后续获得键 `<方法> (call <k>)`，`k` 从 1 起计数该方法的所有普通调用。交换两个普通调用会改变哪一个是裸的：
+与旧运行的比较会以不同方式配对行。该键位于方法表、场景块、`methods[].method`、
+`scenarios[].steps[].method`、`stop.method` 以及 Prometheus 指标的 `method` 标签中；gRPC 方法的路径在
+`methods[].grpc_method` 中。已知局限：长键会移动表格的列；列宽不会因此改变。
 
 文本报告中，方法表之后是场景块：迭代及其结果、迭代的延迟（从计划的节拍到最后一步结束；观测数少于最小值时
 不打印 p99），以及每个步骤一行：有多少次迭代到达该步骤、有多少在其上失败、被中止、没有发出、没有到达。
@@ -625,8 +629,8 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
 - **密钥。** 元数据中代入的每个 `${NAME}` 的值，在 `message:` 和 `response:` 中都会被替换为 `${NAME}`：把请求头原样回显的服务，
   不会把密钥带到屏幕或 CI 日志里，带有它的响应读作 `{"tenant":"${TENANT}"}`，而不是 `acme`。无法识别的是 `bytes` 字段中的 base64 密钥。
   直接写在 YAML 里的密钥会原样打印，元数据那一行也是如此：要避免它出现在屏幕上，请用 `${ENV}` 从环境变量中取。
-- **与压测相同的检查。** 压测在接触网络之前拒绝的内容，dry run 以相同的文字和退出码 1 拒绝：文件对计划来说太短、调用超过在途请求上限、
-  同一个方法出现两次。`-max-in-flight` 生效，`-c` 和 `-connect-timeout` 也生效。`-fake`、`-fake-delay`、`-fake-jitter`、
+- **与压测相同的检查。** 压测在接触网络之前拒绝的内容，dry run 以相同的文字和退出码 1 拒绝：文件对计划来说太短、调用超过在途请求上限。
+  `-max-in-flight` 生效，`-c` 和 `-connect-timeout` 也生效。`-fake`、`-fake-delay`、`-fake-jitter`、
   `-fake-fail-ratio`、`-output`、`-json-file`、`-label` 和 `-plain` 在 dry run 中不起任何作用，因而被拒绝：`-<名称> with -dry-run: …`。
 - **配置中有关负载的部分**——`rps`、`duration`、`load.ramp`、`load.warmup`、`pass`、`load.breakpoint`——会被接受但不使用：
   带 `load.breakpoint` 的配置每个调用得到一个请求，不做搜索。每个调用的请求使用它自己的 `timeout`。
@@ -652,8 +656,7 @@ SIGTERM（`docker stop`、Kubernetes、被取消的 CI 任务）会立即截断�
 ## 在哪里运行
 
 在 Linux 上、紧挨着目标：同一网络、同一集群、CI runner。压测机与目标之间的一切都会计入延迟，看起来
-像目标的耗时：在我们的测试台上以 1000 RPS 压测，经 Docker Desktop 端口转发 p99 为 38 ms，在 Docker
-网络内为 2 ms。
+像目标的耗时：Docker Desktop 端口转发相比 Docker 网络会增加延迟（我们的测试台运行——[测量](../measurements.md)）。
 
 - 精确的调用调度只在 Linux 上提供。在 CPU 配额低于两个核的容器里，偶尔会出现最长为配额周期
   （通常 100 ms）的启动延迟；报告会显示出来。
@@ -853,7 +856,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 
 | 字段 | 类型 | 含义 |
 |---|---|---|
-| `methods[].method` | string | 行的键。在运行中只出现一次的方法写作方法全名；在运行中重复出现的方法写作 `<方法> (<场景>, 步骤 <n>)`，`n` 从 1 起。普通调用始终写作裸方法 |
+| `methods[].method` | string | 行的键。在运行中只出现一次的方法写作方法全名；在运行中重复出现的方法写作 `<方法> (<场景>, 步骤 <n>)`，`n` 从 1 起。方法的第一个普通调用写作裸方法，后续调用写作 `<方法> (call <k>)`，`k` 从 1 起计数该方法的普通调用 |
 | `methods[].grpc_method` | string | （未发布）该行调用的 gRPC 方法全名。方法未重复时与 `methods[].method` 相同 |
 | `methods[].scenario` | string? | （未发布）该行所属的场景；普通调用为 `null` |
 | `methods[].step` | int? | （未发布）场景中的步骤号，从 1 起；普通调用为 `null` |
@@ -1013,6 +1016,10 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 
 两种格式的退出码相同：`0` — 在限值内或没有限值，`1` — 报告无法读取或参数不匹配，`2` — 报告不可比较
 或限值无法判定，`4` — 限值被突破（即使旁边还有一项无法判定的检查）。
+
+p99 的增长按打印的 `ns` 计算和判定——即直方图桶的上沿，与运行报告一致；固定限值（`pass`、
+`p99_limit`）比较所用的桶最小值，在这里不代入。真实的 p99 差落在 [之后最小值 − 之前上沿，
+之后上沿 − 之前最小值] 内，其中最小值和上沿是每个 p99 所在桶的边缘。
 
 报告中的 `scenarios` 块 `compare` 不读取：步骤的方法按普通方法比较。
 
