@@ -73,7 +73,8 @@ Rules an agent trips on:
   empty run. `rps` is an integer.
 - `target.ip` takes a name as well as an IP. Defaults: `timeout` 2 s per call, in-flight cap 5000.
   A client certificate and the other TLS fields are in the reference linked above.
-- One call per method; several methods, each with its own `rps`, go as several calls.
+- Several methods, each with its own `rps`, go as several calls; one method may stand several
+  times too (the report keys the repeats `method (call 2)`, `method (call 3)`).
 - The schema comes from server reflection. A service without reflection: a method with `data` will not
   start («server reflection is not enabled on the target»). Two ways out: drop `data` (an empty message
   goes out, with a warning, the method unchecked), or, from v0.3, give the schema: `app.proto`

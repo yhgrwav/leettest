@@ -594,8 +594,10 @@ call or its steps are refused, the limit of a search is `breakpoint.pass.held_rp
 and the Prometheus metrics do not show a scenario; it is seen in the report only.
 
 A method that appears more than once in the run (in several steps, or in a step and in a plain
-call) gets rows with the key `<method> (<scenario>, step <n>)`, `n` from 1, the head is step 1; a
-plain call stays the bare method. The key is in the method table, in the scenario block, in
+call) gets rows with the key `<method> (<scenario>, step <n>)`, `n` from 1, the head is step 1.
+A plain call may repeat too: the first stays the bare method, the next get the key
+`<method> (call <k>)`, `k` counted from 1 among the plain calls of the method. Swapping two plain
+calls changes which one is bare: a comparison with an older run pairs the rows differently. The key is in the method table, in the scenario block, in
 `methods[].method`, `scenarios[].steps[].method`, `stop.method` and in the `method` label of the
 Prometheus metrics; the gRPC method's path is in `methods[].grpc_method`. Known limit: a long key
 shifts the table's columns; the column width does not change for it.
@@ -727,8 +729,8 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
   YAML itself is printed as written, in the metadata line too: to keep one off the screen, take it
   from the environment with `${ENV}`.
 - **Checks as a run's.** What a run refuses before the network, a dry run refuses with the same
-  text and exit code 1: a dataset too short for the plan, a call over the in-flight cap,
-  a method twice. `-max-in-flight` applies, as do `-c` and `-connect-timeout`. `-fake`, `-fake-delay`,
+  text and exit code 1: a dataset too short for the plan, a call over the in-flight cap.
+  `-max-in-flight` applies, as do `-c` and `-connect-timeout`. `-fake`, `-fake-delay`,
   `-fake-jitter`, `-fake-fail-ratio`, `-output`, `-json-file`, `-label` and `-plain` change nothing
   in a dry run and are refused: `-<name> with -dry-run: …`.
 - **What the config says about the load** — `rps`, `duration`, `load.ramp`, `load.warmup`, `pass`,
@@ -992,7 +994,7 @@ The rest are plain counters.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `methods[].method` | string | The row's key. A method that appears once in the run is the full method name; a method repeated in the run is `<method> (<scenario>, step <n>)`, `n` counted from 1. A plain call is always written as the bare method |
+| `methods[].method` | string | The row's key. A method that appears once in the run is the full method name; a method repeated in the run is `<method> (<scenario>, step <n>)`, `n` counted from 1. The first plain call of a method is written as the bare method, the next as `<method> (call <k>)`, `k` from 1 among the plain calls |
 | `methods[].grpc_method` | string | (not released yet) The full name of the gRPC method the row called. Equals `methods[].method` while the method is not repeated |
 | `methods[].scenario` | string? | (not released yet) The scenario the row belongs to; `null` for a plain call |
 | `methods[].step` | int? | (not released yet) The step's number in the scenario, from 1; `null` for a plain call |

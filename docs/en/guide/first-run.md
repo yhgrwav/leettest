@@ -237,7 +237,8 @@ load:
   connection loads one server; with two or more the report gets a `Connections:` block — a row per
   connection.
 
-Several methods are several calls in `calls`, each with its own rate. One method is one call.
+Several methods are several calls in `calls`, each with its own rate. One method may stand
+several times too: the report tells the calls apart by the keys `method (call 2)`, `method (call 3)`.
 
 ```sh
 export LEETTEST_TOKEN=demo

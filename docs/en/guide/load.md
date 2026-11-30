@@ -38,8 +38,9 @@ load:
 leettest -c leettest.yaml
 ```
 
-- `method` — the full name: `package.Service/Method`. One method is one call in `calls`; several
-  methods at different rates are several calls.
+- `method` — the full name: `package.Service/Method`. Several methods at different rates are
+  several calls. One method may stand several times too: each call has its own rate, and in the
+  report the first keeps the bare name, the next are `method (call 2)`, `method (call 3)`.
 - `rps` — a whole number of requests per second. `10.5` is rejected, not rounded silently.
 - `duration` — how long to load the method: `30s`, `5m`, `1h`.
 - `timeout` — how long to wait for an answer. Not set — `2s`. Zero does not turn the timeout off, it
