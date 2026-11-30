@@ -51,8 +51,9 @@ selbst oder kann es nicht. Hier steht, was genau.
   Latenz und Urteil bewegen sich nicht, nur die Schließungsursache lügt.
 - **Das Netz zwischen Generator und Ziel.** Alles dazwischen geht in die Latenz ein und sieht aus
   wie die Zeit des Ziels. Die Netzverzögerung kennt das Werkzeug nicht gesondert und fällt darüber
-  kein Urteil. Auf unserem Teststand war p99 bei 1000 RPS über die Portweiterleitung von Docker
-  Desktop 38 ms, innerhalb des Docker-Netzes 2 ms.
+  kein Urteil. Die Portweiterleitung von Docker Desktop fügt Verzögerung hinzu: auf unserem
+  Teststand war p99 bei 1000 RPS über die Portweiterleitung höher als innerhalb des Docker-Netzes
+  (der Lauf — [Messungen](../measurements.md)).
 - **Ein L4-Balancer.** Standardmäßig läuft die ganze Last über eine Verbindung, und die landet auf
   einem Backend: hinter einem L4-Balancer (ClusterIP in Kubernetes, NLB) und auch dann, wenn der DNS
   mehrere Adressen zurückgibt. „Hält X nicht“ betrifft dann dieses Backend, nicht den Dienst, und
