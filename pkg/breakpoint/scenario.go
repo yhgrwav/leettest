@@ -240,15 +240,17 @@ func (s *search) noBaseline() bool {
 
 // recovered says a probe's p99 is within Recovered times the baseline: of the
 // run, or of each row of a scenario that has one. A row with no p99 in the
-// probe says nothing.
+// probe says nothing. The printed p99 is the bucket's top; the probe counts as
+// recovered on the bucket's bottom, as the knee is judged on it, so a bucket
+// that only reaches over the bound does not keep the target from recovering.
 func (s *search) recovered(r engine.Report) bool {
 	if !scenarioRun(r) {
-		return s.baseline == 0 || float64(p99(r)) <= Recovered*float64(s.baseline)
+		return s.baseline == 0 || float64(p99Floor(r)) <= Recovered*float64(s.baseline)
 	}
 
 	for i := range r.Methods {
 		m := &r.Methods[i]
-		if base := s.rowBase[m.Step]; base > 0 && m.P99.Defined && float64(m.P99.Value) > Recovered*float64(base) {
+		if base := s.rowBase[m.Step]; base > 0 && m.P99.Defined && float64(m.P99.Floor()) > Recovered*float64(base) {
 			return false
 		}
 	}

@@ -127,3 +127,37 @@ func firstDiff(a, b string) int {
 
 	return min(len(a), len(b))
 }
+
+// Ground: contract — the search's final screen as it is, byte for byte: with a
+// ramp the first step's ramp by second is on it, without one the frame is the
+// release's. A change here is a change of the screen, on purpose, in a commit
+// of its own. -update-frames rewrites the files.
+func TestFrames_TheSearchFinalScreenIsUnchanged(t *testing.T) {
+	for _, st := range []struct {
+		name string
+		ramp time.Duration
+	}{
+		{"search-final-ramp", 4 * time.Second},
+		{"search-final-noramp", 0},
+	} {
+		m := searchFinalWithRamp(t, st.ramp)
+		m.base.frame = 0
+		got := m.View()
+
+		path := filepath.Join("testdata", "frames", st.name+".txt")
+		if *updateFrames {
+			if err := os.WriteFile(path, []byte(got), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			continue
+		}
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("%s: %v (run with -update-frames once)", st.name, err)
+		}
+		if got != string(want) {
+			t.Errorf("%s: the screen changed; first difference at byte %d", st.name, firstDiff(got, string(want)))
+		}
+	}
+}
