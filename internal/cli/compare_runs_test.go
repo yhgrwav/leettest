@@ -1366,3 +1366,68 @@ func TestCompareRuns_TheResultIsTheWorstCheck(t *testing.T) {
 		crWantResult(t, c, Comparison{Comparable: true, Judged: true, Verdict: tc.want})
 	}
 }
+
+// Ground: contract — the rise compare prints and judges is the difference of
+// the two p99 ns values the reports print: the bucket tops (`Value`), the edge
+// the run report itself prints, not the bucket floors a fixed limit compares
+// to (#417). The two buckets here have floors below their tops, and a limit of
+// 20.06% passes the tops' rise (20.05%) but fails the floors' (20.07%): a
+// compare that read the floors would print another rise and another verdict.
+// The true difference lies in [afterFloor − beforeUpper, afterUpper −
+// beforeFloor], the interval the docs name.
+func TestCompareRuns_ARiseIsTheDifferenceOfThePrintedP99s(t *testing.T) {
+	// The buckets of a 100 ms and a 120 ms call at 3 significant digits:
+	// [99942400, 100007935] and [119996416, 120061951] ns.
+	baseQ := metrics.Quantile{Value: 100_007_935 * time.Nanosecond, Low: 99_942_400 * time.Nanosecond, Exact: true, Defined: true}
+	newQ := metrics.Quantile{Value: 120_061_951 * time.Nanosecond, Low: 119_996_416 * time.Nanosecond, Exact: true, Defined: true}
+
+	base, nw := crBase(), crNew()
+	base.methods[0].p99, nw.methods[0].p99 = baseQ, newQ
+
+	limit := crLimit(t, "-max-p99-rise", "20.06%")
+
+	var out bytes.Buffer
+
+	c, rep := CompareRunsReport(&out, base.file(t, "base.json"), nw.file(t, "new.json"), limit, nil)
+
+	crWantResult(t, c, Comparison{Comparable: true, Judged: true, Verdict: compare.Pass})
+
+	var p99 *CompareCheck
+
+	for i := range rep.Checks {
+		if rep.Checks[i].Key == "p99" {
+			p99 = &rep.Checks[i]
+		}
+	}
+
+	if p99 == nil || p99.BaseP99 == nil || p99.NewP99 == nil {
+		t.Fatalf("no p99 check with both values in %+v", rep.Checks)
+	}
+
+	// The printed ns are the bucket tops, not the floors.
+	if p99.BaseP99.NS != int64(baseQ.Value) || p99.NewP99.NS != int64(newQ.Value) {
+		t.Fatalf("printed p99 ns = %d, %d; want the bucket tops %d, %d",
+			p99.BaseP99.NS, p99.NewP99.NS, int64(baseQ.Value), int64(newQ.Value))
+	}
+
+	// The verdict is the one the printed ns give.
+	v, reason := compare.P99Rise(
+		compare.Latency{NS: p99.BaseP99.NS, Defined: true},
+		compare.Latency{NS: p99.NewP99.NS, Defined: true}, *limit)
+	if v != compare.Pass || reason != "" {
+		t.Fatalf("P99Rise of the printed ns = %v (%q), want pass", v, reason)
+	}
+
+	if got, want := crLine(t, out.String(), "pkg.Svc/Do: p99"), "pkg.Svc/Do: p99 100ms -> 120ms, rise 20.05%, limit 20.06%: pass"; got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+
+	// The floors of the same buckets judge differently: the fixture tells the
+	// two edges apart.
+	fv, _ := compare.P99Rise(
+		compare.Latency{NS: int64(baseQ.Low), Defined: true},
+		compare.Latency{NS: int64(newQ.Low), Defined: true}, *limit)
+	if fv != compare.Fail {
+		t.Fatalf("fixture: the floors' rise judges %v, want fail (the tops pass)", fv)
+	}
+}
