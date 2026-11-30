@@ -1,0 +1,12 @@
+building the stand and leettest (linux/amd64)
+multicore curve: rate 86750, 20s per run, 3 repeats, cores [12], stand 4 cores (control 0), connections 4, timeout 5s, max-in-flight 442427
+image debian:stable-slim; delivered counted at the stand, window = after the first 2s and before the last whole second
+docker server 29.8.0
+VM: NCPU=24 MemTotal=16726548480
+
+run c12-r1 cores=12 stand=4 requested=86750 delivered=86756 window_s=16 lowest_s=86343 arrivals=1735000 head=173536 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.170 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=372.2 gen_cpu_max=794.0 throttled=0.000 load_before=0.55 load_after=4.29 exit=0
+run c12-r2 cores=12 stand=4 requested=86750 delivered=86752 window_s=17 lowest_s=85684 arrivals=1735000 head=173528 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.135 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=368.2 gen_cpu_max=780.4 throttled=0.000 load_before=3.95 load_after=6.63 exit=0
+run c12-r3 cores=12 stand=4 requested=86750 delivered=86751 window_s=16 lowest_s=86574 arrivals=1735000 head=173675 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.444 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=378.3 gen_cpu_max=785.6 throttled=0.000 load_before=6.26 load_after=6.92 exit=0
+
+summary cores-stand=12-4 delivered_median=86752 complete=3/3
+SCRIPT_EXIT=0
