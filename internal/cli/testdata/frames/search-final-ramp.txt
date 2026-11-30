@@ -1,0 +1,36 @@
+[;m+────────────────────────────────────────────────────────────────────────────────────────────────+[0m
+[;m│[0m                                                                                                [;m│[0m
+[;m│[0m  ● load test finished  |  pkg.Svc/Do  |  localhost:50051                                       [;m│[0m
+[;m│[0m  breaking-point search                                                 1m12s of at most 4m28s  [;m│[0m
+[;m│[0m                                                                                                [;m│[0m
+[;m│[0m  breaking point: pkg.Svc/Do                                                                    [;m│[0m
+[;m│[0m    held 244 rps, broke at 305 rps                                                              [;m│[0m
+[;m│[0m    305 rps: p99 341ms = 16.2x baseline 21ms (no p99_limit set)                                 [;m│[0m
+[;m│[0m                                                                                                [;m│[0m
+[;m│[0m  settings: settle 1s, hold 5s, max in flight per step, connections 0                           [;m│[0m
+[;m│[0m                                                                                                [;m│[0m
+[;m│[0m    kind    planned  sent  failed  p99     verdict                                              [;m│[0m
+[;m│[0m    step    100      4000  0       -       held                                                 [;m│[0m
+[;m│[0m    step    125      125   0       21.0ms  held                                                 [;m│[0m
+[;m│[0m    step    156      156   0       21.0ms  held                                                 [;m│[0m
+[;m│[0m    step    195      195   0       21.0ms  held                                                 [;m│[0m
+[;m│[0m    step    244      244   0       21.0ms  held                                                 [;m│[0m
+[;m│[0m    step    305      305   0       341ms   broke: p99 341ms = 16.2x baseline 21ms (no           [;m│[0m
+[;m│[0m  p99_limit set)                                                                                [;m│[0m
+[;m│[0m    probe   100      100   0       22.0ms  recovered                                            [;m│[0m
+[;m│[0m    repeat  305      305   0       338ms   broke: p99 341ms = 16.2x baseline 21ms (no           [;m│[0m
+[;m│[0m  p99_limit set)                                                                                [;m│[0m
+[;m│[0m                                                                                                [;m│[0m
+[;m│[0m  ramp and warm-up by second, a.B/One:                                                          [;m│[0m
+[;m│[0m  at    planned rps  sent  failed                                                               [;m│[0m
+[;m│[0m  0-1s           20    17      0%                                                               [;m│[0m
+[;m│[0m  1-2s           40    38      2%                                                               [;m│[0m
+[;m│[0m  2-3s           60    59      6%                                                               [;m│[0m
+[;m│[0m  3-4s           80    80     11%                                                               [;m│[0m
+[;m│[0m  4-5s          100   101     15%                                                               [;m│[0m
+[;m│[0m  failed is counted in the second a call was scheduled for; calls still in flight when the run  [;m│[0m
+[;m│[0m  ended are not counted as failed                                                               [;m│[0m
+[;m│[0m                                                                                                [;m│[0m
+[;m│[0m  enter to exit                                                                       LeetTest  [;m│[0m
+[;m│[0m                                                                                                [;m│[0m
+[;m+────────────────────────────────────────────────────────────────────────────────────────────────+[0m
