@@ -2,7 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/ru/why.md](../ru/why.md) bei feb2d1d, 2026-11-10. Bei Abweichungen gilt die
+> Übersetzt aus [docs/ru/why.md](../ru/why.md) bei a5d9a47, 2026-12-01. Bei Abweichungen gilt die
 > russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/why.md).
@@ -70,8 +70,10 @@ einer Verbindung. Drei Läufe zu je 20 Sekunden, in der zweiten und dritten Zeil
 Eine Rate in der ersten Zeile gilt als gehalten, wenn, ohne die ersten zwei Sekunden und die
 letzte, mindestens 99,9 % der geplanten Aufrufe beim Stand ankamen und keine Sekunde unter 99 % der
 Rate fiel; ein Punkt zählt, wenn mindestens zwei von drei Läufen ihn hielten. LeetTest mit vier
-Kernen hielt 108.400 Anfragen pro Sekunde, der Stand war in der ersten Zeile also nicht die
-Grenze. Eine Maschine: 24 logische Kerne, Linux in WSL2 unter Docker Desktop, 12.–13. Oktober 2026.
+Kernen hielt 86.750 Anfragen pro Sekunde, aber nicht 108.400, also war der Stand in der ersten Zeile nicht die
+Grenze. Eine Maschine: 24 logische Kerne, Linux in WSL2 unter Docker Desktop. Erste Zeile gemessen
+30. November 2026 — [Lauf](../../test/measure/numbers/rps-1core-2026-11-30.txt), zweite und dritte —
+12.–13. Oktober 2026.
 
 Zum Nachmessen (Docker und Go werden gebraucht; der Befehl läuft im Wurzelverzeichnis des
 Repositorys):

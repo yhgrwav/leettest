@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/load.md](../../ru/guide/load.md) bei feb2d1d, 2026-11-10. Bei Abweichungen gilt die
+> Übersetzt aus [docs/ru/guide/load.md](../../ru/guide/load.md) bei a5d9a47, 2026-12-01. Bei Abweichungen gilt die
 > russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/load.md).
@@ -40,8 +40,9 @@ load:
 leettest -c leettest.yaml
 ```
 
-- `method` — der volle Name: `paket.Dienst/Methode`. Eine Methode — ein Eintrag in `calls`; mehrere
-  Methoden mit unterschiedlichem Tempo — mehrere Einträge.
+- `method` — vollständiger Name: `paket.Dienst/Methode`. Mehrere Methoden mit unterschiedlichem Tempo — mehrere
+  Aufrufe. Eine Methode kann auch mehrmals stehen: jeder Aufruf hat sein eigenes Tempo, im Bericht bleibt der
+  erste mit dem nackten Namen, die folgenden — `Methode (call 2)`, `Methode (call 3)`.
 - `rps` — eine ganze Zahl von Anfragen pro Sekunde. `10.5` wird abgelehnt, nicht stillschweigend
   gerundet.
 - `duration` — wie lange die Methode belastet wird: `30s`, `5m`, `1h`.
