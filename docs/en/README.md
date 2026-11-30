@@ -4,7 +4,7 @@
 
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/README.md](../ru/README.md) at dc7fd95, 2026-11-10. If they differ, the
+> Translated from [docs/ru/README.md](../ru/README.md) at ca14bf8, 2026-11-30. If they differ, the
 > Russian one is right.
 
 LeetTest answers the question people bring to a load test: **at what load does the service stop
@@ -20,6 +20,15 @@ is in the [roadmap](roadmap.md).
 | How do I make a first run? | [First run](guide/first-run.md) |
 | How do I set the address, TLS, headers and a token? | [Connection](guide/connection.md) |
 | How do I set the methods, the load and the duration? | [Load](guide/load.md) |
+| At what load does the service stop coping? | [Breaking-point search](guide/search.md) |
+| How do I make every request different: a file, templates? | [Data in requests](guide/data.md) |
+| How do I load all the servers behind a balancer? | [Several connections](guide/connections.md) |
+| What if the service does not serve reflection? | [Schema from `.proto`](guide/proto.md) |
+| How do I compare a run before and after a change? | [Comparing runs](guide/compare.md) |
+| How do I watch a run in real time? | [Grafana](guide/grafana.md) |
+| How do I make a run a check with a verdict? | [Thresholds](guide/thresholds.md) |
+| When does the report refuse its numbers, and why? | [Invalid run](guide/invalid.md) |
+| How do I read the exit codes and the JSON in CI? | [CI](guide/ci.md) |
 | How do I read the report, the exit codes and the JSON, and compare two runs? | [Report](report.md) |
 | What does every config field and flag mean? | [Reference](reference.md) |
 | What questions does LeetTest answer? | [Read](questions.md) |

@@ -623,6 +623,15 @@ die Warnungen in diesem Abschnitt.
 | Wie mache ich den ersten Lauf? | [Der erste Lauf](guide/first-run.md) |
 | Wie setze ich Adresse, TLS, Header und Token? | [Verbindung](guide/connection.md) |
 | Wie setze ich Methoden, Last und Dauer? | [Last](guide/load.md) |
+| Ab welcher Last hält der Dienst nicht mehr mit? | [Suche nach dem Bruchpunkt](guide/search.md) |
+| Wie mache ich jede Anfrage anders: Datei, Templates? | [Daten in Anfragen](guide/data.md) |
+| Wie belaste ich alle Server hinter einem Balancer? | [Mehrere Verbindungen](guide/connections.md) |
+| Was tun, wenn der Dienst keine Reflection liefert? | [Schema aus `.proto`](guide/proto.md) |
+| Wie vergleiche ich einen Lauf vor und nach einer Änderung? | [Läufe vergleichen](guide/compare.md) |
+| Wie sehe ich einen Lauf in Echtzeit? | [Grafana](guide/grafana.md) |
+| Wie mache ich einen Lauf zu einer Prüfung mit Urteil? | [Grenzen](guide/thresholds.md) |
+| Wann verweigert der Bericht seine Zahlen, und warum? | [Ungültiger Lauf](guide/invalid.md) |
+| Wie lese ich die Exit-Codes und das JSON in CI? | [CI](guide/ci.md) |
 
 **[Vergleich mit ghz auf einem Stand →](compare-ghz.md)** — Tabellen und der Befehl zum Nachstellen.
 
