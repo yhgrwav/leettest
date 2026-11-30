@@ -39,12 +39,16 @@ func rkFlow(name string, methods ...string) Call {
 }
 
 // Ground: contract — a report row is a call or a step, not a method (verdict
-// reviews/scenario-same-method.md §2). A plain call's key is always its method;
-// a head or step has its method for a key when the method is not repeated in
-// the run and "<method> (<scenario>, step <n>)" when it is, n from 1 with the
-// head as step 1. A key written on the first occurrence only (M2), left off a
-// plain call that repeats (M3), counted inside one call alone (M4) or numbered
-// from 0 (M5) turns a row of the table red.
+// reviews/scenario-same-method.md §2, reviews/one-method-twice.md). The first
+// plain call of a method keeps its bare method for a key; every next plain
+// call of it has "<method> (call <k>)", k from 1 among the plain calls of the
+// method (the bare one is the first). A head or step has its method for a key
+// when the method is not repeated in the run and "<method> (<scenario>, step
+// <n>)" when it is, n from 1 with the head as step 1. A key written on the
+// first occurrence only (M2), left off a plain call that repeats (M3), counted
+// inside one call alone (M4) or numbered from 0 (M5) turns a row of the table
+// red; so does a suffix on the first plain call, or a count over all calls
+// instead of the plain ones.
 func TestRowKeys(t *testing.T) {
 	const (
 		get    = "/pkg.Svc/Get"
@@ -88,6 +92,25 @@ func TestRowKeys(t *testing.T) {
 			[][]string{{get + " (s1, step 1)", update}, {get}},
 		},
 		{
+			"two plain calls of one method: the second is (call 2)",
+			[]Call{rkPlain(get), rkPlain(update), rkPlain(get)},
+			[][]string{{get}, {update}, {get + " (call 2)"}},
+		},
+		{
+			"three plain calls of one method",
+			[]Call{rkPlain(get), rkPlain(get), rkPlain(get)},
+			[][]string{{get}, {get + " (call 2)"}, {get + " (call 3)"}},
+		},
+		{
+			// Adding the duplicate renames neither the first plain call nor
+			// the scenario rows of the method: compare with an older run
+			// pairs the same rows. Swapping the two plain calls swaps which
+			// one is bare — the identity is positional, as a step's is.
+			"a plain duplicate leaves the first call and the scenario rows as they were",
+			[]Call{rkPlain(get), rkFlow("s1", get, update), rkPlain(get)},
+			[][]string{{get}, {get + " (s1, step 1)", update}, {get + " (call 2)"}},
+		},
+		{
 			"three times in one scenario, another method once",
 			[]Call{rkFlow("s1", get, update, get, other, get)},
 			[][]string{{get + " (s1, step 1)", update, get + " (s1, step 3)", other, get + " (s1, step 5)"}},
@@ -107,11 +130,13 @@ func TestRowKeys(t *testing.T) {
 	}
 }
 
-// Ground: contract — verdict §1 and §3: a method may repeat in a scenario, in
-// two scenarios and as a plain call and a step; two plain calls of one method
-// still share a row and are refused, and the names of scenarios, methods and
-// row keys are one namespace (a scenario named as a key of another row, M10).
-// The text of a refusal names both places, as before.
+// Ground: contract — verdict §1 and §3 (reviews/scenario-same-method.md,
+// reviews/one-method-twice.md): a method may repeat in a scenario, in two
+// scenarios, as a plain call and a step, and as two plain calls (the second
+// row is "(call 2)"); the names of scenarios, methods and row keys are one
+// namespace (a scenario named as a key of another row, M10), the generated
+// keys of repeated plain calls included. The text of a refusal names both
+// places, as before.
 func TestCheckOptions_RepeatedMethods(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -124,7 +149,19 @@ func TestCheckOptions_RepeatedMethods(t *testing.T) {
 		{"in two scenarios", []Call{rkFlow("s1", "a/One", "a/Two"), rkFlow("s2", "a/Three", "a/Two")}, nil, nil},
 		{"a plain call and a step", []Call{rkPlain("a/Two"), rkFlow("s1", "a/One", "a/Two")}, nil, nil},
 		{"a plain call and a head", []Call{rkPlain("a/One"), rkFlow("s1", "a/One", "a/Two")}, nil, nil},
-		{"two plain calls of one method", []Call{rkPlain("a/One"), rkPlain("a/Two"), rkPlain("a/One")}, ErrDuplicateMethod, []string{"a/One", "call 2", "call 0"}},
+		{"two plain calls of one method", []Call{rkPlain("a/One"), rkPlain("a/Two"), rkPlain("a/One")}, nil, nil},
+		{"two identical plain calls", []Call{rkPlain("a/One"), rkPlain("a/One")}, nil, nil},
+		{
+			"a scenario named as a repeated plain call's key",
+			[]Call{rkPlain("a/One"), rkPlain("a/One"), rkFlow("a/One (call 2)", "a/P", "a/Q")},
+			ErrDuplicateMethod, []string{"a/One (call 2)", "call 2", "call 1"},
+		},
+		{
+			"a scenario named as a repeated plain call's key, the scenario first",
+			[]Call{rkFlow("a/One (call 2)", "a/P", "a/Q"), rkPlain("a/One"), rkPlain("a/One")},
+			ErrDuplicateMethod, []string{"a/One (call 2)", "call 2", "call 0"},
+		},
+		{"a scenario named as a call number the run has not", []Call{rkPlain("a/One"), rkFlow("s1", "a/One", "a/Two"), rkFlow("a/One (call 2)", "a/P", "a/Q")}, nil, nil},
 		{
 			"a scenario named as the key of a repeated row",
 			[]Call{rkFlow("s1", "a/X", "a/X"), rkFlow("a/X (s1, step 2)", "a/P", "a/Q")},
