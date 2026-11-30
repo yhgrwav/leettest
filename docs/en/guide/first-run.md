@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) at feb2d1d, 2026-11-10.
+> Translated from [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) at 3a4ad62, 2026-12-01.
 > If they differ, the Russian one is right.
 
 This is the path from installing to the first report: install LeetTest, write a config for two
@@ -14,9 +14,9 @@ phrase for it is in the [README](../../../README.md#установка)): it wil
 
 Run on Linux or macOS next to the service: in the same network, in the same cluster or on a CI
 runner. Everything between LeetTest and the service goes into the latency and looks like the
-service's time: at 1000 requests per second through Docker Desktop's port forwarding the p99 was
-38 ms, inside the Docker network 2 ms (our stand, one machine; in other conditions the numbers will
-differ).
+service's time: for example, Docker Desktop's port forwarding adds latency compared to the direct
+Docker network (a run on our stand — [measurements](../../measurements.md); in other conditions the
+magnitude will differ).
 
 Windows is fine for trying the tool. On our Windows 11 machine the clock step was about 0.5 ms
 (LeetTest measures it itself and prints it), and LeetTest may declare a run against a fast service

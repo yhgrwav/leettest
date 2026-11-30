@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) bei feb2d1d, 2026-11-10. Bei
+> Übersetzt aus [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) bei 3a4ad62, 2026-12-01. Bei
 > Abweichungen gilt die russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/first-run.md).
@@ -17,9 +17,9 @@ arbeiten, geben Sie ihm [docs/agent.md](../../agent.md) (der Satz für ihn steht
 
 Starten Sie unter Linux oder macOS neben dem Dienst: im selben Netz, im selben Cluster oder auf dem
 CI-Runner. Alles, was zwischen LeetTest und dem Dienst liegt, geht in die Latenz ein und sieht aus
-wie die Zeit des Dienstes: Bei 1000 Anfragen pro Sekunde war p99 über die Portweiterleitung von
-Docker Desktop 38 ms, innerhalb des Docker-Netzes 2 ms (unser Teststand, eine Maschine; unter
-anderen Bedingungen sind die Zahlen anders).
+wie die Zeit des Dienstes: Zum Beispiel fügt die Portweiterleitung von Docker Desktop im Vergleich
+zum direkten Docker-Netz Latenz hinzu (ein Lauf auf unserem Teststand — [Messungen](../../measurements.md);
+unter anderen Bedingungen fällt der Wert anders aus).
 
 Windows genügt zum Ausprobieren. Auf unserer Windows-11-Maschine war der Uhrenschritt etwa 0,5 ms
 (LeetTest misst ihn selbst und druckt ihn), und einen Lauf gegen einen schnellen Dienst kann
@@ -223,7 +223,8 @@ load:
   belastet eine Verbindung einen Server; bei zwei und mehr erscheint im Bericht der Block
   `Connections:` — eine Zeile je Verbindung.
 
-Mehrere Methoden — mehrere Einträge in `calls`, jeder mit eigenem Tempo. Eine Methode — ein Eintrag.
+Mehrere Methoden — mehrere Aufrufe in `calls`, jeder mit eigenem Tempo. Eine Methode kann
+auch mehrfach vorkommen: der Bericht unterscheidet Aufrufe durch die Schlüssel `Methode (call 2)`, `Methode (call 3)`.
 
 ```sh
 export LEETTEST_TOKEN=demo
