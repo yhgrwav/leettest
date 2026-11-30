@@ -1,0 +1,12 @@
+building the stand and leettest (linux/amd64)
+multicore curve: rate 108400, 20s per run, 3 repeats, cores [12], stand 4 cores (control 0), connections 4, timeout 1s, max-in-flight 119242
+image debian:stable-slim; delivered counted at the stand, window = after the first 2s and before the last whole second
+docker server 29.8.0
+VM: NCPU=24 MemTotal=16726548480
+
+run c12-r1 cores=12 stand=4 requested=108400 delivered=0 window_s=0 lowest_s=0 arrivals=248504 head=164391 sent=251726 failed=82863 not_sent=26721 lag_p99_ms=582.484 tool_rps=65811.67013504838 outcome=invalid invalid=in_flight_cap,generator_late limit=unknown tail=generator exact=true sched=- stand_cpu_max=361.6 gen_cpu_max=819.4 throttled=0.000 load_before=0.24 load_after=1.34 exit=2
+run c12-r2 cores=12 stand=4 requested=108400 delivered=0 window_s=0 lowest_s=0 arrivals=254255 head=166555 sent=257036 failed=39474 not_sent=65 lag_p99_ms=200.802 tool_rps=75029.28551346995 outcome=invalid invalid=in_flight_cap,generator_late limit=unknown tail=generator exact=true sched=- stand_cpu_max=50.7 gen_cpu_max=696.7 throttled=0.000 load_before=1.32 load_after=2.41 exit=2
+run c12-r3 cores=12 stand=4 requested=108400 delivered=0 window_s=0 lowest_s=0 arrivals=276420 head=166648 sent=278373 failed=44007 not_sent=20328 lag_p99_ms=326.894 tool_rps=72809.77772575722 outcome=invalid invalid=in_flight_cap,generator_late limit=unknown tail=generator exact=true sched=- stand_cpu_max=96.8 gen_cpu_max=821.1 throttled=0.000 load_before=2.22 load_after=2.44 exit=2
+
+summary cores-stand=12-4 delivered_median=0 complete=0/3
+SCRIPT_EXIT=0

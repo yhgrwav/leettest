@@ -1,0 +1,85 @@
+multicore ladder: connections 4, timeout 1s, stand 8 cores, 3 repeats, 20s per run, cap=ceil(rate*(timeout+0.1))+2
+held rule: >=99.9% of planned window arrivals and no second <99% of rate; step holds at >=2/3
+
+building the stand and leettest (linux/amd64)
+multicore curve: rate 86750, 20s per run, 3 repeats, cores [8], stand 8 cores (control 0), connections 4, timeout 1s, max-in-flight 95427
+image debian:stable-slim; delivered counted at the stand, window = after the first 2s and before the last whole second
+docker server 29.8.0
+VM: NCPU=24 MemTotal=16726552576
+
+run c8-r1 cores=8 stand=8 requested=86750 delivered=86750 window_s=16 lowest_s=86639 arrivals=1735000 head=173687 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.637 tool_rps=86750 outcome=invalid invalid=generator_late limit=unknown tail=generator exact=true sched=- stand_cpu_max=611.2 gen_cpu_max=705.9 throttled=0.000 load_before=2.84 load_after=5.98 exit=2
+run c8-r2 cores=8 stand=8 requested=86750 delivered=86750 window_s=16 lowest_s=86510 arrivals=1735000 head=173582 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.329 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=609.3 gen_cpu_max=706.0 throttled=0.000 load_before=5.50 load_after=8.34 exit=0
+run c8-r3 cores=8 stand=8 requested=86750 delivered=86750 window_s=16 lowest_s=85417 arrivals=1735000 head=173645 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.720 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=605.3 gen_cpu_max=707.8 throttled=0.000 load_before=7.83 load_after=8.92 exit=0
+
+summary cores-stand=8-8 delivered_median=86750 complete=2/3
+step cores=8 rate=86750 held=2/3
+building the stand and leettest (linux/amd64)
+multicore curve: rate 108400, 20s per run, 3 repeats, cores [8], stand 8 cores (control 0), connections 4, timeout 1s, max-in-flight 119242
+image debian:stable-slim; delivered counted at the stand, window = after the first 2s and before the last whole second
+docker server 29.8.0
+VM: NCPU=24 MemTotal=16726552576
+
+run c8-r1 cores=8 stand=8 requested=108400 delivered=108403 window_s=17 lowest_s=107924 arrivals=2168000 head=216921 sent=2168000 failed=0 not_sent=0 lag_p99_ms=7.500 tool_rps=108400 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=612.9 gen_cpu_max=727.3 throttled=0.000 load_before=6.39 load_after=8.81 exit=0
+run c8-r2 cores=8 stand=8 requested=108400 delivered=109052 window_s=16 lowest_s=108147 arrivals=2168000 head=206522 sent=2168000 failed=0 not_sent=0 lag_p99_ms=60.621 tool_rps=108400 outcome=invalid invalid=generator_late limit=cpu_quota tail=generator exact=true sched=- stand_cpu_max=613.7 gen_cpu_max=736.9 throttled=0.000 load_before=8.26 load_after=9.16 exit=2
+run c8-r3 cores=8 stand=8 requested=108400 delivered=68125 window_s=5 lowest_s=6663 arrivals=595887 head=203391 sent=684052 failed=21613 not_sent=148004 lag_p99_ms=1237.320 tool_rps=77688.83608591836 outcome=invalid invalid=in_flight_cap,generator_late limit=cpu_quota tail=generator exact=true sched=- stand_cpu_max=511.9 gen_cpu_max=764.0 throttled=0.061 load_before=8.50 load_after=8.29 exit=2
+
+summary cores-stand=8-8 delivered_median=108403 complete=1/3
+step cores=8 rate=108400 held=2/3
+building the stand and leettest (linux/amd64)
+multicore curve: rate 135550, 20s per run, 3 repeats, cores [8], stand 8 cores (control 0), connections 4, timeout 1s, max-in-flight 149107
+image debian:stable-slim; delivered counted at the stand, window = after the first 2s and before the last whole second
+docker server 29.8.0
+VM: NCPU=24 MemTotal=16726552576
+
+run c8-r1 cores=8 stand=8 requested=135550 delivered=34263 window_s=17 lowest_s=10536 arrivals=786733 head=179517 sent=794885 failed=118268 not_sent=1916115 lag_p99_ms=1418.723 tool_rps=39744.25 outcome=invalid invalid=generator_late limit=cpu_quota tail=generator exact=true sched=- stand_cpu_max=347.6 gen_cpu_max=782.8 throttled=0.152 load_before=5.94 load_after=6.46 exit=2
+run c8-r2 cores=8 stand=8 requested=135550 delivered=41136 window_s=17 lowest_s=7381 arrivals=954078 head=199059 sent=963257 failed=150956 not_sent=1747743 lag_p99_ms=1538.261 tool_rps=48162.85 outcome=invalid invalid=generator_late limit=cpu_quota tail=generator exact=true sched=- stand_cpu_max=509.1 gen_cpu_max=765.3 throttled=0.066 load_before=5.94 load_after=6.53 exit=2
+run c8-r3 cores=8 stand=8 requested=135550 delivered=43962 window_s=17 lowest_s=1537 arrivals=1029624 head=209590 sent=1037141 failed=106138 not_sent=1673859 lag_p99_ms=1501.561 tool_rps=51857.05 outcome=invalid invalid=generator_late limit=cpu_quota tail=generator exact=true sched=- stand_cpu_max=524.6 gen_cpu_max=765.7 throttled=0.134 load_before=6.08 load_after=6.53 exit=2
+
+summary cores-stand=8-8 delivered_median=41136 complete=0/3
+step cores=8 rate=135550 held=0/3
+highest cores=8 held=108400
+building the stand and leettest (linux/amd64)
+multicore curve: rate 86750, 20s per run, 3 repeats, cores [12], stand 8 cores (control 0), connections 4, timeout 1s, max-in-flight 95427
+image debian:stable-slim; delivered counted at the stand, window = after the first 2s and before the last whole second
+docker server 29.8.0
+VM: NCPU=24 MemTotal=16726552576
+
+run c12-r1 cores=12 stand=8 requested=86750 delivered=86747 window_s=16 lowest_s=86622 arrivals=1735000 head=173554 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.382 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=619.9 gen_cpu_max=896.0 throttled=0.000 load_before=5.08 load_after=8.43 exit=0
+run c12-r2 cores=12 stand=8 requested=86750 delivered=86752 window_s=16 lowest_s=86719 arrivals=1735000 head=173557 sent=1735000 failed=0 not_sent=0 lag_p99_ms=0.946 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=627.2 gen_cpu_max=892.7 throttled=0.000 load_before=7.14 load_after=10.09 exit=0
+run c12-r3 cores=12 stand=8 requested=86750 delivered=86750 window_s=16 lowest_s=86682 arrivals=1735000 head=173639 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.168 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=641.6 gen_cpu_max=896.6 throttled=0.000 load_before=9.44 load_after=10.32 exit=0
+
+summary cores-stand=12-8 delivered_median=86750 complete=3/3
+step cores=12 rate=86750 held=3/3
+building the stand and leettest (linux/amd64)
+multicore curve: rate 108400, 20s per run, 3 repeats, cores [12], stand 8 cores (control 0), connections 4, timeout 1s, max-in-flight 119242
+image debian:stable-slim; delivered counted at the stand, window = after the first 2s and before the last whole second
+docker server 29.8.0
+VM: NCPU=24 MemTotal=16726552576
+
+run c12-r1 cores=12 stand=8 requested=108400 delivered=108402 window_s=16 lowest_s=106739 arrivals=2168000 head=216943 sent=2168000 failed=0 not_sent=0 lag_p99_ms=12.542 tool_rps=108400 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=657.8 gen_cpu_max=958.9 throttled=0.000 load_before=7.39 load_after=9.61 exit=0
+run c12-r2 cores=12 stand=8 requested=108400 delivered=108404 window_s=17 lowest_s=107902 arrivals=2168000 head=216902 sent=2168000 failed=0 not_sent=0 lag_p99_ms=3.844 tool_rps=108400 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=656.7 gen_cpu_max=969.1 throttled=0.000 load_before=8.84 load_after=10.33 exit=0
+run c12-r3 cores=12 stand=8 requested=108400 delivered=108410 window_s=16 lowest_s=106763 arrivals=2168000 head=216773 sent=2168000 failed=0 not_sent=0 lag_p99_ms=4.188 tool_rps=108400 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=662.0 gen_cpu_max=966.4 throttled=0.000 load_before=9.74 load_after=12.03 exit=0
+
+summary cores-stand=12-8 delivered_median=108404 complete=3/3
+step cores=12 rate=108400 held=1/3
+highest cores=12 held=86750
+
+control: 12 cores at 86750, stand 8 vs 12
+building the stand and leettest (linux/amd64)
+multicore curve: rate 86750, 20s per run, 3 repeats, cores [12], stand 8 cores (control 12), connections 4, timeout 1s, max-in-flight 95427
+image debian:stable-slim; delivered counted at the stand, window = after the first 2s and before the last whole second
+docker server 29.8.0
+VM: NCPU=24 MemTotal=16726552576
+
+run c12-r1 cores=12 stand=8 requested=86750 delivered=86753 window_s=16 lowest_s=86685 arrivals=1735000 head=173568 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.222 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=636.3 gen_cpu_max=895.5 throttled=0.000 load_before=8.11 load_after=10.57 exit=0
+run c12-r2 cores=12 stand=8 requested=86750 delivered=86757 window_s=16 lowest_s=86685 arrivals=1735000 head=173511 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.292 tool_rps=86750 outcome=invalid invalid=generator_late limit=unknown tail=generator exact=true sched=- stand_cpu_max=628.3 gen_cpu_max=896.5 throttled=0.000 load_before=9.80 load_after=10.78 exit=2
+run c12-r3 cores=12 stand=8 requested=86750 delivered=86747 window_s=16 lowest_s=86689 arrivals=1735000 head=173573 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.562 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=646.8 gen_cpu_max=916.5 throttled=0.000 load_before=9.92 load_after=12.35 exit=0
+run ctrl-r1 cores=12 stand=12 requested=86750 delivered=86751 window_s=16 lowest_s=86722 arrivals=1735000 head=173587 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.356 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=764.8 gen_cpu_max=937.0 throttled=0.000 load_before=11.44 load_after=13.66 exit=0
+run ctrl-r2 cores=12 stand=12 requested=86750 delivered=86749 window_s=16 lowest_s=86664 arrivals=1735000 head=174016 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.337 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=742.7 gen_cpu_max=936.3 throttled=0.000 load_before=12.65 load_after=13.82 exit=0
+run ctrl-r3 cores=12 stand=12 requested=86750 delivered=86750 window_s=16 lowest_s=86707 arrivals=1735000 head=173736 sent=1735000 failed=0 not_sent=0 lag_p99_ms=1.236 tool_rps=86750 outcome=complete invalid=- limit=- tail=- exact=true sched=- stand_cpu_max=745.3 gen_cpu_max=929.8 throttled=0.000 load_before=12.87 load_after=13.08 exit=0
+
+summary cores-stand=12-8 delivered_median=86753 complete=2/3
+summary cores-stand=12-12 delivered_median=86750 complete=3/3
+
+ladder result: 8 cores held 108400, 12 cores held 86750 (1 core 35550 and 4 cores 86750 cited from rps-1core-2026-11-30.txt)
+SCRIPT_EXIT=0
