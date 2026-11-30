@@ -2,7 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/ru/pitfalls.md](../ru/pitfalls.md)，对应 9127e4f，2026-11-29。如有出入，以俄文版为准。
+> 译自 [docs/ru/pitfalls.md](../ru/pitfalls.md)，对应 0941507，2026-12-01。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/pitfalls.md)。
 
 下面列出已知的压测测量误差和不便之处，以及 LeetTest 对它们的处理。哪个工具有哪些特性，连同来源见
@@ -69,8 +69,9 @@
 直方图计算，而不是由现成的百分位计算。
 
 另外是记录指标的开销。在共享的延迟切片外加一把互斥锁，高 RPS 下会让压测机成为自身的瓶颈。
-我们写入 HDR 直方图：一次写入耗时几十纳秒（这是估计；`pkg/metrics` 包的基准测试在仓库中，
-没有针对 5000 RPS 的单独结果）。
+我们写入 HDR 直方图：一次写入耗时约 7 ns，在单核上有八个写入 goroutine 时为 10–11 ns，
+无分配（`pkg/metrics` 中的基准测试 `BenchmarkLatenciesRecord` 和
+`BenchmarkLatenciesRecordParallel`；在 Linux Docker 容器中运行 — [测量](../measurements.md)）。
 
 ## 准备与拼写错误
 
