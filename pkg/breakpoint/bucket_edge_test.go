@@ -146,3 +146,45 @@ func TestSearch_TheKneeIsComparedAtTheBucketsLowerEdge(t *testing.T) {
 		}
 	}
 }
+
+// Ground: boundary — a probe counts as recovered on the bucket's bottom, as the
+// knee is judged on it: against a 20ms baseline a probe whose p99 bucket spans
+// 1.5× the baseline (30ms) has its floor within the bound and only its top over
+// it, so the target has recovered. The baseline stays the printed value, as the
+// knee's does. Real histograms: the bucket's edges cannot be set through a fake
+// Quantile. Mutation "p99 for p99Floor" turns it red.
+func TestSearch_RecoveredIsComparedAtTheBucketsLowerEdge(t *testing.T) {
+	probe := recordedStep(1000, 30*time.Millisecond)
+	base := recordedStep(1000, 20*time.Millisecond).Methods[0].P99.Value
+	q := probe.Methods[0].P99
+	bound := Recovered * float64(base)
+	if !(float64(q.Low) <= bound && bound < float64(q.Value)) {
+		t.Fatalf("premise gone: the probe bucket [%v, %v] must span 1.5× the baseline %v", q.Low, q.Value, time.Duration(bound))
+	}
+
+	s := &search{baseline: base}
+	if !s.recovered(probe) {
+		t.Errorf("recovered = false, want true: the bucket floor %v is within 1.5× the baseline, only the top %v is over", q.Low, q.Value)
+	}
+}
+
+// Ground: boundary — a scenario's probe is judged the same way, row by row: the
+// row's p99 bucket spans 1.5× its baseline, its floor within the bound and only
+// its top over it, so the row has recovered. Mutation "Value for Floor()" turns
+// it red.
+func TestSearch_ScenarioRecoveredIsComparedAtTheBucketsLowerEdge(t *testing.T) {
+	probe := recordedStep(1000, 30*time.Millisecond)
+	probe.Scenarios = []engine.ScenarioReport{{Name: "s"}}
+	probe.Methods[0].Step = 1
+	base := recordedStep(1000, 20*time.Millisecond).Methods[0].P99.Value
+	q := probe.Methods[0].P99
+	bound := Recovered * float64(base)
+	if !(float64(q.Low) <= bound && bound < float64(q.Value)) {
+		t.Fatalf("premise gone: the probe bucket [%v, %v] must span 1.5× the baseline %v", q.Low, q.Value, time.Duration(bound))
+	}
+
+	s := &search{rowBase: map[int]time.Duration{1: base}}
+	if !s.recovered(probe) {
+		t.Errorf("recovered = false, want true: the row's bucket floor %v is within 1.5× its baseline, only the top %v is over", q.Low, q.Value)
+	}
+}

@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -595,5 +596,49 @@ func TestSearchView_ARealSearchDrivesTheScreen(t *testing.T) {
 	screen, report := rowsOf(m.View()), rowsOf(buf.String())
 	if len(screen) == 0 || strings.Join(screen, "\n") != strings.Join(report, "\n") {
 		t.Errorf("final screen rows\n%s\nreport rows\n%s", strings.Join(screen, "\n"), strings.Join(report, "\n"))
+	}
+}
+
+// searchFinalWithRamp is the finished search screen whose first step ramps: that
+// step's report carries the ramp block's seconds, as a real first step does.
+func searchFinalWithRamp(t *testing.T, ramp time.Duration) *searchModel {
+	t.Helper()
+
+	first := blockRun(ramp, bpPlan.Settle, secondsOf(5, func(i int) engine.Second {
+		return blockSecond(float64(20+i*20), 17+i*21, i*i)
+	})...)
+	res := outcomes["broke"].res
+	res.Steps = slices.Clone(res.Steps)
+	res.Steps[0].Report = first.Report
+
+	m := testSearchModelRamp(t, bpPlan, ramp)
+	m.base.height = 0 // no truncation: the whole final report
+	send(m, searchDoneMsg{res: res})
+
+	return m
+}
+
+// Ground: contract — the live search's final screen shows the first step's ramp
+// by second, the same block the text report prints, so a failure on the way to
+// `from` is on the screen and not only in the text. The ramp is read from the
+// step's own report (the engine's warm-up window beyond the settle), no new
+// state. Mutation "finalReport without Runs" turns it red.
+func TestSearchView_TheFinalScreenShowsTheRampBlock(t *testing.T) {
+	screen := searchFinalWithRamp(t, 4*time.Second).View()
+
+	if !strings.Contains(screen, "ramp and warm-up by second") {
+		t.Errorf("the final screen lacks the ramp block:\n%s", screen)
+	}
+	if !strings.Contains(screen, "planned rps") {
+		t.Errorf("the final screen lacks the ramp block's columns:\n%s", screen)
+	}
+}
+
+// Ground: boundary — a search without a ramp shows no ramp block on the final
+// screen: the frame is the release's. Green from the start; it guards that only
+// a run with a ramp prints the block. Mutation "ramp() < 0 for <= 0" turns it red.
+func TestSearchView_WithoutARampTheFinalScreenHasNoRampBlock(t *testing.T) {
+	if screen := searchFinalWithRamp(t, 0).View(); strings.Contains(screen, "by second") {
+		t.Errorf("a search without a ramp shows a ramp block:\n%s", screen)
 	}
 }
