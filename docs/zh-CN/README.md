@@ -529,6 +529,15 @@ Prometheus 把它和服务自身的指标放在一起抓取。没有默认地址
 | 如何完成第一次运行？ | [第一次运行](guide/first-run.md) |
 | 如何设置地址、TLS、请求头和令牌？ | [连接](guide/connection.md) |
 | 如何设置方法、负载和时长？ | [负载](guide/load.md) |
+| 服务在多大负载下开始扛不住？ | [断点搜索](guide/search.md) |
+| 如何让每个请求都不同：文件、模板？ | [请求中的数据](guide/data.md) |
+| 如何给负载均衡器后的所有服务器施压？ | [多条连接](guide/connections.md) |
+| 服务不提供 reflection 怎么办？ | [从 `.proto` 获取 schema](guide/proto.md) |
+| 如何比较改动前后的运行？ | [比较运行](guide/compare.md) |
+| 如何实时查看运行？ | [Grafana](guide/grafana.md) |
+| 如何把运行变成带结论的检查？ | [限值](guide/thresholds.md) |
+| 报告何时拒绝给出数字，为什么？ | [无效运行](guide/invalid.md) |
+| 如何在 CI 中读懂退出码和 JSON？ | [CI](guide/ci.md) |
 
 **[在同一测试台上与 ghz 对比 →](compare-ghz.md)**——表格和复现命令。
 
