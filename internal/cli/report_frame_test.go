@@ -33,7 +33,8 @@ var updateReport = flag.Bool("update-report", false, "rewrite testdata/report fr
 // fullTextRun is one run that makes every branch of PrintReport print: the
 // header with its source, passport, name and settings; both forms of the plan;
 // a defined and an undefined p99.9; the bytes and dataset lines; every answer
-// row; the notes, connections, unchecked and thresholds blocks.
+// row; the request-rejected invalid-run note; the notes, connections,
+// unchecked and thresholds blocks.
 func fullTextRun() RunReport {
 	const planned = 40 * time.Second
 
@@ -41,7 +42,7 @@ func fullTextRun() RunReport {
 		Report: engine.Report{
 			Duration: planned,
 			Planned:  planned,
-			Sent:     11012,
+			Sent:     11015,
 			Failed:   20,
 			NotSent:  12,
 			Aborted:  3,
@@ -91,7 +92,19 @@ func fullTextRun() RunReport {
 					RPSLow:          150,
 					RPSHigh:         150,
 				},
+				{
+					Method: "/wallet.v1.Wallet/Rejected",
+					Sent:   3, RPS: 1,
+					Latencies:       0,
+					PlannedDuration: planned,
+					RPSLow:          1,
+					RPSHigh:         1,
+					Rejected: engine.RefusalLatency{
+						Count: 3, P50: exactQ(400 * time.Microsecond),
+					},
+				},
 			},
+			RequestRejected: true,
 		},
 		MethodsSource: &MethodsSource{Kind: SourceReflection},
 		Passport: &Passport{
@@ -116,7 +129,7 @@ func fullTextRun() RunReport {
 			},
 			{
 				Method: "/wallet.v1.Wallet/GetBalance", Key: threshold.Errors, Verdict: threshold.VerdictPass,
-				LimitPercent: "1%", Bad: 20, Total: 11012,
+				LimitPercent: "1%", Bad: 20, Total: 11015,
 			},
 		},
 	}
