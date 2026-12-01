@@ -225,13 +225,34 @@ func (p *DryRunPrinter) shown(text string) string {
 		cut--
 	}
 
+	for i := cut - 1; i >= 0 && cut-i < 6; i-- {
+		if text[i] != '\\' {
+			continue
+		}
+
+		n := 0
+		if i+1 < len(text) && text[i+1] == 'x' {
+			n = 4
+		} else if i+1 < len(text) && text[i+1] == 'u' {
+			n = 6
+		}
+
+		if n > 0 && i+n > cut {
+			cut = i
+		}
+
+		break
+	}
+
 	return fmt.Sprintf("%s… (%d bytes in all)", text[:cut], len(text))
 }
 
-// escapeControls writes the control characters of text as \xNN: the target
-// chooses a message, and a terminal acts on an escape sequence in it.
+// escapeControls writes the control characters of text as \xNN and the Unicode
+// format characters (Cf) as \uNNNN: the target chooses a message, and a terminal
+// acts on an escape sequence in it.
 func escapeControls(text string) string {
-	if !strings.ContainsFunc(text, unicode.IsControl) {
+	isEscaped := func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }
+	if !strings.ContainsFunc(text, isEscaped) {
 		return text
 	}
 
@@ -240,6 +261,12 @@ func escapeControls(text string) string {
 	for _, r := range text {
 		if unicode.IsControl(r) {
 			fmt.Fprintf(&b, `\x%02x`, r)
+
+			continue
+		}
+
+		if unicode.Is(unicode.Cf, r) {
+			fmt.Fprintf(&b, `\u%04x`, r)
 
 			continue
 		}
