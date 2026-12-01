@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/report.md](../ru/report.md) at 9127e4f, 2026-11-29. If they differ, the
+> Translated from [docs/ru/report.md](../ru/report.md) at 9c56202, 2026-12-01. If they differ, the
 > Russian one is right.
 
 This page gathers the sections that used to stand in the README: reading the report, limits, exit
@@ -254,8 +254,9 @@ object `{"us": 1234, "ns": 1234567, "lower_bound": false}`: `ns` is the histogra
 nanoseconds and `us` the same value truncated to microseconds; `pass:` judges by the lowest value
 of the same histogram bucket (at most 0.1% below `ns`), `leettest compare` by `ns`; for a report
 written before that field they take `us` × 1000. With `lower_bound: true` it is a lower bound, not
-a value. Latencies are the histogram's values at 3 significant figures (an error of up to 0.1%),
-counts are exact. Times count from `started_at` (RFC 3339, UTC), the start of the schedule, warm-up
+a value. Latencies are the histogram's values at 3 significant figures (an error of up to 0.1%;
+the edge is held by the test `TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent` in
+`pkg/metrics` — [measurements](../measurements.md)), counts are exact. Times count from `started_at` (RFC 3339, UTC), the start of the schedule, warm-up
 included; `duration_us` includes warm-up too. `in_flight` in a second is how many calls were in
 flight at its end. The codes in `failure_codes` are canonical names (`UNAVAILABLE`). To reconcile:
 the run's totals are the sum of the methods', and over a method's seconds `Σ begun` plus
@@ -430,7 +431,8 @@ grpc.health.v1.Health/Check: errors 0.0% -> 0.0%, no change
 ```
 
 The p99 rose from 21.2 to 31.3 ms, 47.3% against a limit of 20%, exit code `4`. Your times and
-delays differ.
+delays differ. The rise is computed from the printed `ns` (the histogram bucket's top); the true
+p99 difference lies in [after-low − before-high, after-high − before-low].
 
 A check can be `unknown` (exit `2`) when the reports cannot be compared (as above), a run is invalid
 or incomplete, there are too few observations, a p99 ran into the timeout (so it is larger than

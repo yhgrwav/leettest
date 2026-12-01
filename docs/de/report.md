@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/ru/report.md](../ru/report.md) bei 9127e4f, 2026-11-29. Bei Abweichungen gilt die
+> Übersetzt aus [docs/ru/report.md](../ru/report.md) bei 9c56202, 2026-12-01. Bei Abweichungen gilt die
 > russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/report.md).
@@ -271,7 +271,8 @@ Histogramms in ganzen Nanosekunden, `us` — derselbe, auf Mikrosekunden abgesch
 nach dem unteren Wert desselben Histogramm-Buckets (höchstens 0,1 % unter `ns`), `leettest compare` —
 nach `ns`; in einem Bericht, der vor diesem Feld geschrieben wurde, gilt `us` × 1000. Bei
 `lower_bound: true` ist es eine untere Grenze, kein Wert. Latenzen sind Werte des Histogramms mit
-einer Genauigkeit von 3 signifikanten Stellen (Fehler bis 0,1 %), Zähler sind exakt. Die Zeit wird ab
+einer Genauigkeit von 3 signifikanten Stellen (Fehler bis 0,1 %; die Grenze wird vom Test
+`TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent` in `pkg/metrics` gehalten — [Messungen](../measurements.md)), Zähler sind exakt. Die Zeit wird ab
 `started_at` gerechnet (RFC 3339, UTC) — dem Beginn des Zeitplans, das Warm-up eingeschlossen;
 `duration_us` schließt das Warm-up ebenfalls ein. `in_flight` in einer Sekunde — wie viele Aufrufe an
 ihrem Ende unterwegs waren. Die Codes in `failure_codes` sind kanonische Namen (`UNAVAILABLE`).
@@ -454,7 +455,8 @@ grpc.health.v1.Health/Check: errors 0.0% -> 0.0%, no change
 ```
 
 p99 stieg von 21.2 auf 31.3 ms, das sind 47.3 % bei einer Grenze von 20 %, Exit-Code `4`. Zeit und
-Verzögerungen sind bei Ihnen eigene.
+Verzögerungen sind bei Ihnen eigene. Der Anstieg wird aus den gedruckten `ns` berechnet (die
+Obergrenze des Histogramm-Buckets); die wahre p99-Differenz liegt in [kleinster Wert „nachher“ − Obergrenze „vorher“, Obergrenze „nachher“ − kleinster Wert „vorher“].
 
 Die Prüfung kann `unknown` sein (Code `2`), wenn die Berichte nicht vergleichbar sind (wie oben),
 der Lauf ungültig oder unvollständig ist, zu wenige Messungen vorliegen, p99 am Timeout hängt (dann

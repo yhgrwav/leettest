@@ -2,7 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/ru/report.md](../ru/report.md)，对应 9127e4f，2026-11-29。如有出入，以俄文版为准。
+> 译自 [docs/ru/report.md](../ru/report.md)，对应 9c56202，2026-12-01。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/report.md)。
 
 这里汇集了原先在 README 中的章节：如何阅读报告、限值、退出码、JSON、断点搜索、运行对比。每个字段和标志见
@@ -210,8 +210,8 @@ stdout 中一切按 `-output` 的设置（默认文本），`report.json` 中是
 而不是 `0`。百分位数是一个对象 `{"us": 1234, "ns": 1234567, "lower_bound": false}`：`ns`——直方图的值，
 单位为整数纳秒，`us`——同一个值，截断到微秒；`pass:` 按同一直方图桶的下限值判定（比 `ns` 低不超过
 0.1%），`leettest compare` 按 `ns` 判定；在写入该字段之前生成的报告中，取 `us` × 1000。当
-`lower_bound: true` 时，它是下界，而不是值。延迟是精度为 3 位有效数字的直方图值（误差最多 0.1%），计数
-是精确的。时间从 `started_at` 起算（RFC 3339，UTC）——计划的开始，包含预热；`duration_us` 同样包含预热。
+`lower_bound: true` 时，它是下界，而不是值。延迟是精度为 3 位有效数字的直方图值（误差最多 0.1%；边界由 `pkg/metrics` 中的测试
+`TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent` 保持 — [测量](../measurements.md)），计数是精确的。时间从 `started_at` 起算（RFC 3339，UTC）——计划的开始，包含预热；`duration_us` 同样包含预热。
 某一秒中的 `in_flight`——该秒结束时有多少请求在途中。`failure_codes` 中的代码是规范名称
 （`UNAVAILABLE`）。核对：运行的总计是各方法总计之和，而按方法的各秒，`Σ begun` 加 `outside_timeline`
 就是它的所有请求，包括预热。
@@ -365,7 +365,8 @@ grpc.health.v1.Health/Check: p99 21.2ms -> 31.3ms, rise 47.3%, limit 20%: FAIL
 grpc.health.v1.Health/Check: errors 0.0% -> 0.0%, no change
 ```
 
-p99 从 21.2 升到 31.3 ms，即上升 47.3%，而限值是 20%，退出码 `4`。时间和延迟会是你自己的。
+p99 从 21.2 升到 31.3 ms，即上升 47.3%，而限值是 20%，退出码 `4`。时间和延迟会是你自己的。增长按打印的 `ns` 计算（直方图桶的上沿）；真实的 p99 差落在 [之后最小值 − 之前上沿，
+之后上沿 − 之前最小值] 内。
 
 当报告不可比（如上）、运行无效或不完整、测量太少、p99 顶到了超时（即它比打印的更大，`>=`），或客户端自己
 的错误使得无法判定是否是服务的问题时，检查结果可能是 `unknown`（退出码 `2`）。两份报告中并非都有的方法
