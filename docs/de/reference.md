@@ -3,7 +3,7 @@
 [Русский](../ru/reference.md) · [English](../en/reference.md) · [Deutsch](reference.md) · [简体中文](../zh-CN/reference.md)
 [← Startseite](README.md)
 
-> Übersetzt aus [docs/ru/reference.md](../ru/reference.md) bei 9127e4f, 2026-11-29. Bei
+> Übersetzt aus [docs/ru/reference.md](../ru/reference.md) bei bccd014, 2026-12-01. Bei
 > Abweichungen gilt die russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/reference.md).
@@ -167,7 +167,9 @@ der Grenze).
   (100,008 ms gegen `p99: 100ms`: `pass`). Ein Skript, das `value.ns` selbst mit der Grenze
   vergleicht, kann an dieser Kante vom Urteil abweichen. `value.us` (auf Mikrosekunden abgeschnitten)
   kann neben einem `fail` gleich `limit_us` sein. Eine Untergrenze über der Grenze ist ein `fail`:
-  Der wahre Wert ist noch größer.
+  Der wahre Wert ist noch größer. Beide Grenzen werden vom Test
+  `TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent` in `pkg/metrics` innerhalb von 0,1 %
+  gehalten: Bucket-Kanten bis zu einer Stunde, schlechtester Fehler 0,0977 % — [Messungen](../measurements.md).
 - Der Anteil zählt jeden fehlgeschlagenen Aufruf und jeden Aufruf, der mangels Verbindung nicht
   gesendet wurde, an allen gezählten. Für ein `fail` zählen nur die Fehler, die das Ziel
   entschieden hat: Vom Client abgelehnte Anfragen, Client-Fehler und fehlerhafte Antworten sagen
@@ -630,8 +632,11 @@ Szenario nicht, man sieht es nur im Bericht.
 
 Eine Methode, die im Lauf mehr als einmal vorkommt (in mehreren Schritten oder in einem Schritt und
 einem einfachen Aufruf), bekommt Zeilen mit dem Schlüssel `<Methode> (<Szenario>, Schritt <n>)`, `n`
-ab 1, der Kopf ist Schritt 1; ein einfacher Aufruf bleibt die nackte Methode. Der Schlüssel steht in
-der Methodentabelle, im Szenarioblock, in `methods[].method`, `scenarios[].steps[].method`,
+ab 1, der Kopf ist Schritt 1. Ein einfacher Aufruf kann sich ebenfalls wiederholen: der erste bleibt
+die nackte Methode, die folgenden erhalten den Schlüssel `<Methode> (call <k>)`, `k` gezählt ab 1
+unter den einfachen Aufrufen der Methode. Das Vertauschen zweier einfacher Aufrufe ändert, welcher
+von ihnen nackt ist: ein Vergleich mit einem früheren Lauf paart die Zeilen anders. Der Schlüssel
+steht in der Methodentabelle, im Szenarioblock, in `methods[].method`, `scenarios[].steps[].method`,
 `stop.method` und im `method`-Label der Prometheus-Metriken; der Pfad der gRPC-Methode liegt in
 `methods[].grpc_method`. Bekannte Grenze: ein langer Schlüssel verschiebt die Spalten der Tabelle;
 die Spaltenbreite ändert sich dafür nicht.
@@ -773,7 +778,7 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
   Umgebung.
 - **Prüfungen wie beim Lauf.** Was ein Lauf vor dem Netz ablehnt, lehnt ein Dry Run mit demselben
   Text und Exit-Code 1 ab: eine Datei, die für den Plan zu kurz ist, ein Aufruf über der Grenze der
-  Anfragen im Flug, eine Methode doppelt. `-max-in-flight` gilt, ebenso `-c` und
+  Anfragen im Flug. `-max-in-flight` gilt, ebenso `-c` und
   `-connect-timeout`. `-fake`, `-fake-delay`, `-fake-jitter`, `-fake-fail-ratio`, `-output`,
   `-json-file`, `-label` und `-plain` ändern im Dry Run nichts und werden abgelehnt:
   `-<Name> with -dry-run: …`.
@@ -811,9 +816,8 @@ decken aber weniger ab als geplant.
 ## Wo man es ausführt
 
 Unter Linux neben dem Ziel: im selben Netz, im selben Cluster, auf einem CI-Runner. Alles zwischen
-Generator und Ziel landet in der Latenz und sieht aus wie die Zeit des Ziels: auf unserem Stand bei
-1000 RPS lag p99 über die Portweiterleitung von Docker Desktop bei 38 ms, innerhalb des Docker-Netzes
-bei 2 ms.
+Generator und Ziel landet in der Latenz und sieht aus wie die Zeit des Ziels: Die Portweiterleitung
+von Docker Desktop fügt im Vergleich zum Docker-Netz Latenz hinzu (ein Lauf auf unserem Stand — [Messungen](../measurements.md)).
 
 - Den exakten Aufrufplan gibt es nur unter Linux. In einem Container mit einer CPU-Quote unter zwei
   Kernen sind seltene Startverzögerungen bis zur Quotenperiode (meist 100 ms) möglich; der Bericht
@@ -1048,7 +1052,7 @@ Die übrigen sind einfache Zähler.
 
 | Feld | Typ | Bedeutung |
 |---|---|---|
-| `methods[].method` | string | Der Schlüssel der Zeile. Eine Methode, die im Lauf einmal vorkommt, ist der volle Methodenname; eine im Lauf wiederholte Methode ist `<Methode> (<Szenario>, Schritt <n>)`, `n` ab 1 gezählt. Ein einfacher Aufruf wird immer als die nackte Methode geschrieben |
+| `methods[].method` | string | Der Schlüssel der Zeile. Eine Methode, die im Lauf einmal vorkommt, ist der volle Methodenname; eine im Lauf wiederholte Methode ist `<Methode> (<Szenario>, Schritt <n>)`, `n` ab 1 gezählt. Der erste einfache Aufruf einer Methode wird als nackte Methode geschrieben, die folgenden als `<Methode> (call <k>)`, `k` ab 1 unter den einfachen Aufrufen |
 | `methods[].grpc_method` | string | (nicht veröffentlicht) Der volle Name der gRPC-Methode, die die Zeile aufgerufen hat. Stimmt mit `methods[].method` überein, solange die Methode nicht wiederholt ist |
 | `methods[].scenario` | string? | (nicht veröffentlicht) Das Szenario der Zeile; `null` bei einem einfachen Aufruf |
 | `methods[].step` | int? | (nicht veröffentlicht) Die Nummer des Schritts im Szenario, ab 1; `null` bei einem einfachen Aufruf |
@@ -1214,6 +1218,12 @@ Die Exit-Codes sind für beide Formate dieselben: `0` — innerhalb der Grenze o
 ein Bericht ließ sich nicht lesen oder die Flags passen nicht zusammen, `2` — die Berichte sind nicht
 vergleichbar oder eine Grenze lässt sich nicht entscheiden, `4` — eine Grenze ist verletzt (auch wenn
 daneben eine Prüfung steht, die sich nicht entscheiden lässt).
+
+Der p99-Anstieg wird anhand der gedruckten `ns` berechnet und beurteilt — der Obergrenze des
+Histogramm-Buckets, wie im Laufbericht; die Untergrenze des Buckets, gegen die feste Grenzen
+(`pass`, `p99_limit`) verglichen werden, wird hier nicht substituiert. Die wahre p99-Differenz liegt
+in [kleinster Wert „nachher“ − Obergrenze „vorher“, Obergrenze „nachher“ − kleinster Wert „vorher“],
+wobei kleinster Wert und Obergrenze die Bucket-Ränder jedes p99 sind.
 
 Den Block `scenarios` des Berichts liest `compare` nicht: Die Methoden der Schritte werden wie gewöhnliche Methoden verglichen.
 
