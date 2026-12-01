@@ -16,7 +16,7 @@
 
 ---
 
-> Übersetzt aus [README.md](../../README.md) bei bfd24aa, 2026-11-03. Bei Abweichungen gilt die
+> Übersetzt aus [README.md](../../README.md) bei 9c56202, 2026-12-01. Bei Abweichungen gilt die
 > russische Fassung. Dazu ein Verzeichnis der deutschen Dokumentation, das im Original fehlt.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/README.md).
