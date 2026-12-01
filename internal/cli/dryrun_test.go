@@ -16,6 +16,7 @@ package cli_test
 
 import (
 	"bytes"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -470,6 +471,61 @@ func TestDryRun_ControlCharactersInAMessageAreWrittenOut(t *testing.T) {
 	want := `  message: boom\x1b[2J\x0aresponse: {} да` + "\n"
 	if !strings.Contains(got, want) {
 		t.Errorf("block:\n%s\nwant it to hold %q", got, want)
+	}
+}
+
+// The target chooses the message, and a terminal acts on Unicode format
+// characters (Cf) too — U+202E reverses the line's direction: they are written
+// as \uNNNN, while the control characters keep their \xNN.
+// Ground: contract — nothing the target sends forges the terminal's direction or lines.
+func TestDryRun_UnicodeFormatCharsAreWrittenOut(t *testing.T) {
+	for _, tc := range []struct{ name, msg, want string }{
+		{"RLO alone", "\U0000202E", `\u202e`},
+		{"RLO between letters", "a\U0000202Eb", `a\u202eb`},
+		{"a control keeps its xNN", "\x1b", `\x1b`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := targetSays(codes.Internal, tc.msg)
+
+			got := withoutHeader(t, screen(1, nil, nil, done("m/M", healthMethod(), nil, out, time.Millisecond)))
+
+			want := "  message: " + tc.want + "\n"
+			if !strings.Contains(got, want) {
+				t.Errorf("block:\n%s\nwant it to hold %q", got, want)
+			}
+		})
+	}
+}
+
+// The cut at 4096 bytes never leaves half of an escape: a \xNN or \uNNNN that
+// straddles the cut is backed off whole; a cut exactly before an escape backs
+// off nothing.
+// Ground: boundary — the escape straddles byte 4096, and ends exactly at it.
+func TestDryRun_TheCutNeverSplitsAnEscape(t *testing.T) {
+	const L = 4096 // dryRunBodyLimit, as the neighbouring cut tests pin it
+
+	for _, tc := range []struct {
+		name string
+		msg  string
+		want string
+	}{
+		{"through an xNN", strings.Repeat("a", L-2) + "\x1b" + "b",
+			strings.Repeat("a", L-2) + fmt.Sprintf("… (%d bytes in all)", L+3)},
+		{"through a uNNNN", strings.Repeat("a", L-3) + "\U0000202E" + "b",
+			strings.Repeat("a", L-3) + fmt.Sprintf("… (%d bytes in all)", L+4)},
+		{"exactly before an escape", strings.Repeat("a", L) + "\x1b",
+			strings.Repeat("a", L) + fmt.Sprintf("… (%d bytes in all)", L+4)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := targetSays(codes.Internal, tc.msg)
+
+			got := withoutHeader(t, screen(1, nil, nil, done("m/M", healthMethod(), nil, out, time.Millisecond)))
+
+			want := "  message: " + tc.want + "\n"
+			if !strings.Contains(got, want) {
+				t.Errorf("block tail: %q\nwant it to hold %q", tail(got, 80), want)
+			}
+		})
 	}
 }
 
