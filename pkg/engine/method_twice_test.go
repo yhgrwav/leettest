@@ -108,12 +108,13 @@ func TestRun_TwoPlainCallsOfOneMethodHaveARowEach(t *testing.T) {
 	}
 
 	// The second call's bodies were held 40 ms, the first's answered at once:
-	// one distribution for both would read one number under both rows.
-	if first.P99.Value >= 20*time.Millisecond {
-		t.Errorf("first row p99 %v, want the at-once answers of its own bodies", first.P99.Value)
+	// one distribution for both would read one number under both rows. Too few
+	// calls to carry a p99 — the medians say it.
+	if first.P50.Value >= 20*time.Millisecond {
+		t.Errorf("first row p50 %v, want the at-once answers of its own bodies", first.P50.Value)
 	}
-	if second.P99.Value < 40*time.Millisecond || second.P99.Value > 200*time.Millisecond {
-		t.Errorf("second row p99 %v, want the 40ms its own bodies were held", second.P99.Value)
+	if second.P50.Value < 40*time.Millisecond || second.P50.Value > 200*time.Millisecond {
+		t.Errorf("second row p50 %v, want the 40ms its own bodies were held", second.P50.Value)
 	}
 
 	smWantTarget(t, eng, smGet, 10)

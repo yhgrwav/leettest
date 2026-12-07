@@ -21,6 +21,7 @@ wallet.v1.Wallet/List                            5012        0       150    20.0
   p99.9: too few observations (100 of 1000)
 wallet.v1.Wallet/Rejected                           3        0         1         -         -         -         -
   plan: 1 rps for 40s
+  p99: too few observations (0 of 100)
   p99.9: too few observations (0 of 1000)
   request error                                              3               400us         -         -         -
 

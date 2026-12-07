@@ -142,8 +142,8 @@ func TestEcho_AMethodsPlanIsASubline(t *testing.T) {
 	if lines[row+1] != "  plan: 300 rps for 40s" {
 		t.Errorf("the line under the method = %q, want %q", lines[row+1], "  plan: 300 rps for 40s")
 	}
-	if !strings.HasPrefix(lines[row+2], "  p99.9:") || !strings.HasPrefix(lines[row+3], "  data:") {
-		t.Errorf("the lines after the plan = %q, %q, want p99.9 then the dataset line", lines[row+2], lines[row+3])
+	if !strings.HasPrefix(lines[row+2], "  p99:") || !strings.HasPrefix(lines[row+3], "  p99.9:") || !strings.HasPrefix(lines[row+4], "  data:") {
+		t.Errorf("the lines after the plan = %q, %q, %q, want p99, p99.9 then the dataset line", lines[row+2], lines[row+3], lines[row+4])
 	}
 	if header := indexOfPrefix(lines, "method "); header < 0 || len(lines[header]) != len(lines[row]) {
 		t.Errorf("the method row is %d wide, the header %d: the plan went into the table", len(lines[row]), len(lines[header]))

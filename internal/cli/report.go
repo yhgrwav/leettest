@@ -240,6 +240,10 @@ func printMethodRow(w io.Writer, m *engine.MethodReport, compression string, ram
 		}
 	}
 
+	if !m.P99.Defined {
+		fmt.Fprintf(w, "  p99: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.99))
+	}
+
 	if m.P999.Defined {
 		fmt.Fprintf(w, "  p99.9: %s\n", formatQuantile(m.P999))
 	} else {
