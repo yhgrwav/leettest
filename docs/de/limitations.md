@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/ru/limitations.md](../ru/limitations.md) bei 9127e4f, 2026-11-29. Bei Abweichungen gilt die
+> Übersetzt aus [docs/ru/limitations.md](../ru/limitations.md) bei cda38dc, 2026-11-30. Bei Abweichungen gilt die
 > russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/limitations.md).
@@ -51,8 +51,9 @@ selbst oder kann es nicht. Hier steht, was genau.
   Latenz und Urteil bewegen sich nicht, nur die Schließungsursache lügt.
 - **Das Netz zwischen Generator und Ziel.** Alles dazwischen geht in die Latenz ein und sieht aus
   wie die Zeit des Ziels. Die Netzverzögerung kennt das Werkzeug nicht gesondert und fällt darüber
-  kein Urteil. Auf unserem Teststand war p99 bei 1000 RPS über die Portweiterleitung von Docker
-  Desktop 38 ms, innerhalb des Docker-Netzes 2 ms.
+  kein Urteil. Die Portweiterleitung von Docker Desktop fügt Verzögerung hinzu: auf unserem
+  Teststand war p99 bei 1000 RPS über die Weiterleitung höher als innerhalb des Docker-Netzes
+  (der Lauf — [Messungen](../measurements.md)).
 - **Ein L4-Balancer.** Standardmäßig läuft die ganze Last über eine Verbindung, und die landet auf
   einem Backend: hinter einem L4-Balancer (ClusterIP in Kubernetes, NLB) und auch dann, wenn der DNS
   mehrere Adressen zurückgibt. „Hält X nicht“ betrifft dann dieses Backend, nicht den Dienst, und
@@ -87,6 +88,40 @@ selbst oder kann es nicht. Hier steht, was genau.
   brauchen Speicher: etwa 74 KB je Paar „Methode — Fenster“, bei 50 Methoden rund 250 MB. Das
   Histogramm des Warm-ups braucht etwa 600 KB je Methode; bei vielen Methoden mit Warm-up addiert
   sich der Speicher.
+
+## Wie viele RPS die Kerne des Generators halten
+
+Die gemessene Kurve „Kerne des Generators → gehaltene Rate“ gegen einen Referenzteststand, der
+sofort antwortet. Rechner und Konfiguration: AMD Ryzen 9 5900X (12 Kerne, 24 logische),
+Windows 11 Pro, Docker Desktop 29.8.0 (Linux-Container in WSL2; VM 24 CPU, 16 GB), Go 1.27.1.
+Der Generator ist ein Linux-Binary im Container, `--cpus` und `GOMAXPROCS` auf der Zahl der Kerne,
+4 Verbindungen, Timeout 1 s, `-max-in-flight` = ⌈rps×(timeout+0,1)⌉+2, 20 s je Lauf, 3 Wiederholungen;
+der Teststand hat 8 Kerne (Kontrolle 12). Die Rate gilt als gehalten, wenn mindestens 2/3 der Läufe
+gültig sind (`complete`) und mindestens 99,9 % der für das Fenster geplanten Aufrufe den Stand
+erreicht haben (die ersten 2 s und die letzte ganze Sekunde bleiben außer Betracht). Die Leiter ist
+×1,25; 1 und 4 Kerne stehen in [der Messung der Einkern-Rate](../measurements.md#сколько-запросов-в-секунду-держит-одно-ядро).
+
+| Kerne des Generators | Hält, RPS |
+|---|---|
+| 1 | 35 550 |
+| 4 | 86 750 |
+| 8 | 86 750 |
+| 12 | 108 400 |
+
+Die Obergrenze ist ehrlich. Die Kapazität des Generators wächst mit den Kernen: 12 Kerne halten
+108 400 bei ~80 % ihrer CPU-Quota, während er auf 135 550 bereits CPU-bound ist (~97 % Quota,
+Throttling ~11 %) und zusammenbricht — der Generator gesättigt sich zwischen 108 400 und 135 550.
+8 Kerne sind auf 108 400 nur in 1/3 der Läufe gültig (CPU-Kante), daher halten sie 86 750. Oberhalb
+der gehaltenen Rate verschlechtert sich ein Lauf nicht sanft, sondern bricht zusammen
+(`generator_late`, `in_flight_cap`, Exit-Code 2). Die frühe Wand auf 108 400 bei einem 4-Kern-Stand
+kam vom Stand, nicht vom Generator: mit 8 Kernen liefert der Stand 108 400 vollständig
+(3/3 `complete`, 0 failed), während der Generator bei ~80 % seiner Quota liegt (958–977 % von
+1200 %). Ein 8-Kern-Stand gesättigt sich um 108 400 (~82 % CPU, Schwanken von Sekunde zu Sekunde);
+eine VM mit 24 CPU stellt einen 12-Kern-Generator und einen deutlich größeren Stand nicht ohne
+Konkurrenz unter — die Kapazität des Generators oberhalb von 135 550 ist in diesem Lauf nicht
+gemessen.
+
+Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#кривая-ядер-генератора).
 
 ## Was es noch nicht kann
 
