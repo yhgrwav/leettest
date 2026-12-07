@@ -3,7 +3,7 @@
 [Русский](../ru/reference.md) · [English](reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Home](README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at d95b302, 2026-12-07. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at 772218e, 2026-12-08. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report
