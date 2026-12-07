@@ -17,7 +17,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -152,21 +151,33 @@ func windowRowSize(width time.Duration) string {
 }
 
 // windowRate is sent calls over the width the row covered: one decimal below
-// ten, a whole number from there, and never a zero for a non-zero rate.
+// ten, a whole number from there, and never a zero for a non-zero rate. The
+// digits are cut off, never rounded up: `sent/s` is read as load, and a row
+// must not claim calls that did not go out.
 func windowRate(sent int, width time.Duration) string {
 	if sent == 0 {
 		return "0"
 	}
 
+	// The tenths and the whole calls are counted in integers, never in a float
+	// cut down: a float of 3.0 is 2.9999… and would print the row's own rate as
+	// 2.9. A tenth of a second is exact in nanoseconds, so dividing by it is too.
 	rate := float64(sent) / width.Seconds()
+	tenth := int64(width/time.Nanosecond) / 10
 	switch {
 	case rate < 0.1:
 		return "<0.1"
 	case rate < 10:
-		return strconv.FormatFloat(rate, 'f', 1, 64)
+		tenths := int64(sent) * int64(time.Second) / tenth
+
+		return strconv.FormatInt(tenths/10, 10) + "." + strconv.FormatInt(tenths%10, 10)
 	}
 
-	return strconv.Itoa(int(math.Round(rate)))
+	// Whole calls per second, the same cut: 10.6 is 10, never 11. A row shorter
+	// than a second that sent something is under ten, so it never comes here.
+	calls := int64(sent) * int64(time.Second) / tenth / 10
+
+	return strconv.FormatInt(calls, 10)
 }
 
 // windowFailedShare is failed over sent, with the edges said as such: 0% and
@@ -186,8 +197,8 @@ func windowFailedShare(sent, failed int) string {
 	return strconv.Itoa((failed*100+sent/2)/sent) + "%"
 }
 
-// windowQuantile prints a window's latency with the two significant digits
-// its histogram keeps.
+// windowQuantile prints a window's latency with the two significant digits its
+// histogram keeps: a measured value cut to them, a lower bound cut and marked.
 func windowQuantile(q metrics.Quantile) string {
 	if !q.Defined {
 		return "-"
@@ -195,9 +206,15 @@ func windowQuantile(q metrics.Quantile) string {
 
 	value := twoSignificant(q.Value)
 	if !q.Exact {
+		// A bound is stated by the coarsest rule the window has: truncating it says
+		// "at least" more bluntly, never more than is known.
 		return ">" + trimWindowLatency(formatLatencyWith(value, scaledDown))
 	}
 
+	// The digits below the two are the histogram's own rounding, not a reading:
+	// a call of 1 987 us is held in the bucket [1 900 us, 2 047 us], whose top
+	// formatLatency would print as 1.99ms. Two significant digits say what the
+	// window knows and no more; the third it never had must not reach the row.
 	return trimWindowLatency(formatLatency(value))
 }
 

@@ -1136,7 +1136,8 @@ Die Fenster schneiden den gemessenen Teil des Laufs, ab dem Ende des Aufwärmens
 `max(1 s, gemessen / 60)`, aufgerundet. Ein Aufruf gehört zum Fenster seiner geplanten Zeit, wann
 immer er endete. Nur zur Anzeige: weder Summe noch Schwelle noch Urteil lesen sie, und ihr p50 und
 p99 haben zwei signifikante Stellen, sie werden also nicht an der letzten Stelle mit den
-Gesamtwerten verglichen.
+Gesamtwerten verglichen. Das gedruckte `sent/s` ist die Rate nach unten abgeschnitten, nie aufgerundet:
+eine Zeile behauptet keine Aufrufe, die nicht hinausgingen.
 
 | Feld | Typ | Bedeutung |
 |---|---|---|

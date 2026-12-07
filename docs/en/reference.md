@@ -1079,7 +1079,8 @@ of the method.
 The windows cut the measured part of the run, counted from the end of the warm-up, into slices of
 `max(1 s, measured / 60)` rounded up. A call belongs to the window of its scheduled time, whenever
 it finished. For display only: no total, threshold or verdict reads them, and their p50 and p99
-have two significant digits, so they are not compared with the run's own by the last digit.
+have two significant digits, so they are not compared with the run's own by the last digit. The
+displayed `sent/s` is the rate cut short, never rounded up: a row claims no calls that did not go out.
 
 | Field | Type | Meaning |
 |---|---|---|
