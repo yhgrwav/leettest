@@ -3,7 +3,7 @@
 [Русский](../ru/reference.md) · [English](../en/reference.md) · [Deutsch](reference.md) · [简体中文](../zh-CN/reference.md)
 [← Startseite](README.md)
 
-> Übersetzt aus [docs/ru/reference.md](../ru/reference.md) bei bccd014, 2026-12-01. Bei
+> Übersetzt aus [docs/ru/reference.md](../ru/reference.md) bei d95b302, 2026-12-07. Bei
 > Abweichungen gilt die russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/reference.md).
@@ -827,7 +827,8 @@ von Docker Desktop fügt im Vergleich zum Docker-Netz Latenz hinzu (ein Lauf auf
 - Unter Windows springt die Uhr in Schritten von etwa 0,5 ms, und ein Lauf gegen einen schnellen
   Dienst wird für ungültig erklärt (`clock_step`, Exit-Code 2).
 - Hat die Verspätung des Generators selbst das p99-Ende bestimmt, ist der Lauf ungültig
-  (`generator_late`, Exit-Code 2): Der Bericht nennt die Methoden, die Grenze, an die der
+  (`generator_late`, Exit-Code 2): Der Bericht nennt die Methoden, die Zahlen zum p99-Ende
+  (`tail: N generator / N stream / N connection calls`), die Grenze, an die der
   Generator gestoßen ist (`generator_limit`: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule` oder
   `unknown`), und das eine, was zu ändern ist, und rät dann, die Rate zu senken oder sie auf mehrere
   Rechner aufzuteilen. Die Grenze wird nur aus einer CPU-Messung des Generators über eine volle

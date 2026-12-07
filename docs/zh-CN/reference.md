@@ -3,7 +3,7 @@
 [Русский](../ru/reference.md) · [English](../en/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
 [← 首页](README.md)
 
-> 译自 [docs/ru/reference.md](../ru/reference.md)，对应 bccd014，2026-12-01。如有出入，以俄文版为准。
+> 译自 [docs/ru/reference.md](../ru/reference.md)，对应 d95b302，2026-12-07。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/reference.md)。
 
 每个配置字段、每个命令行参数，以及工具在启动前检查什么。如何阅读报告见
@@ -664,7 +664,7 @@ SIGTERM（`docker stop`、Kubernetes、被取消的 CI 任务）会立即截断�
   [阅读报告](../en/report.md#reading-the-report)（英文）。
 - 在 Windows 上时钟步长约 0.5 ms，针对快速服务的运行会被判为无效（`clock_step`，退出码 2）。
 - 如果生成器自己的延迟决定了 p99 尾部，运行无效（`generator_late`，退出码 2）：报告会列出
-  相关方法、生成器撞上的上限（`generator_limit`：`gomaxprocs`、`cpu_quota`、`cpu`、`schedule` 或
+  相关方法、p99 尾部的计数（`tail: N generator / N stream / N connection calls`）、生成器撞上的上限（`generator_limit`：`gomaxprocs`、`cpu_quota`、`cpu`、`schedule` 或
   `unknown`）以及要改的那一项，然后建议降低速率，或把速率分摊到多台机器上。只有生成器的 CPU 测满
   一整秒时才会给出上限，否则为 `unknown`。只评判有 100 个及以上
   观测的方法；少于 100 个时 p99 就是最大值，运行仍然有效，只给出提示和 `tail_wait_cause: generator`。
