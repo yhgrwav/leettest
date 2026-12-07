@@ -347,6 +347,9 @@ func TestWindowsBlock_RateKeepsADecimalUnderTenAndIsZeroOnlyWhenNothingWasSent(t
 		{time.Second, 10, "10"},
 		{100 * time.Second, 1234, "12"},
 		{time.Second, 100, "100"},
+		{25 * time.Second, 249, "9.9"},
+		{3 * time.Second, 29, "9.6"},
+		{5 * time.Second, 53, "10"},
 	}
 	for _, c := range cases {
 		if got, _ := onlyColumns(t, c.width, c.sent, 0); got != c.want {
@@ -402,8 +405,32 @@ func TestWindowsBlock_ALowerBoundP99IsMarkedLikeInTheTotals(t *testing.T) {
 	}
 }
 
+// Ground: boundary — an exact quantile is a measured value: printing it
+// truncated states less than the report measured. The lower bound keeps its
+// truncation: the basket only proves the value is at least that.
+func TestWindowsBlock_AnExactQuantileIsNotUndisclosed(t *testing.T) {
+	measured := []time.Duration{1990 * time.Microsecond}
+
+	windows := []engine.Window{
+		windowOf(0, time.Second, 1, 0, measured, nil),
+		windowOf(time.Second, time.Second, 2, 0, measured, measured),
+	}
+
+	_, rows := overTime(t, printedRun(windowedRun(0, windows)))
+	if len(rows) != 2 {
+		t.Fatalf("rows = %d, want 2", len(rows))
+	}
+	if rows[0][3] != "1.99ms" {
+		t.Errorf("the exact p50 prints %q, want 1.99ms", rows[0][3])
+	}
+	if rows[1][4] != ">1.9ms" {
+		t.Errorf("the lower-bound p99 prints %q, want >1.9ms as it is today", rows[1][4])
+	}
+}
+
 // Ground: contract (A7) — a window keeps two significant digits and the text
-// does not print the third it does not have.
+// does not invent a digit the histogram does not have: an exact quantile is
+// the bucket value it kept, printed whole, as in the method table.
 func TestWindowsBlock_PrintsTwoSignificantDigits(t *testing.T) {
 	windows := []engine.Window{
 		windowOf(0, time.Second, 1, 0, []time.Duration{1234 * time.Microsecond}, nil),
@@ -414,8 +441,8 @@ func TestWindowsBlock_PrintsTwoSignificantDigits(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("rows = %d, want 2", len(rows))
 	}
-	if rows[0][3] != "1.2ms" || rows[1][3] != "12ms" {
-		t.Errorf("p50 = %s and %s, want 1.2ms and 12ms", rows[0][3], rows[1][3])
+	if rows[0][3] != "1.24ms" || rows[1][3] != "12.4ms" {
+		t.Errorf("p50 = %s and %s, want the kept bucket values 1.24ms and 12.4ms", rows[0][3], rows[1][3])
 	}
 }
 

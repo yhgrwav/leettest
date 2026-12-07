@@ -151,8 +151,9 @@ func windowRowSize(width time.Duration) string {
 	return fixed(tenths, 1) + " s"
 }
 
-// windowRate is sent calls over the width the row covered: one decimal below
-// ten, a whole number from there, and never a zero for a non-zero rate.
+// windowRate is sent calls over the width the row covered: tenths below ten,
+// whole calls from there, truncated — never rounded up — and never a zero for
+// a non-zero rate.
 func windowRate(sent int, width time.Duration) string {
 	if sent == 0 {
 		return "0"
@@ -163,10 +164,10 @@ func windowRate(sent int, width time.Duration) string {
 	case rate < 0.1:
 		return "<0.1"
 	case rate < 10:
-		return strconv.FormatFloat(rate, 'f', 1, 64)
+		return strconv.FormatFloat(math.Floor(rate*10)/10, 'f', 1, 64)
 	}
 
-	return strconv.Itoa(int(math.Round(rate)))
+	return strconv.Itoa(int(math.Floor(rate)))
 }
 
 // windowFailedShare is failed over sent, with the edges said as such: 0% and
@@ -186,19 +187,19 @@ func windowFailedShare(sent, failed int) string {
 	return strconv.Itoa((failed*100+sent/2)/sent) + "%"
 }
 
-// windowQuantile prints a window's latency with the two significant digits
-// its histogram keeps.
+// windowQuantile prints a window's latency: the exact one as the histogram
+// kept it, a lower bound truncated to the two significant digits its basket
+// is worth.
 func windowQuantile(q metrics.Quantile) string {
 	if !q.Defined {
 		return "-"
 	}
 
-	value := twoSignificant(q.Value)
 	if !q.Exact {
-		return ">" + trimWindowLatency(formatLatencyWith(value, scaledDown))
+		return ">" + trimWindowLatency(formatLatencyWith(twoSignificant(q.Value), scaledDown))
 	}
 
-	return trimWindowLatency(formatLatency(value))
+	return trimWindowLatency(formatLatency(q.Value))
 }
 
 // twoSignificant truncates a duration to two significant decimal digits.
