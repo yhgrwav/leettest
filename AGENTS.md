@@ -7,6 +7,11 @@ Claude Code reads `CLAUDE.md`, not this file: put a `CLAUDE.md` with the single 
 
 **An agent that sets LeetTest up for a user** reads [docs/agent.md](https://github.com/yhgrwav/leettest/blob/main/docs/agent.md), not this file.
 
+**Maintainer agents:** прочитай правила в приватном репозитории: `.claude/RULES.md` (клон
+`yhgrwav/leettest-internal`; на PC это `../grpc-loadgen-internal.git`). Роли, порядок работ,
+очереди задач и машинные адаптеры определяются там. Машинно-специфичное живёт в
+`.claude/machines/<pc|mac>.md` и никогда — в этом файле.
+
 LeetTest is a load generator for gRPC services. Its purpose: from one run, a report to the
 service's developers saying **at what load the service stops coping and where the bottleneck
 is**. Priorities, in order: the numbers in the report do not lie > convenience > speed.
