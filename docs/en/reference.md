@@ -777,7 +777,8 @@ port forwarding adds latency compared to the Docker network (a run on our stand 
 - On Windows the clock steps about 0.5 ms, and a run against a fast service will be declared invalid
   (`clock_step`, exit code 2).
 - If the generator's own lag decided the p99 tail, the run is invalid (`generator_late`, exit code
-  2): the report names the methods and the limit the generator hit
+  2): the report names the methods, the tail counts (`tail: N generator / N stream / N connection
+  calls`) and the limit the generator hit
   (`generator_limit`: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule` or `unknown`) and the one thing to
   change, then says to lower the rate or split it over several machines. The limit is named only
   from a generator CPU measured for a whole second; otherwise it is `unknown`. It is judged on methods with at least 100

@@ -186,6 +186,8 @@ func generatorLateHeading(report engine.Report, limitLine string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "invalid run: the generator fell behind its schedule and decided the p99 tail of %s: start lag p99 %s, max %s",
 		strings.Join(names, ", "), formatQuantile(report.StartLagP99), formatDuration(report.StartLagMax))
+	fmt.Fprintf(&b, ", tail: %d generator / %d stream / %d connection calls",
+		report.GeneratorTailCalls, report.StreamTailCalls, report.ConnectionTailCalls)
 	if n := report.NotSentGenerator; n > 0 {
 		fmt.Fprintf(&b, ", %d calls never sent", n)
 	}
