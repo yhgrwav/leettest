@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/report.md](../ru/report.md) at 9c56202, 2026-12-01. If they differ, the
+> Translated from [docs/ru/report.md](../ru/report.md) at 3f7be67, 2026-12-07. If they differ, the
 > Russian one is right.
 
 This page gathers the sections that used to stand in the README: reading the report, limits, exit

@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/ru/report.md](../ru/report.md) bei 9c56202, 2026-12-01. Bei Abweichungen gilt die
+> Übersetzt aus [docs/ru/report.md](../ru/report.md) bei 3f7be67, 2026-12-07. Bei Abweichungen gilt die
 > russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/report.md).
@@ -24,7 +24,9 @@ Am Ende steht der Bericht je Methode: gesendet, Fehlschläge, `sent/s`, p50/p90/
 - Unter der Tabelle der Methode steht der Block `over time`: der gemessene Teil des Laufs, ab dem
   Ende des Warm-ups, in höchstens 12 Zeilen; im JSON — bis zu 60 Fenster. Ein Aufruf gehört zu der
   Zeile seines geplanten Zeitpunkts, wann immer er endete. In der Zeile: `sent/s`, Fehleranteil, p50
-  und p99 mit zwei signifikanten Stellen, daher kann das p50 der Zeile vom p50 der Tabelle in der
+  und p99. Die Rate wird abgeschnitten, nie aufgerundet; ein exaktes Perzentil wird so gedruckt, wie
+  das Histogramm es speichert, eine Untergrenze (`>`) auf zwei signifikante Stellen gekürzt,
+  daher kann das p50 der Zeile vom p50 der Tabelle in der
   letzten Stelle abweichen. Die Zeile `no calls` heißt, dass in diesem Fenster kein einziger Aufruf
   rausging. Liegt das Tempo unter einem Aufruf je Fenster, ist das vom Plan so gewollt und nicht
   kaputt: Gleichen Sie mit `plan:` der Methode ab. Bei `ramp` sind die ersten Zeilen der Anlauf: Ein
