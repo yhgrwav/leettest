@@ -1052,7 +1052,8 @@ The rest are plain counters.
 | `methods[].templates.placeholders` | []string | The placeholders `data` uses, sorted: `seq`, `uuid`. |
 | `methods[].templates.last_seq` | int | How many of the call's requests were handed to the sender in the process, the ramp and the warm-up included: the number of the last. In a search it counts the whole search. |
 | `methods[].seconds` | []object | The per-second timeline, see below |
-| `methods[].windows` | []object | The measured part of the run in at most 60 windows, see below; `[]` when the run has none (a breakpoint-search step, or nothing measured). |
+| `methods[].windows` | []object | The measured part of the run in at most 60 windows, see below; `[]` when the run has none (a breakpoint-search step, nothing measured, or the method is outside the eight fastest planned ones — see `windows_omitted`). |
+| `windows_omitted` | []string | The methods the memory cap left without windows: a run windows its eight methods with the highest planned rate only; empty when nothing was cut |
 
 ### Second: `methods[].seconds[]`
 
