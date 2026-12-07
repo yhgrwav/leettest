@@ -542,6 +542,9 @@ type BreakpointReport struct {
 	// breakpoint.runs carry none.
 	Passport   *jsonPassport  `json:"passport,omitempty"`
 	Breakpoint jsonBreakpoint `json:"breakpoint"`
+	// InvalidReasons are the deciding run's reasons — the last step that is not
+	// a probe; empty when that run is valid; a starved probe keeps the search valid.
+	InvalidReasons []string `json:"invalid_reasons"`
 	// Thresholds is the verdict on breakpoint.pass; null when the config set
 	// none.
 	Thresholds *[]jsonThreshold `json:"thresholds"`
@@ -656,6 +659,18 @@ func NewBreakpointReport(run BreakpointRun) BreakpointReport {
 		bp.Notes = append([]string{line}, bp.Notes...)
 	}
 
+	dec := -1
+	for i := range res.Steps {
+		if res.Steps[i].Kind != breakpoint.Probe {
+			dec = i
+		}
+	}
+	if dec < 0 && len(res.Steps) > 0 {
+		dec = len(res.Steps) - 1
+	}
+
+	var invalid = make([]string, 0, 2)
+
 	for i := range res.Steps {
 		s := &res.Steps[i]
 		r := RunReport{Report: s.Report}
@@ -675,10 +690,14 @@ func NewBreakpointReport(run BreakpointRun) BreakpointReport {
 		if s.Kind == breakpoint.Probe {
 			rec = &s.Recovered
 		}
+		report := NewJSONReport(JSONRun{Target: run.Target, Name: run.Name, Version: run.Version, Outcome: outcome, StartedAt: s.Report.StartedAt, Run: r})
+		if i == dec {
+			invalid = report.InvalidReasons
+		}
 		bp.Runs = append(bp.Runs, jsonRunBP{
 			Kind: s.Kind.String(), PlannedRPS: s.RPS, SentRPS: sentRPS(run.Plan, s),
 			Broken: s.Broken, Recovered: rec, Why: causeName(s.Cause), BrokeStep: brokeStepJSON(s.BrokeStep),
-			Report: NewJSONReport(JSONRun{Target: run.Target, Name: run.Name, Version: run.Version, Outcome: outcome, StartedAt: s.Report.StartedAt, Run: r}),
+			Report: report,
 		})
 	}
 
@@ -694,10 +713,11 @@ func NewBreakpointReport(run BreakpointRun) BreakpointReport {
 		Passport:        passportJSON(run.Passport),
 		SchemaVersion:   JSONSchemaVersion, Mode: ModeBreakpoint,
 		LeetTestVersion: run.Version, Target: run.Target, Name: run.Name, Method: run.Method,
-		MethodsSource: run.MethodsSource.kind(),
-		StartedAt:     run.StartedAt.UTC().Format(time.RFC3339Nano),
-		Breakpoint:    bp,
-		Thresholds:    thresholdsJSON(run.Thresholds),
+		MethodsSource:  run.MethodsSource.kind(),
+		StartedAt:      run.StartedAt.UTC().Format(time.RFC3339Nano),
+		Breakpoint:     bp,
+		InvalidReasons: invalid,
+		Thresholds:     thresholdsJSON(run.Thresholds),
 	}
 }
 
