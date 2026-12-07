@@ -1108,7 +1108,8 @@ Die übrigen sind einfache Zähler.
 | `methods[].templates.placeholders` | []string | Die Platzhalter, die `data` benutzt, sortiert: `seq`, `uuid`. |
 | `methods[].templates.last_seq` | int | Wie viele Anfragen des Aufrufs im Prozess an den Sender übergeben wurden, Anlauf und Aufwärmen eingeschlossen: die Nummer der letzten. In einer Suche zählt es die ganze Suche. |
 | `methods[].seconds` | []object | Die Zeitleiste pro Sekunde, siehe unten |
-| `methods[].windows` | []object | Der gemessene Teil des Laufs in höchstens 60 Fenstern, siehe unten; `[]`, wenn der Lauf keine hat (ein Schritt der Bruchpunkt-Suche oder nichts gemessen). |
+| `methods[].windows` | []object | Der gemessene Teil des Laufs in höchstens 60 Fenstern, siehe unten; `[]`, wenn der Lauf keine hat (ein Schritt der Bruchpunkt-Suche, nichts gemessen oder die Methode liegt außerhalb der acht schnellsten geplanten — siehe `windows_omitted`). |
+| `windows_omitted` | []string | Die Methoden, denen das Speicherlimit die Fenster nahm: ein Lauf fenstert nur die acht Methoden mit der höchsten geplanten Rate; leer, wenn nichts geschnitten wurde |
 
 ### Sekunde: `methods[].seconds[]`
 

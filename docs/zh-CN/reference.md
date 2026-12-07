@@ -911,7 +911,8 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].templates.placeholders` | []string | `data` 用到的占位符，已排序：`seq`、`uuid`。 |
 | `methods[].templates.last_seq` | int | 该调用在进程内交给发送方的请求数，爬坡和预热计入在内：即最后一个的序号。搜索中统计整个搜索。 |
 | `methods[].seconds` | []object | 按秒的时间线，见下文 |
-| `methods[].windows` | []object | 运行的测量部分，最多分为 60 个窗口，见下文；运行没有窗口时为 `[]`（崩溃点搜索的一步，或没有测到任何内容）。 |
+| `methods[].windows` | []object | 运行的测量部分，最多分为 60 个窗口，见下文；运行没有窗口时为 `[]`（崩溃点搜索的一步、没有测到任何内容，或该方法不在计划速度最快的八个之内——见 `windows_omitted`）。 |
+| `windows_omitted` | []string | 内存上限未给窗口的方法：运行只为计划速度最高的八个方法记窗口；没有削减时为空 |
 
 ### 秒：`methods[].seconds[]`
 
