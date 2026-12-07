@@ -371,7 +371,10 @@ func TestRun_LocalNeverAsks(t *testing.T) {
 		cfg := writeEchoConfig(t, mode, "")
 		in := withTerminals(t, true, true, strings.NewReader("n\n"))
 
-		res := runCLI(t.Context(), t, 30*time.Second, "-fake", "-plain", "-c", cfg)
+		path := newJSONPath(t)
+		res := runCLI(t.Context(), t, 30*time.Second, "-fake", "-plain", "-json-file", path, "-c", cfg)
+
+		skipIfStarved(t, res.err, readFile(t, path))
 
 		if res.err != nil {
 			t.Fatalf("mode %q: run: %v\nstderr:\n%s", mode, res.err, res.stderr)

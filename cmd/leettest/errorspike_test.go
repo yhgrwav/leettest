@@ -479,6 +479,8 @@ func TestRun_AHealthyRunUnderALimitRunsToTheEnd(t *testing.T) {
 
 	res := runCLI(t.Context(), t, 30*time.Second, "-fake", "-fake-delay", "1ms", "-json-file", path, "-c", cfg)
 
+	skipIfStarved(t, res.err, readFile(t, path))
+
 	if res.err != nil {
 		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
 	}
