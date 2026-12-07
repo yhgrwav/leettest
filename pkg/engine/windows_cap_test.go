@@ -25,7 +25,7 @@ func capCalls(rates ...int) []Call {
 		calls = append(calls, Call{
 			Method:  "a.B/M" + string(rune('A'+i)),
 			Timeout: 100 * time.Millisecond,
-			Stages:   []Stage{{StartRPS: r, TargetRPS: r, Duration: 2 * time.Second}},
+			Stages:  []Stage{{StartRPS: r, TargetRPS: r, Duration: 2 * time.Second}},
 		})
 	}
 

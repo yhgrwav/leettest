@@ -29,8 +29,8 @@ const windowsCap = 8
 
 // topWindowed picks the limit methods with the highest planned rate, config
 // order breaking ties, and returns the kept set with the cut names in that order.
-func topWindowed(methods []string, rates map[string]int, limit int) (map[string]bool, []string) {
-	keep := make(map[string]bool, limit)
+func topWindowed(methods []string, rates map[string]int, limit int) (keep map[string]bool, omitted []string) {
+	keep = make(map[string]bool, limit)
 	remaining := make([]string, len(methods))
 	copy(remaining, methods)
 
@@ -46,7 +46,6 @@ func topWindowed(methods []string, rates map[string]int, limit int) (map[string]
 		remaining = append(remaining[:best], remaining[best+1:]...)
 	}
 
-	var omitted []string
 	for _, m := range methods {
 		if !keep[m] {
 			omitted = append(omitted, m)
