@@ -27,7 +27,7 @@ import (
 // Ground: contract — spec 6, 7 and 9: the keys, the new row fields, the
 // scenario steps by key, and the limit on the plain row alone.
 func TestRun_ARepeatedMethodHasKeyedRowsAndThePlainCallStaysBare(t *testing.T) {
-	const plain = "    - method: " + unaryCallMethod + "\n      rps: 40\n      duration: 1s\n      timeout: 2s\n" +
+	const plain = "    - method: " + unaryCallMethod + "\n      rps: 40\n      duration: 3s\n      timeout: 2s\n" +
 		"      pass:\n        p99: 1s\n        errors: 50%\n"
 	steps := stepUnary + "        - method: " + checkMethod + "\n"
 	cfg := dryConfig(t, closedPort(t), "", plain+scenarioCalls("pay", "10", "1s", steps))

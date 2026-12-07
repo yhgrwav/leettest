@@ -78,13 +78,14 @@ func checkReasons(t *testing.T, report engine.Report) {
 // over the calls that went out only, within 100–160ms (seen 130–131; below
 // the 230ms timeout, so "the wait is the whole latency" fails). An unsent
 // call waits to its deadline, ~230ms, and must not be in it.
+// The run is 12s at 10 rps so the method carries p99: it needs 100 observations.
 //
 // A call cut off by a stop while waiting for a stream is aborted, not unsent:
 // Send returns the stop, the pool books it as CategoryAborted.
 func TestReport_OneStreamIsWhereTheLatencyGoes(t *testing.T) {
 	const (
 		rps      = 10
-		duration = 5 * time.Second
+		duration = 12 * time.Second
 		timeout  = 230 * time.Millisecond
 		hold     = 150 * time.Millisecond
 	)
