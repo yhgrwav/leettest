@@ -1042,6 +1042,35 @@ func TestScenarioStats_PercentilesOfTheIterationEntry(t *testing.T) {
 	}
 }
 
+// Ground: contract — a scenario one iteration short of the minimum count reports no p99:
+// the rank would be the max. p50 does not depend on the count.
+func TestScenarioStats_P99NeedsTheMinimumCount(t *testing.T) {
+	start := time.Now()
+	ms := time.Millisecond
+
+	var results []Result
+	for i := range 99 {
+		tick := start.Add(time.Duration(i) * ms)
+		results = append(results, Result{
+			Method: "flow", Iteration: true, IterationStep: 1, ScheduledAt: tick, BegunAt: tick, IterationTick: tick,
+			Deadline: tick.Add(300 * ms),
+			Outcome:  Outcome{Category: CategorySuccess, SentAt: tick, DoneAt: tick.Add(10 * ms)},
+		})
+	}
+
+	sc := scenarioOf(t, scenarioStats(results, "flow", []string{"a/One", "a/Two"}, start, 0), "flow")
+	if sc.Latencies != 99 {
+		t.Fatalf("observations %d, want 99: one short of the hundred the p99 needs", sc.Latencies)
+	}
+	near := func(got, want time.Duration) bool { return got >= want-ms && got <= want+ms }
+	if !sc.P50.Defined || !sc.P50.Exact || !near(sc.P50.Value, 10*ms) {
+		t.Errorf("p50 = %+v, want an exact 10ms: the minimum count is the p99's only", sc.P50)
+	}
+	if sc.P99.Defined {
+		t.Errorf("p99 = %+v, want undefined below the minimum count", sc.P99)
+	}
+}
+
 // Ground: contract — the invariants of ScenarioStepReport over any mix of outcomes: every step's
 // counters equal what a plain model of the iterations gives, reached(k+1) =
 // reached(k) − failed(k) − aborted(k) − not sent(k), and reached(k) + not reached(k) =
