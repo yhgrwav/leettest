@@ -46,7 +46,31 @@ Set up LeetTest for my gRPC service following https://raw.githubusercontent.com/
 
 **Вручную**
 
-Linux и macOS (нужны `curl` и `sh`):
+Linux и macOS (нужны `curl`, `tar` и `sha256sum`; на macOS — `shasum`). Скопируйте блок целиком и
+вставьте в терминал: скачает последний релиз, сверит контрольную сумму с `checksums.txt` релиза,
+положит бинарь в `~/.local/bin`:
+
+```sh
+v=$(curl -fsSLI https://github.com/yhgrwav/leettest/releases/latest | tr -d '\r' | sed -n 's#.*/tag/##p')
+f="leettest_${v#v}_$(uname -s | grep -qi darwin && echo darwin || echo linux)_$(uname -m)"
+case $f in *_x86_64*) f=${f%_x86_64}_amd64 ;; *_aarch64*) f=${f%_aarch64}_arm64 ;; esac
+f="$f.tar.gz"; d=${TMPDIR:-/tmp}/leettest-install; rm -rf "$d"; mkdir -p "$d"
+for n in "$f" checksums.txt; do curl -fsSL -o "$d/$n" "https://github.com/yhgrwav/leettest/releases/download/$v/$n"; done
+want=$(awk -v f="$f" '$2 == f || $2 == "*" f { print $1 }' "$d/checksums.txt")
+got=$( (cd "$d" && sha256sum "$f" 2>/dev/null) || (cd "$d" && shasum -a 256 "$f") ); got=${got%% *}
+[ -n "$want" ] && [ "$got" = "$want" ] || { echo "checksum mismatch for $f"; exit 1; }
+mkdir -p "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}" && tar -xzf "$d/$f" -C "$d" leettest
+mv "$d/leettest" "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest" && chmod 755 "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest"
+rm -rf "$d"
+export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
+```
+
+Другая версия — в первой строке `v=v0.2.0`; другой каталог — `LEETTEST_INSTALL_DIR=~/bin` перед
+вставкой и тот же путь вместо `$HOME/.local/bin` в последних трёх строках. Полная установка с
+проверкой подписи релиза — в [docs/ru/guide/first-run.md](docs/ru/guide/first-run.md).
+
+Есть и однострочный установщик: он делает те же шаги, но исполняет скачанный скрипт без
+собственной проверки — запускайте его только с источника, которому доверяете:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
@@ -77,8 +101,8 @@ cosign verify-blob --bundle checksums.txt.sigstore.json --certificate-identity-r
 sha256sum -c --ignore-missing checksums.txt
 ```
 
-`install.sh` сверяет архив с `checksums.txt`, но не подпись: эти две команды и проверяют, что файл
-выпущен workflow'ом релиза.
+Блок выше сверяет архив с `checksums.txt`; `install.sh` — тоже, но подпись он не проверяет: эти две
+команды и проверяют, что файл выпущен workflow'ом релиза.
 
 Сохраните конфиг как `leettest.yaml`; адрес, порт и метод здесь для примера, подставьте свои:
 
