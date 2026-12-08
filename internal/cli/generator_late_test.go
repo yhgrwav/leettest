@@ -218,12 +218,31 @@ func generatorLateSentence(run RunReport, methods string) string {
 
 func generatorLateSentenceWith(run RunReport, methods, limitLine string) string {
 	s := "invalid run: the generator fell behind its schedule and decided the p99 tail of " + methods +
-		": start lag p99 " + formatQuantile(run.StartLagP99) + ", max " + formatDuration(run.StartLagMax)
+		": start lag p99 " + formatQuantile(run.StartLagP99) + ", max " + formatDuration(run.StartLagMax) +
+		", tail: " + strconv.Itoa(run.GeneratorTailCalls) + " generator / " + strconv.Itoa(run.StreamTailCalls) +
+		" stream / " + strconv.Itoa(run.ConnectionTailCalls) + " connection calls"
 	if n := run.NotSentGenerator; n > 0 {
 		s += ", " + strconv.Itoa(n) + " calls never sent"
 	}
 
 	return s + ". The latencies include this machine's delay and do not measure the target. " + limitLine
+}
+
+// Ground: contract — the verdict says which counts of the printed p99 tail it
+// judged, so a tail of two is visible, not just the p99 number.
+func TestGeneratorLate_TheVerdictNamesTheTailCounts(t *testing.T) {
+	run := lateRun()
+	run.GeneratorTailCalls = 2
+	run.StreamTailCalls = 0
+	run.ConnectionTailCalls = 0
+
+	if got := noteOf(t, run, "invalid run: the generator fell behind"); !strings.Contains(got, "tail: 2 generator / 0 stream / 0 connection calls") {
+		t.Errorf("the verdict does not name the tail counts:\n%s", got)
+	}
+
+	if got := noteOf(t, lateRun(), "invalid run: the generator fell behind"); !strings.Contains(got, "tail: 12 generator / 0 stream / 0 connection calls") {
+		t.Errorf("the verdict drops the counts lateRun measures:\n%s", got)
+	}
 }
 
 func TestGeneratorLate_TheReportSaysInvalidAndWhatToChange(t *testing.T) {
