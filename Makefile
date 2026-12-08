@@ -89,17 +89,13 @@ race:
 # Run_NoLagNoWarning (runs 41535965010, 41599248531, 41658167545 and
 # 41709124092, lagwatch_test.go:247: "stderr has a warning on a 50 rps run",
 # 2 to 26 of 149 calls started more than 1ms late),
-# Run_JSONCarriesTheGeneratorCPUOnTheGridOfTheRun (the same four runs,
-# generator_cpu_test.go:64), Run_AHealthyRunUnderALimitRunsToTheEnd
-# (41535965010, errorspike_test.go:364), Run_ARampWithoutAWarmUpNamesTheRampAlone
-# (41658167545, ramp_test.go:90), Run_LocalNeverAsks (41658167545,
-# confirm_test.go:374), ExportRun_AScrapeStormDoesNotChangeTheReportAndRendersOncePerSecond
+# ExportRun_AScrapeStormDoesNotChangeTheReportAndRendersOncePerSecond
 # (41599248531, 41658167545 and 41709124092, export_test.go:753 and :809) and
 # ExportRun_AScrapeMidRunSeesThePlannedRateAndGrowingCalls (41709124092,
-# export_test.go:354): all seven end "the run is invalid" (exit 2) or warn that
+# export_test.go:354): both end "the run is invalid" (exit 2) or warn that
 # the generator is behind its schedule (generator_late) on a 50 to 4000 rps run
 # of a fake target.
-STRESS_SKIP := ^TestReport_SlotsHeldWithinTheAllowanceDoNotHitTheCap$$|^TestSearchFeed_ASlowScreenKeepsTheLagUnderTwentyMilliseconds$$|^TestRun_ASearchNamesTheStandsCapacity$$|^TestBreakpoint_FindsTheStandsCapacity$$|^TestBreakpoint_ATargetThatDoesNotRecoverIsNamedSo$$|^TestRun_ASearchOnTheFakeTarget$$|^TestRun_OnceSearchStopsWhenTheFileRunsOut$$|^TestRun_ASearchStartsWithItsRamp$$|^TestRun_ASearchWithoutARampIsTodays$$|^TestRun_AStarvedGeneratorEndsInvalidAndNamesItsLimitInJSON$$|^TestWaitUntil_APastMomentReturnsAtOnce$$|^TestRun_NoLagNoWarning$$|^TestRun_JSONCarriesTheGeneratorCPUOnTheGridOfTheRun$$|^TestExportRun_AScrapeStormDoesNotChangeTheReportAndRendersOncePerSecond$$|^TestRun_AHealthyRunUnderALimitRunsToTheEnd$$|^TestRun_ARampWithoutAWarmUpNamesTheRampAlone$$|^TestRun_LocalNeverAsks$$|^TestExportRun_AScrapeMidRunSeesThePlannedRateAndGrowingCalls$$|^TestReport_AnOnTimeStarterIsNotLate$$|^TestEarlyWarning_AnOnTimeStarterIsNotWarnedOf$$
+STRESS_SKIP := ^TestReport_SlotsHeldWithinTheAllowanceDoNotHitTheCap$$|^TestSearchFeed_ASlowScreenKeepsTheLagUnderTwentyMilliseconds$$|^TestRun_ASearchNamesTheStandsCapacity$$|^TestBreakpoint_FindsTheStandsCapacity$$|^TestBreakpoint_ATargetThatDoesNotRecoverIsNamedSo$$|^TestRun_ASearchOnTheFakeTarget$$|^TestRun_OnceSearchStopsWhenTheFileRunsOut$$|^TestRun_ASearchStartsWithItsRamp$$|^TestRun_ASearchWithoutARampIsTodays$$|^TestRun_AStarvedGeneratorEndsInvalidAndNamesItsLimitInJSON$$|^TestWaitUntil_APastMomentReturnsAtOnce$$|^TestRun_NoLagNoWarning$$|^TestExportRun_AScrapeStormDoesNotChangeTheReportAndRendersOncePerSecond$$|^TestExportRun_AScrapeMidRunSeesThePlannedRateAndGrowingCalls$$|^TestReport_AnOnTimeStarterIsNotLate$$|^TestEarlyWarning_AnOnTimeStarterIsNotWarnedOf$$
 
 # LEETTEST_STRESS=1 lets an end-to-end test in cmd/leettest skip itself when its
 # run ended invalid for generator_late or clock_step alone (skipIfStarved): the

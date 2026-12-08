@@ -59,7 +59,11 @@ func TestRun_JSONCarriesTheGeneratorCPUOnTheGridOfTheRun(t *testing.T) {
 	const cores = 2
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(cores))
 
-	res := runCLI(t.Context(), t, 30*time.Second, "-fake", "-output", "json", "-c", threeSecondConfig(t))
+	path := newJSONPath(t)
+	res := runCLI(t.Context(), t, 30*time.Second, "-fake", "-json-file", path, "-output", "json", "-c", threeSecondConfig(t))
+
+	skipIfStarved(t, res.err, readFile(t, path))
+
 	if res.err != nil {
 		t.Fatalf("run: %v\n%s", res.err, res.stderr)
 	}
