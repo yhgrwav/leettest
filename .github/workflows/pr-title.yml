@@ -1,7 +1,11 @@
 name: PR title
 
 on:
-  pull_request_target:
+  # pull_request, not pull_request_target: this gate only reads the pull request title from the
+  # event payload and writes nothing, so it needs the base branch's credentials at all. Since
+  # 2026-12-05 every pull_request_target workflow in the repo fails to start (0 jobs, no logs),
+  # which left the required Conventional Commits context unreported and blocked all merges.
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
