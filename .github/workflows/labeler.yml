@@ -1,7 +1,13 @@
 name: Labeler
 
 on:
-  pull_request_target:
+  # pull_request, not pull_request_target: the action reads the changed paths through the API
+  # and writes labels, it never checks out or runs the head code, so the base branch's token
+  # buys it nothing. Since 2026-12-05 every pull_request_target workflow here fails to start
+  # (0 jobs, no logs), which left Labeler dead and merge-ok.yml without its labels. All 531
+  # pull requests this repository has ever had, open and closed, have their head branch inside
+  # it: there is no fork whose code the target event exists to shield a base token from.
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
