@@ -1012,31 +1012,62 @@ func TestScenarioStats_PercentilesOfTheIterationEntry(t *testing.T) {
 			Outcome:  Outcome{Category: category, SentAt: tick, DoneAt: tick.Add(latency)},
 		})
 	}
-	for i := range 6 {
+	for i := range 60 {
 		iteration(i, CategorySuccess, 10*ms)
 	}
-	for i := 6; i < 9; i++ {
+	for i := 60; i < 98; i++ {
 		iteration(i, CategorySuccess, 100*ms)
 	}
-	iteration(9, CategoryTimeout, 350*ms)
-	iteration(10, CategoryOverload, 5*ms)
+	iteration(98, CategoryTimeout, 350*ms)
+	iteration(99, CategoryTimeout, 350*ms)
+	iteration(100, CategoryOverload, 5*ms)
 
 	sc := scenarioOf(t, scenarioStats(results, "flow", []string{"a/One", "a/Two"}, start, 0), "flow")
-	if sc.Iterations != 11 {
-		t.Errorf("iterations %d, want 11: failed ones count", sc.Iterations)
+	if sc.Iterations != 101 {
+		t.Errorf("iterations %d, want 101: failed ones count", sc.Iterations)
 	}
-	if sc.ByCategory[CategorySuccess] != 9 || sc.ByCategory[CategoryTimeout] != 1 || sc.ByCategory[CategoryOverload] != 1 {
-		t.Errorf("by category %v, want 9 successes, 1 timeout, 1 overload", sc.ByCategory)
+	if sc.ByCategory[CategorySuccess] != 98 || sc.ByCategory[CategoryTimeout] != 2 || sc.ByCategory[CategoryOverload] != 1 {
+		t.Errorf("by category %v, want 98 successes, 2 timeouts, 1 overload", sc.ByCategory)
 	}
-	if sc.Latencies != 10 || sc.Censored != 1 {
-		t.Errorf("observations %d, censored %d; want 10 and 1: the overload is not timed", sc.Latencies, sc.Censored)
+	if sc.Latencies != 100 || sc.Censored != 2 {
+		t.Errorf("observations %d, censored %d; want 100 and 2: the overload is not timed, the minimum count carries the p99", sc.Latencies, sc.Censored)
 	}
 	near := func(got, want time.Duration) bool { return got >= want-ms && got <= want+ms }
 	if !sc.P50.Defined || !sc.P50.Exact || !near(sc.P50.Value, 10*ms) {
 		t.Errorf("p50 = %+v, want an exact 10ms", sc.P50)
 	}
+	// The p99 rank lands on the censored tail: the deadline budget's bound.
 	if !sc.P99.Defined || sc.P99.Exact || !near(sc.P99.Value, 300*ms) {
-		t.Errorf("p99 = %+v, want the timeout's 300ms bound, not exact", sc.P99)
+		t.Errorf("p99 = %+v, want the timeouts' 300ms bound, not exact", sc.P99)
+	}
+}
+
+// Ground: contract — a scenario one iteration short of the minimum count reports no p99:
+// the rank would be the max. p50 does not depend on the count.
+func TestScenarioStats_P99NeedsTheMinimumCount(t *testing.T) {
+	start := time.Now()
+	ms := time.Millisecond
+
+	var results []Result
+	for i := range 99 {
+		tick := start.Add(time.Duration(i) * ms)
+		results = append(results, Result{
+			Method: "flow", Iteration: true, IterationStep: 1, ScheduledAt: tick, BegunAt: tick, IterationTick: tick,
+			Deadline: tick.Add(300 * ms),
+			Outcome:  Outcome{Category: CategorySuccess, SentAt: tick, DoneAt: tick.Add(10 * ms)},
+		})
+	}
+
+	sc := scenarioOf(t, scenarioStats(results, "flow", []string{"a/One", "a/Two"}, start, 0), "flow")
+	if sc.Latencies != 99 {
+		t.Fatalf("observations %d, want 99: one short of the hundred the p99 needs", sc.Latencies)
+	}
+	near := func(got, want time.Duration) bool { return got >= want-ms && got <= want+ms }
+	if !sc.P50.Defined || !sc.P50.Exact || !near(sc.P50.Value, 10*ms) {
+		t.Errorf("p50 = %+v, want an exact 10ms: the minimum count is the p99's only", sc.P50)
+	}
+	if sc.P99.Defined {
+		t.Errorf("p99 = %+v, want undefined below the minimum count", sc.P99)
 	}
 }
 

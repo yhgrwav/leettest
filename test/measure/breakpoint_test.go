@@ -75,7 +75,9 @@ func stepsOn(t *testing.T, s *stand.Stand, timeout time.Duration) breakpoint.Run
 // only if they were sent, so a short run fails the test with its numbers.
 func TestBreakpoint_ATargetsQueueOutlivesTheStep(t *testing.T) {
 	const (
-		probeHold = 1500 * time.Millisecond
+		// 50 rps needs 2.5s of it to carry metrics.MinCount(0.99) = 100 observations:
+		// under that many the run reports no p99 at all and the probe reads 0s.
+		probeHold = 2500 * time.Millisecond
 		// With a gap up to this, ≥ 200ms of the backlog is left and the probe's
 		// p99 is ≥ 220ms, over twice the 100ms bound it is judged by.
 		maxBacklogGap = 300 * time.Millisecond

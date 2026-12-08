@@ -987,7 +987,8 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].warmup.p50`, `methods[].warmup.p99` | перцентиль? | Задержка от запланированного момента, `lower_bound` как в `methods[].latency`; `p99` — `null` при менее 100 наблюдений |
 | `methods[].warmup.response_bytes` | float? | Тело ответа в среднем по успехам прогрева; `null` — успехов не было |
 | `methods[].latency` | object | Задержка успешных вызовов, с таймаутами и оборванными как нижними границами. `DEADLINE_EXCEEDED`, который сервис прислал раньше 90% таймаута вызова, — его собственный ответ: записан как измеренный, а не как граница |
-| `methods[].latency.min`, `methods[].latency.p50`, `methods[].latency.p90`, `methods[].latency.p95`, `methods[].latency.p99`, `methods[].latency.max` | перцентиль? | Минимум, перцентили, максимум |
+| `methods[].latency.min`, `methods[].latency.p50`, `methods[].latency.p90`, `methods[].latency.p95`, `methods[].latency.max` | перцентиль? | Минимум, перцентили, максимум |
+| `methods[].latency.p99` | перцентиль? | p99; null, пока у метода меньше 100 наблюдений (`observations`): тогда p99 был бы максимумом |
 | `methods[].latency.p999` | перцентиль? | p99.9 по тому же правилу; null, пока у метода меньше 1000 наблюдений (`observations`): тогда p99.9 был бы максимумом |
 | `methods[].p99_without_client_waits` | перцентиль? | p99 тех же вызовов без ожиданий на стороне клиента; может выйти немного заниженным |
 | `methods[].observations` | int | Наблюдений за перцентилями `latency` |

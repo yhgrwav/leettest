@@ -186,11 +186,16 @@ func TestStatsCensorsAtTheDeadlineNotAtTheReport(t *testing.T) {
 
 	report := stats.Report()
 
-	if got := report.Methods[0].P99; got.Value >= 1040*time.Millisecond {
-		t.Errorf("bound = %s, want the deadline of 1s, not the moment the timeout was noticed", got.Value)
+	// One observation carries no p99: the censoring shows on the percentiles
+	// the sample does carry.
+	if got := report.Methods[0].P99; got.Defined {
+		t.Errorf("p99 = %+v, want undefined at one observation", got)
 	}
-	if got := report.Methods[0].P99; got.Value < time.Second {
-		t.Errorf("bound = %s, want at least the deadline", got.Value)
+	if got := report.Methods[0].P50; got.Exact || got.Value >= 1040*time.Millisecond {
+		t.Errorf("bound = %+v, want the deadline of 1s as a lower bound, not the moment the timeout was noticed", got)
+	}
+	if got := report.Methods[0].P50; !got.Defined || got.Value < time.Second {
+		t.Errorf("bound = %+v, want at least the deadline", got)
 	}
 }
 

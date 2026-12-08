@@ -49,8 +49,10 @@ func TestReport_P99WithoutClientWaitsTakesOutAllThree(t *testing.T) {
 	if got := m.P99WithoutClientWaits.Value; got < 4900*time.Microsecond || got > 5100*time.Microsecond {
 		t.Errorf("p99 without client waits = %v, want 5ms (80 - 20 - 50 - 5)", got)
 	}
-	if got := m.P99.Value; got < 79*time.Millisecond || got > 81*time.Millisecond {
-		t.Errorf("printed p99 = %v, want 80ms: it still runs from the schedule", got)
+	// One call carries no p99; the percentile the sample does carry keeps every
+	// wait: latency still runs from the schedule.
+	if got := m.P50.Value; got < 79*time.Millisecond || got > 81*time.Millisecond {
+		t.Errorf("printed p50 = %v, want 80ms: it still runs from the schedule", got)
 	}
 }
 

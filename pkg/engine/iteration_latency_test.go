@@ -348,11 +348,13 @@ func TestIterationLatency_EarlyIsBudgetedFromTheLastStepsSendNotTheTick(t *testi
 	if sc.Latencies != 1 || sc.Censored != 0 {
 		t.Errorf("observations %d, censored %d; want 1 and 0: the early answer is measured from the last step's send", sc.Latencies, sc.Censored)
 	}
-	if !sc.P99.Defined || !sc.P99.Exact {
-		t.Errorf("p99 %+v; want defined and exact", sc.P99)
+	// One observation carries no p99; the budgeting shows on p50, which the
+	// sample does support: exact, and never past the iteration's own end.
+	if !sc.P50.Defined || !sc.P50.Exact {
+		t.Errorf("p50 %+v; want defined and exact", sc.P50)
 	}
-	if sc.P99.Floor() > 1840*ms {
-		t.Errorf("p99 floor %v; want at most the 1840ms the iteration took", sc.P99.Floor())
+	if sc.P50.Floor() > 1840*ms {
+		t.Errorf("p50 floor %v; want at most the 1840ms the iteration took", sc.P50.Floor())
 	}
 	if n := stats.scenarios["flow"].latency.Snapshot().CountAtOrAbove(1990 * ms); n != 0 {
 		t.Errorf("%d observations at or above the 1990ms deadline; want 0: measured, not a bound at the deadline", n)

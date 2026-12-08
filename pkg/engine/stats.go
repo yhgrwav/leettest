@@ -813,7 +813,7 @@ func (s *Stats) scenarioReports() []ScenarioReport {
 		dist := c.sc.latency.Snapshot()
 		entry := ScenarioReport{
 			Name: c.name, Iterations: c.iterations, ByCategory: c.byCategory,
-			P50: dist.Percentile(0.50), P99: dist.Percentile(0.99),
+			P50: dist.Percentile(0.50), P99: p99Of(dist),
 			Latencies: int(dist.Count()), Censored: int(dist.CensoredCount()),
 		}
 		for k, method := range c.sc.steps {
@@ -1510,7 +1510,7 @@ func (s *Stats) Report() Report {
 			P50:          v.dist.Percentile(0.50),
 			P90:          v.dist.Percentile(0.90),
 			P95:          v.dist.Percentile(0.95),
-			P99:          v.dist.Percentile(0.99),
+			P99:          p99Of(v.dist),
 			Max:          v.dist.Percentile(1),
 
 			P999: p999Of(v.dist),
@@ -1630,6 +1630,15 @@ func (s *Stats) methodWindow(method string, common time.Duration) time.Duration 
 	}
 
 	return max(0, min(common, planLength(stages)-s.warmup))
+}
+
+// p99Of is p99 of the observations, undefined while it would be the max.
+func p99Of(dist *metrics.Snapshot) metrics.Quantile {
+	if dist.Count() < metrics.MinCount(0.99) {
+		return metrics.Quantile{}
+	}
+
+	return dist.Percentile(0.99)
 }
 
 // p999Of is p99.9 of the observations, undefined while it would be the max.
