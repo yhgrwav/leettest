@@ -64,7 +64,7 @@ func NewDispatcher(calls []Call) *Dispatcher {
 // step is the clock step the caller measured; 0 measures it.
 func newDispatcher(calls []Call, step time.Duration) *Dispatcher {
 	if step <= 0 {
-		step = clock.StepOf(time.Now)
+		step = dispatcherStepOf(time.Now)
 	}
 
 	reasons := scheduleReasonsFor(preciseSleep, step, runtime.GOMAXPROCS(0))
@@ -191,6 +191,10 @@ func exactSchedule() bool {
 // stepOf is the clock-step measure exactSchedule reads; a variable so a test
 // can count how often a run measures.
 var stepOf = clock.StepOf
+
+// dispatcherStepOf is the clock-step measure newDispatcher reads when the
+// caller passed step 0; a variable so a test can count measurements.
+var dispatcherStepOf = clock.StepOf
 
 // exactScheduleFor is exactSchedule on a host that can or cannot sleep to a
 // microsecond (Linux, clock_nanosleep), has a clock of step and procs Ps. Not
