@@ -58,6 +58,7 @@ breakpoint.runs[].broke_step object?
 breakpoint.runs[].broke_step.step int
 breakpoint.runs[].broke_step.method string
 breakpoint.runs[].report object
+invalid_reasons []string
 thresholds []object?
 thresholds[].method string?
 thresholds[].key string

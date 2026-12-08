@@ -221,8 +221,8 @@ func TestSkipIfStarved_WithoutAFileSkipsAnyway(t *testing.T) {
 // Ground: contract — the helper reads what the command really writes: a run
 // invalid for a coarse clock leaves ErrInvalidRun and invalid_reasons
 // clock_step in both its stdout JSON and its -json-file, and both skip; the
-// report of a search carries no top-level invalid_reasons, so a search is not
-// skipped (its runs' reports do, and the helper does not read them).
+// report of a search carries the deciding run's invalid_reasons at the top
+// level, so an invalid deciding run skips the search too.
 func TestSkipIfStarved_ReadsTheCommandsOwnReports(t *testing.T) {
 	saved := clockStep
 	clockStep = func() time.Duration { return 15625 * time.Microsecond }
@@ -250,15 +250,15 @@ func TestSkipIfStarved_ReadsTheCommandsOwnReports(t *testing.T) {
 	if !errors.Is(search.err, ErrInvalidRun) {
 		t.Fatalf("search: %v, want ErrInvalidRun: the premise is an invalid search", search.err)
 	}
-	if _, has := decodeOnly(t, search.stdout)["invalid_reasons"]; has {
-		t.Fatalf("the search report now carries a top-level invalid_reasons: decide whether a search is skipped, then change this test")
+	if _, has := decodeOnly(t, search.stdout)["invalid_reasons"]; !has {
+		t.Fatalf("the search report carries no top-level invalid_reasons: %s", search.stdout)
 	}
 	r := &skipRecorder{}
 
 	skipIfStarved(r, search.err, []byte(search.stdout))
 
-	if r.skipped {
-		t.Errorf("a search was skipped on a report without a top-level invalid_reasons")
+	if !r.skipped || !strings.Contains(r.message, "clock_step") {
+		t.Errorf("a search whose deciding run is invalid was not skipped: skipped = %v, message %q", r.skipped, r.message)
 	}
 }
 

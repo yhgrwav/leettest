@@ -355,9 +355,74 @@ func TestBreakpoint_JSONHasNoPlainRunFields(t *testing.T) {
 		t.Fatalf("not a breakpoint report: %v", out)
 	}
 	for _, key := range []string{"outcome", "sent", "failed", "methods", "tail_wait_cause", "client_waits",
-		"start_lag", "cap_hit", "connections", "invalid_reasons", "duration_us", "warmup_us"} {
+		"start_lag", "cap_hit", "connections", "duration_us", "warmup_us"} {
 		if _, ok := out[key]; ok {
 			t.Errorf("top-level %q present in breakpoint mode", key)
+		}
+	}
+
+	// The search's own reasons are not a plain run's: they are the deciding
+	// step's, and this search's steps measure fine clocks.
+	v, ok := out["invalid_reasons"]
+	if !ok {
+		t.Fatalf("no top-level invalid_reasons in the search report: %v", out)
+	}
+
+	if r, isList := v.([]any); !isList || len(r) != 0 {
+		t.Errorf("invalid_reasons = %v, want the empty list", v)
+	}
+}
+
+// Ground: contract — the search's own top-level invalid_reasons name the
+// deciding run only: a starved probe below the break must not void the search.
+func TestBreakpoint_JSONCarriesTheDecidingRunsReasons(t *testing.T) {
+	reasons := func(t *testing.T, run BreakpointRun) []string {
+		var (
+			buf bytes.Buffer
+			out map[string]any
+		)
+
+		if err := WriteBreakpointJSON(&buf, run); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+
+		if err := json.Unmarshal(buf.Bytes(), &out); err != nil {
+			t.Fatalf("json: %v", err)
+		}
+
+		raw, ok := out["invalid_reasons"].([]any)
+		if !ok {
+			t.Fatalf("top-level invalid_reasons missing or not a list: %s", buf.String())
+		}
+
+		got := make([]string, 0, len(raw))
+		for _, e := range raw {
+			got = append(got, e.(string))
+		}
+
+		return got
+	}
+
+	fine := clockRun(40*time.Nanosecond, 20*time.Millisecond)
+	coarse := clockRun(6*time.Millisecond, 20*time.Millisecond)
+
+	for _, tc := range []struct {
+		name string
+		run  BreakpointRun
+		want []string
+	}{
+		{"the deciding step is the last non-probe one",
+			searchOfRuns(fine, fine, coarse), []string{"clock_step"}},
+		{"a valid search reasons with nothing",
+			searchOfRuns(fine, fine, fine), []string{}},
+		{"a starved probe below the break does not void the search",
+			BreakpointRun{Target: "t:1", Method: "pkg.Svc/Do", Plan: bpPlan, Result: breakpoint.Result{
+				Outcome: breakpoint.HeldThroughout, Held: 156,
+				Steps: []breakpoint.Step{held(100), held(125), {RPS: 90, Kind: breakpoint.Probe, Report: coarse.Report}},
+			}, Runs: []RunReport{fine, fine, coarse}}, []string{}},
+	} {
+		if got := reasons(t, tc.run); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: invalid_reasons %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
