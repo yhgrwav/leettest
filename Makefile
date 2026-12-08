@@ -168,7 +168,7 @@ check:
 # one, and the fast template build against the naive one the reference test uses;
 # and Stats.Record from 8 to 1000 writers (must stay at 0 allocs).
 bench:
-	go test -run NONE -bench "NewRequest|TemplateBuild|StatsRecord$$" -benchmem -benchtime 200000x ./pkg/engine ./internal/cli
+	go test -run NONE -bench "NewRequest|TemplateBuild|StatsRecord$$|StatsRecordTimed|StatsRecordWatched|StatsRecordParallel|StatsSnapshot" -benchmem -benchtime 200000x ./pkg/engine ./internal/cli
 	go test -run NONE -bench BufferCumulative -benchmem -benchtime 2000x ./pkg/metrics
 
 build:

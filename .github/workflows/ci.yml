@@ -368,6 +368,22 @@ jobs:
                  else if (fast * 3 > ref) { print "bucket walk " fast " B/op is over a third of the reference " ref " B/op"; bad = 1 }
                  exit bad
                }' bench.txt
+
+      # The allocs/op gate for Stats recording comes from the M2 measurement: three
+      # runs on Apple silicon gave 0 for every Record* family and a stable 93 for the
+      # snapshot, which allocates by design (its carried cumulative bars and percentile
+      # machinery). Counts and bytes do not drift on a shared runner; ns/op are printed only.
+      - name: Stats recording allocates nothing; the snapshot keeps its designed 93
+        run: |
+          awk '/^BenchmarkStatsRecord(Timed|Watched|Parallel)\// { if ($(NF-1) != 0) { print "recording allocates: " $0; bad = 1 } }
+               /^BenchmarkStatsRecordTimed\// { timed = 1 }
+               /^BenchmarkStatsRecordWatched\// { watched = 1 }
+               /^BenchmarkStatsRecordParallel\// { parallel = 1 }
+               /^BenchmarkStatsSnapshot\// { snap = 1; if ($(NF-1) != 93) { print "snapshot allocates " $(NF-1) ", want the 93 it carries by design: " $0; bad = 1 } }
+               END {
+                 if (!timed || !watched || !parallel || !snap) { print "a benchmark did not run"; bad = 1 }
+                 exit bad
+               }' bench.txt
       # Recording a result under the shared lock allocates nothing at 8 to 1000
       # writers. allocs/op, not ns/op: the ns/op (about 220-250 on the author's
       # machine) are printed above and drift on a shared runner.
