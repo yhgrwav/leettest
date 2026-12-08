@@ -26,19 +26,36 @@ measurements take Linux. The rest on where to run is in the
 
 ## Install
 
-**Linux and macOS** (amd64 and arm64). You need `curl` and `tar`:
+**Linux and macOS** (amd64 and arm64). You need `curl`, `tar` and `sha256sum` (on macOS: `shasum`).
+Copy the whole block and paste it into the terminal — it downloads the latest release, checks its
+checksum against the release's `checksums.txt`, and installs the binary into `~/.local/bin`:
+
+```sh
+v=$(curl -fsSLI https://github.com/yhgrwav/leettest/releases/latest | tr -d '\r' | sed -n 's#.*/tag/##p')
+f="leettest_${v#v}_$(uname -s | grep -qi darwin && echo darwin || echo linux)_$(uname -m)"
+case $f in *_x86_64*) f=${f%_x86_64}_amd64 ;; *_aarch64*) f=${f%_aarch64}_arm64 ;; esac
+f="$f.tar.gz"; d=${TMPDIR:-/tmp}/leettest-install; rm -rf "$d"; mkdir -p "$d"
+for n in "$f" checksums.txt; do curl -fsSL -o "$d/$n" "https://github.com/yhgrwav/leettest/releases/download/$v/$n"; done
+want=$(awk -v f="$f" '$2 == f || $2 == "*" f { print $1 }' "$d/checksums.txt")
+got=$( (cd "$d" && sha256sum "$f" 2>/dev/null) || (cd "$d" && shasum -a 256 "$f") ); got=${got%% *}
+[ -n "$want" ] && [ "$got" = "$want" ] || { echo "checksum mismatch for $f"; exit 1; }
+mkdir -p "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}" && tar -xzf "$d/$f" -C "$d" leettest
+mv "$d/leettest" "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest" && chmod 755 "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest"
+rm -rf "$d"
+export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
+```
+
+If that directory is not on your `PATH`, the last line adds it for this terminal; to keep it, add it
+to your shell profile. For another version change the first line to `v=v0.2.0`; for another
+directory set `LEETTEST_INSTALL_DIR` before pasting (`LEETTEST_INSTALL_DIR=~/bin`) and replace
+`$HOME/.local/bin` with the same path in the last three lines.
+
+There is also `install.sh`, which does exactly these steps. Run it only from a source you trust:
+its command executes what it downloads without checking the script itself, so when you can, use
+the block above:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
-```
-
-The script installs the latest release into `~/.local/bin` and verifies the checksum. If that
-directory is not on your `PATH`, it prints a line for your shell profile: run it in this terminal,
-and to keep it add it to the profile. Another directory is the `LEETTEST_INSTALL_DIR` variable,
-another version is `LEETTEST_VERSION`; the variable goes before `sh`, not before `curl`:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | LEETTEST_VERSION=v0.2.0 sh
 ```
 
 **Windows.** A `.zip` archive from the

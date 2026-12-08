@@ -21,19 +21,36 @@ Windows подходит, чтобы попробовать. На нашей м�
 
 ## Установка
 
-**Linux и macOS** (amd64 и arm64). Нужны `curl` и `tar`:
+**Linux и macOS** (amd64 и arm64). Нужны `curl`, `tar` и `sha256sum` (на macOS: `shasum`).
+Скопируйте блок целиком и вставьте в терминал: он скачает последний релиз, сверит контрольную
+сумму с `checksums.txt` релиза и поставит бинарь в `~/.local/bin`:
+
+```sh
+v=$(curl -fsSLI https://github.com/yhgrwav/leettest/releases/latest | tr -d '\r' | sed -n 's#.*/tag/##p')
+f="leettest_${v#v}_$(uname -s | grep -qi darwin && echo darwin || echo linux)_$(uname -m)"
+case $f in *_x86_64*) f=${f%_x86_64}_amd64 ;; *_aarch64*) f=${f%_aarch64}_arm64 ;; esac
+f="$f.tar.gz"; d=${TMPDIR:-/tmp}/leettest-install; rm -rf "$d"; mkdir -p "$d"
+for n in "$f" checksums.txt; do curl -fsSL -o "$d/$n" "https://github.com/yhgrwav/leettest/releases/download/$v/$n"; done
+want=$(awk -v f="$f" '$2 == f || $2 == "*" f { print $1 }' "$d/checksums.txt")
+got=$( (cd "$d" && sha256sum "$f" 2>/dev/null) || (cd "$d" && shasum -a 256 "$f") ); got=${got%% *}
+[ -n "$want" ] && [ "$got" = "$want" ] || { echo "checksum mismatch for $f"; exit 1; }
+mkdir -p "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}" && tar -xzf "$d/$f" -C "$d" leettest
+mv "$d/leettest" "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest" && chmod 755 "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest"
+rm -rf "$d"
+export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
+```
+
+Если этого каталога нет в `PATH`, последняя строка добавит его для этого терминала; чтобы
+сохранить — добавьте в профиль shell. Другая версия: в первой строке `v=v0.2.0` вместо чтения
+тега. Другой каталог: перед вставкой задайте `LEETTEST_INSTALL_DIR=~/bin` и замените
+`$HOME/.local/bin` на тот же путь в последних трёх строках.
+
+Есть и `install.sh`, который делает ровно эти шаги. Запускайте его только с источника, которому
+доверяете: его команда исполняет то, что скачала, не проверяя сам скрипт, — когда можете,
+используйте блок выше:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
-```
-
-Скрипт ставит последний релиз в `~/.local/bin` и сверяет контрольную сумму. Если этого каталога нет
-в `PATH`, он печатает строку для профиля shell: выполните её в этом терминале, а чтобы сохранить,
-добавьте в профиль. Другой каталог — переменная `LEETTEST_INSTALL_DIR`, другая версия —
-`LEETTEST_VERSION`; переменную пишут перед `sh`, не перед `curl`:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | LEETTEST_VERSION=v0.2.0 sh
 ```
 
 **Windows.** Архив `.zip` со [страницы релизов](https://github.com/yhgrwav/leettest/releases/latest):

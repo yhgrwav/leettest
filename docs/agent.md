@@ -12,16 +12,31 @@ back to them.** A production service only on the person's explicit yes.
 
 ## Step 1. Install LeetTest and check it starts
 
-Linux and macOS need `curl` and `tar`, not Go. The script verifies the checksum, installs into
-`~/.local/bin` (`LEETTEST_INSTALL_DIR` changes it, `LEETTEST_VERSION` pins a tag) and exits 1 with a
-message on any failure. A variable goes before `sh`, not before `curl`:
-`... | LEETTEST_VERSION=v0.2.0 sh`.
+Linux and macOS need `curl`, `tar` and `sha256sum` (on macOS: `shasum`), not Go. The block reads the
+latest release tag, downloads the archive with `checksums.txt`, compares the SHA-256 of the archive
+against that list before installing anything, puts the binary into `~/.local/bin`
+(`LEETTEST_INSTALL_DIR` changes it; to pin a version replace the first line with `v=v0.2.0`) and
+exits 1 with a message on any failure.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
-export PATH="$HOME/.local/bin:$PATH"
+v=$(curl -fsSLI https://github.com/yhgrwav/leettest/releases/latest | tr -d '\r' | sed -n 's#.*/tag/##p')
+f="leettest_${v#v}_$(uname -s | grep -qi darwin && echo darwin || echo linux)_$(uname -m)"
+case $f in *_x86_64*) f=${f%_x86_64}_amd64 ;; *_aarch64*) f=${f%_aarch64}_arm64 ;; esac
+f="$f.tar.gz"; d=${TMPDIR:-/tmp}/leettest-install; rm -rf "$d"; mkdir -p "$d"
+for n in "$f" checksums.txt; do curl -fsSL -o "$d/$n" "https://github.com/yhgrwav/leettest/releases/download/$v/$n"; done
+want=$(awk -v f="$f" '$2 == f || $2 == "*" f { print $1 }' "$d/checksums.txt")
+got=$( (cd "$d" && sha256sum "$f" 2>/dev/null) || (cd "$d" && shasum -a 256 "$f") ); got=${got%% *}
+[ -n "$want" ] && [ "$got" = "$want" ] || { echo "checksum mismatch for $f"; exit 1; }
+mkdir -p "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}" && tar -xzf "$d/$f" -C "$d" leettest
+mv "$d/leettest" "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest" && chmod 755 "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest"
+rm -rf "$d"
+export PATH="${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}:$PATH"
 leettest -version
 ```
+
+Do not install LeetTest with `curl … | sh`: that command executes what it downloaded without checking
+the script itself, and you cannot show the person what ran. If the person asks for the one-liner
+anyway, say what it skips and let them decide.
 
 Windows: take the `.zip` from the [latest release](https://github.com/yhgrwav/leettest/releases/latest),
 unpack `leettest.exe` into a folder and add that folder to `PATH` (the `export` lines here are bash;
