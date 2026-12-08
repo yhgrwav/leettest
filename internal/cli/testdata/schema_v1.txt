@@ -6,6 +6,7 @@ name string
 methods_source string?
 outcome string
 invalid_reasons []string
+windows_omitted []string
 tail_wait_cause string?
 generator_limit string?
 stop_reason string?

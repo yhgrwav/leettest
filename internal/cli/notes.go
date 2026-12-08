@@ -56,8 +56,22 @@ func reportNotesAfter(report engine.Report, maxResponse string, ramp time.Durati
 	notes = append(notes, outsideNote(totals)...)
 	notes = append(notes, unclassifiedNote(totals)...)
 	notes = append(notes, invalidMeasurementNote(totals)...)
+	if n := windowsCapNote(report); n != "" {
+		notes = append(notes, n)
+	}
 
 	return notes
+}
+
+// windowsCapNote tells the reader which methods the windows cap kept and how
+// many were cut, beside the connections block it stands above.
+func windowsCapNote(report engine.Report) string {
+	if len(report.WindowsOmitted) == 0 {
+		return ""
+	}
+
+	return fmt.Sprintf("over time: the %d methods with the highest planned rate; %d others omitted",
+		len(report.Methods)-len(report.WindowsOmitted), len(report.WindowsOmitted))
 }
 
 // noteLine is one formatted note with the trailing newline the format strings

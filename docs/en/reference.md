@@ -3,7 +3,7 @@
 [Русский](../ru/reference.md) · [English](reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Home](README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at d95b302, 2026-12-07. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at 772218e, 2026-12-08. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report
@@ -1052,7 +1052,8 @@ The rest are plain counters.
 | `methods[].templates.placeholders` | []string | The placeholders `data` uses, sorted: `seq`, `uuid`. |
 | `methods[].templates.last_seq` | int | How many of the call's requests were handed to the sender in the process, the ramp and the warm-up included: the number of the last. In a search it counts the whole search. |
 | `methods[].seconds` | []object | The per-second timeline, see below |
-| `methods[].windows` | []object | The measured part of the run in at most 60 windows, see below; `[]` when the run has none (a breakpoint-search step, or nothing measured). |
+| `methods[].windows` | []object | The measured part of the run in at most 60 windows, see below; `[]` when the run has none (a breakpoint-search step, nothing measured, or the method is outside the eight fastest planned ones — see `windows_omitted`). |
+| `windows_omitted` | []string | (not released yet) The methods the memory cap left without windows: a run windows its eight methods with the highest planned rate only; empty when nothing was cut |
 
 ### Second: `methods[].seconds[]`
 

@@ -74,6 +74,8 @@ type JSONReport struct {
 	// InvalidReasons are why the run is invalid: in_flight_cap, nothing_measured,
 	// clock_step, thresholds_undecided.
 	InvalidReasons []string `json:"invalid_reasons"`
+	// WindowsOmitted names the methods the windows cap cut; absent when none.
+	WindowsOmitted []string `json:"windows_omitted"`
 	// TailWaitCause is the client-side wait that set the tail: generator, stream
 	// or connection; null without that verdict.
 	TailWaitCause *string `json:"tail_wait_cause"`
@@ -586,6 +588,7 @@ func NewJSONReport(run JSONRun) JSONReport {
 	out.Scenarios = scenariosJSON(r.Scenarios)
 	out.Notes = notesJSON(run.Run)
 	out.InvalidReasons = invalidReasonsJSON(run.Run, out.Methods)
+	out.WindowsOmitted = append([]string{}, run.Run.WindowsOmitted...)
 	out.Unchecked = uncheckedJSON(run.Run.Unchecked)
 
 	return out
