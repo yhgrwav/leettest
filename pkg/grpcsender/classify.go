@@ -24,14 +24,14 @@ import (
 )
 
 // sizeLimit is how grpc-go words a message over a size limit, on either side
-// (v1.84.0): "grpc: received message larger than max (N vs. M)". Pinned by a
+// (v1.85.0): "grpc: received message larger than max (N vs. M)". Pinned by a
 // test, so an upgrade that rewords it goes red instead of silently turning
 // these calls back into overload. A target not on grpc-go words it otherwise,
 // and its refusal then reads as overload.
 const sizeLimit = "larger than max"
 
 // replyRefusals are how our grpc-go words a reply it received and would not
-// accept, for its encoding or its shape (v1.84.0, rpc_util.go, stream.go, call.go). Only our
+// accept, for its encoding or its shape (v1.85.0, rpc_util.go, stream.go, call.go). Only our
 // client writes them, so they are ours whatever came over the wire: the
 // target's trailer may well have said OK.
 var replyRefusals = []string{
@@ -39,9 +39,9 @@ var replyRefusals = []string{
 	"grpc: no decompressor available",
 	"which is not allowed by AcceptCompressors",
 	"message after decompression larger than max",
-	// A unary reply that is not one message (stream.go:1296, call.go:94 and
-	// stream.go:222). The same family on the server side (stream.go:1931,
-	// :1970) is the target's and arrives as a status, so no shared prefix.
+	// A unary reply that is not one message (stream.go:1305, call.go:73 and
+	// stream.go:222). The same family on the server side (stream.go:1942,
+	// :1981) is the target's and arrives as a status, so no shared prefix.
 	"received no response message from non-server-streaming RPC",
 	"expected <EOF> for non server-streaming RPCs, but received another message",
 }
@@ -51,7 +51,7 @@ var replyRefusals = []string{
 // status from the target is the target refusing our request instead.
 func refusedReply(err error, answered bool) bool {
 	msg := status.Convert(err).Message()
-	// Our client words it INTERNAL (rpc_util.go:919); a target without gzip
+	// Our client words it INTERNAL (rpc_util.go:917); a target without gzip
 	// sends the same words as UNIMPLEMENTED (server.go:1402): its refusal of
 	// our request, not ours of its reply.
 	if strings.Contains(msg, "grpc: Decompressor is not installed") && status.Code(err) == codes.Internal {
