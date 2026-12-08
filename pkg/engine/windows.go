@@ -23,6 +23,38 @@ import (
 // MaxWindows is the most windows a method has, however long the run.
 const MaxWindows = 60
 
+// windowsCap is the most methods a run carries windows for: the memory of a
+// window is the reason the per-second blocks stay a shortlist.
+const windowsCap = 8
+
+// topWindowed picks the limit methods with the highest planned rate, config
+// order breaking ties, and returns the kept set with the cut names in that order.
+func topWindowed(methods []string, rates map[string]int, limit int) (keep map[string]bool, omitted []string) {
+	keep = make(map[string]bool, limit)
+	remaining := make([]string, len(methods))
+	copy(remaining, methods)
+
+	for len(remaining) > 0 && len(keep) < limit {
+		best := 0
+		for i, m := range remaining {
+			if rates[m] > rates[remaining[best]] {
+				best = i
+			}
+		}
+
+		keep[remaining[best]] = true
+		remaining = append(remaining[:best], remaining[best+1:]...)
+	}
+
+	for _, m := range methods {
+		if !keep[m] {
+			omitted = append(omitted, m)
+		}
+	}
+
+	return keep, omitted
+}
+
 // MinWindowWidth is the narrowest a window gets.
 const MinWindowWidth = time.Second
 
@@ -142,9 +174,14 @@ func (s *Stats) setMethodStages(method string, stages []Stage) {
 }
 
 // allocateWindows takes the memory of every window of one method in one piece.
-// Callers hold Stats.mu; without windows it allocates nothing.
-func (s *Stats) allocateWindows(method *methodStats) {
+// Callers hold Stats.mu; without windows it allocates nothing. A method the
+// windows cap cut allocates nothing either.
+func (s *Stats) allocateWindows(name string, method *methodStats) {
 	if s.windowWidth <= 0 || s.windowCount <= 0 {
+		return
+	}
+
+	if s.windowKept != nil && !s.windowKept[name] {
 		return
 	}
 
@@ -152,6 +189,16 @@ func (s *Stats) allocateWindows(method *methodStats) {
 	for i := range method.windows {
 		method.windows[i].latency = metrics.NewWindowLatencies()
 	}
+}
+
+// setWindowCap fixes the methods whose windows the cap keeps and the names of
+// those it cuts; an unset cap keeps everyone.
+func (s *Stats) setWindowCap(keep map[string]bool, omitted []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.windowKept = keep
+	s.windowOmitted = omitted
 }
 
 // WindowBytes is the memory held by the windows' histograms, in bytes; 0 when

@@ -862,6 +862,23 @@ func (e *Engine) Run(ctx context.Context) error {
 			}
 			e.stats.setMethodPlan(call.rowKey(), max(0, planned-e.opts.Warmup))
 		}
+
+		// The memory cap: only the eight methods with the highest planned rate
+		// carry windows; a scenario step shares its scenario call's rate. Ties
+		// keep config order. Below the cap nobody is cut and nothing is noted.
+		rates := e.targetRates()
+		for _, call := range e.opts.Calls {
+			if call.Scenario == "" {
+				continue
+			}
+			for k := range call.Next {
+				rates[call.Next[k].rowKey()] = rates[call.rowKey()]
+			}
+		}
+		if len(methods) > 8 {
+			keep, omitted := topWindowed(methods, rates, windowsCap)
+			e.stats.setWindowCap(keep, omitted)
+		}
 	}
 	e.stats.Reserve(e.timelineSpan(), methods...)
 	// Measured before moment zero: on a coarse clock it takes milliseconds.

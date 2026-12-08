@@ -418,6 +418,9 @@ type Report struct {
 	// calls: the iteration as a unit, apart from the calls of its steps, which
 	// are in Methods.
 	Scenarios []ScenarioReport
+	// WindowsOmitted names the planned methods the windows cap left without
+	// windows; nil when the cap cut nothing.
+	WindowsOmitted []string
 	// Aborted counts calls cut off by an abort of the run. They are no fault
 	// of the target, so they are not in Failed; each is censored at the abort.
 	Aborted int
@@ -524,6 +527,10 @@ type Stats struct {
 	windowWidth time.Duration
 	windowCount int
 	windowPlans map[string]time.Duration
+	// windowKept names the methods the windows cap left with windows (nil: no
+	// cap, everyone gets them); windowOmitted is the cut names in config order.
+	windowKept    map[string]bool
+	windowOmitted []string
 	// methodStages is each method's load plan, for the planned rate per second.
 	methodStages map[string][]Stage
 	// windowMeasured is the planned measured part the windows were cut for;
@@ -835,12 +842,12 @@ func (s *Stats) Reserve(span time.Duration, methods ...string) {
 	s.lag = make([]lagSecond, s.reserve)
 	for _, name := range methods {
 		if _, ok := s.byMethod[name]; !ok {
-			s.byMethod[name] = s.newMethod()
+			s.byMethod[name] = s.newMethod(name)
 		}
 	}
 }
 
-func (s *Stats) newMethod() *methodStats {
+func (s *Stats) newMethod(name string) *methodStats {
 	method := &methodStats{
 		latency:     metrics.NewLatencies(),
 		served:      metrics.NewLatencies(),
@@ -854,7 +861,7 @@ func (s *Stats) newMethod() *methodStats {
 	if s.warmup > 0 {
 		method.warmupLat = metrics.NewLatencies()
 	}
-	s.allocateWindows(method)
+	s.allocateWindows(name, method)
 
 	return method
 }
@@ -915,7 +922,7 @@ func (s *Stats) Record(r Result) {
 
 	method, ok := s.byMethod[r.Method]
 	if !ok {
-		method = s.newMethod()
+		method = s.newMethod(r.Method)
 		s.byMethod[r.Method] = method
 	}
 
@@ -1452,9 +1459,10 @@ func (s *Stats) Report() Report {
 	s.mu.Unlock()
 
 	report := Report{
-		Duration:     elapsed,
-		SendingEnded: sendingEnded,
-		Warmup:       warmup,
+		WindowsOmitted: slices.Clone(s.windowOmitted),
+		Duration:       elapsed,
+		SendingEnded:   sendingEnded,
+		Warmup:         warmup,
 
 		WarmupSent:    warmupSent,
 		WarmupFailed:  warmupFailed,
