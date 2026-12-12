@@ -113,7 +113,8 @@ func (s *Scheduler) validate() error {
 		}
 	}
 
-	return nil
+	_, _, err := stagePlanBounds(s.Call.Stages)
+	return err
 }
 
 func (s *Scheduler) runStage(ctx context.Context, out chan<- Request, stage Stage, stageStart time.Time, exact bool) error {

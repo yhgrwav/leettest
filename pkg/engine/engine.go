@@ -473,7 +473,11 @@ func CheckOptions(opts Options) error {
 		}
 	}
 
-	return checkInFlightBudget(opts.Calls, opts.MaxInFlight)
+	if err := checkInFlightBudget(opts.Calls, opts.MaxInFlight); err != nil {
+		return err
+	}
+
+	return checkPlanBounds(opts.Calls)
 }
 
 func New(opts Options) (*Engine, error) {

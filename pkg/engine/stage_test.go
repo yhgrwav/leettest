@@ -252,3 +252,33 @@ func BenchmarkStageOffset(b *testing.B) {
 		benchSink = sum
 	})
 }
+
+// Ground: boundary — the intermediate nanosecond product can exceed int64
+// even when the expected offset still fits within the stage.
+func TestStage_OffsetLargeIndex(t *testing.T) {
+	index := int64(9_223_372_037)
+	if int64(int(index)) != index {
+		t.Skip("tick index requires 64-bit int")
+	}
+	stage := Stage{StartRPS: 100_000, TargetRPS: 100_000, Duration: 26 * time.Hour}
+	want := 25*time.Hour + 37*time.Minute + 13*time.Second + 720370*time.Microsecond
+	if got, ok := stage.offset(int(index)); !ok || got != want {
+		t.Fatalf("offset = (%s, %t), want (%s, true)", got, ok, want)
+	}
+	end := int64(9_360_000_000)
+	if got, ok := stage.offset(int(end)); ok {
+		t.Fatalf("end offset = %s, want no tick", got)
+	}
+}
+
+// Ground: boundary — a valid ramp's last tick can round up to 2^63 ns.
+func TestStage_RampOffsetDurationLimit(t *testing.T) {
+	index := int64(4_611_686_023_039_073_921)
+	if int64(int(index)) != index {
+		t.Skip("tick index requires 64-bit int")
+	}
+	stage := Stage{StartRPS: 1, TargetRPS: 1_000_000_000, Duration: 1<<63 - 1}
+	if got, ok := stage.offset(int(index)); !ok || got != stage.Duration-1 {
+		t.Fatalf("offset = (%s, %t), want (%s, true)", got, ok, stage.Duration-1)
+	}
+}

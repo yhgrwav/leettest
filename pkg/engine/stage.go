@@ -44,12 +44,29 @@ func (s Stage) offset(i int) (time.Duration, bool) {
 		if s.TargetRPS < 1 {
 			return 0, false
 		}
+		if int64(i) > math.MaxInt64/int64(time.Second) {
+			return s.largeConstantOffset(uint64(i)) //nolint:gosec // the slow path requires a positive index
+		}
 		at := time.Duration(i) * time.Second / time.Duration(s.TargetRPS)
 
 		return at, at < s.Duration
 	}
 
 	return s.rampOffset(i)
+}
+
+func (s Stage) largeConstantOffset(i uint64) (time.Duration, bool) {
+	rate := uint64(s.TargetRPS) //nolint:gosec // the caller checked the rate is positive
+	hi, lo := bits.Mul64(i, uint64(time.Second))
+	if hi >= rate {
+		return 0, false
+	}
+	at, _ := bits.Div64(hi, lo, rate)
+	if s.Duration <= 0 || at >= uint64(s.Duration) { //nolint:gosec // the duration is positive here
+		return 0, false
+	}
+
+	return time.Duration(at), true //nolint:gosec // at is below the positive stage duration
 }
 
 // Ticks is how many requests the stage places: the count offset walks, told
@@ -98,11 +115,14 @@ func (s Stage) rampOffset(i int) (time.Duration, bool) {
 	if disc < 0 {
 		return 0, false
 	}
-	at := time.Duration(math.Round(2 * n / (a + math.Sqrt(disc)) * float64(time.Second)))
+	at := math.Round(2 * n / (a + math.Sqrt(disc)) * float64(time.Second))
+	if at >= 0x1p63 {
+		return s.Duration - 1, true
+	}
 
 	// The count above says this tick is before the end; a float that lands on
 	// the end does not move it out of the stage.
-	return min(at, s.Duration-1), true
+	return min(time.Duration(at), s.Duration-1), true
 }
 
 // rampHasTick says whether tick i of a ramp exists: i < D·(a+b)/2, that is
@@ -112,7 +132,7 @@ func (s Stage) rampHasTick(i int) bool {
 		return false
 	}
 	leftHi, leftLo := bits.Mul64(uint64(i), 2*uint64(time.Second))
-	rightHi, rightLo := bits.Mul64(uint64(s.Duration), uint64(s.StartRPS+s.TargetRPS))
+	rightHi, rightLo := bits.Mul64(uint64(s.Duration), uint64(s.StartRPS)+uint64(s.TargetRPS))
 
 	return leftHi < rightHi || (leftHi == rightHi && leftLo < rightLo)
 }
