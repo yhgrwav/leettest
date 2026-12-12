@@ -68,8 +68,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install LeetTest
+        working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
+          version=0.9.0
+          sha256=f93156777c3ec865015f6ed3fd81e187375eb59277a3c77fa38d5eab91ad36dd
+          archive="leettest_${version}_linux_amd64.tar.gz"
+          curl -fsSLo "$archive" "https://github.com/yhgrwav/leettest/releases/download/v$version/$archive"
+          echo "$sha256  $archive" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$archive" -C "$HOME/.local/bin" leettest
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Start the service under test
         run: docker compose up -d --wait
@@ -104,10 +111,11 @@ mit der englischen Seite und mit der Aufgabe unseres CI überein.
 
 Schritt für Schritt:
 
-- **Installation.** `install.sh` legt das neueste Release in `~/.local/bin` ab und prüft dessen
-  Prüfsumme ([Installation](../en/guide/first-run.md#install), englisch). Ein Build, der sich nicht
-  unter den Füßen ändern soll, legt ein Release fest: `LEETTEST_VERSION=<Tag>` vor `sh`, den Tag
-  nimmt man von der [Release-Seite](https://github.com/yhgrwav/leettest/releases).
+- **Installation.** Das Beispiel legt die LeetTest-Version und die SHA-256-Prüfsumme des
+  Archivs für Linux amd64 fest. Bei einer Abweichung bricht der Schritt vor dem Entpacken ab.
+  Wählen Sie für ein Update ein [Release](https://github.com/yhgrwav/leettest/releases)
+  und ändern Sie `version` und `sha256` zusammen. Die Prüfsumme steht in `checksums.txt`
+  in der Zeile für `linux_amd64.tar.gz`.
 - **Den Dienst starten.** Ersetzen Sie den Schritt durch das, womit Ihr Dienst startet, und richten
   Sie `app.target` in `load.yaml` darauf. Die Last beginnt, sobald LeetTest startet: Warten Sie bis
   zum Ende dieses Schritts, bis der Dienst antwortet (bei Docker Compose tut das `--wait`).
