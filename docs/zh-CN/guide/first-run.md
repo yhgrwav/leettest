@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/first-run.md](../../ru/guide/first-run.md)，对应 3a4ad62，2026-12-01。如有出入，以俄文版为准。
+> 译自 [docs/ru/guide/first-run.md](../../ru/guide/first-run.md)，对应 39e615c，2026-12-08。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/first-run.md)。
 
 这里讲的是从安装到第一份报告的路径：安装 LeetTest，为两个方法写好配置，运行并读懂结果。为此不需要你自己的
@@ -21,18 +21,33 @@ Windows 适合试用。在我们的 Windows 11 机器上时钟步长约为 0.5 �
 
 ## 安装
 
-**Linux 和 macOS**（amd64 和 arm64）。需要 `curl` 和 `tar`：
+**Linux 和 macOS**（amd64 和 arm64）。需要 `curl`、`tar` 和 `sha256sum`（macOS 上使用 `shasum`）。
+将下面的整段命令复制到终端执行。命令会下载最新版本，将压缩包的 SHA-256 校验值与该版本
+`checksums.txt` 中的记录进行比对，校验通过后将 LeetTest 安装到 `~/.local/bin`。
+
+```sh
+v=$(curl -fsSLI https://github.com/yhgrwav/leettest/releases/latest | tr -d '\r' | sed -n 's#.*/tag/##p')
+f="leettest_${v#v}_$(uname -s | grep -qi darwin && echo darwin || echo linux)_$(uname -m)"
+case $f in *_x86_64*) f=${f%_x86_64}_amd64 ;; *_aarch64*) f=${f%_aarch64}_arm64 ;; esac
+f="$f.tar.gz"; d=${TMPDIR:-/tmp}/leettest-install; rm -rf "$d"; mkdir -p "$d"
+for n in "$f" checksums.txt; do curl -fsSL -o "$d/$n" "https://github.com/yhgrwav/leettest/releases/download/$v/$n"; done
+want=$(awk -v f="$f" '$2 == f || $2 == "*" f { print $1 }' "$d/checksums.txt")
+got=$( (cd "$d" && sha256sum "$f" 2>/dev/null) || (cd "$d" && shasum -a 256 "$f") ); got=${got%% *}
+[ -n "$want" ] && [ "$got" = "$want" ] || { echo "checksum mismatch for $f"; exit 1; }
+mkdir -p "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}" && tar -xzf "$d/$f" -C "$d" leettest
+mv "$d/leettest" "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest" && chmod 755 "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest"
+rm -rf "$d"
+export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
+```
+
+最后一行将安装目录加入当前终端的 `PATH`。要让新开的终端也能找到 LeetTest，请将这一行写入
+shell 配置文件。要安装指定版本，可将第一行改为 `v=v0.2.0`。要更改安装目录，可在粘贴命令前
+设置 `LEETTEST_INSTALL_DIR=~/bin`。
+
+也可以使用 `install.sh`。下面的命令会直接执行下载的脚本，不会校验脚本本身。请仅在信任来源时使用。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
-```
-
-脚本把最新版本安装到 `~/.local/bin` 并核对校验和。如果该目录不在 `PATH` 中，它会打印一行用于 shell 配置的
-命令：在当前终端执行它，要长期生效就写进配置文件。更换目录用变量 `LEETTEST_INSTALL_DIR`，指定其他版本用
-`LEETTEST_VERSION`；变量写在 `sh` 之前，而不是 `curl` 之前：
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | LEETTEST_VERSION=v0.2.0 sh
 ```
 
 **Windows。** 从[发布页面](https://github.com/yhgrwav/leettest/releases/latest)下载 `.zip` 压缩包：把
