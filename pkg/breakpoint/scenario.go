@@ -238,22 +238,45 @@ func (s *search) noBaseline() bool {
 	return s.baseline == 0
 }
 
-// recovered says a probe's p99 is within Recovered times the baseline: of the
-// run, or of each row of a scenario that has one. A row with no p99 in the
-// probe says nothing. The printed p99 is the bucket's top; the probe counts as
-// recovered on the bucket's bottom, as the knee is judged on it, so a bucket
-// that only reaches over the bound does not keep the target from recovering.
-func (s *search) recovered(r engine.Report) bool {
+type recoveryVerdict uint8
+
+const (
+	recoveryUndecided recoveryVerdict = iota
+	recoveryFailed
+	recoveryConfirmed
+)
+
+// recovery compares the probe's p99 bucket floor with the baseline. Scenario
+// rows without a comparable p99 supply no evidence. A search without a
+// baseline can proceed to the repeat without making a latency comparison.
+func (s *search) recovery(r engine.Report) recoveryVerdict {
 	if !scenarioRun(r) {
-		return s.baseline == 0 || float64(p99Floor(r)) <= Recovered*float64(s.baseline)
+		if s.baseline == 0 {
+			return recoveryConfirmed
+		}
+		if _, ok := definedP99(r); !ok {
+			return recoveryUndecided
+		}
+		if float64(p99Floor(r)) > Recovered*float64(s.baseline) {
+			return recoveryFailed
+		}
+
+		return recoveryConfirmed
 	}
 
+	if len(s.rowBase) == 0 {
+		return recoveryConfirmed
+	}
+	verdict := recoveryUndecided
 	for i := range r.Methods {
 		m := &r.Methods[i]
-		if base := s.rowBase[m.Step]; base > 0 && m.P99.Defined && float64(m.P99.Floor()) > Recovered*float64(base) {
-			return false
+		if base := s.rowBase[m.Step]; base > 0 && m.P99.Defined {
+			if float64(m.P99.Floor()) > Recovered*float64(base) {
+				return recoveryFailed
+			}
+			verdict = recoveryConfirmed
 		}
 	}
 
-	return true
+	return verdict
 }

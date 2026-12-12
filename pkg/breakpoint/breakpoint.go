@@ -208,6 +208,8 @@ type Step struct {
 	// Recovered, for a Probe, says its p99 came within Recovered times the
 	// baseline: a probe that did not break may still not have recovered.
 	Recovered bool
+	// RecoveryUndecided says an otherwise valid probe had no comparable p99.
+	RecoveryUndecided bool
 }
 
 // Worst is the longest the search can take: every step breaks once and
@@ -400,17 +402,19 @@ func (s *search) loop(ctx context.Context, rates []int) (Result, error) {
 			return s.res, cooled
 		}
 		if i > 0 {
-			var recovered bool
-			if recovered, err = s.probe(ctx); err != nil {
-				return s.res, err
+			verdict, probeErr := s.probe(ctx)
+			if probeErr != nil {
+				return s.res, probeErr
 			}
-			if !recovered {
-				s.res.Notes = append(s.res.Notes, fmt.Sprintf("%d: broke and did not recover within %d probes of %v at %s",
-					rps, MaxProbes, ProbeHold(s.first), s.rate(s.first)))
-
+			if verdict != recoveryConfirmed {
 				s.broke(step, BrokeBetween)
-				s.res.Cause = CauseNoRecovery
-
+				if verdict == recoveryUndecided {
+					s.res.Notes = append(s.res.Notes, fmt.Sprintf("%d: recovery could not be determined: none of %d probes measured a comparable p99", rps, MaxProbes))
+				} else {
+					s.res.Notes = append(s.res.Notes, fmt.Sprintf("%d: broke and did not recover within %d probes of %v at %s",
+						rps, MaxProbes, ProbeHold(s.first), s.rate(s.first)))
+					s.res.Cause = CauseNoRecovery
+				}
 				return s.res, nil
 			}
 		}
@@ -501,7 +505,9 @@ func (s *search) step(ctx context.Context, rps int, hold time.Duration, kind Kin
 	}
 	if kind == Probe && !step.Broken && step.Why == "" {
 		// No baseline: nothing to be far from, the knee is not checked either.
-		step.Recovered = s.recovered(report)
+		verdict := s.recovery(report)
+		step.Recovered = verdict == recoveryConfirmed
+		step.RecoveryUndecided = verdict == recoveryUndecided
 	}
 	s.record(step)
 
@@ -659,22 +665,26 @@ const noBaselineText = "no baseline: the first step measured too few calls for a
 
 // probe runs up to MaxProbes probes at the first step's rate until one comes
 // within Recovered of the baseline; with no baseline the first one has recovered.
-func (s *search) probe(ctx context.Context) (bool, error) {
+func (s *search) probe(ctx context.Context) (recoveryVerdict, error) {
 	if s.noBaseline() && !slices.Contains(s.res.Notes, noBaselineText) {
 		s.res.Notes = append(s.res.Notes, noBaselineText)
 	}
+	verdict := recoveryUndecided
 	for k := range MaxProbes {
 		s.probeN = k + 1
 		step, err := s.step(ctx, s.first, ProbeHold(s.first), Probe)
 		if err != nil {
-			return false, err
+			return recoveryUndecided, err
 		}
 		if step.Recovered {
-			return true, nil
+			return recoveryConfirmed, nil
+		}
+		if !step.RecoveryUndecided {
+			verdict = recoveryFailed
 		}
 	}
 
-	return false, nil
+	return verdict, nil
 }
 
 // overLimit is the p99 as the reason prints it: the first of three digits,
