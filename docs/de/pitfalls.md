@@ -28,7 +28,7 @@ Status: `fertig` — funktioniert; `geplant` — die Entscheidung steht, der Cod
 | Der Generator stirbt vor dem Ziel an hängenden Anfragen | fertig |
 | Der Generator stößt an seine Grenze, und der Bericht beschuldigt den Dienst | fertig |
 | Rate-Limits des Ziels zählen als Dienstfehler | fertig |
-| Aufrufe lassen sich nicht über Daten verketten | geplant |
+| Aufrufe lassen sich nicht über Daten verketten | fertig ([Werte aus einer Antwort übernehmen](reference.md#extract-ein-wert-aus-einer-früheren-antwort)) |
 | Unklar, was während des Laufs passiert | fertig |
 
 ## Coordinated Omission
