@@ -46,65 +46,31 @@ Set up LeetTest for my gRPC service following https://raw.githubusercontent.com/
 
 **Вручную**
 
-Linux и macOS (нужны `curl`, `tar` и `sha256sum`; на macOS — `shasum`). Скопируйте блок целиком и
-вставьте в терминал: скачает последний релиз, сверит контрольную сумму с `checksums.txt` релиза,
-положит бинарь в `~/.local/bin`:
-
-```sh
-v=$(curl -fsSLI https://github.com/yhgrwav/leettest/releases/latest | tr -d '\r' | sed -n 's#.*/tag/##p')
-f="leettest_${v#v}_$(uname -s | grep -qi darwin && echo darwin || echo linux)_$(uname -m)"
-case $f in *_x86_64*) f=${f%_x86_64}_amd64 ;; *_aarch64*) f=${f%_aarch64}_arm64 ;; esac
-f="$f.tar.gz"; d=${TMPDIR:-/tmp}/leettest-install; rm -rf "$d"; mkdir -p "$d"
-for n in "$f" checksums.txt; do curl -fsSL -o "$d/$n" "https://github.com/yhgrwav/leettest/releases/download/$v/$n"; done
-want=$(awk -v f="$f" '$2 == f || $2 == "*" f { print $1 }' "$d/checksums.txt")
-got=$( (cd "$d" && sha256sum "$f" 2>/dev/null) || (cd "$d" && shasum -a 256 "$f") ); got=${got%% *}
-[ -n "$want" ] && [ "$got" = "$want" ] || { echo "checksum mismatch for $f"; exit 1; }
-mkdir -p "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}" && tar -xzf "$d/$f" -C "$d" leettest
-mv "$d/leettest" "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest" && chmod 755 "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest"
-rm -rf "$d"
-export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
-```
-
-Другая версия — в первой строке `v=v0.2.0`; другой каталог — `LEETTEST_INSTALL_DIR=~/bin` перед
-вставкой и тот же путь вместо `$HOME/.local/bin` в последних трёх строках. Полная установка с
-проверкой подписи релиза — в [docs/ru/guide/first-run.md](docs/ru/guide/first-run.md).
-
-Есть и однострочный установщик: он делает те же шаги, но исполняет скачанный скрипт без
-собственной проверки — запускайте его только с источника, которому доверяете:
+Linux и macOS — одна команда: скачает последний релиз, сверит SHA-256 архива с `checksums.txt`
+этого релиза, положит бинарь в `~/.local/bin`; если этого каталога нет в `PATH`, напечатает строку
+для профиля shell.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
 ```
 
-Windows: архив `.zip` со [страницы релизов](https://github.com/yhgrwav/leettest/releases/latest).
-
-Любая ОС с Go 1.26 или новее:
+Проверить: `leettest -version`. Windows — архив `.zip` со
+[страницы релизов](https://github.com/yhgrwav/leettest/releases/latest): распакуйте `leettest.exe` в
+каталог из `PATH`. На любой ОС с Go 1.26 или новее:
 
 ```sh
 go install github.com/yhgrwav/leettest/cmd/leettest@latest
+export PATH="$PATH:$(go env GOPATH)/bin"
 ```
 
-**Проверить скачанное.** У каждого релиза есть `checksums.txt`, подписанный workflow'ом релиза без
-ключа (`checksums.txt.sigstore.json`, [cosign](https://docs.sigstore.dev/cosign/installation/)), и SBOM
-на каждый архив (`<архив>.sbom.json`, SPDX JSON; контрольные суммы покрывают и его). Скачайте со
-[страницы релизов](https://github.com/yhgrwav/leettest/releases/latest) `checksums.txt`,
-`checksums.txt.sigstore.json` и свой архив в одну папку и выполните в ней. Сначала проверка, что
-подпись принадлежит workflow'у релиза:
+`install.sh` сверяет контрольную сумму, но не проверяет, что файл выпущен workflow'ом релиза.
+Другая версия, другой каталог, установка без скрипта и проверка подписи — в
+[первом прогоне](docs/ru/guide/first-run.md).
 
-```sh
-cosign verify-blob --bundle checksums.txt.sigstore.json --certificate-identity-regexp 'https://github.com/yhgrwav/leettest/.github/workflows/release.yml@refs/tags/v.*' --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
-```
+### Запуск
 
-Затем что архив тот, что в списке (на macOS: `shasum -a 256 -c --ignore-missing checksums.txt`):
-
-```sh
-sha256sum -c --ignore-missing checksums.txt
-```
-
-Блок выше сверяет архив с `checksums.txt`; `install.sh` — тоже, но подпись он не проверяет: эти две
-команды и проверяют, что файл выпущен workflow'ом релиза.
-
-Сохраните конфиг как `leettest.yaml`; адрес, порт и метод здесь для примера, подставьте свои:
+Сохраните как `leettest.yaml`. Адрес и метод здесь из встроенной цели, под свой сервис подставьте
+свои:
 
 ```yaml
 app:
@@ -121,10 +87,12 @@ load:
 ```
 
 ```sh
-leettest -c leettest.yaml
+leettest -c leettest.yaml -fake
 ```
 
-Где запускать и как прочитать отчёт — [первый прогон](docs/ru/guide/first-run.md).
+`-fake` — встроенная цель: прогон идёт без вашего сервиса, и на экране сразу видно и нагрузку, и
+отчёт целиком. `q` — остановить. Где запускать и как прочитать отчёт —
+[первый прогон](docs/ru/guide/first-run.md).
 
 ### Документация
 

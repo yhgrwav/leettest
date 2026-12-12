@@ -41,9 +41,9 @@ export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
 ```
 
 Если этого каталога нет в `PATH`, последняя строка добавит его для этого терминала; чтобы
-сохранить — добавьте в профиль shell. Другая версия: в первой строке `v=v0.2.0` вместо чтения
-тега. Другой каталог: перед вставкой задайте `LEETTEST_INSTALL_DIR=~/bin` и замените
-`$HOME/.local/bin` на тот же путь в последних трёх строках.
+сохранить — добавьте в профиль shell. Другая версия: в первой строке `v=v0.8.0` вместо чтения
+тега. Другой каталог: задайте `LEETTEST_INSTALL_DIR` перед вставкой
+(`LEETTEST_INSTALL_DIR=~/bin`) — все строки блока, где нужен путь, берут её.
 
 Есть и `install.sh`, который делает ровно эти шаги. Запускайте его только с источника, которому
 доверяете: его команда исполняет то, что скачала, не проверяя сам скрипт, — когда можете,
@@ -69,6 +69,28 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 ```sh
 leettest -version
 ```
+
+### Проверить скачанное
+
+Релизы после v0.7.0 несут `checksums.txt`, подписанный workflow'ом релиза без ключа
+(`checksums.txt.sigstore.json`, [cosign](https://docs.sigstore.dev/cosign/installation/)), и SBOM на
+каждый архив (`<архив>.sbom.json`, SPDX JSON; контрольные суммы покрывают и его). Положите
+`checksums.txt`, `checksums.txt.sigstore.json` и свой архив со
+[страницы релизов](https://github.com/yhgrwav/leettest/releases/latest) в одну папку и выполните в
+ней сначала проверку, что подпись принадлежит workflow'у релиза:
+
+```sh
+cosign verify-blob --bundle checksums.txt.sigstore.json --certificate-identity-regexp 'https://github.com/yhgrwav/leettest/.github/workflows/release.yml@refs/tags/v.*' --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+```
+
+Затем — что архив тот, что в списке (на macOS: `shasum -a 256 -c --ignore-missing checksums.txt`):
+
+```sh
+sha256sum -c --ignore-missing checksums.txt
+```
+
+`install.sh` и блок выше сверяют архив с `checksums.txt`, но подпись не проверяют: эти две команды и
+показывают, что файл выпущен workflow'ом релиза.
 
 ## Запуск
 
