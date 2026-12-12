@@ -3,7 +3,7 @@
 [Русский](../ru/reference.md) · [English](../en/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
 [← 首页](README.md)
 
-> 译自 [docs/ru/reference.md](../ru/reference.md)，对应 772218e，2026-12-08。如有出入，以俄文版为准。
+> 译自 [docs/ru/reference.md](../ru/reference.md)，对应 e46caa8，2026-12-11。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/reference.md)。
 
 每个配置字段、每个命令行参数，以及工具在启动前检查什么。如何阅读报告见
@@ -874,7 +874,8 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].warmup.p50`, `methods[].warmup.p99` | percentile? | 自计划时刻起的延迟，`lower_bound` 同 `methods[].latency`；观测少于 100 时 `p99` 为 `null` |
 | `methods[].warmup.response_bytes` | float? | 预热成功调用的响应体平均大小；无成功时为 `null` |
 | `methods[].latency` | object | 成功调用的延迟，超时和被截断的调用作为下界。目标在调用超时的 90% 之前发来的 `DEADLINE_EXCEEDED` 是它自己的应答：记为已测量，而不是下界 |
-| `methods[].latency.min`、`methods[].latency.p50`、`methods[].latency.p90`、`methods[].latency.p95`、`methods[].latency.p99`、`methods[].latency.max` | percentile? | 最小值、百分位、最大值 |
+| `methods[].latency.min`、`methods[].latency.p50`、`methods[].latency.p90`、`methods[].latency.p95`、`methods[].latency.max` | percentile? | 最小值、百分位、最大值 |
+| `methods[].latency.p99` | percentile? | 方法的观测数（`observations`）少于 100 时，p99 为 null，因为此时 p99 只会是最大值。 |
 | `methods[].latency.p999` | percentile? | 按同一规则得出的 p99.9；方法的观测数（`observations`）少于 1000 时为 null，此时 p99.9 只会是最大值 |
 | `methods[].p99_without_client_waits` | percentile? | 同一批调用去掉客户端侧等待后的 p99；可能略微偏低 |
 | `methods[].observations` | int | `latency` 百分位背后的观测数 |
