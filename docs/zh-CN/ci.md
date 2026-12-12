@@ -62,8 +62,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install LeetTest
+        working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
+          version=0.9.0
+          sha256=f93156777c3ec865015f6ed3fd81e187375eb59277a3c77fa38d5eab91ad36dd
+          archive="leettest_${version}_linux_amd64.tar.gz"
+          curl -fsSLo "$archive" "https://github.com/yhgrwav/leettest/releases/download/v$version/$archive"
+          echo "$sha256  $archive" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$archive" -C "$HOME/.local/bin" leettest
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Start the service under test
         run: docker compose up -d --wait
@@ -97,9 +104,9 @@ YAML 中的步骤名称和错误文本是英文：这段文字与英文页面以
 
 逐步说明：
 
-- **安装。** `install.sh` 把最新版本放进 `~/.local/bin` 并校验其校验和
-  （[安装](../en/guide/first-run.md#install)，英文）。不希望构建在脚本之下悄悄变化的人要固定版本：
-  在 `sh` 之前设置 `LEETTEST_VERSION=<标签>`，标签取自[发布页面](https://github.com/yhgrwav/leettest/releases)。
+- **安装。** 示例固定了 LeetTest 版本和 Linux amd64 压缩包的 SHA-256 校验值。校验失败时，
+  该步骤会在解压前终止。升级时，请选择一个[发布版本](https://github.com/yhgrwav/leettest/releases)，
+  同时更新 `version` 和 `sha256`。校验值取自该版本 `checksums.txt` 中 `linux_amd64.tar.gz` 对应的行。
 - **启动服务。** 把这一步换成你的服务的启动方式，并让 `load.yaml` 中的 `app.target` 指向它。LeetTest 一
   启动负载就开始：在这一步结束前要等到服务能够响应（Docker Compose 用 `--wait` 做到这一点）。
 - **负载。** `-json-file report.json` 把 JSON 报告写入文件，文本报告进入任务日志。`case` 把每个退出码

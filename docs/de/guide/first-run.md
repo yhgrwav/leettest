@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) bei 3a4ad62, 2026-12-01. Bei
+> Übersetzt aus [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) bei 39e615c, 2026-12-08. Bei
 > Abweichungen gilt die russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/first-run.md).
@@ -29,20 +29,36 @@ selbst vergleichbar. Für Messungen nehmen Sie Linux. Mehr zum Ort des Starts �
 
 ## Installation
 
-**Linux und macOS** (amd64 und arm64). Nötig sind `curl` und `tar`:
+**Linux und macOS** (amd64 und arm64). Sie benötigen `curl`, `tar` und `sha256sum`
+(unter macOS `shasum`). Kopieren Sie den gesamten Block ins Terminal. Die Befehle laden die
+neueste Version herunter, vergleichen die SHA-256-Prüfsumme des Archivs mit dem Eintrag in
+`checksums.txt` und installieren LeetTest bei Übereinstimmung in `~/.local/bin`.
+
+```sh
+v=$(curl -fsSLI https://github.com/yhgrwav/leettest/releases/latest | tr -d '\r' | sed -n 's#.*/tag/##p')
+f="leettest_${v#v}_$(uname -s | grep -qi darwin && echo darwin || echo linux)_$(uname -m)"
+case $f in *_x86_64*) f=${f%_x86_64}_amd64 ;; *_aarch64*) f=${f%_aarch64}_arm64 ;; esac
+f="$f.tar.gz"; d=${TMPDIR:-/tmp}/leettest-install; rm -rf "$d"; mkdir -p "$d"
+for n in "$f" checksums.txt; do curl -fsSL -o "$d/$n" "https://github.com/yhgrwav/leettest/releases/download/$v/$n"; done
+want=$(awk -v f="$f" '$2 == f || $2 == "*" f { print $1 }' "$d/checksums.txt")
+got=$( (cd "$d" && sha256sum "$f" 2>/dev/null) || (cd "$d" && shasum -a 256 "$f") ); got=${got%% *}
+[ -n "$want" ] && [ "$got" = "$want" ] || { echo "checksum mismatch for $f"; exit 1; }
+mkdir -p "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}" && tar -xzf "$d/$f" -C "$d" leettest
+mv "$d/leettest" "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest" && chmod 755 "${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}/leettest"
+rm -rf "$d"
+export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
+```
+
+Die letzte Zeile fügt das Verzeichnis für die aktuelle Sitzung zum `PATH` hinzu. Übernehmen
+Sie diese Zeile in Ihr Shell-Profil, damit LeetTest auch in neuen Terminals verfügbar ist.
+Für eine bestimmte Version ersetzen Sie die erste Zeile zum Beispiel durch `v=v0.2.0`.
+Für ein anderes Zielverzeichnis setzen Sie vor dem Einfügen etwa `LEETTEST_INSTALL_DIR=~/bin`.
+
+Alternativ können Sie `install.sh` verwenden. Der folgende Befehl führt das heruntergeladene
+Skript ungeprüft aus. Verwenden Sie ihn nur, wenn Sie der Quelle vertrauen.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
-```
-
-Das Skript installiert das neueste Release nach `~/.local/bin` und gleicht die Prüfsumme ab. Liegt
-dieses Verzeichnis nicht im `PATH`, druckt es die Zeile für das Shell-Profil: Führen Sie sie in
-diesem Terminal aus, und um sie zu behalten, tragen Sie sie ins Profil ein. Ein anderes Verzeichnis —
-die Variable `LEETTEST_INSTALL_DIR`, eine andere Version — `LEETTEST_VERSION`; die Variable steht
-vor `sh`, nicht vor `curl`:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | LEETTEST_VERSION=v0.2.0 sh
 ```
 
 **Windows.** Das `.zip`-Archiv von der [Release-Seite](https://github.com/yhgrwav/leettest/releases/latest):
