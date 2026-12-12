@@ -37,15 +37,13 @@ LeetTest 回答哪些问题——[列表](questions.md)。
 
 ## 安装
 
-Linux 和 macOS（amd64 与 arm64）——一条命令：
+**Linux 和 macOS**（amd64 和 arm64）：将[安装命令](guide/first-run.md#安装)整段复制到终端执行。
+命令会核对压缩包的 SHA-256 校验值，校验通过后将 LeetTest 安装到 `~/.local/bin`。
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
-```
+**Windows**：从[发布页面](https://github.com/yhgrwav/leettest/releases/latest)下载 ZIP 压缩包，
+将 `leettest.exe` 解压到 `PATH` 中的某个目录。
 
-脚本会把最新发布版安装到 `~/.local/bin`，校验校验和；如果该目录不在 `PATH` 中，则打印要写入 shell
-配置文件的那一行。Windows——从[发布页面](https://github.com/yhgrwav/leettest/releases/latest)下载压缩包。
-或者用 Go 1.26+：
+如果已安装 **Go 1.26 或更高版本**，也可以运行：
 
 ```sh
 go install github.com/yhgrwav/leettest/cmd/leettest@latest
