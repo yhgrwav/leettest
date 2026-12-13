@@ -163,7 +163,7 @@ func TestSearch_RecoveredIsComparedAtTheBucketsLowerEdge(t *testing.T) {
 	}
 
 	s := &search{baseline: base}
-	if !s.recovered(probe) {
+	if s.recovery(probe) != recoveryConfirmed {
 		t.Errorf("recovered = false, want true: the bucket floor %v is within 1.5× the baseline, only the top %v is over", q.Low, q.Value)
 	}
 }
@@ -184,7 +184,7 @@ func TestSearch_ScenarioRecoveredIsComparedAtTheBucketsLowerEdge(t *testing.T) {
 	}
 
 	s := &search{rowBase: map[int]time.Duration{1: base}}
-	if !s.recovered(probe) {
+	if s.recovery(probe) != recoveryConfirmed {
 		t.Errorf("recovered = false, want true: the row's bucket floor %v is within 1.5× its baseline, only the top %v is over", q.Low, q.Value)
 	}
 }
