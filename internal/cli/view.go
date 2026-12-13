@@ -709,8 +709,8 @@ func RunLive(view LiveView, stopper *Stopper, run func() error, cancel func()) e
 	go func() {
 		err := run()
 		finished <- err
-		view.Send(doneMsg{err: err})
 		stopper.Returned(quit)
+		view.Send(doneMsg{err: err})
 		quit()
 	}()
 

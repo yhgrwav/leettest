@@ -481,15 +481,18 @@ func TestRunLiveClosesAfterCompletionWithoutInput(t *testing.T) {
 // the UI. The view's Run returns as the handler does, the way tea.Quit
 // resolves it; Quit may then reach the program only after the handler.
 type signalingView struct {
-	handled chan struct{}
-	signal  func()
+	handled   chan struct{}
+	signal    func()
+	firstDone chan struct{}
 
 	mu   sync.Mutex
 	quit chan struct{}
 }
 
 func (v *signalingView) Run() (tea.Model, error) {
-	v.signal()
+	if v.signal != nil {
+		v.signal()
+	}
 	close(v.handled)
 	v.mu.Lock()
 	ch := v.quit
@@ -498,7 +501,15 @@ func (v *signalingView) Run() (tea.Model, error) {
 	return nil, nil
 }
 
-func (v *signalingView) Send(msg tea.Msg) {}
+func (v *signalingView) Send(msg tea.Msg) {
+	if _, ok := msg.(doneMsg); ok && v.firstDone != nil {
+		select {
+		case <-v.firstDone:
+		default:
+			close(v.firstDone)
+		}
+	}
+}
 
 func (v *signalingView) Quit() {
 	select {
@@ -516,22 +527,39 @@ func (v *signalingView) Quit() {
 
 // Ground: concurrency — a signal that races the run's return is handled by
 // the completion path, not the escalation one: no stop call, the measurement
-// outcome and the report stand.
+// outcome and the report stand. The race window is between the run returning
+// and Returned installing leave; with Returned before the send below, a
+// signal from Send always sees leave and the test goes deterministic.
 func TestRunLiveKeepsTheOutcomeOnSignalAtCompletion(t *testing.T) {
 	var escalations atomic.Int32
 	escalate := func() { escalations.Add(1) }
 	s := NewStopper(escalate, escalate, escalate, time.Hour)
 	view := &signalingView{
-		handled: make(chan struct{}),
-		quit:    make(chan struct{}),
-		signal:  func() { s.Abort() },
+		handled:   make(chan struct{}),
+		quit:      make(chan struct{}),
+		firstDone: make(chan struct{}),
 	}
 	runErr := errors.New("measurement result")
+	// The signal fires on the first Done message the view receives, which in
+	// RunLive happens after Returned installed the completion quit.
+	go func() {
+		<-view.firstDone
+		s.Abort()
+	}()
 	done := make(chan error, 1)
 	go func() {
 		done <- RunLive(view, s, func() error { return runErr }, func() {})
 	}()
 	defer s.Finish()
+	defer func() {
+		// Release a quit channel left open if RunLive hung before quitting.
+		view.mu.Lock()
+		if view.quit != nil {
+			close(view.quit)
+			view.quit = nil
+		}
+		view.mu.Unlock()
+	}()
 
 	select {
 	case got := <-done:
