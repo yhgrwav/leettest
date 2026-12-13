@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -699,16 +700,19 @@ type LiveView interface {
 // RunLive runs the view and the load side by side and returns the run's error.
 // It returns only after the run has: the view can close first, on q, and a
 // report built while requests are still being recorded would be a snapshot of
-// a moving engine. Once the run returns, a stop request on stopper closes the
-// final screen instead of exiting without the report.
+// a moving engine. Once the run returns, it closes the view without waiting for
+// input, and a concurrent stop request can only close the same view.
 func RunLive(view LiveView, stopper *Stopper, run func() error, cancel func()) error {
 	finished := make(chan error, 1)
+	// Stopper can request a quit from the view's own event loop.
+	quit := sync.OnceFunc(func() { go view.Quit() })
 
 	go func() {
 		err := run()
-		stopper.Returned(view.Quit)
+		stopper.Returned(quit)
 		finished <- err
 		view.Send(doneMsg{err: err})
+		quit()
 	}()
 
 	_, viewErr := view.Run()
