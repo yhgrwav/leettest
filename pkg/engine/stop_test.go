@@ -460,3 +460,39 @@ func TestReport_SendingEndedIsTheMomentOfStopWhileTheCallsDrainAfterIt(t *testin
 		t.Errorf("SendingEnded = %v, not before the %v plan of a stopped run", report.SendingEnded, report.Planned)
 	}
 }
+
+// Ground: concurrency — a call released after Stop lets Run return without
+// waiting for its deadline, tightening the upper bound on SendingEnded.
+func TestReport_SendingEndedIsNoLaterThanRunReturningAfterStop(t *testing.T) {
+	h := newHoldingSender()
+	eng := stopEngine(t, h, time.Minute)
+	ctx := t.Context()
+	type runResult struct {
+		err      error
+		returned time.Time
+	}
+	done := make(chan runResult, 1)
+	go func() {
+		err := eng.Run(ctx)
+		done <- runResult{err: err, returned: time.Now()}
+	}()
+
+	waitEntered(t, h, 1)
+	before := time.Now()
+	eng.Stop()
+	close(h.release)
+
+	select {
+	case result := <-done:
+		if result.err != nil {
+			t.Fatalf("Run = %v, want nil", result.err)
+		}
+		report := eng.Report()
+		lo, hi := before.Sub(report.StartedAt), result.returned.Sub(report.StartedAt)
+		if report.SendingEnded < lo || report.SendingEnded > hi {
+			t.Errorf("SendingEnded = %v, want between Stop at %v and Run returning at %v", report.SendingEnded, lo, hi)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after Stop and releasing the sender")
+	}
+}
