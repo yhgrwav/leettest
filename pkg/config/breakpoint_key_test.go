@@ -18,6 +18,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yhgrwav/leettest/pkg/config"
 )
@@ -63,6 +64,41 @@ func TestBreakpoint_TheFactorIsNamedWhenItIsRefused(t *testing.T) {
 		_, err := config.Parse([]byte(strings.Replace(searchYAML, "    from: 100\n", tc.add, 1)))
 		if !errors.Is(err, config.ErrBreakpoint) || !strings.Contains(err.Error(), "breakpoint.factor") {
 			t.Errorf("%s: %v, want ErrBreakpoint naming breakpoint.factor", tc.name, err)
+		}
+	}
+}
+
+// Ground: contract — an empty p99 limit cannot silently turn off the limit.
+func TestBreakpoint_EmptyP99LimitIsRejected(t *testing.T) {
+	search := strings.Replace(searchYAML, "      timeout: 500ms\n", "      timeout: 500ms\n"+nullAnchor, 1)
+	for _, value := range []string{"", " ~", " null", " *n", ` ""`, " ''"} {
+		t.Run(value, func(t *testing.T) {
+			yaml := strings.Replace(search, "    p99_limit: 200ms\n", "    p99_limit:"+value+"\n", 1)
+			_, err := config.Parse([]byte(yaml))
+			if !errors.Is(err, config.ErrBreakpoint) || !strings.Contains(err.Error(), "load.breakpoint.p99_limit") {
+				t.Errorf("error = %v, want ErrBreakpoint naming load.breakpoint.p99_limit", err)
+			}
+		})
+	}
+}
+
+// Ground: contract — omitting a p99 limit or setting zero disables it.
+func TestBreakpoint_P99LimitOmissionAndExplicitValue(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want time.Duration
+	}{
+		{"", 0},
+		{"    p99_limit: 0s\n", 0},
+		{"    p99_limit: 200ms\n", 200 * time.Millisecond},
+	} {
+		yaml := strings.Replace(searchYAML, "    p99_limit: 200ms\n", tc.line, 1)
+		cfg, err := config.Parse([]byte(yaml))
+		if err != nil {
+			t.Fatalf("parse with %q: %v", tc.line, err)
+		}
+		if got := cfg.Load.Breakpoint.P99Limit; got != tc.want {
+			t.Errorf("p99 limit with %q = %s, want %s", tc.line, got, tc.want)
 		}
 	}
 }

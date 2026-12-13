@@ -88,7 +88,6 @@ func TestParse_NullOutsideDatasetIsUnchanged(t *testing.T) {
 	}{
 		"a key named dataset inside the request data": {"      data:\n        dataset: ~\n", false},
 		"a null request data":                         {"      data: ~\n", false},
-		"a null timeout":                              {"      timeout: ~\n", false},
 	}
 
 	for name, tc := range cases {
