@@ -26,7 +26,7 @@ Statuses: `done` — works now; `planned` — the decision is made, the code is 
 | The generator dies before the target on hanging requests | done |
 | The generator hits its own limit and the report blames the service | done |
 | Target rate limits counted as service errors | done |
-| Calls can't be chained on data | planned |
+| Calls can't be chained on data | done ([extract reply values](reference.md#extract-a-value-from-an-earlier-reply)) |
 | No idea what is happening during the run | done |
 
 ## Coordinated omission
