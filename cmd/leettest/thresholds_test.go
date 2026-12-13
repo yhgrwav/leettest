@@ -372,11 +372,16 @@ func TestThresholds_AnUndecidedLimitIsExit2AndAMissOutranksIt(t *testing.T) {
 // say: they are not checked, each is unknown for that reason, and the run
 // is not invalid for it.
 func TestThresholds_AStoppedRunChecksNothing(t *testing.T) {
-	res := runSignalled(t, "      timeout: 300ms\n      pass:\n        p99: 200ms\n        errors: 100%\n",
-		func(stops, _ chan<- struct{}) { stops <- struct{}{} }, "-output", "json")
+	cfg := writePassConfig(t, 50, "1m", "      timeout: 300ms\n      pass:\n        p99: 200ms\n        errors: 100%\n")
+	res := runSignalledOn(t, cfg, func(stops, _ chan<- struct{}) { stops <- struct{}{} },
+		"-output", "json", "-label", "case=soft-stop")
 
 	wantExit(t, res, 3)
 	out := decodeOnly(t, res.stdout)
+	if got, want := passportOf(t, out)["config_sha256"], fileSHA(t, cfg); got != want {
+		t.Errorf("passport.config_sha256 = %v, want %s", got, want)
+	}
+	wantLabels(t, out, map[string]string{"case": "soft-stop"})
 	rows := verdicts(t, out)
 	for _, key := range []string{"p99", "errors"} {
 		wantVerdict(t, rows, key, "unknown")
