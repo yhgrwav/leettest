@@ -17,6 +17,7 @@ package breakpoint
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -598,6 +599,50 @@ func TestSearch_CriteriaAtTheirEdges(t *testing.T) {
 		res, _ := Search(t.Context(), p, fake(target, &asked))
 		if got := res.Outcome == BrokeBetween; got != tc.broke {
 			t.Errorf("%s: broke %v (%v), want %v", tc.name, got, res.Outcome, tc.broke)
+		}
+	}
+}
+
+// Ground: boundary — at most 10,000 rates fit a plan; neither stepping nor
+// float conversion can take it outside the specified rate range.
+func TestPlan_RateSequenceBounds(t *testing.T) {
+	for _, p := range []Plan{
+		{From: 1, Step: 1},
+		{From: 1, Factor: math.Nextafter(1, 2)},
+	} {
+		p.Hold = time.Second
+		p.To = 10_000
+		rates, err := p.Rates()
+		if err != nil || len(rates) != 10_000 || rates[9_999] != 10_000 {
+			t.Errorf("exact limit for %+v: %d rates, error %v", p, len(rates), err)
+		}
+		p.To++
+		if rates, err := p.Rates(); !errors.Is(err, ErrPlan) || rates != nil {
+			t.Errorf("over limit for %+v: %d rates, error %v, want ErrPlan", p, len(rates), err)
+		}
+	}
+	for _, tc := range []struct {
+		plan Plan
+		want []int
+	}{
+		{Plan{From: 2, To: 4, Factor: math.MaxFloat64}, []int{2}},
+		{Plan{From: 2, To: 4, Factor: float64(uint64(math.MaxInt)+1) / 2}, []int{2}},
+		{Plan{From: 3, To: 5, Factor: 2}, []int{3}},
+		{Plan{From: 3, To: 5, Step: 3}, []int{3}},
+		{Plan{From: 1, To: math.MaxInt, Step: math.MaxInt - 1}, []int{1, math.MaxInt}},
+		{Plan{From: math.MaxInt - 1, To: math.MaxInt, Step: 2}, []int{math.MaxInt - 1}},
+		{Plan{From: math.MaxInt, To: math.MaxInt}, []int{math.MaxInt}},
+	} {
+		p := tc.plan
+		p.Hold = time.Second
+		if rates, err := p.Rates(); err != nil || !slices.Equal(rates, tc.want) {
+			t.Errorf("%+v: rates %v, error %v, want %v", p, rates, err, tc.want)
+		}
+	}
+	for _, factor := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		p := Plan{From: 1, To: 10, Factor: factor, Hold: time.Second}
+		if _, err := p.Rates(); !errors.Is(err, ErrPlan) {
+			t.Errorf("factor %v: got %v, want ErrPlan", factor, err)
 		}
 	}
 }
