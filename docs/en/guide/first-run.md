@@ -46,9 +46,9 @@ export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
 ```
 
 If that directory is not on your `PATH`, the last line adds it for this terminal; to keep it, add it
-to your shell profile. For another version change the first line to `v=v0.2.0`; for another
-directory set `LEETTEST_INSTALL_DIR` before pasting (`LEETTEST_INSTALL_DIR=~/bin`) and replace
-`$HOME/.local/bin` with the same path in the last three lines.
+to your shell profile. For another version change the first line to `v=v0.8.0`; for another directory
+set `LEETTEST_INSTALL_DIR` before pasting (`LEETTEST_INSTALL_DIR=~/bin`) — every line of the block
+that needs the path expands it.
 
 There is also `install.sh`, which does exactly these steps. Run it only from a source you trust:
 its command executes what it downloads without checking the script itself, so when you can, use

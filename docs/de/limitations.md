@@ -109,13 +109,13 @@ aus [der Ein-Kern-Messung](../measurements.md#сколько-запросов-в
 | 12 | 108 400 |
 
 Die Obergrenze ist ehrlich. Die Kapazität des Generators wächst mit den Kernen: 12 Kerne halten
-108 400 bei ~80 % ihrer CPU-Quote, bei 135 550 ist er bereits CPU-bound (~97 % der Quote,
+108 400 bei ~80 % ihrer CPU-Quota, bei 135 550 ist er bereits CPU-bound (~97 % der Quota,
 Drosselung ~11 %) und bricht ein — der Generator sättigt sich zwischen 108 400 und 135 550.
 8 Kerne sind bei 108 400 nur in 1/3 der Läufe gültig (CPU-Grenze), daher halten sie 86 750.
 Oberhalb des gehaltenen Tempos degradiert der Lauf nicht sanft, sondern bricht ein
 (`generator_late`, `in_flight_cap`, Exit-Code 2). Die frühe Wand bei 108 400 mit einem 4-Kern-Stand
 war vom Stand verursacht, nicht vom Generator: Mit 8 Kernen liefert der Stand 108 400 vollständig
-(3/3 `complete`, 0 failed), der Generator liegt dabei bei ~80 % der Quote (958–977 % von 1200 %).
+(3/3 `complete`, 0 failed), der Generator liegt dabei bei ~80 % der Quota (958–977 % von 1200 %).
 Der 8-Kern-Stand sättigt sich bei etwa 108 400 (~82 % CPU, Schwankungen von Sekunde zu Sekunde);
 die VM mit 24 CPU platziert den 12-Kern-Generator und einen deutlich größeren Stand nicht ohne
 Konkurrenz — die Kapazität des Generators über 135 550 wurde mit diesem Lauf nicht gemessen.
