@@ -9,6 +9,7 @@ import (
 	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
+// Ground: contract — recovery against a known baseline needs a comparable p99.
 func TestAuditB2_NoResponsesDoNotProveRecovery(t *testing.T) {
 	withBaseline := &search{baseline: 20 * time.Millisecond}
 	if withBaseline.recovery(engine.Report{}) != recoveryUndecided {
@@ -22,6 +23,7 @@ func TestAuditB2_NoResponsesDoNotProveRecovery(t *testing.T) {
 	}
 }
 
+// Ground: contract — inconclusive probes preserve the observed break and skip the repeat.
 func TestAuditB2_SearchLeavesRecoveryUndeterminedWithoutLatency(t *testing.T) {
 	broken := false
 	target := func(rps int) engine.Report {
@@ -64,6 +66,7 @@ func TestAuditB2_SearchLeavesRecoveryUndeterminedWithoutLatency(t *testing.T) {
 	}
 }
 
+// Ground: contract — a later probe with comparable latency can establish recovery.
 func TestSearch_AnEmptyProbeCanBeFollowedByRecovery(t *testing.T) {
 	broken := false
 	var asked []int
@@ -90,5 +93,44 @@ func TestSearch_AnEmptyProbeCanBeFollowedByRecovery(t *testing.T) {
 	}
 	if len(result.Notes) != 0 || result.Cause != CauseErrors {
 		t.Errorf("cause %v, notes %q; want the original error break and no recovery warning", result.Cause, result.Notes)
+	}
+}
+
+// Ground: contract — undersent probes provide no evidence about target recovery.
+func TestSearch_UndersentProbesLeaveRecoveryUndetermined(t *testing.T) {
+	empty := engine.Report{Scheduled: 1000, Sent: 1000}
+	limited := engine.Report{Scheduled: 1000, Sent: 900}
+	for _, tc := range []struct {
+		name    string
+		empty   engine.Report
+		limited engine.Report
+	}{
+		{"single method", empty, limited},
+		{"scenario", scReport(1000, scRow(1, 1000, 0, 0)), scReport(1000, scRow(1, 900, 0, 20*scUnit))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var asked []int
+			s := search{
+				plan: plan, first: plan.From, baseline: 20 * time.Millisecond,
+				rowBase: map[int]time.Duration{1: 20 * time.Millisecond},
+				run: fake(func(int) engine.Report {
+					if len(asked) == 1 {
+						return tc.limited
+					}
+					return tc.empty
+				}, &asked),
+			}
+
+			got, err := s.probe(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if first := s.res.Steps[0]; first.Cause != CauseGenerator || first.Broken {
+				t.Fatalf("first probe = %+v, want the generator limit", first)
+			}
+			if got != recoveryUndecided {
+				t.Errorf("recovery verdict = %v, want undetermined", got)
+			}
+		})
 	}
 }

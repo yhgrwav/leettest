@@ -409,7 +409,7 @@ func (s *search) loop(ctx context.Context, rates []int) (Result, error) {
 			if verdict != recoveryConfirmed {
 				s.broke(step, BrokeBetween)
 				if verdict == recoveryUndecided {
-					s.res.Notes = append(s.res.Notes, fmt.Sprintf("%d: recovery could not be determined: none of %d probes measured a comparable p99", rps, MaxProbes))
+					s.res.Notes = append(s.res.Notes, fmt.Sprintf("%d: recovery could not be determined: no comparable p99 from valid probes (attempted %d)", rps, MaxProbes))
 				} else {
 					s.res.Notes = append(s.res.Notes, fmt.Sprintf("%d: broke and did not recover within %d probes of %v at %s",
 						rps, MaxProbes, ProbeHold(s.first), s.rate(s.first)))
@@ -679,7 +679,7 @@ func (s *search) probe(ctx context.Context) (recoveryVerdict, error) {
 		if step.Recovered {
 			return recoveryConfirmed, nil
 		}
-		if !step.RecoveryUndecided {
+		if step.Broken || (step.Why == "" && !step.RecoveryUndecided) {
 			verdict = recoveryFailed
 		}
 	}
