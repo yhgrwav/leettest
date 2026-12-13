@@ -721,6 +721,16 @@ func connectAndCheckMethods(ctx context.Context, stderr io.Writer, sender *grpcs
 			return nil, nil, nil, dataErr
 		}
 	}
+	// The engine now owns the encoded dataset bodies and their report metadata.
+	// The config is still needed for the report, so release the source records.
+	for i := range cfg.Load.Calls {
+		call := &cfg.Load.Calls[i]
+		call.Records = nil
+		for k := range call.Steps {
+			call.Steps[k].Records = nil
+		}
+	}
+
 	for _, m := range unchecked {
 		fmt.Fprintf(stderr, "%s: %v; the method was not checked before the run and sends an "+
 			"empty message\n", m.Method, m.Err)
