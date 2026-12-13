@@ -27,7 +27,13 @@ import (
 	"github.com/yhgrwav/leettest/pkg/share"
 )
 
-var ErrPlan = errors.New("breaking-point plan")
+var (
+	ErrPlan = errors.New("breaking-point plan")
+	// ErrTooManyRates indicates that the plan exceeds the search step limit.
+	ErrTooManyRates = errors.New("too many search rates")
+)
+
+const maxRates = 10_000
 
 // Row names a row of a scenario: its step from 1, the head being step 1, and
 // the key of its report row.
@@ -93,8 +99,8 @@ func (p Plan) Rates() ([]int, error) {
 		return nil, fmt.Errorf("%w: to %d is below from %d", ErrPlan, p.To, p.From)
 	case p.Factor != 0 && p.Step != 0:
 		return nil, fmt.Errorf("%w: factor and step both set; set one", ErrPlan)
-	case p.Factor != 0 && p.Factor <= 1:
-		return nil, fmt.Errorf("%w: factor %v, want over 1", ErrPlan, p.Factor)
+	case math.IsNaN(p.Factor) || math.IsInf(p.Factor, 0) || (p.Factor != 0 && p.Factor <= 1):
+		return nil, fmt.Errorf("%w: factor %v, want finite and over 1", ErrPlan, p.Factor)
 	case p.Step < 0:
 		return nil, fmt.Errorf("%w: step %d, want over 0", ErrPlan, p.Step)
 	case p.Hold <= 0:
@@ -108,17 +114,33 @@ func (p Plan) Rates() ([]int, error) {
 		factor = 1.25
 	}
 	rates := []int{p.From}
-	for {
-		prev := rates[len(rates)-1]
-		next := prev + p.Step
-		if p.Step == 0 {
-			next = max(prev+1, int(math.Round(float64(prev)*factor)))
+	for prev := p.From; prev < p.To; {
+		var next int
+		if p.Step > 0 {
+			if p.Step > p.To-prev {
+				break
+			}
+			next = prev + p.Step
+		} else {
+			rounded := math.Round(float64(prev) * factor)
+			// Compare with the exclusive limit: MaxInt can round up as a float.
+			if rounded >= float64(uint64(math.MaxInt)+1) {
+				break
+			}
+			next = max(prev+1, int(rounded))
+			if next > p.To {
+				break
+			}
 		}
-		if next > p.To || next <= prev {
-			return rates, nil
+		if len(rates) == maxRates {
+			return nil, fmt.Errorf("%w: %w (at most %d)", ErrPlan, ErrTooManyRates, maxRates)
 		}
+
 		rates = append(rates, next)
+		prev = next
 	}
+
+	return rates, nil
 }
 
 // RunStep runs one step: rps for hold, the first settle of it out of the
