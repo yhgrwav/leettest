@@ -15,156 +15,123 @@
 package main
 
 import (
+	"bytes"
 	"errors"
-	"fmt"
-	"math"
-	"os"
-	"runtime"
+	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/yhgrwav/leettest/internal/cli"
+	"github.com/yhgrwav/leettest/pkg/engine"
+	"github.com/yhgrwav/leettest/pkg/metrics"
 )
 
-// burn starts n goroutines that spin until the returned stop is called, and
-// waits in stop for all of them: beside a single P they take it from the
-// generator. stop may be called twice.
-func burn(n int) (stop func()) {
-	var (
-		quit atomic.Bool
-		wg   sync.WaitGroup
-		once sync.Once
+// Ground: contract — a low GOMAXPROCS setting alone does not invalidate a run.
+// When the generator decides the p99, the exit code and both output formats
+// must agree about the run and say whether CPU use or the schedule limited it.
+func TestRunReport_GeneratorLate(t *testing.T) {
+	const (
+		attribution    = "decided the p99 tail"
+		scheduleAdvice = "set GOMAXPROCS to 2 or more"
+		cpuAdvice      = "raise GOMAXPROCS"
 	)
-	for range n {
-		wg.Go(func() {
-			for !quit.Load() {
+
+	for _, tc := range []struct {
+		name    string
+		late    bool
+		cpuBusy bool
+		limit   string
+		detail  string
+		advice  string
+	}{
+		{name: "late with CPU available", late: true, limit: "schedule", detail: "GOMAXPROCS below 2", advice: scheduleAdvice},
+		{name: "late with CPU busy", late: true, cpuBusy: true, limit: "gomaxprocs", detail: "GOMAXPROCS 1 of 8 CPUs", advice: cpuAdvice},
+		{name: "on time"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := generatorReport(tc.late, tc.cpuBusy)
+			result := runResult(run, nil)
+			wantExit, wantOutcome := 0, "complete"
+			var wantReasons []any
+			var wantErr error
+			var wantLimit any
+			if tc.late {
+				wantExit, wantOutcome = 2, "invalid"
+				wantReasons = []any{"generator_late"}
+				wantErr, wantLimit = ErrInvalidRun, tc.limit
+			}
+			if !errors.Is(result, wantErr) || exitCode(result) != wantExit {
+				t.Errorf("run error %v (exit code %d), want %v (exit code %d)", result, exitCode(result), wantErr, wantExit)
+			}
+
+			out := decodeOnly(t, writeGeneratorReport(t, "json", run, result))
+			if got := out["outcome"]; got != wantOutcome {
+				t.Errorf("outcome = %v, want %q", got, wantOutcome)
+			}
+			if got, ok := out["invalid_reasons"].([]any); !ok || !slices.Equal(got, wantReasons) {
+				t.Errorf("invalid_reasons = %v, want %v", out["invalid_reasons"], wantReasons)
+			}
+			if got, ok := out["generator_limit"]; !ok || got != wantLimit {
+				t.Errorf("generator_limit = %v (present %t), want %v", got, ok, wantLimit)
+			}
+			passport, _ := out["passport"].(map[string]any)
+			if got := passport["gomaxprocs"]; got != float64(1) {
+				t.Errorf("passport.gomaxprocs = %v, want 1", got)
+			}
+
+			report := writeGeneratorReport(t, "text", run, result)
+			if strings.Contains(report, attribution) != tc.late {
+				t.Errorf("generator p99 attribution should be present: %t\n%s", tc.late, report)
+			}
+			if tc.late && !strings.Contains(report, tc.detail) {
+				t.Errorf("want generator limit detail %q in:\n%s", tc.detail, report)
+			}
+			if strings.Contains(report, scheduleAdvice) != (tc.advice == scheduleAdvice) ||
+				strings.Contains(report, cpuAdvice) != (tc.advice == cpuAdvice) {
+				t.Errorf("want generator advice %q in:\n%s", tc.advice, report)
 			}
 		})
 	}
-
-	return func() {
-		once.Do(func() {
-			quit.Store(true)
-			wg.Wait()
-		})
-	}
 }
 
-// starvedRun is a real run on the fake target at 4000 rps for 3s with one P
-// shared with four spinning goroutines: the generator wakes up late, 100 ms
-// and more, whatever the machine. The 1s timeout keeps the late calls from
-// being cut off at the deadline, where they would read as the target's. Linux
-// only: the other systems name another limit (the schedule line) or none.
-func starvedRun(t *testing.T, args ...string) result {
+func generatorReport(late, cpuBusy bool) cli.RunReport {
+	quantile := func(d time.Duration) metrics.Quantile {
+		return metrics.Quantile{Value: d, Exact: true, Defined: true}
+	}
+	run := cli.RunReport{
+		Report: engine.Report{
+			Duration: 10 * time.Second, Planned: 10 * time.Second, Sent: 1000,
+			Methods: []engine.MethodReport{{
+				Method: "/shop.v1.Catalog/Get", Sent: 1000, Latencies: 1000,
+				P99: quantile(5 * time.Millisecond), P99WithoutClientWaits: quantile(5 * time.Millisecond),
+			}},
+			ScheduleNotExact: []string{engine.ScheduleGOMAXPROCS},
+		},
+		Passport:     &cli.Passport{OS: "linux", Arch: "amd64", NumCPU: 8, GOMAXPROCS: 1},
+		GeneratorCPU: &cli.GeneratorCPU{AvailableCores: 1, Counted: 10},
+	}
+	if late {
+		run.Methods[0].P99 = quantile(50 * time.Millisecond)
+		run.GeneratorCauseCalls, run.GeneratorTailCalls = 40, 12
+		run.StartLagP99, run.StartLagMax = quantile(12*time.Millisecond), 30*time.Millisecond
+	}
+	if cpuBusy {
+		first := 2
+		run.GeneratorCPU.BusySeconds = 3
+		run.GeneratorCPU.FirstBusy = &first
+	}
+
+	return run
+}
+
+func writeGeneratorReport(t *testing.T, format string, run cli.RunReport, result error) string {
 	t.Helper()
 
-	if runtime.GOOS != "linux" {
-		t.Skip("the limit names of a starved generator are those of Linux: cgroup quota, GOMAXPROCS and the CPU readings")
+	var stdout bytes.Buffer
+	if err := writeReport(&stdout, &cli.Stopper{}, "test", "fake", format, "", run, result); err != nil {
+		t.Fatalf("write %s report: %v", format, err)
 	}
 
-	path := writeConfigWith(t, closedPort(t), checkMethod, plaintext, "      timeout: 1s\n")
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read config: %v", err)
-	}
-	longer := strings.Replace(strings.Replace(string(raw), "duration: 300ms", "duration: 3s", 1), "rps: 50", "rps: 4000", 1)
-	if longer == string(raw) {
-		t.Fatal("the config has no 300ms duration to stretch")
-	}
-	if err := os.WriteFile(path, []byte(longer), 0o600); err != nil {
-		t.Fatalf("write config: %v", err)
-	}
-
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
-	stop := burn(4)
-	defer stop()
-
-	res := runCLI(t.Context(), t, 60*time.Second,
-		append([]string{"-fake", "-fake-delay", "1ms", "-fake-jitter", "0", "-c", path}, args...)...)
-	stop()
-
-	return res
-}
-
-// starvedLimit is the limit the generator names for GOMAXPROCS 1 with its CPU
-// saturated, from the CPUs and the cgroup quota of this host: GOMAXPROCS is
-// the limit while more than one P could run (under a quota of 2, or none, on a
-// machine of several CPUs); a quota of one CPU is the limit when it is below
-// the CPUs of the machine; on a one-CPU machine nothing is below, the CPU is.
-func starvedLimit() string {
-	reach := runtime.NumCPU()
-	quota := cli.HostCPUQuota()
-	if quota != nil {
-		reach = min(reach, int(math.Ceil(*quota)))
-	}
-
-	switch {
-	case reach > 1:
-		return "gomaxprocs"
-	case quota != nil && *quota < float64(runtime.NumCPU()):
-		return "cpu_quota"
-	default:
-		return "cpu"
-	}
-}
-
-// starvedLine is a phrase of the verdict's last line, the one that says which
-// limit it is.
-func starvedLine(limit string) string {
-	switch limit {
-	case "gomaxprocs":
-		return fmt.Sprintf("The generator ran on GOMAXPROCS 1 of %d CPUs", runtime.NumCPU())
-	case "cpu_quota":
-		return "The generator used 90% or more of its CPU quota"
-	default:
-		return "The generator used 90% or more of the"
-	}
-}
-
-// The whole path from the config to the exit code: a generator that cannot
-// keep its schedule ends the run invalid (exit 2, generator_late) and the JSON
-// names the limit it hit.
-func TestRun_AStarvedGeneratorEndsInvalidAndNamesItsLimitInJSON(t *testing.T) {
-	res := starvedRun(t, "-output", "json")
-
-	if !errors.Is(res.err, ErrInvalidRun) || exitCode(res.err) != 2 {
-		t.Errorf("run error %v (exit code %d), want an invalid run, exit code 2\n%s", res.err, exitCode(res.err), res.stderr)
-	}
-
-	out := decodeOnly(t, res.stdout)
-	if got := out["outcome"]; got != "invalid" {
-		t.Errorf("outcome = %v, want invalid", got)
-	}
-	if got := fmt.Sprint(out["invalid_reasons"]); got != "[generator_late]" {
-		t.Errorf("invalid_reasons = %s, want [generator_late]", got)
-	}
-	passport, _ := out["passport"].(map[string]any)
-	if got, _ := passport["gomaxprocs"].(float64); got != 1 {
-		t.Errorf("passport.gomaxprocs = %v, want the 1 the test set", passport["gomaxprocs"])
-	}
-	if got, want := out["generator_limit"], starvedLimit(); got != want {
-		t.Errorf("generator_limit = %v, want %q", got, want)
-	}
-}
-
-// The same run in the text report: the verdict says the generator decided the
-// tail and its last line says the limit.
-func TestRun_AStarvedGeneratorNamesItsLimitInTheText(t *testing.T) {
-	res := starvedRun(t)
-
-	if !errors.Is(res.err, ErrInvalidRun) || exitCode(res.err) != 2 {
-		t.Errorf("run error %v (exit code %d), want an invalid run, exit code 2\n%s", res.err, exitCode(res.err), res.stderr)
-	}
-
-	const heading = "invalid run: the generator fell behind its schedule and decided the p99 tail of"
-	if !strings.Contains(res.stdout, heading) {
-		t.Errorf("the report has no %q:\n%s", heading, res.stdout)
-	}
-	want := starvedLine(starvedLimit())
-	if !strings.Contains(res.stdout, want) {
-		t.Errorf("the report has no limit line starting %q:\n%s", want, res.stdout)
-	}
+	return stdout.String()
 }
