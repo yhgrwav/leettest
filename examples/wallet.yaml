@@ -1,0 +1,40 @@
+name: wallet
+labels:
+  env: local
+
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+  connections: 2
+  metadata:
+    x-request-source: leettest
+  max_response_size: 1MiB
+
+load:
+  ramp: 5s
+  warmup: 2s
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      data:
+        wallet_id: w-42
+      rps: 180
+      duration: 20s
+      timeout: 500ms
+      pass:
+        p95: 80ms
+        p99: 150ms
+        errors: 1%
+
+    - method: wallet.v1.WalletService/Transfer
+      data:
+        from: w-42
+        to: w-77
+        amount: 100
+      rps: 20
+      duration: 20s
+      timeout: 1s
+      pass:
+        p99: 250ms
+        errors: 0.5%
