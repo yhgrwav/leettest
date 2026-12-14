@@ -24,7 +24,7 @@ LeetTest 是面向 gRPC 的工具。它要回答的主要问题是：负载多�
 | 无需自己写代码即可描述负载 | 🟢 标志、JSON、TOML [2] | 🔴 JavaScript [10] | 🟢 `.jmx` 计划 [28] | 🟢 YAML |
 | 加压到目标 RPS，然后保持平稳负载 | 🟢 [7] | 🟢 [16] | 🟡 实验性 [23] | 🟢 |
 | 用于 CI 的阈值和退出码 | 🔴 [8] | 🟢 [17] | 🔴 [20][26] | 🟢 |
-| 响应字段进入下一个请求 | 🔴 [9] | 🟡 脚本 [18] | 🟢 后置处理器 [27] | 🔴 [roadmap](roadmap.md#之后) |
+| 响应字段进入下一个请求 | 🔴 [9] | 🟡 脚本 [18] | 🟢 后置处理器 [27] | 🟢 [场景](chaining.md) |
 | 寻找目标崩溃时的负载 | 🔴 [8] | 🟡 脚本 [19] | 🔴 [20] | 🟢 分阶梯 |
 
 **如何测量**
@@ -71,9 +71,7 @@ go run ./test/compare-perf -runs 3 -duration 20s
 命令结束时会打印表格，并保存到 `test/compare-perf/out/summary.md`；完整运行最长需要三小时。
 `-plan` 只打印全部设置和命令，不运行任何东西。
 
-表中只有 LeetTest 是 🟢 的：open model 作为唯一的模型、计入生成器延迟、寻找失效点。LeetTest 为 🔴
-的是调用串联（响应字段进入下一个请求）：k6 和 JMeter 有，LeetTest 暂时没有，顺序见
-[roadmap](roadmap.md)。加压到目标 RPS（`load.ramp`）、用于 CI 的阈值（`pass`）和无 reflection 运行
+表中只有 LeetTest 是 🟢 的：open model 作为唯一的模型、计入生成器延迟、寻找失效点。加压到目标 RPS（`load.ramp`）、用于 CI 的阈值（`pass`）和无 reflection 运行
 （`.proto`、protoset）LeetTest 已经有了。
 
 ## 一次运行中的多个方法

@@ -251,6 +251,16 @@ func BenchmarkStageOffset(b *testing.B) {
 		}
 		benchSink = sum
 	})
+	b.Run("descending", func(b *testing.B) {
+		b.ReportAllocs()
+		s := Stage{StartRPS: 800, TargetRPS: 0, Duration: time.Hour}
+		var sum time.Duration
+		for n := range b.N {
+			at, _ := s.offset(n & (ticks - 1))
+			sum += at
+		}
+		benchSink = sum
+	})
 }
 
 // Ground: boundary — the intermediate nanosecond product can exceed int64
@@ -280,5 +290,68 @@ func TestStage_RampOffsetDurationLimit(t *testing.T) {
 	stage := Stage{StartRPS: 1, TargetRPS: 1_000_000_000, Duration: 1<<63 - 1}
 	if got, ok := stage.offset(int(index)); !ok || got != stage.Duration-1 {
 		t.Fatalf("offset = (%s, %t), want (%s, true)", got, ok, stage.Duration-1)
+	}
+}
+
+// Ground: boundary — the last tick of a ramp to zero can be far from the
+// stage end even when floating point rounds the remaining area to zero.
+func TestStage_DescendingRampTail(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		duration time.Duration
+		index    int
+		gap      time.Duration
+	}{
+		{"one tick of area left", 200_000_000_000_000_000, 99_999_999, 20_000_000_000_000},
+		{"fraction of a tick of area left", 4_000_000_004_000_000_001, 2_000_000_002, 2_000_000_001},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stage := Stage{StartRPS: 1, TargetRPS: 0, Duration: tc.duration}
+			// For a 1 RPS ramp to zero, gap² = 2·D(ns)·1e9·remaining ticks.
+			// The remaining areas are 1 and 1/(2·1e9) ticks, giving exact gaps.
+			want := stage.Duration - tc.gap
+			got, ok := stage.offset(tc.index)
+			if !ok || (got-want).Abs() > time.Microsecond {
+				t.Errorf("offset(%d) = (%s, %t), want (%s ± 1µs, true)", tc.index, got, ok, want)
+			}
+			if got, ok := stage.offset(tc.index + 1); ok {
+				t.Errorf("offset(%d) = %s, want no tick", tc.index+1, got)
+			}
+		})
+	}
+}
+
+// Ground: boundary — high-rate ramps can require 128 bits for the total
+// area, the remaining area, or both.
+func TestStage_DescendingRampWideArea(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		duration  time.Duration
+		index     int64
+		want      time.Duration
+		tolerance time.Duration
+		last      bool
+	}{
+		// The last tick leaves 0.5 ticks of area, so its gap is sqrt(D(ns)).
+		{"wide total", 365*24*time.Hour + 5, 15_768_000_000_000_002, 365*24*time.Hour + 5 - 177_583_783, 8, true},
+		// At t = 16s, the area is 1e9·(t - t²/(2D)) = 14e9 ticks.
+		// The scaled remaining area is 36e18.
+		{"wide remainder", 64 * time.Second, 14_000_000_000, 16 * time.Second, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if int64(int(tc.index)) != tc.index {
+				t.Skip("tick index requires 64-bit int")
+			}
+			stage := Stage{StartRPS: 1_000_000_000, TargetRPS: 0, Duration: tc.duration}
+			got, ok := stage.offset(int(tc.index))
+			if !ok || (got-tc.want).Abs() > tc.tolerance {
+				t.Errorf("offset(%d) = (%s, %t), want (%s ± %s, true)", tc.index, got, ok, tc.want, tc.tolerance)
+			}
+			if tc.last {
+				if got, ok := stage.offset(int(tc.index + 1)); ok {
+					t.Errorf("offset(%d) = %s, want no tick", tc.index+1, got)
+				}
+			}
+		})
 	}
 }
