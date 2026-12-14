@@ -1,8 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-ru.svg">
+    <img src="assets/readme/cover-ru.svg" width="100%" alt="LeetTest — нагрузочное тестирование gRPC-сервисов.">
+  </picture>
+</p>
+
 <div align="center">
-
-<h1><img src="assets/logo.png" width="360" alt="LeetTest"></h1>
-
-[Русский](docs/ru/) · [English](docs/en/) · [Deutsch](docs/de/) · [简体中文](docs/zh-CN/)
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
@@ -11,110 +14,122 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16533/badge)](https://www.bestpractices.dev/projects/16533)
 [![Поддержать](https://img.shields.io/badge/поддержать-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
 
+[Русский](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
+
 </div>
 
----
+### Две секунды тишины
 
-# LeetTest
+Тестовый сервис перестал отвечать. LeetTest продолжал отправлять по 200 запросов в секунду.
+К концу двухсекундной паузы ответа ждали **около 400 запросов**.
 
-Нагрузочное тестирование gRPC-сервисов.
+Все 6 000 запросов в итоге прошли без ошибок. Тест всё равно провалился.
 
-<img src="assets/demo.gif" width="100%" alt="Запуск LeetTest в терминале: экран нагрузки, сервис перестаёт отвечать, отчёт показывает запросы без ответа и высокий p99">
+<details>
+<summary>Почему тест провалился</summary>
 
-### Пример
+По условиям теста 99 % запросов должны уложиться в 100 мс.
+В демонстрационном замере p99 без паузы составил **10,6 мс**, а с паузой вырос до **1,71 с**.
 
-Сервис посреди прогона перестаёт отвечать на 2 секунды. Нагрузка — 200 запросов в секунду.
+Если генератор ждёт ответа перед следующим запросом, во время паузы падает и нагрузка.
+[Как это меняет результат](docs/ru/compare-ghz.md)
 
-| | p99 |
-|---|---|
-| ghz, по умолчанию (`-c 50`) | 11.6 ms |
-| ghz, `--async` | 1.71 s |
-| LeetTest | 1.71 s |
+</details>
 
-p99 — задержка, которую превысил 1 запрос из 100. [ghz](https://github.com/bojand/ghz) — другой
-инструмент нагрузки на gRPC: `-c 50` — его 50 воркеров по умолчанию (каждый ждёт ответа перед
-следующим запросом), `--async` — режим, где запросы уходят по расписанию, не дожидаясь ответов.
-Методика замера и другие режимы — [сравнение с ghz](docs/ru/compare-ghz.md).
+<details>
+<summary>Посмотреть запуск в терминале</summary>
 
-### Установка
+<img src="assets/demo.gif" width="100%" alt="Запуск LeetTest в терминале. Сервис перестаёт отвечать, растёт число запросов без ответа, а итоговый отчёт показывает высокий p99.">
 
-**Через ИИ-агента** (Claude Code, Cursor и подобные): вставьте ему это и ответьте на его вопросы
+</details>
 
-```text
-Set up LeetTest for my gRPC service following https://raw.githubusercontent.com/yhgrwav/leettest/main/docs/agent.md
-```
+### Первый запуск
 
-**Вручную**
-
-Linux и macOS — одна команда: скачает последний релиз, сверит SHA-256 архива с `checksums.txt`
-этого релиза, положит бинарь в `~/.local/bin`; если этого каталога нет в `PATH`, напечатает строку
-для профиля shell.
+[Скачайте LeetTest](https://github.com/yhgrwav/leettest/releases/latest) и распакуйте архив.
+В релизах после v0.9.0 конфиги примеров лежат в папке `examples` рядом с программой.
+Откройте распакованную папку в терминале.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
+./leettest -c examples/stand.yaml -fake
 ```
 
-Проверить: `leettest -version`. Windows — архив `.zip` со
-[страницы релизов](https://github.com/yhgrwav/leettest/releases/latest): распакуйте `leettest.exe` в
-каталог из `PATH`. На любой ОС с Go 1.26 или новее:
+В PowerShell запускайте `./leettest.exe`. LeetTest сам имитирует ответы. Через 20 секунд
+появится отчёт о задержках и ошибках.
 
-```sh
-go install github.com/yhgrwav/leettest/cmd/leettest@latest
-export PATH="$PATH:$(go env GOPATH)/bin"
-```
+Для v0.9.0 запустите `make demo` из клона репозитория.
 
-`install.sh` сверяет контрольную сумму, но не проверяет, что файл выпущен workflow'ом релиза.
-Другая версия, другой каталог, установка без скрипта и проверка подписи — в
-[первом прогоне](docs/ru/guide/first-run.md).
+### Свой сценарий
 
-### Запуск
+Укажите адрес сервиса и gRPC-методы, задайте темп запросов и допустимые задержки.
+Для точных замеров запускайте LeetTest на Linux рядом с сервисом.
 
-Сохраните как `leettest.yaml`. Адрес и метод здесь из встроенной цели, под свой сервис подставьте
-свои:
+<details>
+<summary>Пример с двумя методами — проверка баланса и перевод</summary>
+
+За пять секунд нагрузка вырастет до 180 проверок баланса и 20 тестовых переводов в секунду.
 
 ```yaml
-app:
-  target:
-    ip: localhost
-    port: 50051
-  tls: false
+name: wallet                                           # Имя прогона
+labels:                                                # Метки для отчёта
+  env: local                                           # Окружение
 
-load:
-  calls:
-    - method: wallet.v1.WalletService/GetBalance
-      rps: 800
-      duration: 1m
+app:                                                   # Подключение к сервису
+  target:                                              # Адрес сервиса
+    ip: 127.0.0.1                                      # Имя хоста или IP
+    port: 50051                                        # Порт gRPC
+  tls: false                                           # Шифрование соединения
+  connections: 2                                       # Число соединений
+  metadata:                                            # gRPC-заголовки для каждого запроса
+    x-request-source: leettest                         # Пример произвольного заголовка
+  max_response_size: 1MiB                              # Максимальный размер ответа
+
+load:                                                  # Профиль нагрузки
+  ramp: 5s                                             # Время разгона до заданного темпа
+  warmup: 2s                                           # Начальный интервал без замера задержек
+  calls:                                               # Методы, которые нагружаем
+    - method: wallet.v1.WalletService/GetBalance       # gRPC-метод чтения баланса
+      data:                                            # Поля запроса
+        wallet_id: w-42                                # Кошелёк для проверки
+      rps: 180                                         # Запросов в секунду
+      duration: 20s                                    # Время на заданном темпе
+      timeout: 500ms                                   # Сколько ждать ответ
+      pass:                                            # Условия прохождения теста
+        p95: 80ms                                      # Предел задержки для 95 % запросов
+        p99: 150ms                                     # Предел задержки для 99 % запросов
+        errors: 1%                                     # Максимальная доля ошибок
+
+    - method: wallet.v1.WalletService/Transfer         # gRPC-метод тестового перевода
+      data:                                            # Поля запроса
+        from: w-42                                     # Кошелёк отправителя
+        to: w-77                                       # Кошелёк получателя
+        amount: 100                                    # Сумма перевода
+      rps: 20                                          # Запросов в секунду
+      duration: 20s                                    # Время на заданном темпе
+      timeout: 1s                                      # Сколько ждать ответ
+      pass:                                            # Условия прохождения теста
+        p99: 250ms                                     # Предел задержки для 99 % запросов
+        errors: 0.5%                                   # Максимальная доля ошибок
 ```
+
+Запустите готовый конфиг с имитацией ответов.
 
 ```sh
-leettest -c leettest.yaml -fake
+./leettest -c examples/wallet.yaml -fake
 ```
 
-`-fake` — встроенная цель: прогон идёт без вашего сервиса, и на экране сразу видно и нагрузку, и
-отчёт целиком. `q` — остановить. Где запускать и как прочитать отчёт —
-[первый прогон](docs/ru/guide/first-run.md).
+В разделе `Thresholds` видно, уложился ли каждый метод в заданные пределы задержки и доли
+ошибок. Для замера своего сервиса см. [настройку подключения](docs/ru/guide/connection.md).
 
-### Документация
+</details>
 
-| | |
-|---|---|
-| [Первый прогон](docs/ru/guide/first-run.md) | Пошаговая инструкция: установка, конфиг, отчёт |
-| [Подключение](docs/ru/guide/connection.md) | Адрес, TLS, заголовки и токены |
-| [Нагрузка](docs/ru/guide/load.md) | Методы, запросы в секунду, длительность, разгон |
-| [Поиск точки отказа](docs/ru/guide/search.md) | При какой нагрузке сервис перестаёт справляться |
-| [Данные в запросах](docs/ru/guide/data.md) | Разные данные в каждом запросе: файл, шаблоны |
-| [Несколько соединений](docs/ru/guide/connections.md) | Нагрузка на все серверы за балансировщиком |
-| [Схема из `.proto`](docs/ru/guide/proto.md) | Для сервиса без reflection |
-| [Сравнение прогонов](docs/ru/guide/compare.md) | До и после изменения |
-| [Grafana](docs/ru/guide/grafana.md) | Прогон в реальном времени |
-| [Пороги](docs/ru/guide/thresholds.md) | Критерии прохождения прогона, в том числе для CI |
-| [Отчёт](docs/ru/report.md#как-читать-отчёт) | Что значит каждая цифра |
-| [Недостоверный прогон](docs/ru/guide/invalid.md) | Когда отчёт отказывается от цифр и почему |
-| [CI](docs/ru/guide/ci.md) | Коды выхода, JSON |
-| [Справочник](docs/ru/reference.md) | Все поля конфига и флаги |
+### Запуск без интерактивного экрана
 
-### О проекте
+```sh
+./leettest -c examples/wallet.yaml -fake -plain
+```
 
-[Сравнение с ghz, k6, JMeter](docs/ru/why.md#сравнение-с-ghz-k6-и-jmeter) · [План](docs/ru/roadmap.md) ·
-[Платная версия](docs/ru/commercial.md) · [Вопросы и отзывы](docs/ru/feedback.md) ·
-[Участие](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [Поддержать](docs/support.md) · Apache 2.0, [лицензия](LICENSE)
+`-plain` выводит ход теста в stderr и итоговый отчёт в stdout. Добавьте `-output json`
+для машинного разбора. `-yes` пропускает запрос подтверждения при `app.mode: real`.
+[Запуск в CI](docs/ru/guide/ci.md)
+
+[Первый прогон](docs/ru/guide/first-run.md) · [Как читать отчёт](docs/ru/report.md) · [Все параметры](docs/ru/reference.md) · [Поиск предела нагрузки](docs/ru/guide/search.md) · [Документация](docs/ru/)
