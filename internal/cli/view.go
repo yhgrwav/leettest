@@ -30,17 +30,26 @@ import (
 // NewProgram builds the full-screen view of a run. RunLive drives it together
 // with the run.
 // reportOf is called once the run returns, for the report the final screen shows.
+// extraOpts stand where the caller's environment differs from a terminal of
+// its own — a test child that must not share the process's tty.
 func NewProgram(target, service string, eng *engine.Engine, warmup time.Duration, settings *Settings, stopper *Stopper,
-	reportOf func() RunReport,
+	reportOf func() RunReport, extraOpts ...tea.ProgramOption,
 ) *tea.Program {
 	m := newModel(target, eng, warmup, settings, stopper)
 	m.service = service
 	m.reportOf = reportOf
 
-	return tea.NewProgram(m,
+	return tea.NewProgram(m, append([]tea.ProgramOption{
 		tea.WithAltScreen(),
+		// The view belongs on the error stream, not stdout where the report
+		// goes. bubbletea's default is os.Stdout; without this a frame would
+		// corrupt the JSON document of a run that writes one.
 		tea.WithOutput(os.Stderr),
-	)
+		// The CLI's own handler routes SIGINT through the stopper; Bubble Tea's
+		// would end the view with "program was interrupted" on the first one,
+		// taking the report with it. Ctrl+C as a key still arrives in raw mode.
+		tea.WithoutSignalHandler(),
+	}, extraOpts...)...)
 }
 
 // minWidth is the narrowest terminal the frame is laid out for. Below it
