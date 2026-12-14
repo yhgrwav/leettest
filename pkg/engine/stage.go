@@ -37,7 +37,7 @@ type Stage struct {
 // tick i at the least t with a·t + (b-a)·t²/(2D) >= i (the calls sent by t
 // are the area under the rate), written as t = 2i / (a + sqrt(a² +
 // 2i(b-a)/D)) so that a small a does not cancel; the count of ticks is
-// ceil(D·(a+b)/2), decided in whole numbers (rampHasTick), not by where the
+// ceil(D·(a+b)/2), decided in whole numbers, not by where the
 // float lands.
 func (s Stage) offset(i int) (time.Duration, bool) {
 	if s.StartRPS == s.TargetRPS {
@@ -72,7 +72,7 @@ func (s Stage) largeConstantOffset(i uint64) (time.Duration, bool) {
 // Ticks is how many requests the stage places: the count offset walks, told
 // by arithmetic, so a stage of hours costs no more than one of a second. A
 // constant stage places ceil(D·rps / 1s) (tick i is before D iff i·1s < D·rps),
-// a ramp ceil(D·(a+b) / 2s) (rampHasTick), both in 128 bits. A count past
+// a ramp ceil(D·(a+b) / 2s), both in 128 bits. A count past
 // uint64 is math.MaxUint64.
 func (s Stage) Ticks() uint64 {
 	if s.Duration <= 0 || s.StartRPS < 0 || s.TargetRPS < 0 {
@@ -102,7 +102,14 @@ func ceilDiv128(x, y, d uint64) uint64 {
 }
 
 func (s Stage) rampOffset(i int) (time.Duration, bool) {
-	if !s.rampHasTick(i) {
+	if i < 0 || s.Duration <= 0 || s.StartRPS < 0 || s.TargetRPS < 0 {
+		return 0, false
+	}
+	// The tick exists iff i·2·10⁹ < D(ns)·(a+b). Keep both products
+	// for the descending ramp's discriminant.
+	leftHi, leftLo := bits.Mul64(uint64(i), 2*uint64(time.Second))
+	rightHi, rightLo := bits.Mul64(uint64(s.Duration), uint64(s.StartRPS)+uint64(s.TargetRPS))
+	if leftHi > rightHi || (leftHi == rightHi && leftLo >= rightLo) {
 		return 0, false
 	}
 	if i == 0 {
@@ -111,7 +118,18 @@ func (s Stage) rampOffset(i int) (time.Duration, bool) {
 
 	a, b := float64(s.StartRPS), float64(s.TargetRPS)
 	n := float64(i)
-	disc := a*a + 2*n*(b-a)/s.Duration.Seconds()
+	var disc float64
+	if s.StartRPS > s.TargetRPS {
+		// Rewrite a² - 2i(a-b)/D(s) as b² + (a-b)·remaining/D(ns).
+		// Subtract the products before converting to float so a near-zero
+		// remainder is preserved even when the products round to the same float.
+		lo, borrow := bits.Sub64(rightLo, leftLo, 0)
+		hi, _ := bits.Sub64(rightHi, leftHi, borrow)
+		remaining := float64(hi)*0x1p64 + float64(lo)
+		disc = b*b + float64(s.StartRPS-s.TargetRPS)*remaining/float64(s.Duration)
+	} else {
+		disc = a*a + 2*n*(b-a)/s.Duration.Seconds()
+	}
 	if disc < 0 {
 		return 0, false
 	}
@@ -123,18 +141,6 @@ func (s Stage) rampOffset(i int) (time.Duration, bool) {
 	// The count above says this tick is before the end; a float that lands on
 	// the end does not move it out of the stage.
 	return min(time.Duration(at), s.Duration-1), true
-}
-
-// rampHasTick says whether tick i of a ramp exists: i < D·(a+b)/2, that is
-// i·2·10⁹ < D(ns)·(a+b), in 128 bits (D·(a+b) on an hour passes int64).
-func (s Stage) rampHasTick(i int) bool {
-	if i < 0 || s.Duration <= 0 || s.StartRPS < 0 || s.TargetRPS < 0 {
-		return false
-	}
-	leftHi, leftLo := bits.Mul64(uint64(i), 2*uint64(time.Second))
-	rightHi, rightLo := bits.Mul64(uint64(s.Duration), uint64(s.StartRPS)+uint64(s.TargetRPS))
-
-	return leftHi < rightHi || (leftHi == rightHi && leftLo < rightLo)
 }
 
 // rateBounds is the planned rate x into the stage, as the whole numbers just
