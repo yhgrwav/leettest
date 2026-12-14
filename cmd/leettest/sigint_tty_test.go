@@ -267,29 +267,6 @@ func waitStartedStep(t *testing.T, r *ttyRun) {
 	t.Fatalf("the search screen never came up\nstderr:\n%s", err)
 }
 
-// waitShown says whether the live screen painted want within a few seconds of
-// now — for a frame that follows the plan line but not by construction.
-func waitShown(t *testing.T, r *ttyRun, want string) bool {
-	t.Helper()
-
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if r.shown(want) {
-			return true
-		}
-
-		select {
-		case <-r.done:
-			return r.shown(want)
-		default:
-		}
-
-		time.Sleep(25 * time.Millisecond)
-	}
-
-	return r.shown(want)
-}
-
 // err reads stderr as it stands right now, without waiting for run() to end.
 func (r *ttyRun) err() string {
 	data, readErr := os.ReadFile(r.errPath)

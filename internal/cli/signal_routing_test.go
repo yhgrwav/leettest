@@ -207,7 +207,7 @@ func newLiveProgram(t *testing.T) (*engine.Engine, *stopCalls, *Stopper, *tea.Pr
 	// select — so one unread byte parks the reader until the loop's teardown
 	// closes it; without this nudge an early quit would hang that close and the
 	// process with it.
-	if _, werr := inW.Write([]byte("?")); werr != nil {
+	if _, werr := inW.WriteString("?"); werr != nil {
 		t.Fatalf("input pipe write: %v", werr)
 	}
 	time.Sleep(200 * time.Millisecond)
@@ -298,7 +298,7 @@ func startOSSignalChild(t *testing.T, env ...string) *osSignalChild {
 		// protocol — stdout back to the parent, commands from it. fd 2 goes to
 		// the terminal too, where a dying child's panic can be seen.
 		Env:   append(append(os.Environ(), "LEETTEST_SIGNAL_CHILD=1"), env...),
-		Files: []uintptr{uintptr(inR.Fd()), uintptr(w.Fd()), 2},
+		Files: []uintptr{inR.Fd(), w.Fd(), 2},
 		Sys:   &syscall.SysProcAttr{Setpgid: true},
 	}
 
