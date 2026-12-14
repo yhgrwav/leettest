@@ -111,6 +111,11 @@ var runStarting = func(*engine.Engine) {}
 // work; tests use it to press while no stopper exists yet.
 var parsedConfig = func() {}
 
+// viewInputOpts stands where the live views take their input from: nil leaves
+// bubbletea on the process terminal. Tests replace it to hand the views an
+// input of their own, so a run under go test needs no controlling terminal.
+var viewInputOpts = func() []tea.ProgramOption { return nil }
+
 func main() {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -474,7 +479,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	label := cli.ServiceLabel(cfg, flags.configPath)
 
 	if flags.interactive {
-		program := cli.NewProgram(target, label, eng, cli.ExcludedWindow(cfg), settings, s, reportOf)
+		program := cli.NewProgram(target, label, eng, cli.ExcludedWindow(cfg), settings, s, reportOf, viewInputOpts()...)
 		view.Store(program)
 		runErr = cli.RunLive(program, s, start, abort)
 		notice.afterView()

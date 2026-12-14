@@ -36,23 +36,22 @@ import (
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
-// ttyRun hosts one run() with the terminal seam forced open and a real
-// controlling terminal behind it: bubbletea opens /dev/tty for its input, which
-// a test binary without one does not have. stdout and stderr are real pipes
-// read continuously: a live view writes frames without end until the run
-// returns, and a buffer nobody drains would block it. The channels of main()
-// stand where its signal handler stands, so a press is exactly what SIGINT
-// does on a terminal.
+// ttyRun hosts one run() with the terminal seam forced open and an input pipe
+// behind the live view: a go test binary has no controlling terminal, so
+// bubbletea's own /dev/tty would fail to open. stdout and stderr are files the
+// polls below read as they grow: a live view writes frames without end until
+// the run returns. The channels of main() stand where its signal handler
+// stands, so a press is exactly what SIGINT does on a terminal.
 type ttyRun struct {
 	stops    chan struct{}
 	aborts   chan struct{}
 	done     chan error
 	finished chan struct{}
-	tty      *os.File
-	stdin    *os.File
 	outPath  string
 	errPath  string
 	hardEOF  chan struct{}
@@ -95,10 +94,10 @@ func (r *ttyRun) String(which *string) string {
 }
 
 // startTTYRun begins run() with args; the caller waits for the load itself.
-// inStdin is what the view's input sees: "tty" for the running-load tests,
-// where bubbletea must own a terminal's keys alone — a pipe there steals
-// keypresses with the test binary's own reader. "before-load" opens no view at
-// all, so its stdin stays a dead pipe.
+// inStdin is what the view's input sees: "tty" hands the live view a pipe of
+// its own through viewInputOpts, so it never reaches for a controlling
+// terminal the test binary does not have. "before-load" opens no view at all,
+// so its stdin stays a dead pipe.
 func startTTYRun(t *testing.T, inStdin string, args ...string) *ttyRun {
 	t.Helper()
 
@@ -130,28 +129,40 @@ func startTTYRun(t *testing.T, inStdin string, args ...string) *ttyRun {
 	t.Cleanup(func() { _ = outF.Close(); _ = errF.Close() })
 
 	if inStdin == "tty" {
-		// The view's input: run() under a test takes stdin as it is, and when it
-		// is not a terminal bubbletea opens /dev/tty — which a bare go test
-		// without a pty does not have. Under "script" the controlling tty is
-		// shared with the test binary's own readers; these tests press through
-		// the stops channel, never keys, so no injected key races anything here.
-		tty, terr := os.OpenFile("/proc/self/fd/0", os.O_RDWR, 0)
-		if terr != nil {
-			t.Skipf("no terminal for the live view: %v", terr)
+		// The view's input is a pipe that never sees EOF while the loop runs:
+		// bubbletea's teardown races an EOF arriving mid-shutdown and panics the
+		// binary ("close of closed channel"), so neither end closes until run()
+		// has returned. These tests press through the stops channel, never keys.
+		inR, inW, ierr := os.Pipe()
+		if ierr != nil {
+			t.Fatalf("input pipe: %v", ierr)
 		}
-		r.tty = tty
-		t.Cleanup(func() { _ = tty.Close() })
 
-		realStdin := os.Stdin
-		os.Stdin = tty
-		t.Cleanup(func() { os.Stdin = realStdin })
+		// One unread byte parks bubbletea's reader until the loop's teardown
+		// cancels it; without the nudge an early quit would hang that close.
+		if _, werr := inW.WriteString("?"); werr != nil {
+			t.Fatalf("input pipe write: %v", werr)
+		}
+
+		realOpts := viewInputOpts
+		viewInputOpts = func() []tea.ProgramOption { return []tea.ProgramOption{tea.WithInput(inR)} }
+		t.Cleanup(func() { viewInputOpts = realOpts })
+		t.Cleanup(func() {
+			// Close only once the loop is down: a timed-out run leaves it alive,
+			// and closing the pipe under it would race its own teardown.
+			select {
+			case <-r.finished:
+			case <-time.After(3 * time.Second):
+			}
+			_ = inW.Close()
+			_ = inR.Close()
+		})
 	} else {
 		inR, inW, ierr := os.Pipe()
 		if ierr != nil {
 			t.Fatalf("pipe: %v", ierr)
 		}
 		_ = inW.Close() // bubbletea reads EOF and keeps its loop off this seam.
-		r.stdin = inR
 		t.Cleanup(func() { _ = inR.Close() })
 
 		realStdin := os.Stdin
