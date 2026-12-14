@@ -107,6 +107,10 @@ func liveView(plain, terminal bool) bool {
 // during the run rather than during the connection.
 var runStarting = func(*engine.Engine) {}
 
+// parsedConfig is called right after the config was read, before any network
+// work; tests use it to press while no stopper exists yet.
+var parsedConfig = func() {}
+
 func main() {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -257,6 +261,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if err != nil {
 		return err
 	}
+	parsedConfig()
 
 	sender, grpcSender, target, files, err := buildSender(cfg, flags)
 	if err != nil {
