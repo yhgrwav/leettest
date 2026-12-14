@@ -26,7 +26,7 @@ gRPC plugin: JMeter itself does not do gRPC [20][21].
 | Load described without code of your own | 🟢 flags, JSON, TOML [2] | 🔴 JavaScript [10] | 🟢 `.jmx` plan [28] | 🟢 YAML |
 | Ramp-up to a target RPS, then steady load | 🟢 [7] | 🟢 [16] | 🟡 experimental [23] | 🟢 |
 | Thresholds and an exit code for CI | 🔴 [8] | 🟢 [17] | 🔴 [20][26] | 🟢 |
-| A response field goes into the next request | 🔴 [9] | 🟡 script [18] | 🟢 post-processors [27] | 🔴 [roadmap](roadmap.md#later) |
+| A response field goes into the next request | 🔴 [9] | 🟡 script [18] | 🟢 post-processors [27] | 🟢 [scenarios](chaining.md) |
 | Finding the load at which the target breaks | 🔴 [8] | 🟡 script [19] | 🔴 [20] | 🟢 steps |
 
 **How it measures**
@@ -79,9 +79,7 @@ At the end it prints the tables and saves them to `test/compare-perf/out/summary
 takes up to three hours. `-plan` prints every setting and command without running anything.
 
 In the table only LeetTest has 🟢 on: the open model as the only model, counting the generator's
-lag, and breakpoint search. Where LeetTest has 🔴 is call chaining (a response field goes into the
-next request): k6 and JMeter have it, LeetTest does not yet; the order is in the
-[roadmap](roadmap.md). Ramp-up to a target RPS (`load.ramp`), CI thresholds (`pass`) and running
+lag, and breakpoint search. Ramp-up to a target RPS (`load.ramp`), CI thresholds (`pass`) and running
 without reflection (`.proto`, protoset) are in LeetTest.
 
 ## Several methods in one run
