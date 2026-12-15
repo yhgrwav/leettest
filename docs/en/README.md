@@ -17,6 +17,7 @@ is in the [roadmap](roadmap.md).
 
 | Question | |
 |---|---|
+| How do I install LeetTest and verify the archive’s SHA-256 checksum? | [Install](guide/first-run.md#install) |
 | How do I make a first run? | [First run](guide/first-run.md) |
 | How do I set the address, TLS, headers and a token? | [Connection](guide/connection.md) |
 | How do I set the methods, the load and the duration? | [Load](guide/load.md) |
