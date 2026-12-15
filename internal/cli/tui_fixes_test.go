@@ -251,6 +251,46 @@ func TestTextColoursMeetTheContrastMinimum(t *testing.T) {
 	}
 }
 
+func TestFaintAndShimmerMeetTheLargeTextMinimum(t *testing.T) {
+	// WCAG 2, success criterion 1.4.3: 3:1 for large text. Shimmer is bold
+	// title text; faint draws separators and dot fills, decorative but still
+	// read against the background.
+	const minimum = 3.0
+
+	for _, palette := range Palettes() {
+		for _, mode := range []Mode{ModeDark, ModeLight} {
+			theme := ThemeFor(palette.Name, mode)
+
+			bg, ok := xterm(theme.Bg)
+			if !ok {
+				t.Fatalf("%s/%s: background %q is not a 256-colour code", palette.Name, mode, theme.Bg)
+			}
+
+			fg, ok := xterm(theme.Faint)
+			if !ok {
+				t.Fatalf("%s/%s Faint: %q is not a 256-colour code", palette.Name, mode, theme.Faint)
+			}
+			if ratio := contrast(fg, bg); ratio < minimum {
+				t.Errorf("%s/%s Faint %s on %s: %.2f:1, want at least %.1f:1",
+					palette.Name, mode, theme.Faint, theme.Bg, ratio, minimum)
+			}
+
+			for i, c := range theme.Shimmer {
+				fg, ok := xterm(c)
+				if !ok {
+					t.Errorf("%s/%s Shimmer[%d]: %q is not a 256-colour code", palette.Name, mode, i, c)
+
+					continue
+				}
+				if ratio := contrast(fg, bg); ratio < minimum {
+					t.Errorf("%s/%s Shimmer[%d] %s on %s: %.2f:1, want at least %.1f:1",
+						palette.Name, mode, i, c, theme.Bg, ratio, minimum)
+				}
+			}
+		}
+	}
+}
+
 // --- latency rows -------------------------------------------------------
 
 func exact(ms int) metrics.Quantile {
