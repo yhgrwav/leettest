@@ -1,10 +1,3 @@
-<p align="center">
-  <picture>
-    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-de.svg">
-    <img src="assets/readme/cover-de.svg" width="100%" alt="LeetTest — Lasttests für gRPC-Dienste.">
-  </picture>
-</p>
-
 <div align="center">
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
@@ -18,126 +11,101 @@
 
 </div>
 
-### Zwei Sekunden ohne Antwort
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-de.svg">
+    <img src="assets/readme/cover-de.svg" width="100%" alt="LeetTest — Lasttests für gRPC-Dienste.">
+  </picture>
+</p>
 
-Der Testdienst antwortete nicht mehr. LeetTest schickte weiterhin 200 Anfragen pro Sekunde.
-Am Ende der zweisekündigen Pause warteten **rund 400 Anfragen** auf eine Antwort.
+LeetTest ist ein Werkzeug für Lasttests von gRPC-Diensten.
 
-Alle 6.000 Anfragen liefen ohne Fehler durch. Trotzdem war der Test fehlgeschlagen: Bei einem
-Grenzwert von p99 ≤ 100 ms stieg die Antwortzeit für 99 % der Anfragen in diesem Beispiel von
-**10,6 ms** auf **1,71 s**.
+## Installation
 
-<details>
-<summary>Wie der Vergleich zustande kommt</summary>
-
-Ein Generator, der auf jede Antwort wartet, bevor er die nächste Anfrage sendet, reduziert während
-einer Pause auch die Last. [So vergleichen Sie die Ergebnisse](docs/de/compare-ghz.md).
-
-</details>
-
-<details>
-<summary>Ein Lauf im Terminal</summary>
-
-<img src="assets/demo.gif" width="100%" alt="LeetTest im Terminal: Lastanzeige, der Dienst antwortet nicht mehr, der Bericht zeigt unbeantwortete Anfragen und ein hohes p99">
-
-</details>
-
-### Schnellstart
-
-Laden Sie [LeetTest herunter](https://github.com/yhgrwav/leettest/releases/latest) und entpacken Sie
-das Archiv. In Versionen nach v0.9.0 liegen die Beispielkonfigurationen im Ordner
-`examples` neben dem Programm. Öffnen Sie den entpackten Ordner im Terminal. LeetTest simuliert die Antworten selbst:
+**Linux und macOS**
 
 ```sh
-./leettest -c examples/stand.yaml -fake
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
 ```
 
-In PowerShell starten Sie `./leettest.exe`. Der Bericht erscheint nach dem Lauf.
+**Windows mit installiertem Go**
 
-Für v0.9.0 starten Sie `make demo` in einem Klon des Repositorys.
+```powershell
+$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v0.9.0
+```
 
-### Eigenes Szenario
+Die Binärdatei erscheint im aktuellen Ordner. Prüfen Sie die Installation mit `./leettest -version`.
 
-Geben Sie die Adresse des Dienstes und die gRPC-Methode an. Legen Sie außerdem die Anfragen pro
-Sekunde und die zulässigen Antwortzeiten fest. Für genaue Messungen starten Sie LeetTest unter Linux
-neben dem Dienst.
+## Ausprobieren
 
-<details>
-<summary>Beispiel mit zwei Methoden: Kontostand prüfen und Geld überweisen</summary>
+Laden Sie die Beispielkonfiguration herunter und starten Sie den Test mit dem integrierten Stub.
 
-Die Konfiguration startet mit 180 Kontostandsprüfungen und 20 Testüberweisungen pro Sekunde. Nach
-einem Lastanstieg von fünf Sekunden läuft die Last 20 Sekunden lang. Die ersten zwei Sekunden dienen
-dem Aufwärmen.
+```sh
+curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
+./leettest -c stand.yaml -fake
+```
+
+Unter Windows verwenden Sie `curl.exe` und `./leettest.exe`. Nach 20 Sekunden gibt LeetTest
+einen Bericht zu Latenzen und Fehlern aus.
+
+<img src="assets/demo.gif" width="100%" alt="LeetTest während eines Laufs im Terminal und der Ergebnisbericht.">
+
+## Test konfigurieren
+
+Diese Konfiguration prüft den Kontostand und führt gleichzeitig Überweisungen aus. Speichern Sie
+sie als `leettest.yaml`. Geben Sie die Adresse des Testdienstes, seine Methoden und Anfragefelder an.
 
 ```yaml
-name: wallet # Name des Tests
-labels: # Zusätzliche Angaben zum Lauf
-  env: local # Umgebung
+name: wallet-load                                # Name des Laufs im Bericht
+labels:                                          # Kennzeichnungen zum Vergleichen von Berichten
+  env: staging                                   # Umgebung
 
-app: # Einstellungen für die Verbindung zum Dienst
-  target: # Adresse des Dienstes
-    ip: 127.0.0.1 # IP-Adresse
-    port: 50051 # Port
-  tls: false # TLS verwenden
-  connections: 2 # Anzahl paralleler Verbindungen
-  metadata: # Zusätzliche gRPC-Metadaten
-    x-request-source: leettest # Metadatenfeld und Wert
-  max_response_size: 1MiB # Maximale Größe einer Antwort
+app:                                             # Verbindung
+  target:                                        # Adresse des gRPC-Dienstes
+    ip: 127.0.0.1                                # Hostname oder IP-Adresse
+    port: 50051                                  # Port
+  tls: false                                     # Kein TLS auf dem lokalen Stand
+  connections: 2                                 # Anzahl der gRPC-Verbindungen
+  metadata:                                      # Header für jeden Aufruf
+    x-request-source: leettest                   # Kennzeichnung des Testverkehrs
 
-load: # Einstellungen für die Last
-  ramp: 5s # Dauer des Lastanstiegs
-  warmup: 2s # Aufwärmzeit
-  calls: # Zu sendende Methoden
-    - method: wallet.v1.WalletService/GetBalance # gRPC-Methode
-      data: # Anfrageparameter
-        wallet_id: w-42 # Wallet-ID
-      rps: 180 # Anfragen pro Sekunde
-      duration: 20s # Dauer der Last
-      timeout: 500ms # Maximale Wartezeit auf eine Antwort
-      pass: # Grenzwerte für einen erfolgreichen Test
-        p95: 80ms # Höchstens 95 % der Antworten innerhalb dieser Zeit
-        p99: 150ms # Höchstens 99 % der Antworten innerhalb dieser Zeit
-        errors: 1% # Höchstens dieser Anteil an Fehlern
+load:                                            # Lastplan
+  ramp: 10s                                      # Hochfahren bis zur vorgegebenen Rate
+  warmup: 5s                                     # Die ersten 5 s bei der vorgegebenen Rate werden nicht gemessen
+  stop_on_errors: 5%                             # Stoppen, wenn eine Methode in 5 s mehr als 5 % Fehler hat
+  calls:                                         # Beide Methoden laufen gleichzeitig
+    - method: wallet.v1.WalletService/GetBalance # Kontostand prüfen
+      data: {wallet_id: w-42}                    # Wallet für die Kontostandsabfrage
+      rps: 180                                   # Anfragen pro Sekunde
+      duration: 1m                               # Zeit bei der vorgegebenen Rate, einschließlich Aufwärmphase
+      timeout: 500ms                             # Wartezeit auf die Antwort
+      pass:                                      # Bestehenskriterien
+        p99: 150ms                               # Latenzgrenze für 99 % der Anfragen
+        errors: 1%                               # Zulässiger Fehleranteil
 
-    - method: wallet.v1.WalletService/Transfer # gRPC-Methode
-      data: # Anfrageparameter
-        from: w-42 # Absender-Wallet
-        to: w-77 # Empfänger-Wallet
-        amount: 100 # Überweisungsbetrag
-      rps: 20 # Anfragen pro Sekunde
-      duration: 20s # Dauer der Last
-      timeout: 1s # Maximale Wartezeit auf eine Antwort
-      pass: # Grenzwerte für einen erfolgreichen Test
-        p99: 250ms # Höchstens 99 % der Antworten innerhalb dieser Zeit
-        errors: 0.5% # Höchstens dieser Anteil an Fehlern
+    - method: wallet.v1.WalletService/Transfer   # Überweisung
+      data:                                      # Anfrageinhalt
+        from: w-42                               # Absender-Wallet
+        to: w-77                                 # Empfänger-Wallet
+        amount: 100                              # Überweisungsbetrag
+      rps: 20                                    # Anfragen pro Sekunde
+      duration: 1m                               # Zeit bei der vorgegebenen Rate, einschließlich Aufwärmphase
+      timeout: 1s                                # Wartezeit auf die Antwort
+      pass:                                      # Bestehenskriterien
+        p99: 300ms                               # Latenzgrenze für 99 % der Anfragen
+        errors: 0.5%                             # Zulässiger Fehleranteil
+
+export:                                          # Metriken exportieren
+  prometheus:                                    # Metriken während des Laufs
+    listen: 127.0.0.1:9464                       # Adresse, unter der /metrics erreichbar ist
+    linger: 0s                                   # /metrics direkt nach dem Lauf schließen
 ```
 
-Starten Sie die Beispielkonfiguration mit dem eingebauten Testdienst:
+Start ohne interaktive Anzeige. Der JSON-Bericht wird auf stdout ausgegeben.
 
 ```sh
-./leettest -c examples/wallet.yaml -fake
+./leettest -c leettest.yaml -plain -output json
 ```
 
-Der Bericht zeigt im Abschnitt `Thresholds`, ob jede Methode die Antwortzeit- und Fehlergrenzen
-eingehalten hat. Für den Aufruf eines echten gRPC-Dienstes lesen Sie den [Leitfaden zu
-Verbindungen](docs/de/guide/connection.md).
-
-</details>
-
-### Weitere Möglichkeiten
-
-- [Ersten Lauf einrichten](docs/de/guide/first-run.md)
-- [Bericht lesen](docs/de/report.md)
-- [Alle Parameter](docs/de/reference.md)
-- [Lastgrenze finden](docs/de/guide/search.md)
-- [Grenzen und Voraussetzungen](docs/de/limitations.md)
-- [Dokumentation](docs/de/)
-
-Für einen Lauf ohne Live-Anzeige:
-
-```sh
-./leettest -c examples/wallet.yaml -fake -plain
-```
-
-Der Fortschritt erscheint auf stderr, der Bericht auf stdout. Mit `-output json` erhalten Sie JSON. `-yes` überspringt die Bestätigung vor einem echten Lauf. Details stehen im
-[CI-Leitfaden](docs/de/guide/ci.md).
+TLS, Anfragedatensätze, mehrstufige Szenarien und die Suche nach der Belastungsgrenze werden in der
+[Referenz](docs/de/reference.md#konfiguration) beschrieben.

@@ -1,10 +1,3 @@
-<p align="center">
-  <picture>
-    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-ru.svg">
-    <img src="assets/readme/cover-ru.svg" width="100%" alt="LeetTest — нагрузочное тестирование gRPC-сервисов.">
-  </picture>
-</p>
-
 <div align="center">
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
@@ -18,118 +11,100 @@
 
 </div>
 
-### Две секунды тишины
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-ru.svg">
+    <img src="assets/readme/cover-ru.svg" width="100%" alt="LeetTest — нагрузочное тестирование gRPC-сервисов.">
+  </picture>
+</p>
 
-Тестовый сервис перестал отвечать. LeetTest продолжал отправлять по 200 запросов в секунду.
-К концу двухсекундной паузы ответа ждали **около 400 запросов**.
+LeetTest — утилита для нагрузочного тестирования gRPC-сервисов.
 
-Все 6 000 запросов в итоге прошли без ошибок. Тест всё равно провалился.
+## Установить
 
-<details>
-<summary>Почему тест провалился</summary>
-
-По условиям теста 99 % запросов должны уложиться в 100 мс.
-В демонстрационном замере p99 без паузы составил **10,6 мс**, а с паузой вырос до **1,71 с**.
-
-Если генератор ждёт ответа перед следующим запросом, во время паузы падает и нагрузка.
-[Как это меняет результат](docs/ru/compare-ghz.md)
-
-</details>
-
-<details>
-<summary>Посмотреть запуск в терминале</summary>
-
-<img src="assets/demo.gif" width="100%" alt="Запуск LeetTest в терминале. Сервис перестаёт отвечать, растёт число запросов без ответа, а итоговый отчёт показывает высокий p99.">
-
-</details>
-
-### Первый запуск
-
-[Скачайте LeetTest](https://github.com/yhgrwav/leettest/releases/latest) и распакуйте архив.
-В релизах после v0.9.0 конфиги примеров лежат в папке `examples` рядом с программой.
-Откройте распакованную папку в терминале.
+**Linux и macOS**
 
 ```sh
-./leettest -c examples/stand.yaml -fake
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
 ```
 
-В PowerShell запускайте `./leettest.exe`. LeetTest сам имитирует ответы. Через 20 секунд
-появится отчёт о задержках и ошибках.
+**Windows с установленным Go**
 
-Для v0.9.0 запустите `make demo` из клона репозитория.
+```powershell
+$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v0.9.0
+```
 
-### Свой сценарий
+Бинарник появится в текущей папке. Проверьте установку командой `./leettest -version`.
 
-Укажите адрес сервиса и gRPC-методы, задайте темп запросов и допустимые задержки.
-Для точных замеров запускайте LeetTest на Linux рядом с сервисом.
+## Попробовать
 
-<details>
-<summary>Пример с двумя методами — проверка баланса и перевод</summary>
+Скачайте конфиг примера и запустите тест со встроенной заглушкой.
 
-За пять секунд нагрузка вырастет до 180 проверок баланса и 20 тестовых переводов в секунду.
+```sh
+curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
+./leettest -c stand.yaml -fake
+```
+
+В Windows используйте `curl.exe` и `./leettest.exe`. Через 20 секунд LeetTest
+выведет отчёт о задержках и ошибках.
+
+<img src="assets/demo.gif" width="100%" alt="LeetTest в терминале во время прогона и итоговый отчёт.">
+
+## Настроить тест
+
+Этот конфиг одновременно проверяет баланс и отправляет переводы. Сохраните его как `leettest.yaml`.
+Укажите адрес тестового сервиса, его методы и поля запросов.
 
 ```yaml
-name: wallet                                           # Имя прогона
-labels:                                                # Метки для отчёта
-  env: local                                           # Окружение
+name: wallet-load                                # Имя прогона в отчёте
+labels:                                          # Метки для сравнения отчётов
+  env: staging                                   # Окружение
 
-app:                                                   # Подключение к сервису
-  target:                                              # Адрес сервиса
-    ip: 127.0.0.1                                      # Имя хоста или IP
-    port: 50051                                        # Порт gRPC
-  tls: false                                           # Шифрование соединения
-  connections: 2                                       # Число соединений
-  metadata:                                            # gRPC-заголовки для каждого запроса
-    x-request-source: leettest                         # Пример произвольного заголовка
-  max_response_size: 1MiB                              # Максимальный размер ответа
+app:                                             # Подключение
+  target:                                        # Адрес gRPC-сервиса
+    ip: 127.0.0.1                                # Имя хоста или IP
+    port: 50051                                  # Порт
+  tls: false                                     # Без TLS на локальном стенде
+  connections: 2                                 # Число gRPC-соединений
+  metadata:                                      # Заголовки каждого вызова
+    x-request-source: leettest                   # Метка тестового трафика
 
-load:                                                  # Профиль нагрузки
-  ramp: 5s                                             # Время разгона до заданного темпа
-  warmup: 2s                                           # Начальный интервал без замера задержек
-  calls:                                               # Методы, которые нагружаем
-    - method: wallet.v1.WalletService/GetBalance       # gRPC-метод чтения баланса
-      data:                                            # Поля запроса
-        wallet_id: w-42                                # Кошелёк для проверки
-      rps: 180                                         # Запросов в секунду
-      duration: 20s                                    # Время на заданном темпе
-      timeout: 500ms                                   # Сколько ждать ответ
-      pass:                                            # Условия прохождения теста
-        p95: 80ms                                      # Предел задержки для 95 % запросов
-        p99: 150ms                                     # Предел задержки для 99 % запросов
-        errors: 1%                                     # Максимальная доля ошибок
+load:                                            # План нагрузки
+  ramp: 10s                                      # Разгон до заданного темпа
+  warmup: 5s                                     # Первые 5 с на заданном темпе исключаются из замера
+  stop_on_errors: 5%                             # Остановка, если за 5 с у метода более 5 % ошибок
+  calls:                                         # Оба метода идут одновременно
+    - method: wallet.v1.WalletService/GetBalance # Проверка баланса
+      data: {wallet_id: w-42}                    # Кошелёк для запроса баланса
+      rps: 180                                   # Запросов в секунду
+      duration: 1m                               # Время на заданном темпе, включая прогрев
+      timeout: 500ms                             # Сколько ждать ответа
+      pass:                                      # Условия прохождения
+        p99: 150ms                               # Предел задержки для 99 % запросов
+        errors: 1%                               # Допустимая доля ошибок
 
-    - method: wallet.v1.WalletService/Transfer         # gRPC-метод тестового перевода
-      data:                                            # Поля запроса
-        from: w-42                                     # Кошелёк отправителя
-        to: w-77                                       # Кошелёк получателя
-        amount: 100                                    # Сумма перевода
-      rps: 20                                          # Запросов в секунду
-      duration: 20s                                    # Время на заданном темпе
-      timeout: 1s                                      # Сколько ждать ответ
-      pass:                                            # Условия прохождения теста
-        p99: 250ms                                     # Предел задержки для 99 % запросов
-        errors: 0.5%                                   # Максимальная доля ошибок
+    - method: wallet.v1.WalletService/Transfer   # Перевод
+      data:                                      # Тело запроса
+        from: w-42                               # Кошелёк отправителя
+        to: w-77                                 # Кошелёк получателя
+        amount: 100                              # Сумма перевода
+      rps: 20                                    # Запросов в секунду
+      duration: 1m                               # Время на заданном темпе, включая прогрев
+      timeout: 1s                                # Сколько ждать ответа
+      pass:                                      # Условия прохождения
+        p99: 300ms                               # Предел задержки для 99 % запросов
+        errors: 0.5%                             # Допустимая доля ошибок
+
+export:                                          # Экспорт метрик
+  prometheus:                                    # Метрики во время прогона
+    listen: 127.0.0.1:9464                       # Адрес, на котором доступен /metrics
+    linger: 0s                                   # Закрыть /metrics сразу после прогона
 ```
 
-Запустите готовый конфиг с имитацией ответов.
+Запуск без интерактивного экрана. JSON-отчёт выводится в stdout.
 
 ```sh
-./leettest -c examples/wallet.yaml -fake
+./leettest -c leettest.yaml -plain -output json
 ```
 
-В разделе `Thresholds` видно, уложился ли каждый метод в заданные пределы задержки и доли
-ошибок. Для замера своего сервиса см. [настройку подключения](docs/ru/guide/connection.md).
-
-</details>
-
-### Запуск без интерактивного экрана
-
-```sh
-./leettest -c examples/wallet.yaml -fake -plain
-```
-
-`-plain` выводит ход теста в stderr и итоговый отчёт в stdout. Добавьте `-output json`
-для машинного разбора. `-yes` пропускает запрос подтверждения при `app.mode: real`.
-[Запуск в CI](docs/ru/guide/ci.md)
-
-[Первый прогон](docs/ru/guide/first-run.md) · [Как читать отчёт](docs/ru/report.md) · [Все параметры](docs/ru/reference.md) · [Поиск предела нагрузки](docs/ru/guide/search.md) · [Документация](docs/ru/)
+TLS, наборы запросов, многошаговые сценарии и поиск предельной нагрузки описаны в [справочнике](docs/ru/reference.md#конфиг).
