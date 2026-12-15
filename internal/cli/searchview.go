@@ -268,7 +268,8 @@ func (m *searchModel) body(inner int) string {
 // line; the outcome above the table stays.
 func (m *searchModel) finalReport(above, inner int) string {
 	var report bytes.Buffer
-	PrintBreakpoint(&report, BreakpointRun{Method: m.method, Plan: m.plan, Result: *m.result, Runs: m.runReports()})
+	language := m.base.settings.EffectiveReportLanguage()
+	PrintBreakpoint(&report, BreakpointRun{Language: language, Method: m.method, Plan: m.plan, Result: *m.result, Runs: m.runReports()})
 	lines := strings.Split(strings.TrimRight(report.String(), "\n"), "\n")
 
 	// A line the frame wraps takes more than one.
@@ -281,7 +282,7 @@ func (m *searchModel) finalReport(above, inner int) string {
 
 	// The frame, the lines above, the report, a blank line and the footer.
 	over := frameHeight + above + used + 2 - m.base.height
-	head := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(strings.TrimSpace(l), "kind") })
+	head := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(strings.TrimSpace(l), language.text("kind")) })
 	if m.base.height <= 0 || over <= 0 || head < 0 {
 		return strings.Join(lines, "\n")
 	}
@@ -298,7 +299,7 @@ func (m *searchModel) finalReport(above, inner int) string {
 		}
 		drop++
 	}
-	counter := "  " + m.base.styles.muted.Render(fmt.Sprintf("%s %d earlier runs", ellipsis, drop))
+	counter := "  " + m.base.styles.muted.Render(language.format("%s %d earlier runs", ellipsis, drop))
 	kept := append(slices.Clone(lines[:head+1]), counter)
 
 	return strings.Join(append(kept, lines[head+1+drop:]...), "\n")
@@ -387,10 +388,10 @@ func (m *searchModel) table(room int) string {
 	}
 	verdicts := make([]string, len(rows))
 	for i := range rows {
-		verdicts[i] = stepVerdict(&rows[i])
+		verdicts[i] = stepVerdict(&rows[i], English)
 	}
 
-	table := strings.TrimRight(runsTableOf(m.plan, rows, verdicts, "", m.scenario()), "\n")
+	table := strings.TrimRight(runsTableOf(m.plan, rows, verdicts, "", m.scenario(), English), "\n")
 	if hidden == 0 {
 		return table
 	}

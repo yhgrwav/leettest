@@ -45,9 +45,10 @@ const (
 // BreakpointRun is what the breaking-point report needs: the search's plan
 // and result, and the run's header.
 type BreakpointRun struct {
-	Target  string
-	Version string
-	Method  string
+	Language ReportLanguage
+	Target   string
+	Version  string
+	Method   string
 	// Scenario is the name of the scenario the search steps, empty for a call.
 	Scenario  string
 	Name      string
@@ -204,51 +205,51 @@ func lastWhy(res breakpoint.Result) (breakpoint.Step, bool) {
 
 // headline is the search's answer in one line, and a second line with the
 // criterion where the outcome has one.
-func headline(res breakpoint.Result, scenario bool) (head, criterion string) {
+func headline(res breakpoint.Result, scenario bool, language ReportLanguage) (head, criterion string) {
 	last, _ := lastWhy(res)
 	at := func(n int) string { return rateText(n, scenario) }
 
 	switch res.Outcome {
 	case breakpoint.BrokeBetween:
-		return fmt.Sprintf("held %s, broke at %s", at(res.Held), at(res.Broke)), brokeLine(res, scenario)
+		return language.format("held %s, broke at %s", at(res.Held), at(res.Broke)), brokeLine(res, scenario, language)
 	case breakpoint.BrokeAtFirst:
-		return fmt.Sprintf("broke at the first step, %s: the limit is at or below it", at(res.Broke)), brokeLine(res, scenario)
+		return language.format("broke at the first step, %s: the limit is at or below it", at(res.Broke)), brokeLine(res, scenario, language)
 	case breakpoint.HeldThroughout:
-		return fmt.Sprintf("held every step up to %s: the limit is above it", at(res.Held)), ""
+		return language.format("held every step up to %s: the limit is above it", at(res.Held)), ""
 	case breakpoint.RunLimit:
 		if res.Held == 0 {
-			return fmt.Sprintf("the run gave out at the first step (%s); nothing was learned about the target", at(res.Broke)), last.Why
+			return language.format("the run gave out at the first step (%s); nothing was learned about the target", at(res.Broke)), last.Why
 		}
 
-		return fmt.Sprintf("the run gave out at %s, not the target: %s; the target held %s", at(res.Broke), last.Why, at(res.Held)), ""
+		return language.format("the run gave out at %s, not the target: %s; the target held %s", at(res.Broke), last.Why, at(res.Held)), ""
 	case breakpoint.Stopped:
 		switch {
 		case len(res.Steps) <= 1:
-			return "stopped at the first step; nothing was learned about the target", ""
+			return language.text("stopped at the first step; nothing was learned about the target"), ""
 		case res.Held == 0:
-			return fmt.Sprintf("stopped at %s (%v); nothing held so far", at(last.RPS), last.Kind), ""
+			return language.format("stopped at %s (%v); nothing held so far", at(last.RPS), last.Kind), ""
 		}
 
-		return fmt.Sprintf("stopped at %s (%v); held %s so far", at(last.RPS), last.Kind, at(res.Held)), ""
+		return language.format("stopped at %s (%v); held %s so far", at(last.RPS), last.Kind, at(res.Held)), ""
 	case breakpoint.Invalid:
-		reason := "every call a request error"
+		reason := language.text("every call a request error")
 		if res.Cause == breakpoint.CauseClockStep {
-			reason = "clock step"
+			reason = language.text("clock step")
 		}
 
-		return fmt.Sprintf("invalid search: %s at %s; no breaking point is reported", reason, at(last.RPS)), last.Why
+		return language.format("invalid search: %s at %s; no breaking point is reported", reason, at(last.RPS)), last.Why
 	}
 
-	return "no outcome", ""
+	return language.text("no outcome"), ""
 }
 
 // brokeLine names the criterion of the run that confirmed the break.
-func brokeLine(res breakpoint.Result, scenario bool) string {
+func brokeLine(res breakpoint.Result, scenario bool, language ReportLanguage) string {
 	for i := len(res.Steps) - 1; i >= 0; i-- {
 		if s := &res.Steps[i]; s.Broken && s.RPS == res.Broke {
 			line := fmt.Sprintf("%s: %s", rateText(s.RPS, scenario), s.Why)
 			if res.Cause == breakpoint.CauseNoRecovery {
-				line += fmt.Sprintf("; the target did not recover within %d probes", breakpoint.MaxProbes)
+				line += language.format("; the target did not recover within %d probes", breakpoint.MaxProbes)
 			}
 
 			return line
@@ -259,38 +260,38 @@ func brokeLine(res breakpoint.Result, scenario bool) string {
 }
 
 // verdict is a run's last column, read off its judgement.
-func verdict(res *breakpoint.Result, i int) string {
+func verdict(res *breakpoint.Result, i int, language ReportLanguage) string {
 	if res.Outcome == breakpoint.Stopped && i == len(res.Steps)-1 {
-		return "stopped"
+		return language.text("stopped")
 	}
 
-	return stepVerdict(&res.Steps[i])
+	return stepVerdict(&res.Steps[i], language)
 }
 
 // stepVerdict is a run's verdict word as its judgement gives it.
-func stepVerdict(s *breakpoint.Step) string {
+func stepVerdict(s *breakpoint.Step, language ReportLanguage) string {
 	switch {
 	case s.Broken:
-		return "broke: " + s.Why
+		return language.text("broke: ") + s.Why
 	case s.Cause == breakpoint.CauseClockStep || s.Cause == breakpoint.CauseRequestErrors:
-		return "invalid: " + s.Why
+		return language.text("invalid: ") + s.Why
 	case s.Why != "":
-		return "run limit: " + s.Why
+		return language.text("run limit: ") + s.Why
 	case s.RecoveryUndecided:
-		return "recovery undetermined: no comparable p99"
+		return language.text("recovery undetermined: no comparable p99")
 	case s.Kind == breakpoint.Probe && s.Recovered:
-		return "recovered"
+		return language.text("recovered")
 	case s.Kind == breakpoint.Probe:
-		return "not recovered"
+		return language.text("not recovered")
 	}
 
-	return "held"
+	return language.text("held")
 }
 
 // runsTableOf is the runs as rows under a heading, each line led by indent:
 // the text report and the search's screen print the same rows. For a scenario
 // the p99 is the iteration's, under its own heading.
-func runsTableOf(plan breakpoint.Plan, steps []breakpoint.Step, verdicts []string, indent string, scenario bool) string {
+func runsTableOf(plan breakpoint.Plan, steps []breakpoint.Step, verdicts []string, indent string, scenario bool, language ReportLanguage) string {
 	heading := "p99"
 	if scenario {
 		heading = "iteration p99"
@@ -298,10 +299,10 @@ func runsTableOf(plan breakpoint.Plan, steps []breakpoint.Step, verdicts []strin
 
 	var b strings.Builder
 	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, indent+"kind\tplanned\tsent\tfailed\t"+heading+"\tverdict")
+	fmt.Fprintln(tw, indent+strings.Join([]string{language.text("kind"), language.text("planned"), language.text("sent"), language.text("failed"), language.text(heading), language.text("verdict")}, "\t"))
 	for i := range steps {
 		s := &steps[i]
-		fmt.Fprintf(tw, "%s%v\t%d\t%d\t%d\t%s\t%s\n", indent, s.Kind, s.RPS, sentRPS(plan, s), s.Report.Failed, runP99(s.Report, scenario), verdicts[i])
+		fmt.Fprintf(tw, "%s%v\t%d\t%d\t%d\t%s\t%s\n", indent, language.text(s.Kind.String()), s.RPS, sentRPS(plan, s), s.Report.Failed, runP99(s.Report, scenario), verdicts[i])
 	}
 	_ = tw.Flush()
 
@@ -359,10 +360,10 @@ func printRowData(w io.Writer, report engine.Report) {
 
 	for _, m := range rows {
 		if m.Dataset != nil {
-			fmt.Fprintf(w, "  step %d, %s: %s\n", m.Step, displayMethod(m.Method), strings.TrimPrefix(datasetLine(m.Dataset), "  "))
+			reportf(w, "  step %d, %s: %s\n", m.Step, displayMethod(m.Method), strings.TrimPrefix(datasetLine(m.Dataset), "  "))
 		}
 		if m.Templates != nil {
-			fmt.Fprintf(w, "  step %d, %s: %s\n", m.Step, displayMethod(m.Method), strings.TrimPrefix(templatesLine(m.Templates), "  "))
+			reportf(w, "  step %d, %s: %s\n", m.Step, displayMethod(m.Method), strings.TrimPrefix(templatesLine(m.Templates), "  "))
 		}
 	}
 }
@@ -370,28 +371,28 @@ func printRowData(w io.Writer, report engine.Report) {
 // PrintBreakpoint writes the search's text report: the answer, every run a
 // row, the notes.
 func PrintBreakpoint(w io.Writer, run BreakpointRun) {
-	w = asciiWriter{w: w}
+	w = reportWriter(w, run.Language)
 	res := run.Result
 
 	scenario := run.Scenario != ""
 	if scenario {
-		fmt.Fprintf(w, "breaking point: scenario %s, %d steps; rates are iterations per second\n", run.Scenario, len(run.Plan.StepTimeouts)+1)
+		reportf(w, "breaking point: scenario %s, %d steps; rates are iterations per second\n", run.Scenario, len(run.Plan.StepTimeouts)+1)
 	} else {
-		fmt.Fprintf(w, "breaking point: %s\n", run.Method)
+		reportf(w, "breaking point: %s\n", run.Method)
 	}
 	if run.MethodsSource != nil {
 		fmt.Fprintln(w, run.MethodsSource.Line())
 	}
-	head, why := headline(res, scenario)
+	head, why := headline(res, scenario, run.Language)
 	if line := exhaustedLine(run); line != "" {
 		why = line
 	}
 	if line := overflowLine(run); line != "" {
 		why = line
 	}
-	fmt.Fprintf(w, "  %s\n", head)
+	reportf(w, "  %s\n", head)
 	if why != "" {
-		fmt.Fprintf(w, "  %s\n", why)
+		reportf(w, "  %s\n", why)
 	}
 	// S is cumulative, so the last run's report holds the count of the search.
 	if len(res.Steps) > 0 && scenario {
@@ -411,25 +412,25 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 	printPassport(w, run.Passport)
 	printSearchSchedule(w, run.Passport, res.Steps)
 	if run.Name != "" {
-		fmt.Fprintf(w, "name: %s\n", run.Name)
+		reportf(w, "name: %s\n", run.Name)
 	}
 	if run.Mode != "" {
-		fmt.Fprintf(w, "mode: %s\n", run.Mode)
+		reportf(w, "mode: %s\n", run.Mode)
 	}
 	var ramp string
 	if run.Ramp > 0 {
 		ramp = fmt.Sprintf("first step after a %s ramp, ", run.Ramp)
 	}
-	fmt.Fprintf(w, "settings: settle %s, hold %s, %smax in flight %s, connections %d%s\n",
+	reportf(w, "settings: settle %s, hold %s, %smax in flight %s, connections %d%s\n",
 		run.Plan.Settle, run.Plan.Hold, ramp, searchCap(run.Plan), run.Connections, compressionSuffix(run.Compression))
 	printMetadataRefresh(w, run.MetadataRefresh)
 	fmt.Fprintln(w)
 
 	verdicts := make([]string, len(res.Steps))
 	for i := range res.Steps {
-		verdicts[i] = verdict(&res, i)
+		verdicts[i] = verdict(&res, i, run.Language)
 	}
-	fmt.Fprint(w, runsTableOf(run.Plan, res.Steps, verdicts, "  ", scenario))
+	fmt.Fprint(w, runsTableOf(run.Plan, res.Steps, verdicts, "  ", scenario, run.Language))
 	if scenario {
 		if last, ok := confirmingRun(run); ok {
 			printScenarioBlocks(w, last)
@@ -440,13 +441,13 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 	}
 
 	if notes := searchNotes(res, run.Closes); len(notes) > 0 {
-		fmt.Fprintln(w, "\nnotes:")
+		fmt.Fprintln(w, "\n"+run.Language.text("notes:"))
 		for _, n := range notes {
-			fmt.Fprintf(w, "  - %s\n", n)
+			reportf(w, "  - %s\n", n)
 		}
 	}
-	if block := thresholdsBlock(run.Thresholds, nil); block != "" {
-		fmt.Fprintf(w, "\n%s\n", block)
+	if block := thresholdsBlock(reportLang(w), run.Thresholds, nil); block != "" {
+		reportf(w, "\n%s\n", block)
 	}
 }
 
@@ -657,7 +658,7 @@ func NewBreakpointReport(run BreakpointRun) BreakpointReport {
 	case breakpoint.HeldThroughout, breakpoint.Stopped:
 		bp.HeldRPS = rate(res.Held)
 	}
-	if line := brokeLine(res, scenario); line != "" && res.Outcome != breakpoint.Invalid {
+	if line := brokeLine(res, scenario, English); line != "" && res.Outcome != breakpoint.Invalid {
 		bp.Notes = append([]string{line}, bp.Notes...)
 	}
 
