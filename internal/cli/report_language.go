@@ -1,0 +1,202 @@
+// Copyright 2026 yhgrwav
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package cli
+
+import (
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// ReportLanguage is the language of the human-readable final report.
+type ReportLanguage string
+
+const (
+	English           ReportLanguage = "en"
+	Russian           ReportLanguage = "ru"
+	German            ReportLanguage = "de"
+	SimplifiedChinese ReportLanguage = "zh-CN"
+)
+
+var reportLanguages = [...]ReportLanguage{English, Russian, German, SimplifiedChinese}
+
+// ParseReportLanguage validates a language code from the command line.
+func ParseReportLanguage(code string) (ReportLanguage, error) {
+	language := ReportLanguage(code)
+	if !slices.Contains(reportLanguages[:], language) {
+		return "", fmt.Errorf("unknown report language %q; choose en, ru, de, zh-CN", code)
+	}
+	return language, nil
+}
+
+func (l ReportLanguage) localized() bool {
+	return l == Russian || l == German || l == SimplifiedChinese
+}
+
+type translations struct {
+	ru, de, zh string
+}
+
+func (l ReportLanguage) text(english string) string {
+	words := reportTranslations[english]
+	var translated string
+	switch l {
+	case Russian:
+		translated = words.ru
+	case German:
+		translated = words.de
+	case SimplifiedChinese:
+		translated = words.zh
+	}
+	if translated != "" {
+		return translated
+	}
+	return english
+}
+
+type localizedReportWriter struct {
+	io.Writer
+	language ReportLanguage
+}
+
+func (w localizedReportWriter) Write(p []byte) (int, error) {
+	var safe strings.Builder
+	for _, r := range string(p) {
+		if r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)) {
+			safe.WriteString(asciiText(string(r)))
+		} else {
+			safe.WriteRune(r)
+		}
+	}
+	if _, err := io.WriteString(w.Writer, safe.String()); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+func reportWriter(w io.Writer, language ReportLanguage) io.Writer {
+	if language.localized() {
+		return localizedReportWriter{Writer: w, language: language}
+	}
+	return asciiWriter{w: w}
+}
+
+func reportLang(w io.Writer) ReportLanguage {
+	if localized, ok := w.(localizedReportWriter); ok {
+		return localized.language
+	}
+	return English
+}
+
+func reportf(w io.Writer, format string, args ...any) {
+	fmt.Fprintf(w, reportLang(w).text(format), args...)
+}
+
+func (l ReportLanguage) format(format string, args ...any) string {
+	return fmt.Sprintf(l.text(format), args...)
+}
+
+var reportTranslations = map[string]translations{
+	"invalid run: clock step changed during the run: %s before, %s after. The floor of\n\"waited\" was set from the step before, so the waits by cause are counted wrong.":                                                                         {"недействительный прогон: шаг часов изменился с %s до %s. Порог учёта ожидания\nзадан по начальному шагу, поэтому разбивка ожидания по причинам неверна.", "Ungültiger Lauf: Der Uhrschritt änderte sich von %s auf %s. Die Schwelle für Wartezeiten\nbasiert auf dem Anfangswert. Die Aufschlüsselung nach Ursachen ist daher falsch.", "运行无效：时钟步长从 %s 变为 %s。等待时间阈值取自初始步长，\n因此按原因统计的等待时间不准确。"},
+	"invalid run: the clock step on this host (%s) is over a quarter of the p50 of\n%s (%s). Each latency is off by up to one step, so the percentiles are\noff by over %d%%. Run on a host with a finer clock, such as Linux next to the target.": {"недействительный прогон: шаг часов на этом хосте (%s) больше четверти p50\nметода %s (%s). Погрешность отдельного замера достигает одного шага,\nа процентилей превышает %d%%. Запустите тест на хосте с более точными часами, например на Linux рядом с сервисом.", "Ungültiger Lauf: Der Uhrschritt (%s) beträgt mehr als ein Viertel des p50\nvon %s (%s). Einzelmessungen können um einen Schritt abweichen. Die Abweichung\nder Perzentile liegt über %d%%. Nutzen Sie einen Host mit feinerer Uhr, etwa Linux nahe dem Ziel.", "运行无效：本机时钟步长（%s）超过 %s 的 p50（%s）的四分之一。\n每次延迟测量最多偏差一个步长，百分位数的误差超过 %d%%。\n请在时钟精度更高的主机上运行，例如靠近目标服务的 Linux 主机。"},
+	"clock step %s on this host: every latency and wait is +/- %s": {"шаг часов на этом хосте %s: погрешность каждой задержки и ожидания составляет ±%s", "Uhrschritt auf diesem Host: %s. Jede Latenz und Wartezeit hat eine Abweichung von ±%s", "本机时钟步长为 %s：每项延迟和等待时间的误差为 ±%s"},
+	"; a wait counts from %s, four steps of the %s before the run": {"; ожидание учитывается от %s, что составляет четыре начальных шага по %s", "; Wartezeiten zählen ab %s, also ab vier Schritten der anfänglichen %s", "；等待时间从 %s 起计，相当于运行前步长 %s 的四倍"},
+	"\nscenario %s\n":                 {"\nсценарий %s\n", "\nSzenario %s\n", "\n场景 %s\n"},
+	"iteration":                       {"итерация", "Durchlauf", "次迭代"},
+	"iterations":                      {"итераций", "Durchläufe", "次迭代"},
+	", started at %s/s":               {", запусков в секунду: %s", ", gestartet mit %s/s", "，启动速率 %s/秒"},
+	"too few observations (%d of %d)": {"недостаточно наблюдений (%d из %d)", "zu wenige Messwerte (%d von %d)", "观测值不足（%d/%d）"},
+	"  iteration latency (tick to end of the last step): p50 %s, p99 %s\n": {"  задержка итерации (от запуска до конца последнего шага): p50 %s, p99 %s\n", "  Latenz je Durchlauf (Startsignal bis Ende des letzten Schritts): p50 %s, p99 %s\n", "  迭代延迟（从调度到最后一步结束）：p50 %s，p99 %s\n"},
+	"reached":                  {"дошло", "erreicht", "已到达"},
+	"failed here":              {"ошибка", "Fehler hier", "本步失败"},
+	"aborted here":             {"прервано", "Abbruch hier", "本步中止"},
+	"not reached":              {"не дошло", "nicht erreicht", "未到达"},
+	scenarioBlockNote:          {"  задержка шага отсчитывается от конца предыдущего шага; в таблице указаны вызовы, в строке итераций — прогоны", "  Schrittlatenz ab Ende des vorherigen Schritts; die Tabelle zählt Aufrufe, der Durchlauf zählt Ausführungen", "  步骤延迟从上一步结束开始计算；表中统计调用次数，迭代行统计运行次数"},
+	"Full report after exit.":  {"Полный отчёт после выхода.", "Vollständiger Bericht nach dem Beenden.", "退出后显示完整报告。"},
+	"%s %d earlier runs":       {"%s предыдущих прогонов: %d", "%s %d frühere Läufe", "%s 之前的 %d 次运行"},
+	"run finished: %s in %s\n": {"тест завершён: %s за %s\n", "Test beendet: %s in %s\n", "测试结束：%s，用时 %s\n"},
+	"name: %s\n":               {"имя: %s\n", "Name: %s\n", "名称：%s\n"},
+	"mode: %s\n":               {"режим: %s\n", "Modus: %s\n", "模式：%s\n"},
+	"settings: warm-up %s%s, max in flight %d, connections %d%s%s\n": {"настройки: прогрев %s%s, максимум одновременных запросов %d, соединений %d%s%s\n", "Einstellungen: Aufwärmphase %s%s, maximal %d laufende Anfragen, %d Verbindungen%s%s\n", "设置：预热 %s%s，最大并发请求数 %d，连接数 %d%s%s\n"},
+	"sent %d, failed %d": {"отправлено %d, ошибок %d", "gesendet %d, fehlgeschlagen %d", "已发送 %d，失败 %d"},
+	", not sent %d":      {", не отправлено %d", ", nicht gesendet %d", "，未发送 %d"},
+	", aborted %d":       {", прервано %d", ", abgebrochen %d", "，已中止 %d"},
+	"traffic: sent %s, received %s (message bodies only, without HTTP/2, headers and TLS)\n": {"трафик: отправлено %s, получено %s (только тела сообщений, без HTTP/2, заголовков и TLS)\n", "Datenverkehr: gesendet %s, empfangen %s (nur Nachrichteninhalt, ohne HTTP/2, Header und TLS)\n", "流量：发送 %s，接收 %s（仅消息体，不含 HTTP/2、标头和 TLS）\n"},
+	"  plan: %s rps for %s, after a %s ramp\n":                                               {"  план: %s зап/с в течение %s после разгона %s\n", "  Plan: %s Anfragen/s für %s nach einer Anlaufphase von %s\n", "  计划：%s 请求/秒，持续 %s，前置升压 %s\n"},
+	"  plan: %s rps for %s\n":                                                                {"  план: %s зап/с в течение %s\n", "  Plan: %s Anfragen/s für %s\n", "  计划：%s 请求/秒，持续 %s\n"},
+	"  p99: too few observations (%d of %d)\n":                                               {"  p99: мало наблюдений (%d из %d)\n", "  p99: zu wenige Messwerte (%d von %d)\n", "  p99：样本不足（%d/%d）\n"},
+	"  p99.9: too few observations (%d of %d)\n":                                             {"  p99.9: мало наблюдений (%d из %d)\n", "  p99.9: zu wenige Messwerte (%d von %d)\n", "  p99.9：样本不足（%d/%d）\n"},
+	"  bytes: %.0f -> %.0f per call\n":                                                       {"  байт на вызов: %.0f -> %.0f\n", "  Bytes pro Aufruf: %.0f -> %.0f\n", "  每次调用的字节数：%.0f → %.0f\n"},
+	"  response: %.0f B per call\n":                                                          {"  ответ: %.0f Б на вызов\n", "  Antwort: %.0f B pro Aufruf\n", "  响应：每次调用 %.0f 字节\n"},
+	"breaking point: %s\n":                                                                   {"предел нагрузки: %s\n", "Belastungsgrenze: %s\n", "负载极限：%s\n"},
+	"breaking point: scenario %s, %d steps; rates are iterations per second\n":               {"предел нагрузки: сценарий %s, ступеней %d; нагрузка в итерациях в секунду\n", "Belastungsgrenze: Szenario %s, %d Stufen; Last in Iterationen pro Sekunde\n", "负载极限：场景 %s，共 %d 个阶段；负载单位为迭代/秒\n"},
+	"settings: settle %s, hold %s, %smax in flight %s, connections %d%s\n":                   {"настройки: стабилизация %s, выдержка %s, %sмаксимум одновременных запросов %s, соединений %d%s\n", "Einstellungen: Stabilisierung %s, Haltezeit %s, %smaximal %s laufende Anfragen, %d Verbindungen%s\n", "设置：稳定期 %s，保持期 %s，%s最大并发请求数 %s，连接数 %d%s\n"},
+	"method":               {"метод", "Methode", "方法"},
+	"sent":                 {"отпр.", "gesendet", "发送"},
+	"failed":               {"ошибок", "Fehler", "失败"},
+	"sent/s":               {"отпр./с", "ges./s", "发送/秒"},
+	"kind":                 {"тип", "Typ", "类型"},
+	"planned":              {"план", "geplant", "计划"},
+	"iteration p99":        {"p99 итерации", "Iteration p99", "迭代 p99"},
+	"verdict":              {"итог", "Ergebnis", "判定"},
+	"notes:":               {"примечания:", "Hinweise:", "说明："},
+	"held %s, broke at %s": {"выдержал %s, не выдержал %s", "%s gehalten, bei %s gescheitert", "通过 %s，在 %s 失败"},
+	"broke at the first step, %s: the limit is at or below it":                      {"не выдержал первую ступень, %s: предел на этой нагрузке или ниже", "Erste Stufe nicht bestanden, %s: Grenze auf dieser Stufe oder darunter", "首个阶段 %s 失败：极限等于或低于此负载"},
+	"held every step up to %s: the limit is above it":                               {"выдержал все ступени до %s включительно: предел выше", "Alle Stufen bis %s gehalten: Grenze liegt darüber", "通过直至 %s 的所有阶段：极限更高"},
+	"the run gave out at the first step (%s); nothing was learned about the target": {"тест сорвался на первой ступени (%s); о сервисе выводов нет", "Test auf erster Stufe (%s) gescheitert; keine Aussage über den Dienst", "测试在首个阶段（%s）失败；无法判断目标服务"},
+	"the run gave out at %s, not the target: %s; the target held %s":                {"тест сорвался при %s: %s; сервис выдержал %s", "Test bei %s gescheitert: %s; Dienst hat %s gehalten", "测试在 %s 失败：%s；目标服务通过 %s"},
+	"stopped at the first step; nothing was learned about the target":               {"остановлено на первой ступени; о сервисе выводов нет", "Auf erster Stufe gestoppt; keine Aussage über den Dienst", "在首个阶段停止；无法判断目标服务"},
+	"stopped at %s (%v); nothing held so far":                                       {"остановлено при %s (%v); ни одна ступень не пройдена", "Bei %s (%v) gestoppt; keine Stufe bestanden", "在 %s（%v）停止；未通过任何阶段"},
+	"stopped at %s (%v); held %s so far":                                            {"остановлено при %s (%v); сервис выдержал %s", "Bei %s (%v) gestoppt; %s gehalten", "在 %s（%v）停止；已通过 %s"},
+	"invalid search: %s at %s; no breaking point is reported":                       {"поиск недействителен: %s при %s; предел не определён", "Suche ungültig: %s bei %s; keine Belastungsgrenze ermittelt", "搜索无效：%s，负载 %s；未确定负载极限"},
+	"every call a request error":                                                    {"все вызовы завершились ошибкой запроса", "Anfragefehler bei jedem Aufruf", "每次调用都出现请求错误"},
+	"clock step":                                                                    {"скачок часов", "Uhrzeitsprung", "时钟跳变"},
+	"no outcome":                                                                    {"результата нет", "kein Ergebnis", "无结果"},
+	"; the target did not recover within %d probes":                                 {"; сервис не восстановился за %d проб", "; der Dienst hat sich nach %d Prüfungen nicht erholt", "；%d 次探测后目标服务仍未恢复"},
+	"stopped":     {"остановлено", "gestoppt", "已停止"},
+	"broke: ":     {"не выдержал: ", "gescheitert: ", "失败："},
+	"invalid: ":   {"недействительно: ", "ungültig: ", "无效："},
+	"run limit: ": {"ограничение теста: ", "Testgrenze: ", "测试受限："},
+	"recovery undetermined: no comparable p99": {"восстановление не определено: нет сопоставимого p99", "Erholung unklar: kein vergleichbarer p99", "恢复情况未确定：没有可比的 p99"},
+	"recovered":                      {"восстановился", "erholt", "已恢复"},
+	"not recovered":                  {"не восстановился", "nicht erholt", "未恢复"},
+	"held":                           {"выдержал", "gehalten", "通过"},
+	"step":                           {"ступень", "Stufe", "阶段"},
+	"probe":                          {"проба", "Prüfung", "探测"},
+	"confirm":                        {"подтверждение", "Bestätigung", "确认"},
+	"Thresholds: ":                   {"Пороги: ", "Grenzwerte: ", "阈值："},
+	"FAILED, %d of %d limits missed": {"НЕ ПРОЙДЕНО, нарушено %d из %d порогов", "NICHT BESTANDEN, %d von %d Grenzwerten verfehlt", "未通过：%d/%d 项超出阈值"},
+	"not decided, %d of %d limits could not be checked": {"не определено, не удалось проверить %d из %d порогов", "unbestimmt, %d von %d Grenzwerten konnten nicht geprüft werden", "结果未定：%d/%d 项无法检查"},
+	"passed":                              {"пройдено", "bestanden", "已通过"},
+	"pass":                                {"пройден", "bestanden", "通过"},
+	"fail":                                {"нарушен", "verfehlt", "未通过"},
+	"unknown":                             {"не определён", "unbestimmt", "未定"},
+	"held %d":                             {"выдержал %d", "%d gehalten", "通过 %d"},
+	"the run was stopped":                 {"тест остановлен", "Test wurde gestoppt", "测试已停止"},
+	"the run is invalid":                  {"тест недействителен", "Test ist ungültig", "测试无效"},
+	"too few observations":                {"мало наблюдений", "zu wenige Messwerte", "观测值过少"},
+	"the search hit the run's own limit":  {"поиск достиг ограничения теста", "Suche hat die Testgrenze erreicht", "搜索达到测试自身的限制"},
+	"the generator was late":              {"генератор опаздывал", "Lastgenerator war zu spät", "负载生成器延迟"},
+	"calls waited for a free stream":      {"вызовы ждали свободный поток", "Aufrufe warteten auf einen freien Stream", "调用等待可用的流"},
+	"the client's own failures decide it": {"результат определяют ошибки клиента", "Fehler auf Clientseite bestimmen das Ergebnis", "结果取决于客户端自身的错误"},
+	"nothing was sent":                    {"ничего не отправлено", "nichts gesendet", "未发送任何请求"},
+	"timeouts in the tail":                {"тайм-ауты в хвосте распределения", "Zeitüberschreitungen am Ende der Verteilung", "尾部出现超时"},
+	"%d failed":                           {"ошибок: %d", "%d fehlgeschlagen", "%d 次失败"},
+	"%d no connection":                    {"без соединения: %d", "%d ohne Verbindung", "%d 次无连接"},
+	"%d client side":                      {"на стороне клиента: %d", "%d auf Clientseite", "客户端 %d 次"},
+	"%s (%d of %d%s)":                     {"%s (%d из %d%s)", "%s (%d von %d%s)", "%s（%d/%d%s）"},
+}

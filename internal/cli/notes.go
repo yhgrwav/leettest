@@ -425,6 +425,10 @@ func invalidMeasurementNote(totals noteTotals) []string {
 // runNotes are reportNotesAfter and what the CLI measured beside the engine: the
 // CPU the process used and the host clock.
 func runNotes(run RunReport) []string {
+	return runNotesIn(run, English)
+}
+
+func runNotesIn(run RunReport, language ReportLanguage) []string {
 	_, limitLine, _ := generatorLimitLine(run)
 	notes := reportNotesAfter(run.Report, run.MaxResponse, run.ramp(), run.searchStep, limitLine)
 	notes = append(notes, stopNotes(run)...)
@@ -436,22 +440,22 @@ func runNotes(run RunReport) []string {
 	}
 
 	if clockGrew(run) {
-		notes = append(notes, fmt.Sprintf("invalid run: clock step changed during the run: %s before, %s after. The floor of\n"+
+		notes = append(notes, language.format("invalid run: clock step changed during the run: %s before, %s after. The floor of\n"+
 			"\"waited\" was set from the step before, so the waits by cause are counted wrong.",
 			formatLatency(run.ClockStepBefore), formatLatency(run.ClockStep)))
 	}
 	if m := coarseClockMethod(run); m != nil {
-		notes = append(notes, fmt.Sprintf("invalid run: the clock step on this host (%s) is over a quarter of the p50 of\n"+
+		notes = append(notes, language.format("invalid run: the clock step on this host (%s) is over a quarter of the p50 of\n"+
 			"%s (%s). Each latency is off by up to one step, so the percentiles are\n"+
 			"off by over %d%%. Run on a host with a finer clock, such as Linux next to the target.",
 			formatLatency(run.ClockStep), strings.TrimPrefix(m.Method, "/"), formatLatency(m.P50.Value),
 			100/engine.ClockStepRatio))
 	}
 	if run.ClockStep >= time.Microsecond {
-		line := fmt.Sprintf("clock step %s on this host: every latency and wait is +/- %s",
+		line := language.format("clock step %s on this host: every latency and wait is +/- %s",
 			formatLatency(run.ClockStep), formatLatency(run.ClockStep))
 		if run.WaitFloor > engine.StreamWaitFloor {
-			line += fmt.Sprintf("; a wait counts from %s, four steps of the %s before the run",
+			line += language.format("; a wait counts from %s, four steps of the %s before the run",
 				formatLatency(run.WaitFloor), formatLatency(run.ClockStepBefore))
 		}
 		notes = append(notes, line+".")

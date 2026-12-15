@@ -386,6 +386,7 @@ func (m *model) settingsView(width int) string {
 	}{
 		{label: m.text.ModeRow(), options: m.modeOptions()},
 		{label: m.text.PaletteRow(), options: m.paletteOptions()},
+		{label: "Report language ", options: m.reportLanguageOptions()},
 	}
 
 	var b strings.Builder
@@ -455,6 +456,34 @@ func truncateLeft(s string, width int) string {
 	}
 
 	return mark + string(runes)
+}
+
+func (m *model) reportLanguageOptions() []string {
+	options := make([]string, len(reportLanguages))
+	for i, language := range reportLanguages {
+		selected := language == m.settings.EffectiveReportLanguage()
+		options[i] = m.option(m.optionText(string(language), selected), selected)
+	}
+	return options
+}
+
+func (m *model) localizedFinalReport(width, height int) string {
+	run := m.finished
+	run.Language = m.settings.EffectiveReportLanguage()
+	var report strings.Builder
+	PrintReport(&report, m.target, run)
+	body := strings.TrimRight(report.String(), "\n")
+	if height <= 0 {
+		return body
+	}
+	wrapped := lipgloss.NewStyle().Width(width).Render(body)
+	lines := strings.Split(wrapped, "\n")
+	if len(lines) <= height {
+		return wrapped
+	}
+	message := wrapNote(run.Language.text("Full report after exit."), width)
+	keep := max(0, height-strings.Count(message, "\n")-1)
+	return strings.Join(append(lines[:keep], message), "\n")
 }
 
 func (m *model) option(text string, selected bool) string {
@@ -573,6 +602,9 @@ func isVerdict(note string) bool {
 }
 
 func (m *model) finalReport(width int) string {
+	if m.settings.EffectiveReportLanguage().localized() {
+		return m.localizedFinalReport(width, 0)
+	}
 	p := m.finalParts(width)
 
 	blocks := make([][]string, 0, len(p.verdicts)+len(p.notes)+2)
@@ -601,6 +633,9 @@ func (m *model) finalReport(width int) string {
 // Below the top, the verdicts, the heading and one method there is nothing
 // honest to show but where the report will be.
 func (m *model) finalBody(width, height int) string {
+	if m.settings.EffectiveReportLanguage().localized() {
+		return m.localizedFinalReport(width, height)
+	}
 	p := m.finalParts(width)
 
 	total := 0

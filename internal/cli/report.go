@@ -34,6 +34,7 @@ import (
 // run: the methods nothing could be checked against before it,
 // and the reply size limit as the config wrote it, empty for the gRPC default.
 type RunReport struct {
+	Language ReportLanguage
 	engine.Report
 	Unchecked   []Unchecked
 	MaxResponse string
@@ -123,11 +124,10 @@ func ClockTooCoarse(run RunReport) bool {
 	return coarseClockMethod(run) != nil || clockGrew(run)
 }
 
-// PrintReport writes the finished run to w as plain ASCII text: characters
-// from outside, such as a method name or the target's error text, come out as
-// escapes.
+// PrintReport writes the finished run to w as text. English uses ASCII;
+// other report languages use UTF-8 with terminal control characters escaped.
 func PrintReport(w io.Writer, target string, run RunReport) {
-	w = asciiWriter{w: w}
+	w = reportWriter(w, run.Language)
 	run.Target = target
 
 	printRunHeader(w, target, run)
@@ -144,39 +144,39 @@ func PrintReport(w io.Writer, target string, run RunReport) {
 func printRunHeader(w io.Writer, target string, run RunReport) {
 	report := run.Report
 
-	fmt.Fprintf(w, "run finished: %s in %s\n", target, formatDuration(report.Duration))
+	reportf(w, "run finished: %s in %s\n", target, formatDuration(report.Duration))
 	if run.MethodsSource != nil {
 		fmt.Fprintln(w, run.MethodsSource.Line())
 	}
 	printPassport(w, run.Passport)
 	printRunSchedule(w, run)
 	if run.Name != "" {
-		fmt.Fprintf(w, "name: %s\n", run.Name)
+		reportf(w, "name: %s\n", run.Name)
 	}
 	if s := run.Settings; s != nil {
 		if s.Mode != "" {
-			fmt.Fprintf(w, "mode: %s\n", s.Mode)
+			reportf(w, "mode: %s\n", s.Mode)
 		}
 		ramp := ""
 		if s.Ramp > 0 {
 			ramp = fmt.Sprintf(", ramp %s", s.Ramp)
 		}
-		fmt.Fprintf(w, "settings: warm-up %s%s, max in flight %d, connections %d%s%s\n", s.Warmup, ramp, s.MaxInFlight, s.Connections, compressionSuffix(s.Compression), idleSuffix(s.IdleTimeout))
+		reportf(w, "settings: warm-up %s%s, max in flight %d, connections %d%s%s\n", s.Warmup, ramp, s.MaxInFlight, s.Connections, compressionSuffix(s.Compression), idleSuffix(s.IdleTimeout))
 		printMetadataRefresh(w, run.MetadataRefresh)
 		if line := stopLimitLine(s.StopOnErrors); line != "" {
 			fmt.Fprintln(w, line)
 		}
 	}
-	fmt.Fprintf(w, "sent %d, failed %d", report.Sent, report.Failed)
+	reportf(w, "sent %d, failed %d", report.Sent, report.Failed)
 	if report.NotSent > 0 {
-		fmt.Fprintf(w, ", not sent %d", report.NotSent)
+		reportf(w, ", not sent %d", report.NotSent)
 	}
 	if report.Aborted > 0 {
-		fmt.Fprintf(w, ", aborted %d", report.Aborted)
+		reportf(w, ", aborted %d", report.Aborted)
 	}
 	fmt.Fprintln(w)
 	if t := report.Traffic; t != nil {
-		fmt.Fprintf(w, "traffic: sent %s, received %s (message bodies only, without HTTP/2, headers and TLS)\n",
+		reportf(w, "traffic: sent %s, received %s (message bodies only, without HTTP/2, headers and TLS)\n",
 			formatBitRate(t.SentBitsPerSecond), formatBitRate(t.ReceivedBitsPerSecond))
 	}
 	fmt.Fprintln(w)
@@ -208,8 +208,8 @@ func formatBitRate(bits float64) string {
 }
 
 func printMethodTable(w io.Writer, run RunReport) {
-	fmt.Fprintf(w, "%-44s %8s %8s %9s %9s %9s %9s %9s\n",
-		"method", "sent", "failed", "sent/s", "p50", "p90", "p95", "p99")
+	reportf(w, "%-44s %8s %8s %9s %9s %9s %9s %9s\n",
+		reportLang(w).text("method"), reportLang(w).text("sent"), reportLang(w).text("failed"), reportLang(w).text("sent/s"), "p50", "p90", "p95", "p99")
 
 	compression := ""
 	if run.Settings != nil {
@@ -222,7 +222,7 @@ func printMethodTable(w io.Writer, run RunReport) {
 }
 
 func printMethodRow(w io.Writer, m *engine.MethodReport, compression string, ramp time.Duration) {
-	fmt.Fprintf(w, "%-44s %8d %8d %9.0f %9s %9s %9s %9s\n",
+	reportf(w, "%-44s %8d %8d %9.0f %9s %9s %9s %9s\n",
 		displayMethod(m.Method), m.Sent, m.Failed, m.RPS,
 		formatQuantile(m.P50), formatQuantile(m.P90), formatQuantile(m.P95), formatQuantile(m.P99))
 
@@ -234,25 +234,25 @@ func printMethodRow(w io.Writer, m *engine.MethodReport, compression string, ram
 		if ramp > 0 && m.PlannedDuration > ramp {
 			// PlannedDuration is the stages' sum, the ramp in it; the user set
 			// the duration, the rate is of the part after the ramp.
-			fmt.Fprintf(w, "  plan: %s rps for %s, after a %s ramp\n", rate, m.PlannedDuration-ramp, ramp)
+			reportf(w, "  plan: %s rps for %s, after a %s ramp\n", rate, m.PlannedDuration-ramp, ramp)
 		} else {
-			fmt.Fprintf(w, "  plan: %s rps for %s\n", rate, m.PlannedDuration)
+			reportf(w, "  plan: %s rps for %s\n", rate, m.PlannedDuration)
 		}
 	}
 
 	if !m.P99.Defined {
-		fmt.Fprintf(w, "  p99: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.99))
+		reportf(w, "  p99: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.99))
 	}
 
 	if m.P999.Defined {
-		fmt.Fprintf(w, "  p99.9: %s\n", formatQuantile(m.P999))
+		reportf(w, "  p99.9: %s\n", formatQuantile(m.P999))
 	} else {
-		fmt.Fprintf(w, "  p99.9: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.999))
+		reportf(w, "  p99.9: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.999))
 	}
 
 	// Without compression raw and wire are the same number: no line.
 	if b := m.RequestBytes; b != nil && compression != "" {
-		fmt.Fprintf(w, "  bytes: %.0f -> %.0f per call\n", b.Raw, b.Wire)
+		reportf(w, "  bytes: %.0f -> %.0f per call\n", b.Raw, b.Wire)
 	}
 
 	if m.Dataset != nil {
@@ -262,7 +262,7 @@ func printMethodRow(w io.Writer, m *engine.MethodReport, compression string, ram
 		fmt.Fprintln(w, templatesLine(m.Templates))
 	}
 	if m.ResponseBytes != nil {
-		fmt.Fprintf(w, "  response: %.0f B per call\n", *m.ResponseBytes)
+		reportf(w, "  response: %.0f B per call\n", *m.ResponseBytes)
 	}
 	if line := warmupLine(m.Warmup); line != "" {
 		fmt.Fprintln(w, line)
@@ -294,14 +294,14 @@ func warmupLine(w *engine.WarmupReport) string {
 func printAnswerRows(w io.Writer, m *engine.MethodReport) {
 	for _, sub := range answerRows(m) {
 		r := sub.r
-		fmt.Fprintf(w, "%-44s %8s %8d %9s %9s %9s %9s %9s\n", "  "+sub.label, "", r.Count, "",
+		reportf(w, "%-44s %8s %8d %9s %9s %9s %9s %9s\n", "  "+reportLang(w).text(sub.label), "", r.Count, "",
 			formatQuantile(r.P50), formatQuantile(r.P90), formatQuantile(r.P95), formatQuantile(r.P99))
 	}
 }
 
 func printRunNotes(w io.Writer, run RunReport) {
-	for _, note := range runNotes(run) {
-		fmt.Fprintf(w, "\n%s\n", note)
+	for _, note := range runNotesIn(run, reportLang(w)) {
+		reportf(w, "\n%s\n", note)
 	}
 }
 
@@ -309,19 +309,19 @@ func printRunNotes(w io.Writer, run RunReport) {
 // where the block would repeat per_connection or crowd the verdicts.
 func printConnectionsBlock(w io.Writer, target string, c *engine.Connections) {
 	if block := connectionsBlock(target, c); block != "" {
-		fmt.Fprintf(w, "\n%s\n", block)
+		reportf(w, "\n%s\n", block)
 	}
 }
 
 func printUncheckedNote(w io.Writer, methods []Unchecked) {
 	if note := uncheckedNote(methods); note != "" {
-		fmt.Fprintf(w, "\n%s\n", note)
+		reportf(w, "\n%s\n", note)
 	}
 }
 
 func printThresholdsBlock(w io.Writer, run RunReport) {
-	if block := thresholdsBlock(run.Thresholds, &run); block != "" {
-		fmt.Fprintf(w, "\n%s\n", block)
+	if block := thresholdsBlock(reportLang(w), run.Thresholds, &run); block != "" {
+		reportf(w, "\n%s\n", block)
 	}
 }
 

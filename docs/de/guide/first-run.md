@@ -190,6 +190,14 @@ die Perzentile p50, p90, p95, p99. Das Wichtigste:
 Jede Zahl und jede Kategorie steht im Abschnitt
 [Den Bericht lesen](../../en/report.md#reading-the-report) (englisch).
 
+Die Sprache des Abschlussberichts lässt sich in den Terminal-Einstellungen auswählen. Ohne Menü verwenden Sie `--lang`.
+
+```sh
+bin/leettest -c examples/leettest.yaml -fake -plain --lang de
+```
+
+Der Abschlussbericht erscheint auf Deutsch. Zulässig sind `en`, `ru`, `de` und `zh-CN`. Die Option hat Vorrang vor der gespeicherten Sprache.
+
 ## Ein Probelauf gegen den Testdienst
 
 Der Testdienst liegt im Repository: ein gRPC-Dienst mit steuerbarem Verhalten. Er antwortet auf
