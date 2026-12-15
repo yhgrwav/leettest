@@ -41,15 +41,15 @@ Welche Fragen LeetTest beantwortet — [als Liste](questions.md).
 
 ## Installation
 
-Linux und macOS (amd64 und arm64) — mit einem Befehl:
+Für **Linux und macOS** (amd64 und arm64) kopieren Sie den
+[Befehlsblock zur Installation](guide/first-run.md#installation) ins Terminal. Er prüft die
+SHA-256-Prüfsumme des Archivs und installiert LeetTest in `~/.local/bin`.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
-```
+Für **Windows** laden Sie das ZIP-Archiv von der
+[Release-Seite](https://github.com/yhgrwav/leettest/releases/latest) herunter und entpacken
+`leettest.exe` in ein Verzeichnis im `PATH`.
 
-Das Skript installiert das neueste Release nach `~/.local/bin`, prüft die Prüfsumme und gibt, wenn
-dieses Verzeichnis nicht im `PATH` liegt, die Zeile für das Shell-Profil aus. Für Windows — das
-Archiv von der [Release-Seite](https://github.com/yhgrwav/leettest/releases/latest). Oder mit Go 1.26+:
+Mit **Go 1.26 oder neuer**:
 
 ```sh
 go install github.com/yhgrwav/leettest/cmd/leettest@latest
