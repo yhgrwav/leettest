@@ -1,0 +1,10 @@
+# Build context for the image: sources only. Nothing under out/ or the local
+# caches belongs in an image layer.
+.git
+.qwen
+.claudeignore
+bin/
+out/
+*.gguf
+*.log
+*_test.go

@@ -1,0 +1,38 @@
+# The reference stand and one short load test against it, sharing one network
+# namespace so the run targets the stand's own 127.0.0.1:50051. Run from the
+# repository root; the report lands in ./out on the host, owned by whoever runs
+# compose:
+#   docker compose -f examples/docker-compose.yml up --build
+# Against your own service, delete the stand service and point load.yaml's
+# app.target at it; from this container the host is host.docker.internal.
+
+services:
+  stand:
+    image: leettest:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+      additional_contexts:
+        repo: ../
+    entrypoint: ["/usr/local/bin/stand", "-delay", "20ms"]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 50051 || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  run:
+    image: leettest:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+      additional_contexts:
+        repo: ../
+    depends_on:
+      stand:
+        condition: service_healthy
+    network_mode: service:stand
+    volumes:
+      - ${LEETTEST_CONFIG:-./load.yaml}:/work/load.yaml:ro
+      - ./out:/work/out
+    command: ["-c", "load.yaml", "-plain", "-json-file", "out/report.json"]
