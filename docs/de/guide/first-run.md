@@ -10,8 +10,7 @@
 Hier steht der Weg von der Installation bis zum ersten Bericht: LeetTest installieren, eine
 Konfiguration für zwei Methoden schreiben, starten und das Ergebnis lesen. Ein eigener Dienst ist
 dafür nicht nötig: Unten steht ein Testdienst, der zu LeetTest gehört. Wenn Sie mit einem KI-Agenten
-arbeiten, geben Sie ihm [docs/agent.md](../../agent.md) (der Satz für ihn steht in der
-[README](../README.md#mit-ihrem-ki-agenten)): Er macht dieselben Schritte selbst.
+arbeiten, geben Sie ihm [docs/agent.md](../../agent.md): Er macht dieselben Schritte selbst.
 
 ## Wo man startet
 
