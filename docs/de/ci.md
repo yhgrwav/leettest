@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/ru/ci.md](../ru/ci.md) bei dc7fd95, 2026-11-10. Bei Abweichungen gilt die
+> Übersetzt aus [docs/ru/ci.md](../ru/ci.md) bei 74843c4, 2026-12-15. Bei Abweichungen gilt die
 > russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/ci.md).
