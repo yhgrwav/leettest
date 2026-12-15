@@ -1,0 +1,34 @@
+name: Load test
+
+# LeetTest as one step of another repository's pipeline. The service under test
+# is expected on localhost:50051 — start it in an earlier step, or run the job
+# where the service is reachable. The pass limits in load.yaml decide the
+# verdict: without them a finished run returns 0 however the service answered.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # Start the service under test here and let it settle before the load.
+
+      - name: Load test
+        uses: ./.github/actions/leettest
+        with:
+          config: load.yaml
+          json-file: report.json
+
+      - name: Upload the report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: leettest-report
+          path: report.json
+          if-no-files-found: ignore

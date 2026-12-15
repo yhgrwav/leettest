@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/first-run.md](../../ru/guide/first-run.md)，对应 39e615c，2026-12-08。如有出入，以俄文版为准。
+> 译自 [docs/ru/guide/first-run.md](../../ru/guide/first-run.md)，对应 788709a，2026-12-15。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/first-run.md)。
 
 这里讲的是从安装到第一份报告的路径：安装 LeetTest，为两个方法写好配置，运行并读懂结果。为此不需要你自己的
@@ -40,9 +40,9 @@ rm -rf "$d"
 export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
 ```
 
-最后一行将安装目录加入当前终端的 `PATH`。要让新开的终端也能找到 LeetTest，请将这一行写入
-shell 配置文件。要安装指定版本，可将第一行改为 `v=v0.2.0`。要更改安装目录，可在粘贴命令前
-设置 `LEETTEST_INSTALL_DIR=~/bin`。
+如果该目录不在 `PATH` 中，最后一行会为当前终端加上它；要保留，请把这一行写入 shell 配置文件。
+要安装其他版本，把第一行改为 `v=v0.8.0`，不再读取标签。要更改安装目录，在粘贴前设置
+`LEETTEST_INSTALL_DIR`（`LEETTEST_INSTALL_DIR=~/bin`）——命令块中所有需要路径的行都会取用它。
 
 也可以使用 `install.sh`。下面的命令会直接执行下载的脚本，不会校验脚本本身。请仅在信任来源时使用。
 
@@ -66,6 +66,27 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 ```sh
 leettest -version
 ```
+
+### 校验下载的文件
+
+v0.7.0 之后的发布带有由发布工作流无密钥签名的 `checksums.txt`
+（`checksums.txt.sigstore.json`，[cosign](https://docs.sigstore.dev/cosign/installation/)），以及每个
+压缩包的 SBOM（`<压缩包>.sbom.json`，SPDX JSON；校验值也覆盖它）。把
+`checksums.txt`、`checksums.txt.sigstore.json` 和你从[发布页面](https://github.com/yhgrwav/leettest/releases/latest)
+下载的压缩包放进同一个文件夹，先在其中执行签名归属检查，确认签名属于发布工作流：
+
+```sh
+cosign verify-blob --bundle checksums.txt.sigstore.json --certificate-identity-regexp 'https://github.com/yhgrwav/leettest/.github/workflows/release.yml@refs/tags/v.*' --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+```
+
+再确认压缩包就是列表中的那一个（macOS 上用 `shasum -a 256 -c --ignore-missing checksums.txt`）：
+
+```sh
+sha256sum -c --ignore-missing checksums.txt
+```
+
+`install.sh` 和上面的命令块会把压缩包与 `checksums.txt` 比对，但不校验签名：这两条命令才能
+证明文件出自发布工作流。
 
 ## 运行
 
