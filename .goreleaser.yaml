@@ -26,6 +26,8 @@ archives:
     files:
       - LICENSE
       - README.md
+      - examples/stand.yaml
+      - examples/wallet.yaml
 
 checksum:
   name_template: checksums.txt

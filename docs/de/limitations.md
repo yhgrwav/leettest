@@ -22,7 +22,7 @@ selbst oder kann es nicht. Hier steht, was genau.
   Reicht sie nicht (wenige Kerne, `GOMAXPROCS`, CPU-Quota des Containers), starten die Aufrufe
   später als geplant, und diese Zeit steckt in der Latenz. Hat die Verspätung des Generators den
   p99-Schwanz entschieden, ist der Lauf ungültig (`generator_late`, Exit-Code 2); der Bericht nennt
-  die Methoden und rät daneben, dem Generator mehr CPU zu geben, die Rate zu senken oder sie auf
+  die Methoden und rät daneben, dem Generator mehr CPU zu geben, das Tempo zu senken oder sie auf
   mehrere Maschinen zu verteilen. Eine Methode wird ab 100 Beobachtungen beurteilt; bei weniger ist
   p99 das Maximum, der Lauf bleibt gültig, mit Hinweis. Eine p99-Verschiebung unter 10 % ist kein
   Urteil, sondern ein Hinweis mit der Zahl. Die Suche nach dem Bruchpunkt bekommt dieses Urteil
@@ -64,7 +64,7 @@ selbst oder kann es nicht. Hier steht, was genau.
   Verbindung laufen dürfen (`MAX_CONCURRENT_STREAMS`). Ein Aufruf, für den kein Stream frei war,
   wartet beim Client, und diese Wartezeit geht in die Latenz ein. Ist der Grund für den Schwanz,
   dass die Streams ausgingen, sagt der Bericht das und druckt p99 ohne Wartezeiten, aber eine
-  Kapazität des Ziels über „Limit × Verbindungen“ ist nicht gemessen.
+  Kapazität des Ziels über „Grenze × Verbindungen“ ist nicht gemessen.
 - **Die Obergrenze für Aufrufe im Flug.** `-max-in-flight` (Standard 5000) begrenzt die Aufrufe, die
   auf eine Antwort warten. Die Summe `rps × timeout` über die Methoden plus Reserve wird vor dem
   Start damit abgeglichen, daher stößt ein hängendes Ziel nicht an die Grenze. Ist sie trotzdem
@@ -109,13 +109,13 @@ aus [der Ein-Kern-Messung](../measurements.md#сколько-запросов-в
 | 12 | 108 400 |
 
 Die Obergrenze ist ehrlich. Die Kapazität des Generators wächst mit den Kernen: 12 Kerne halten
-108 400 bei ~80 % ihrer CPU-Quote, bei 135 550 ist er bereits CPU-bound (~97 % der Quote,
+108 400 bei ~80 % ihrer CPU-Quota, bei 135 550 ist er bereits CPU-bound (~97 % der Quota,
 Drosselung ~11 %) und bricht ein — der Generator sättigt sich zwischen 108 400 und 135 550.
 8 Kerne sind bei 108 400 nur in 1/3 der Läufe gültig (CPU-Grenze), daher halten sie 86 750.
 Oberhalb des gehaltenen Tempos degradiert der Lauf nicht sanft, sondern bricht ein
 (`generator_late`, `in_flight_cap`, Exit-Code 2). Die frühe Wand bei 108 400 mit einem 4-Kern-Stand
 war vom Stand verursacht, nicht vom Generator: Mit 8 Kernen liefert der Stand 108 400 vollständig
-(3/3 `complete`, 0 failed), der Generator liegt dabei bei ~80 % der Quote (958–977 % von 1200 %).
+(3/3 `complete`, 0 failed), der Generator liegt dabei bei ~80 % der Quota (958–977 % von 1200 %).
 Der 8-Kern-Stand sättigt sich bei etwa 108 400 (~82 % CPU, Schwankungen von Sekunde zu Sekunde);
 die VM mit 24 CPU platziert den 12-Kern-Generator und einen deutlich größeren Stand nicht ohne
 Konkurrenz — die Kapazität des Generators über 135 550 wurde mit diesem Lauf nicht gemessen.

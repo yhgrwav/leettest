@@ -188,6 +188,27 @@ func TestAnalyseResources_WhatCannotBeReadIsUnreadNeverClean(t *testing.T) {
 	}
 }
 
+// Ground: contract — a zero-duration capture cannot establish stand CPU saturation.
+func TestAnalyseResources_ZeroDurationLeavesStandCPUUnread(t *testing.T) {
+	for _, c := range []struct {
+		name            string
+		stats, cg, host string
+	}{
+		{"one timestamp with quiet CPU", quietStats, "1000,tool,1000,2,500\n", ""},
+		{"identical timestamps with busy CPU", "1000,stand,380.00,1\n", "1000,tool,1000,2,500\n", "before,1000,2.00,8\nafter,1000,2.00,8\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := analyseResources(runDir(t, c.stats, c.cg, c.host), 4)
+			if !slices.Contains(r.Unread, "stand CPU") {
+				t.Errorf("unread %v, want stand CPU", r.Unread)
+			}
+			if slices.Contains(r.Marks, markStand) {
+				t.Errorf("marks %v, want no stand mark", r.Marks)
+			}
+		})
+	}
+}
+
 // Half of the run's seconds is enough to judge the stand by; one reading less
 // is not. Both sides, so that neither the bound nor "any reading at all" passes.
 func TestAnalyseResources_StandReadingsForHalfTheRunAreEnough(t *testing.T) {

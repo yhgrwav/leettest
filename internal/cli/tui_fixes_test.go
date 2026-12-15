@@ -419,42 +419,138 @@ func (v heldView) Run() (tea.Model, error) { <-v.quit; return nil, nil }
 func (heldView) Send(tea.Msg)              {}
 func (v heldView) Quit()                   { close(v.quit) }
 
-// Ground: contract — once the run has returned, a SIGTERM closes the final
-// screen and RunLive returns, so the report prints; the exit without a report
-// never fires.
-func TestRunLiveLetsASignalCloseTheFinalScreen(t *testing.T) {
-	c := newStopCalls()
-	s := c.stopper(50 * time.Millisecond)
-	view := heldView{quit: make(chan struct{})}
-	ran := make(chan struct{})
+// keylessView can be released independently by cleanup if RunLive never quits.
+type keylessView struct {
+	heldView
+	release <-chan struct{}
+}
 
+func (v keylessView) Run() (tea.Model, error) {
+	select {
+	case <-v.quit:
+	case <-v.release:
+	}
+
+	return nil, nil
+}
+
+// Ground: contract — completed measurements return their outcome and close
+// the view even when the terminal supplies no keystrokes or signals.
+func TestRunLiveClosesAfterCompletionWithoutInput(t *testing.T) {
+	runErr := errors.New("measurement result")
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{name: "success"},
+		{name: "error", err: runErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			release := make(chan struct{})
+			view := keylessView{heldView: heldView{quit: make(chan struct{})}, release: release}
+			done := make(chan struct{})
+			var got error
+			go func() {
+				defer close(done)
+				got = RunLive(view, NewStopper(func() {}, func() {}, func() {}, time.Hour),
+					func() error { return tc.err }, func() {})
+			}()
+			t.Cleanup(func() {
+				close(release)
+				select {
+				case <-done:
+				case <-time.After(3 * time.Second):
+					t.Error("RunLive did not return after releasing the view")
+				}
+			})
+
+			select {
+			case <-done:
+				if !errors.Is(got, tc.err) {
+					t.Errorf("RunLive error = %v, want %v", got, tc.err)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("RunLive waited for input after the measurement completed")
+			}
+		})
+	}
+}
+
+// signalingView handles a key before receiving Quit, like the event loop.
+type signalingView struct {
+	key     chan struct{}
+	handled chan struct{}
+	quit    chan struct{}
+	release chan struct{}
+	press   func()
+}
+
+func (v signalingView) Run() (tea.Model, error) {
+	select {
+	case <-v.key:
+		v.press()
+		close(v.handled)
+	case <-v.release:
+		return nil, nil
+	}
+
+	select {
+	case <-v.quit:
+	case <-v.release:
+	}
+	return nil, nil
+}
+
+func (v signalingView) Send(msg tea.Msg) {
+	if _, ok := msg.(doneMsg); ok {
+		close(v.key)
+		select {
+		case <-v.handled:
+		case <-v.release:
+		}
+	}
+}
+
+func (v signalingView) Quit() {
+	select {
+	case <-v.handled:
+		close(v.quit)
+	case <-v.release:
+	}
+}
+
+// Ground: concurrency — a terminal key at completion cannot block its own
+// event loop, change the measurement outcome or trigger stop escalation.
+func TestRunLiveKeepsTheOutcomeOnSignalAtCompletion(t *testing.T) {
+	var escalations atomic.Int32
+	escalate := func() { escalations.Add(1) }
+	stopper := NewStopper(escalate, escalate, escalate, time.Hour)
+	defer stopper.Finish()
+
+	view := signalingView{
+		key:     make(chan struct{}),
+		handled: make(chan struct{}),
+		quit:    make(chan struct{}),
+		release: make(chan struct{}),
+		press:   func() { stopper.Press() },
+	}
+	defer close(view.release)
+	runErr := errors.New("measurement result")
 	done := make(chan error, 1)
 	go func() {
-		done <- RunLive(view, s, func() error { defer close(ran); return nil }, func() {})
+		done <- RunLive(view, stopper, func() error { return runErr }, func() {})
 	}()
-	<-ran
-	// Returned is called right after the run returns; give it that moment.
-	deadline := time.Now().Add(time.Second)
-	for {
-		s.mu.Lock()
-		set := s.leave != nil
-		s.mu.Unlock()
-		if set || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(time.Millisecond) // polling a state no channel reports
-	}
-	s.Abort()
 
 	select {
-	case <-done:
+	case got := <-done:
+		if !errors.Is(got, runErr) {
+			t.Errorf("RunLive error = %v, want %v", got, runErr)
+		}
 	case <-time.After(3 * time.Second):
-		t.Fatal("the final screen stayed open after SIGTERM")
+		t.Fatal("terminal key blocked quit while the view was handling the event")
 	}
-	select {
-	case <-c.exited:
-		t.Fatal("exit without a report fired")
-	case <-time.After(200 * time.Millisecond):
+	if got := escalations.Load(); got != 0 {
+		t.Errorf("signal escalations = %d, want 0", got)
 	}
 }
 

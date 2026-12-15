@@ -80,12 +80,18 @@ func newSearchModel(target, method string, plan breakpoint.Plan, connect, ramp t
 }
 
 // NewSearchProgram builds the full-screen view of a search and the feed that
-// drives it.
+// drives it. extraOpts stand where the caller's environment differs from a
+// terminal of its own — a test child that must not share the process's tty.
 func NewSearchProgram(target, method string, plan breakpoint.Plan, connect, ramp time.Duration, settings *Settings,
-	stopper *Stopper,
+	stopper *Stopper, extraOpts ...tea.ProgramOption,
 ) (*tea.Program, *SearchFeed) {
 	m := newSearchModel(target, method, plan, connect, ramp, settings, stopper)
-	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithOutput(os.Stderr))
+	// As in NewProgram: the CLI's handler presses the stopper; Bubble Tea's
+	// would kill the screen before the stopped search can show its result.
+	opts := append([]tea.ProgramOption{
+		tea.WithAltScreen(), tea.WithOutput(os.Stderr), tea.WithoutSignalHandler(),
+	}, extraOpts...)
+	p := tea.NewProgram(m, opts...)
 
 	return p, NewSearchFeed(func(msg any) { p.Send(msg) })
 }

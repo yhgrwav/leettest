@@ -356,6 +356,8 @@ func TestPassport_ABadLabelIsExit1BeforeTheStart(t *testing.T) {
 		{name: "257 bytes in 129 letters", yaml: "  wide: " + wide129 + "\n", flag: []string{"-label", "wide=" + wide129}, wants: []string{"wide"}},
 		{name: "a newline", yaml: "  nl: \"a\\nb\"\n", flag: []string{"-label", "nl=a\nb"}, wants: []string{"nl"}},
 		{name: "a tab", yaml: "  tab: \"a\\tb\"\n", flag: []string{"-label", "tab=a\tb"}, wants: []string{"tab"}},
+		{name: "a carriage return", yaml: "  cr: \"a\\rb\"\n", flag: []string{"-label", "cr=a\rb"}, wants: []string{"cr"}},
+		{name: "a DEL character", yaml: "  del: \"a\\x7fb\"\n", flag: []string{"-label", "del=a\x7fb"}, wants: []string{"del"}},
 		{name: "not UTF-8", flag: []string{"-label", "bad=\xff"}, wants: []string{"bad"}},
 		{name: "no equals sign", flag: []string{"-label", "nokey"}, wants: []string{"nokey"}},
 		{name: "an empty key", yaml: "  \"\": v\n", flag: []string{"-label", "=v"}, wants: nil},

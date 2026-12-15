@@ -74,11 +74,6 @@ race:
 # same starved generator.
 # Run_ASearchWithoutARampIsTodays (run 43462369661, search_ramp_test.go:193, the
 # same message): the same cause.
-# Run_AStarvedGeneratorEndsInvalidAndNamesItsLimitInJSON (run 43501135438,
-# starved_generator_test.go:134, "outcome = complete, want invalid" with the
-# early warning of 3289 of 3293 late calls): whether the generator decides the p99
-# tail is a premise on a duration under -race on a shared runner; not reproduced
-# in 40 runs without -race and 30 under -race on 2 CPUs in Docker.
 # WaitUntil_APastMomentReturnsAtOnce (run 43628165588, dispatcher_test.go:87,
 # "took 262.342µs for a past moment"): the check compares a duration with 100µs
 # plus the clock step, and a loaded runner under -race goes over it.
@@ -95,7 +90,7 @@ race:
 # export_test.go:354): both end "the run is invalid" (exit 2) or warn that
 # the generator is behind its schedule (generator_late) on a 50 to 4000 rps run
 # of a fake target.
-STRESS_SKIP := ^TestReport_SlotsHeldWithinTheAllowanceDoNotHitTheCap$$|^TestSearchFeed_ASlowScreenKeepsTheLagUnderTwentyMilliseconds$$|^TestRun_ASearchNamesTheStandsCapacity$$|^TestBreakpoint_FindsTheStandsCapacity$$|^TestBreakpoint_ATargetThatDoesNotRecoverIsNamedSo$$|^TestRun_ASearchOnTheFakeTarget$$|^TestRun_OnceSearchStopsWhenTheFileRunsOut$$|^TestRun_ASearchStartsWithItsRamp$$|^TestRun_ASearchWithoutARampIsTodays$$|^TestRun_AStarvedGeneratorEndsInvalidAndNamesItsLimitInJSON$$|^TestWaitUntil_APastMomentReturnsAtOnce$$|^TestRun_NoLagNoWarning$$|^TestExportRun_AScrapeStormDoesNotChangeTheReportAndRendersOncePerSecond$$|^TestExportRun_AScrapeMidRunSeesThePlannedRateAndGrowingCalls$$|^TestReport_AnOnTimeStarterIsNotLate$$|^TestEarlyWarning_AnOnTimeStarterIsNotWarnedOf$$
+STRESS_SKIP := ^TestReport_SlotsHeldWithinTheAllowanceDoNotHitTheCap$$|^TestSearchFeed_ASlowScreenKeepsTheLagUnderTwentyMilliseconds$$|^TestRun_ASearchNamesTheStandsCapacity$$|^TestBreakpoint_FindsTheStandsCapacity$$|^TestBreakpoint_ATargetThatDoesNotRecoverIsNamedSo$$|^TestRun_ASearchOnTheFakeTarget$$|^TestRun_OnceSearchStopsWhenTheFileRunsOut$$|^TestRun_ASearchStartsWithItsRamp$$|^TestRun_ASearchWithoutARampIsTodays$$|^TestWaitUntil_APastMomentReturnsAtOnce$$|^TestRun_NoLagNoWarning$$|^TestExportRun_AScrapeStormDoesNotChangeTheReportAndRendersOncePerSecond$$|^TestExportRun_AScrapeMidRunSeesThePlannedRateAndGrowingCalls$$|^TestReport_AnOnTimeStarterIsNotLate$$|^TestEarlyWarning_AnOnTimeStarterIsNotWarnedOf$$
 
 # LEETTEST_STRESS=1 lets an end-to-end test in cmd/leettest skip itself when its
 # run ended invalid for generator_late or clock_step alone (skipIfStarved): the
