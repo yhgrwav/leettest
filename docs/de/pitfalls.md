@@ -2,7 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/ru/pitfalls.md](../ru/pitfalls.md) bei 0941507, 2026-12-01. Bei
+> Übersetzt aus [docs/ru/pitfalls.md](../ru/pitfalls.md) bei 6be29b5, 2026-12-15. Bei
 > Abweichungen gilt die russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/pitfalls.md).

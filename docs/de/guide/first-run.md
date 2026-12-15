@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) bei 39e615c, 2026-12-08. Bei
+> Übersetzt aus [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) bei 788709a, 2026-12-15. Bei
 > Abweichungen gilt die russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/first-run.md).
@@ -49,10 +49,11 @@ rm -rf "$d"
 export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
 ```
 
-Die letzte Zeile fügt das Verzeichnis für die aktuelle Sitzung zum `PATH` hinzu. Übernehmen
-Sie diese Zeile in Ihr Shell-Profil, damit LeetTest auch in neuen Terminals verfügbar ist.
-Für eine bestimmte Version ersetzen Sie die erste Zeile zum Beispiel durch `v=v0.2.0`.
-Für ein anderes Zielverzeichnis setzen Sie vor dem Einfügen etwa `LEETTEST_INSTALL_DIR=~/bin`.
+Ist dieses Verzeichnis nicht im `PATH`, fügt die letzte Zeile es für dieses Terminal hinzu;
+zum Behalten übernehmen Sie sie in Ihr Shell-Profil. Für eine andere Version ersetzen Sie die
+erste Zeile durch `v=v0.8.0` statt den Tag zu lesen. Für ein anderes Verzeichnis setzen Sie
+`LEETTEST_INSTALL_DIR` vor dem Einfügen (`LEETTEST_INSTALL_DIR=~/bin`) — alle Zeilen des Blocks,
+die den Pfad brauchen, übernehmen ihn.
 
 Alternativ können Sie `install.sh` verwenden. Der folgende Befehl führt das heruntergeladene
 Skript ungeprüft aus. Verwenden Sie ihn nur, wenn Sie der Quelle vertrauen.
@@ -77,6 +78,28 @@ Die Prüfung für jeden Weg:
 ```sh
 leettest -version
 ```
+
+### Das Heruntergeladene prüfen
+
+Releases nach v0.7.0 tragen eine `checksums.txt`, vom Release-Workflow ohne Schlüssel signiert
+(`checksums.txt.sigstore.json`, [cosign](https://docs.sigstore.dev/cosign/installation/)), und ein
+SBOM für jedes Archiv (`<Archiv>.sbom.json`, SPDX JSON; die Prüfsummen decken es mit ab). Legen Sie
+`checksums.txt`, `checksums.txt.sigstore.json` und Ihr Archiv von der
+[Release-Seite](https://github.com/yhgrwav/leettest/releases/latest) in einen Ordner und führen Sie
+dort zuerst die Prüfung aus, dass die Signatur zum Release-Workflow gehört:
+
+```sh
+cosign verify-blob --bundle checksums.txt.sigstore.json --certificate-identity-regexp 'https://github.com/yhgrwav/leettest/.github/workflows/release.yml@refs/tags/v.*' --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+```
+
+Dann, dass das Archiv das aus der Liste ist (unter macOS: `shasum -a 256 -c --ignore-missing checksums.txt`):
+
+```sh
+sha256sum -c --ignore-missing checksums.txt
+```
+
+`install.sh` und der Block oben vergleichen das Archiv mit `checksums.txt`, prüfen aber nicht die
+Signatur: Diese zwei Befehle zeigen, dass die Datei vom Release-Workflow herausgegeben wurde.
 
 ## Der Start
 
