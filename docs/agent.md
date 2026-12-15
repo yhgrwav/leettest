@@ -15,7 +15,7 @@ back to them.** A production service only on the person's explicit yes.
 Linux and macOS need `curl`, `tar` and `sha256sum` (on macOS: `shasum`), not Go. The block reads the
 latest release tag, downloads the archive with `checksums.txt`, compares the SHA-256 of the archive
 against that list before installing anything, puts the binary into `~/.local/bin`
-(`LEETTEST_INSTALL_DIR` changes it; to pin a version replace the first line with `v=v0.2.0`) and
+(`LEETTEST_INSTALL_DIR` changes it; to pin a version replace the first line with `v=v0.8.0`) and
 exits 1 with a message on any failure.
 
 ```sh
