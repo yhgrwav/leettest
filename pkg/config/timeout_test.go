@@ -16,6 +16,7 @@ package config
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -85,5 +86,19 @@ func TestParse_EmptyNameIsRejected(t *testing.T) {
 	raw := append([]byte("name: \"\"\n"), withTimeout("")...)
 	if _, err := Parse(raw); !errors.Is(err, ErrEmptyName) {
 		t.Errorf("err = %v, want ErrEmptyName: an empty name names nothing in the header", err)
+	}
+}
+
+// Ground: contract — a timeout that was written cannot use the omitted timeout's default.
+func TestParse_EmptyCallTimeoutIsRejected(t *testing.T) {
+	const secondCall = "    - method: wallet.v1.WalletService/GetBalance\n      rps: 10\n      duration: 1s\n"
+	for _, value := range []string{"", " ~", " null", " *n", ` ""`, " ''"} {
+		t.Run(value, func(t *testing.T) {
+			raw := withTimeout("      data: &n ~\n" + secondCall + "      timeout:" + value + "\n")
+			_, err := Parse(raw)
+			if !errors.Is(err, ErrInvalidTimeout) || !strings.Contains(err.Error(), "load.calls[1].timeout") {
+				t.Errorf("error = %v, want ErrInvalidTimeout naming load.calls[1].timeout", err)
+			}
+		})
 	}
 }

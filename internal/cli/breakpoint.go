@@ -276,6 +276,8 @@ func stepVerdict(s *breakpoint.Step) string {
 		return "invalid: " + s.Why
 	case s.Why != "":
 		return "run limit: " + s.Why
+	case s.RecoveryUndecided:
+		return "recovery undetermined: no comparable p99"
 	case s.Kind == breakpoint.Probe && s.Recovered:
 		return "recovered"
 	case s.Kind == breakpoint.Probe:

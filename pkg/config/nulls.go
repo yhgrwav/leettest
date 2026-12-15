@@ -26,6 +26,8 @@ import (
 
 var callDatasetPath = regexp.MustCompile(`^\$\.load\.calls\[\d+\]\.(dataset|dataset_order|dataset_seed|dataset_reuse|templates)$`)
 
+var callTimeoutPath = regexp.MustCompile(`^\$\.load\.calls\[\d+\]\.timeout$`)
+
 // callExtractPath matches the extract of a call.
 var callExtractPath = regexp.MustCompile(`^\$\.load\.calls\[\d+\]\.extract$`)
 
@@ -93,6 +95,19 @@ func noValueRuleOf(path string) (noValueRule, bool) {
 	return noValueRule{}, false
 }
 
+// emptyDurationErrorOf names durations for which both null and an empty
+// string need a path-specific error before decoding.
+func emptyDurationErrorOf(path string) error {
+	switch {
+	case callTimeoutPath.MatchString(path):
+		return ErrInvalidTimeout
+	case path == "$.load.breakpoint.p99_limit":
+		return ErrBreakpoint
+	default:
+		return nil
+	}
+}
+
 // checkTree runs the checks the decoder cannot make, on the parsed tree of the
 // file. It returns the parser's error for a file that does not parse. An
 // anchor name defined twice is refused alone, before the rest (see
@@ -104,6 +119,7 @@ func noValueRuleOf(path string) (noValueRule, bool) {
 //     limit inside it (a threshold that would never be judged); the search's
 //     breakpoint.errors_limit; a call's dataset, dataset_order, dataset_seed,
 //     dataset_reuse and templates;
+//   - an empty duration in a call timeout or the search p99_limit;
 //   - a dataset_seed that is not a whole number, in a call or in a step;
 //   - in a call, scenario and steps with no value; in a step, method,
 //     timeout, dataset, dataset_order and dataset_seed with no value, a
@@ -150,6 +166,18 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 		if value, resolved := v.unwrap(pair.Value); resolved {
 			if _, null := value.(*ast.NullNode); null {
 				v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s", pair.Key.GetToken().Position.Line, rule.err, rule.hint))
+			}
+		}
+
+		return v
+	}
+	if err := emptyDurationErrorOf(path); err != nil {
+		if value, resolved := v.unwrap(pair.Value); resolved {
+			_, null := value.(*ast.NullNode)
+			s, stringValue := value.(*ast.StringNode)
+			if null || (stringValue && s.Value == "") {
+				v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s has no value: write a duration such as 200ms, or leave it out",
+					pair.Key.GetToken().Position.Line, err, strings.TrimPrefix(path, "$.")))
 			}
 		}
 

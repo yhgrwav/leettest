@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -29,17 +30,26 @@ import (
 // NewProgram builds the full-screen view of a run. RunLive drives it together
 // with the run.
 // reportOf is called once the run returns, for the report the final screen shows.
+// extraOpts stand where the caller's environment differs from a terminal of
+// its own — a test child that must not share the process's tty.
 func NewProgram(target, service string, eng *engine.Engine, warmup time.Duration, settings *Settings, stopper *Stopper,
-	reportOf func() RunReport,
+	reportOf func() RunReport, extraOpts ...tea.ProgramOption,
 ) *tea.Program {
 	m := newModel(target, eng, warmup, settings, stopper)
 	m.service = service
 	m.reportOf = reportOf
 
-	return tea.NewProgram(m,
+	return tea.NewProgram(m, append([]tea.ProgramOption{
 		tea.WithAltScreen(),
+		// The view belongs on the error stream, not stdout where the report
+		// goes. bubbletea's default is os.Stdout; without this a frame would
+		// corrupt the JSON document of a run that writes one.
 		tea.WithOutput(os.Stderr),
-	)
+		// The CLI's own handler routes SIGINT through the stopper; Bubble Tea's
+		// would end the view with "program was interrupted" on the first one,
+		// taking the report with it. Ctrl+C as a key still arrives in raw mode.
+		tea.WithoutSignalHandler(),
+	}, extraOpts...)...)
 }
 
 // minWidth is the narrowest terminal the frame is laid out for. Below it
@@ -699,16 +709,19 @@ type LiveView interface {
 // RunLive runs the view and the load side by side and returns the run's error.
 // It returns only after the run has: the view can close first, on q, and a
 // report built while requests are still being recorded would be a snapshot of
-// a moving engine. Once the run returns, a stop request on stopper closes the
-// final screen instead of exiting without the report.
+// a moving engine. Once the run returns, it closes the view without waiting for
+// input, and a concurrent stop request can only close the same view.
 func RunLive(view LiveView, stopper *Stopper, run func() error, cancel func()) error {
 	finished := make(chan error, 1)
+	// Stopper can request a quit from the view's own event loop.
+	quit := sync.OnceFunc(func() { go view.Quit() })
 
 	go func() {
 		err := run()
-		stopper.Returned(view.Quit)
+		stopper.Returned(quit)
 		finished <- err
 		view.Send(doneMsg{err: err})
+		quit()
 	}()
 
 	_, viewErr := view.Run()

@@ -22,7 +22,7 @@ selbst oder kann es nicht. Hier steht, was genau.
   Reicht sie nicht (wenige Kerne, `GOMAXPROCS`, CPU-Quota des Containers), starten die Aufrufe
   später als geplant, und diese Zeit steckt in der Latenz. Hat die Verspätung des Generators den
   p99-Schwanz entschieden, ist der Lauf ungültig (`generator_late`, Exit-Code 2); der Bericht nennt
-  die Methoden und rät daneben, dem Generator mehr CPU zu geben, die Rate zu senken oder sie auf
+  die Methoden und rät daneben, dem Generator mehr CPU zu geben, das Tempo zu senken oder sie auf
   mehrere Maschinen zu verteilen. Eine Methode wird ab 100 Beobachtungen beurteilt; bei weniger ist
   p99 das Maximum, der Lauf bleibt gültig, mit Hinweis. Eine p99-Verschiebung unter 10 % ist kein
   Urteil, sondern ein Hinweis mit der Zahl. Die Suche nach dem Bruchpunkt bekommt dieses Urteil
@@ -64,7 +64,7 @@ selbst oder kann es nicht. Hier steht, was genau.
   Verbindung laufen dürfen (`MAX_CONCURRENT_STREAMS`). Ein Aufruf, für den kein Stream frei war,
   wartet beim Client, und diese Wartezeit geht in die Latenz ein. Ist der Grund für den Schwanz,
   dass die Streams ausgingen, sagt der Bericht das und druckt p99 ohne Wartezeiten, aber eine
-  Kapazität des Ziels über „Limit × Verbindungen“ ist nicht gemessen.
+  Kapazität des Ziels über „Grenze × Verbindungen“ ist nicht gemessen.
 - **Die Obergrenze für Aufrufe im Flug.** `-max-in-flight` (Standard 5000) begrenzt die Aufrufe, die
   auf eine Antwort warten. Die Summe `rps × timeout` über die Methoden plus Reserve wird vor dem
   Start damit abgeglichen, daher stößt ein hängendes Ziel nicht an die Grenze. Ist sie trotzdem

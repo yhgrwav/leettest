@@ -21,6 +21,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	testgrpc "google.golang.org/grpc/interop/grpc_testing"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/yhgrwav/leettest/internal/cli"
 )
 
 // writeDataset writes a file called users.jsonl in a directory of its own and
@@ -78,6 +83,72 @@ func TestRun_DatasetBodiesReachTheTargetInOrder(t *testing.T) {
 	}
 	if want := "  data: 3 of 3 requests from users.jsonl, each used up to 3 times\n"; !strings.Contains(res.stdout, want) {
 		t.Errorf("stdout lacks %q:\n%s", want, res.stdout)
+	}
+}
+
+// Ground: boundary — once preflight has encoded the dataset, only the wire
+// bodies and report metadata need to stay live during the run.
+func TestConnectAndCheckMethods_ReleasesDatasetJSON(t *testing.T) {
+	target := startReflectingTarget(t)
+	head := writeDataset(t, "{\"responseSize\":1}\n{\"responseSize\":2}\n")
+	step := writeDataset(t, "{\"responseSize\":3}\n{\"responseSize\":4}\n")
+	path := dataConfig(t, target.addr, "    - method: "+unaryCallMethod+"\n      rps: 10\n      duration: 700ms\n"+
+		"      dataset: '"+head+"'\n      scenario: chain\n      steps:\n"+
+		"        - method: "+unaryCallMethod+"\n          dataset: '"+step+"'\n")
+	cfg, _, err := loadConfig(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := &cfg.Load.Calls[0]
+	next := &call.Steps[0]
+	if len(call.Records) != 2 || len(next.Records) != 2 {
+		t.Fatalf("loaded record counts = %d and %d, want 2 each", len(call.Records), len(next.Records))
+	}
+
+	_, sender, _, _, err := buildSender(cfg, runFlags{connectTimeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sender.Close() })
+	calls, err := cli.CallsFromConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := connectAndCheckMethods(t.Context(), t.Output(), sender, cfg, calls, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name, path, sha   string
+		wantPath, wantSHA string
+		recordsRetained   bool
+		payloads          [][]byte
+		wantSizes         []int32
+	}{
+		{"head", calls[0].Dataset.File, calls[0].Dataset.SHA256, head, call.DatasetSHA256,
+			call.Records != nil, calls[0].Payloads, []int32{1, 2}},
+		{"step", calls[0].Next[0].Dataset.File, calls[0].Next[0].Dataset.SHA256, step, next.DatasetSHA256,
+			next.Records != nil, calls[0].Next[0].Payloads, []int32{3, 4}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.recordsRetained {
+				t.Error("preflight retained JSON records")
+			}
+			if tc.path != tc.wantPath || tc.sha == "" || tc.sha != tc.wantSHA {
+				t.Errorf("dataset identity = (%q, %q), want (%q, %q)", tc.path, tc.sha, tc.wantPath, tc.wantSHA)
+			}
+			var sizes []int32
+			for _, body := range tc.payloads {
+				var req testgrpc.SimpleRequest
+				if err := proto.Unmarshal(body, &req); err != nil {
+					t.Fatal(err)
+				}
+				sizes = append(sizes, req.GetResponseSize())
+			}
+			if !slices.Equal(sizes, tc.wantSizes) {
+				t.Errorf("response sizes = %v, want %v", sizes, tc.wantSizes)
+			}
+		})
 	}
 }
 

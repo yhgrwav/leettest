@@ -325,9 +325,9 @@ func (b Breakpoint) validate() error {
 	switch {
 	case b.From < 1:
 		key = "from"
-	case b.To < b.From:
+	case b.To < b.From || errors.Is(err, breakpoint.ErrTooManyRates):
 		key = "to"
-	case b.Factor != 0 && (b.Step != 0 || b.Factor <= 1):
+	case math.IsNaN(b.Factor) || math.IsInf(b.Factor, 0) || (b.Factor != 0 && (b.Step != 0 || b.Factor <= 1)):
 		key = "factor"
 	case b.Step < 0:
 		key = "step"

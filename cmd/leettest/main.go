@@ -107,6 +107,15 @@ func liveView(plain, terminal bool) bool {
 // during the run rather than during the connection.
 var runStarting = func(*engine.Engine) {}
 
+// parsedConfig is called right after the config was read, before any network
+// work; tests use it to press while no stopper exists yet.
+var parsedConfig = func() {}
+
+// viewInputOpts stands where the live views take their input from: nil leaves
+// bubbletea on the process terminal. Tests replace it to hand the views an
+// input of their own, so a run under go test needs no controlling terminal.
+var viewInputOpts = func() []tea.ProgramOption { return nil }
+
 func main() {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -257,6 +266,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if err != nil {
 		return err
 	}
+	parsedConfig()
 
 	sender, grpcSender, target, files, err := buildSender(cfg, flags)
 	if err != nil {
@@ -469,7 +479,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	label := cli.ServiceLabel(cfg, flags.configPath)
 
 	if flags.interactive {
-		program := cli.NewProgram(target, label, eng, cli.ExcludedWindow(cfg), settings, s, reportOf)
+		program := cli.NewProgram(target, label, eng, cli.ExcludedWindow(cfg), settings, s, reportOf, viewInputOpts()...)
 		view.Store(program)
 		runErr = cli.RunLive(program, s, start, abort)
 		notice.afterView()
@@ -721,6 +731,16 @@ func connectAndCheckMethods(ctx context.Context, stderr io.Writer, sender *grpcs
 			return nil, nil, nil, dataErr
 		}
 	}
+	// The engine now owns the encoded dataset bodies and their report metadata.
+	// The config is still needed for the report, so release the source records.
+	for i := range cfg.Load.Calls {
+		call := &cfg.Load.Calls[i]
+		call.Records = nil
+		for k := range call.Steps {
+			call.Steps[k].Records = nil
+		}
+	}
+
 	for _, m := range unchecked {
 		fmt.Fprintf(stderr, "%s: %v; the method was not checked before the run and sends an "+
 			"empty message\n", m.Method, m.Err)

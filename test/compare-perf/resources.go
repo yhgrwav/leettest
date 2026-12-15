@@ -118,9 +118,9 @@ func analyseResources(dir string, standCPUs int) resources {
 	}
 	// 100 percent is one core: the stand is at its cores at 90% of standCPUs × 100.
 	// A peak over a few readings of a long run says nothing about the rest of it.
-	// Neither cgroup nor host rows: the run's length is unknown, so the stand is
+	// Without a positive duration from cgroup or host samples, the stand is
 	// unread, not judged by any number of readings.
-	if err != nil || !standSeen || (len(cg) == 0 && len(host) == 0) || 2*float64(len(standReadings)) < seconds {
+	if err != nil || !standSeen || seconds == 0 || 2*float64(len(standReadings)) < seconds {
 		r.Unread = append(r.Unread, "stand CPU")
 	} else if r.StandPeakCPU*100 >= float64(standBusyPercent*standCPUs*100) {
 		r.Marks = append(r.Marks, markStand)
@@ -167,7 +167,7 @@ func analyseResources(dir string, standCPUs int) resources {
 }
 
 // runSeconds is the length of the run as its files saw it: from the first
-// timestamp of the cgroup and host files to the last. Zero when they hold none.
+// timestamp of the cgroup and host files to the last. A capture without a span returns zero.
 func runSeconds(cg []cgroupRow, host []hostRow) float64 {
 	var first, last int64
 	seen := false

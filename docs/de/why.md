@@ -29,7 +29,7 @@ JMeter ist Version 5.6.3 mit einem gRPC-Plugin: JMeter selbst kann kein gRPC [20
 | Last ohne eigenen Code beschrieben | 🟢 Flags, JSON, TOML [2] | 🔴 JavaScript [10] | 🟢 `.jmx`-Plan [28] | 🟢 YAML |
 | Hochfahren auf eine Ziel-RPS, danach gleichmäßige Last | 🟢 [7] | 🟢 [16] | 🟡 experimentell [23] | 🟢 |
 | Schwellen und ein Exit-Code für CI | 🔴 [8] | 🟢 [17] | 🔴 [20][26] | 🟢 |
-| Ein Antwortfeld geht in die nächste Anfrage | 🔴 [9] | 🟡 Skript [18] | 🟢 Postprozessoren [27] | 🔴 [roadmap](roadmap.md#später) |
+| Ein Antwortfeld geht in die nächste Anfrage | 🔴 [9] | 🟡 Skript [18] | 🟢 Postprozessoren [27] | 🟢 [Szenarien](chaining.md) |
 | Suche nach der Last, bei der das Ziel zusammenbricht | 🔴 [8] | 🟡 Skript [19] | 🔴 [20] | 🟢 Stufen |
 
 **Wie gemessen wird**
@@ -87,9 +87,7 @@ ein voller Lauf dauert bis zu drei Stunden. `-plan` gibt alle Einstellungen und 
 etwas zu starten.
 
 In der Tabelle hat nur LeetTest ein 🟢 bei: Open Model als einziges Modell, Erfassung der Verspätung
-des Generators, Suche nach dem Ausfallpunkt. Wo LeetTest ein 🔴 hat, ist die Verkettung von
-Aufrufen (ein Antwortfeld geht in die nächste Anfrage): k6 und JMeter haben sie, LeetTest noch nicht;
-die Reihenfolge steht in der [roadmap](roadmap.md). Das Hochfahren auf eine Ziel-RPS (`load.ramp`),
+des Generators, Suche nach dem Ausfallpunkt. Das Hochfahren auf eine Ziel-RPS (`load.ramp`),
 Schwellen für CI (`pass`) und der Betrieb ohne Reflection (`.proto`, Protoset) hat LeetTest.
 
 ## Mehrere Methoden in einem Lauf

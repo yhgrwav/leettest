@@ -75,6 +75,10 @@ func TestBreakpoint_RefusesWhatCannotRun(t *testing.T) {
 		{"a warm-up", "load:\n", "load:\n  warmup: 5s\n", "warmup"},
 		{"settle at half the hold", "    settle: 5s\n", "    settle: 15s\n", "breakpoint.settle"},
 		{"top below the start", "    to: 2000\n", "    to: 50\n", "breakpoint.to"},
+		{"NaN factor", "    from: 100\n", "    from: 100\n    factor: .nan\n", "breakpoint.factor"},
+		{"infinite factor", "    from: 100\n", "    from: 100\n    factor: .inf\n", "breakpoint.factor"},
+		{"negative infinite factor", "    from: 100\n", "    from: 100\n    factor: -.inf\n", "breakpoint.factor"},
+		{"too many rates", "    to: 2000\n", "    to: 10100\n    step: 1\n", "breakpoint.to"},
 		{"factor and step", "    from: 100\n", "    from: 100\n    factor: 2\n    step: 50\n", "breakpoint.factor"},
 	} {
 		_, err := config.Parse([]byte(strings.Replace(searchYAML, tc.from, tc.to, 1)))
