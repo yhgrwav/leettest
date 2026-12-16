@@ -17,6 +17,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -77,6 +78,7 @@ var exitNow = func() {
 	fmt.Fprintln(os.Stderr, "leettest: aborted without a report")
 	sig, _ := lastSignal.Load().(os.Signal)
 	discardJSONFile()
+	discardHistogramsFile()
 	exitProcess(abortCode(sig))
 }
 
@@ -299,6 +301,16 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 		}
 		defer discardJSONFile()
 	}
+	histogramsFile := cmp.Or(flags.histogramsFile, cfg.App.HistogramsFile)
+	if histogramsFile != "" {
+		if search {
+			return errors.New("-histograms-file and app.histograms_file save one run: a breakpoint search runs many; leave them out")
+		}
+		if reserveErr := reserveHistogramsFile(histogramsFile); reserveErr != nil {
+			return reserveErr
+		}
+		defer discardHistogramsFile()
+	}
 
 	// The question comes after the cheap refusals above and before the first
 	// call to the target, the connection included. terminal is stderr's, taken
@@ -511,6 +523,11 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if err := writeReport(stdout, s, label, target, flags.output, flags.jsonFile, report, result); err != nil {
 		return err
 	}
+	if _, ok := outcomeOf(result); ok {
+		if err := saveHistogramsFile(stderr, histogramsFile, eng.Histograms()); err != nil {
+			return err
+		}
+	}
 
 	if exp != nil && expSettings.linger > 0 {
 		exp.serveFinal(ctx, stderr, expSettings.linger)
@@ -532,6 +549,7 @@ type runFlags struct {
 	yes            bool
 	output         string
 	jsonFile       string
+	histogramsFile string
 	interactive    bool
 	language       cli.ReportLanguage
 	flagLabels     map[string]string
@@ -559,6 +577,7 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		showVersion    = flags.Bool("version", false, "print the version and exit")
 		output         = flags.String("output", "text", "report format on stdout: text, or json for scripts")
 		jsonFile       = flags.String("json-file", "", "also write the JSON report to this new file")
+		histogramsFile = flags.String("histograms-file", "", "also write the run's histograms to this new file, to merge with other runs; overrides app.histograms_file")
 		plain          = flags.Bool("plain", false, "no live screen: progress lines on stderr, as when stderr is not a terminal")
 		metricsListen  = flags.String("metrics-listen", "", "serve Prometheus metrics on this host:port during the run; overrides export.prometheus.listen and turns the export on")
 		labelArgs      labelFlags
@@ -613,6 +632,7 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		yes:            *yes,
 		output:         *output,
 		jsonFile:       *jsonFile,
+		histogramsFile: *histogramsFile,
 		interactive:    interactive,
 		language:       language,
 		flagLabels:     flagLabels,

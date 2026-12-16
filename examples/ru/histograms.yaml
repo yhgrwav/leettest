@@ -1,0 +1,19 @@
+# Сохранить гистограммы прогона, чтобы объединить их с прогонами на других машинах, из корня репозитория:
+#   go run ./test/stand/cmd/stand -delay 20ms
+#   leettest -c examples/ru/histograms.yaml
+#   go run ./examples/histmerge examples/run.lthist OTHER.lthist
+# Файл каждый раз новый: перед следующим прогоном удалите examples/run.lthist. Флаг
+# -histograms-file в командной строке побеждает ключ.
+
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+  histograms_file: ../run.lthist   # относительно этого файла: тот же examples/run.lthist
+
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      rps: 200
+      duration: 30s

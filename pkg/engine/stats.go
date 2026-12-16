@@ -1706,3 +1706,38 @@ func (s *Stats) SetWaitFloor(floor time.Duration) {
 	s.floor = floor
 	s.mu.Unlock()
 }
+
+// Histograms is each row's call latency and each scenario's iteration latency,
+// warm-up excluded, in the JSON report's order: rows by name, scenarios as
+// configured. The snapshots are taken outside the lock, as Report takes them.
+func (s *Stats) Histograms() []metrics.Histogram {
+	type source struct {
+		kind metrics.Kind
+		name string
+		lat  *metrics.Latencies
+	}
+
+	s.mu.Lock()
+	sources := make([]source, 0, len(s.byMethod)+len(s.scenarioOrder))
+	for name, method := range s.byMethod {
+		sources = append(sources, source{metrics.KindMethod, name, method.latency})
+	}
+	slices.SortFunc(sources, func(a, b source) int { return strings.Compare(a.name, b.name) })
+	for _, name := range s.scenarioOrder {
+		sources = append(sources, source{metrics.KindScenario, name, s.scenarios[name].latency})
+	}
+	s.mu.Unlock()
+
+	out := make([]metrics.Histogram, len(sources))
+	for i, src := range sources {
+		out[i] = metrics.Histogram{Kind: src.kind, Name: src.name, Snapshot: src.lat.Snapshot()}
+	}
+
+	return out
+}
+
+// Histograms is Stats.Histograms: what Report's percentiles are computed
+// from, to save and merge with another run's.
+func (e *Engine) Histograms() []metrics.Histogram {
+	return e.stats.Histograms()
+}

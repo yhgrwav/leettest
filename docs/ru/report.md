@@ -442,6 +442,34 @@ leettest compare -max-p99-rise 20% -output json before.json after.json
 отчётов (`base`, `new`) опущены. Процента роста в объекте нет — скрипт считает его из `us`. Каждое
 поле описано в [справочнике, «JSON сравнения»](reference.md#json-сравнения).
 
+## Сохранить и объединить гистограммы
+
+(не выпущено) Перцентили отчёта нельзя сложить: p99 двух машин — не p99 общей нагрузки. Чтобы объединить
+прогоны честно, сохраните сырые гистограммы флагом `-histograms-file` (не выпущено) или ключом `app.histograms_file` (не выпущено):
+
+```sh
+leettest -c leettest.yaml -histograms-file a.lthist
+```
+
+На второй машине — тот же прогон в `b.lthist`. Объединить оба файла и напечатать перцентили:
+
+```sh
+go run github.com/yhgrwav/leettest/examples/histmerge@latest a.lthist b.lthist
+```
+
+```
+2 files
+kind      name                                        count        p50        p90        p99      p99.9
+method    /wallet.v1.WalletService/GetBalance         88000   30.163ms   34.603ms   35.095ms   35.586ms
+method    /wallet.v1.WalletService/Transfer            5500   30.507ms   34.537ms   35.127ms   35.258ms
+```
+
+В файле — задержка каждой строки отчёта и итерации каждого сценария, без прогрева; из них отчёт и
+считает перцентили. `>` перед числом — нижняя граница, как в отчёте; `-` — наблюдений меньше,
+чем нужно (100 для p99, 1000 для p99.9). Формат версионирован и защищён контрольной суммой:
+повреждённый файл или файл другой версии — ошибка, а не неверные числа. Прочитать файл из своего
+кода на Go — `metrics.UnmarshalHistograms` и `metrics.Merge` из `pkg/metrics`.
+
 ## Дальше
 
 [Справочник](reference.md) — каждое поле конфига и флаг. [Метрики Prometheus](reference.md#метрики-prometheus) —
