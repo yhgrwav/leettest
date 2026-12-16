@@ -115,7 +115,7 @@ func checkShareText(t *testing.T, run RunReport, want string, notWant ...string)
 		}
 	}
 
-	if got, want := shortStreamVerdict(run.Report), "invalid run: the generator fell behind"; got != want {
+	if got, want := English.shortStreamVerdict(run.Report), "invalid run: the generator fell behind"; got != want {
 		t.Errorf("short verdict %q, want %q", got, want)
 	}
 }

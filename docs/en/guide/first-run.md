@@ -183,6 +183,14 @@ p50, p90, p95, p99. The main points:
 
 Every number and category is in the section [Reading the report](../report.md#reading-the-report).
 
+Choose the report language in the terminal settings menu. For a run without the menu, use `--lang`.
+
+```sh
+bin/leettest -c examples/leettest.yaml -fake -plain --lang en
+```
+
+The final report appears in English. Available values are `en`, `ru`, `de`, and `zh-CN`. The flag overrides the saved language.
+
 ## A trial run on the test service
 
 The test service is in the repository: a gRPC service whose behaviour you control. It answers

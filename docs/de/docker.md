@@ -52,8 +52,9 @@ docker run --rm --network container:lt-stand \
 docker rm -f lt-stand
 ```
 
-Die Exit-Codes sind derselbe Vertrag wie bei jedem Lauf: 0 in Ordnung, 2 ungültiger
-Lauf, 3 vor dem Plan gestoppt, 4 eine Grenzwertverfehlung. Im CI ist dieser Code
+Die Exit-Codes sind derselbe Vertrag wie bei jedem Lauf: 0 in Ordnung, 1 kein
+Bericht (der Lauf fand nicht statt oder der Bericht wurde nicht geschrieben),
+2 ungültiger Lauf, 3 vor dem Plan gestoppt, 4 eine Grenzwertverfehlung. Im CI ist dieser Code
 das Urteil — siehe [CI](ci.md).
 
 ## compose

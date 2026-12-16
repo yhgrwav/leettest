@@ -1,7 +1,7 @@
 GOBIN := $(shell go env GOPATH)/bin
 LINT  := $(GOBIN)/golangci-lint
 # Keep in step with GOLANGCI_LINT_VERSION in .github/workflows/ci.yml.
-LINT_VERSION := v2.14.0
+LINT_VERSION := v2.16.0
 
 # CI calls these targets rather than copying their commands: one definition,
 # so a local run and CI cannot drift apart.
@@ -187,8 +187,9 @@ clean:
 	git clean -fdX -- bin dist reports
 
 # The measurement in test/accuracy/accuracy.sh: LeetTest and ghz at the stand, one
-# table, nothing asserted. It runs in a Linux container (about 7 minutes). The cd
-# is inside the command, as in proto.
+# table; with ACCURACY_ASSERT=1 also the gate (LeetTest within 2 ms of ghz).
+# It runs in a Linux container (about 7 minutes). The cd is inside the command,
+# as in proto.
 .PHONY: accuracy
 accuracy:
-	docker run --rm -v "$(CURDIR):/src" golang:1.27.1 sh -c "cd /src && sh test/accuracy/accuracy.sh"
+	docker run --rm -e ACCURACY_ASSERT -e ACCURACY_TOLERANCE_MS -v "$(CURDIR):/src" golang:1.27.1 sh -c "cd /src && sh test/accuracy/accuracy.sh"
