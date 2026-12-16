@@ -484,6 +484,37 @@ Beschreibung der Berichte (`base`, `new`) sind weggelassen. Einen Prozentwert de
 Objekt nicht — das Skript rechnet ihn aus `us`. Jedes Feld ist in der
 [Referenz, „Compare JSON“](../en/reference.md#compare-json) (englisch) beschrieben.
 
+## Histogramme speichern und zusammenführen
+
+(noch nicht veröffentlicht) Die Perzentile des Berichts lassen sich nicht addieren: das p99 zweier Maschinen ist nicht das p99
+ihrer gemeinsamen Last. Um Läufe ehrlich zusammenzuführen, speichern Sie die rohen Histogramme mit
+`-histograms-file` (noch nicht veröffentlicht) oder `app.histograms_file` (noch nicht veröffentlicht):
+
+```sh
+leettest -c leettest.yaml -histograms-file a.lthist
+```
+
+Auf der zweiten Maschine derselbe Lauf nach `b.lthist`. Beide Dateien zusammenführen und die
+Perzentile drucken:
+
+```sh
+go run github.com/yhgrwav/leettest/examples/histmerge@latest a.lthist b.lthist
+```
+
+```
+2 files
+kind      name                                        count        p50        p90        p99      p99.9
+method    /wallet.v1.WalletService/GetBalance         88000   30.163ms   34.603ms   35.095ms   35.586ms
+method    /wallet.v1.WalletService/Transfer            5500   30.507ms   34.537ms   35.127ms   35.258ms
+```
+
+Die Datei enthält die Latenz jeder Berichtszeile und der Iterationen jedes Szenarios ohne Aufwärmen:
+das, woraus der Bericht seine Perzentile berechnet. `>` vor einer Zahl ist eine untere Schranke, wie
+im Bericht; `-` heißt weniger Beobachtungen als nötig (100 für p99, 1000 für p99.9). Das Format ist
+versioniert und mit einer Prüfsumme geschützt: eine beschädigte Datei oder eine anderer Version ist
+ein Fehler, keine falschen Zahlen. Aus eigenem Go-Code lesen: `metrics.UnmarshalHistograms` und
+`metrics.Merge` in `pkg/metrics`.
+
 ## Weiter
 
 [Referenz](../en/reference.md) (englisch) — jedes Feld der Konfiguration und jedes Flag. [Prometheus-Metriken](../en/reference.md#prometheus-metrics)

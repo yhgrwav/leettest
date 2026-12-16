@@ -49,7 +49,7 @@ func checkDryRunFlags(flags *flag.FlagSet, dryRun bool) error {
 		case err != nil:
 		case f.Name == "fake":
 			err = errors.New("-fake with -dry-run: the fake target has no replies to show")
-		case f.Name == "output", f.Name == "json-file", f.Name == "label", f.Name == "plain",
+		case f.Name == "output", f.Name == "json-file", f.Name == "histograms-file", f.Name == "label", f.Name == "plain",
 			strings.HasPrefix(f.Name, "fake-"):
 			err = fmt.Errorf("-%s with -dry-run: a dry run sends one request per call and writes no report", f.Name)
 		}
