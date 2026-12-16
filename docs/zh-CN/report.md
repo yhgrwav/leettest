@@ -390,6 +390,30 @@ leettest compare -max-p99-rise 20% -output json before.json after.json
 都被省略了。对象中没有上升的百分比——脚本从 `us` 计算它。每个字段在
 [参考中的 “Compare JSON”](../en/reference.md#compare-json)（英文）中有说明。
 
+## 保存并合并直方图
+
+（未发布）报告的百分位不能相加：两台机器的 p99 不是它们合起来负载的 p99。要如实合并多次运行，请用
+`-histograms-file`（未发布）或 `app.histograms_file`（未发布）保存原始直方图：
+
+```sh
+leettest -c leettest.yaml -histograms-file a.lthist
+```
+
+在第二台机器上，把同样的运行写入 `b.lthist`。合并两个文件并打印百分位：
+
+```sh
+go run github.com/yhgrwav/leettest/examples/histmerge@latest a.lthist b.lthist
+```
+
+```
+2 files
+kind      name                                        count        p50        p90        p99      p99.9
+method    /wallet.v1.WalletService/GetBalance         88000   30.163ms   34.603ms   35.095ms   35.586ms
+method    /wallet.v1.WalletService/Transfer            5500   30.507ms   34.537ms   35.127ms   35.258ms
+```
+
+文件包含报告每一行以及每个场景迭代的延迟（不含预热）：报告正是据此计算百分位。数字前的 `>` 表示下界，与报告相同；`-` 表示观测数不足（p99 需要 100 个，p99.9 需要 1000 个）。格式带版本号并有校验和：损坏的文件或其他版本的文件会报错，而不是给出错误的数字。在自己的 Go 代码中读取文件：`pkg/metrics` 中的 `metrics.UnmarshalHistograms` 和 `metrics.Merge`。
+
 ## 接下来
 
 [参考](../en/reference.md)（英文）——配置的每个字段和标志。[Prometheus 指标](../en/reference.md#prometheus-metrics)

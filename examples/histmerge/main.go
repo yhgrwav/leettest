@@ -24,6 +24,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -46,7 +47,7 @@ type key struct {
 
 func run(w io.Writer, paths []string) error {
 	if len(paths) == 0 {
-		return fmt.Errorf("usage: histmerge FILE...")
+		return errors.New("usage: histmerge FILE [FILE...]")
 	}
 
 	var order []key
@@ -100,4 +101,3 @@ func cell(s *metrics.Snapshot, p float64) string {
 
 	return v
 }
-

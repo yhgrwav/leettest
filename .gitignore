@@ -81,3 +81,4 @@ dist/
 
 # The skips make stress counts (cmd/leettest skipIfStarved)
 /stress-skips.txt
+examples/*.lthist

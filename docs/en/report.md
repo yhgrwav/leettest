@@ -459,6 +459,34 @@ the description of the reports (`base`, `new`) are left out. The object has no p
 a script computes it from `us`. Every field is described in the
 [reference, «Compare JSON»](reference.md#compare-json).
 
+## Save and merge histograms
+
+(not released yet) The report's percentiles do not add up: the p99 of two machines is not the p99 of their joint load. To
+merge runs honestly, save the raw histograms with `-histograms-file` (not released yet) or `app.histograms_file` (not released yet):
+
+```sh
+leettest -c leettest.yaml -histograms-file a.lthist
+```
+
+On the second machine, the same run into `b.lthist`. Merge both files and print the percentiles:
+
+```sh
+go run github.com/yhgrwav/leettest/examples/histmerge@latest a.lthist b.lthist
+```
+
+```
+2 files
+kind      name                                        count        p50        p90        p99      p99.9
+method    /wallet.v1.WalletService/GetBalance         88000   30.163ms   34.603ms   35.095ms   35.586ms
+method    /wallet.v1.WalletService/Transfer            5500   30.507ms   34.537ms   35.127ms   35.258ms
+```
+
+The file holds the latency of every report row and of every scenario's iterations, warm-up
+excluded: what the report computes its percentiles from. `>` before a number is a lower bound, as in
+the report; `-` is fewer observations than needed (100 for p99, 1000 for p99.9). The format is
+versioned and checksummed: a damaged file or one of another version is an error, not wrong numbers.
+To read the file from your own Go code: `metrics.UnmarshalHistograms` and `metrics.Merge` in `pkg/metrics`.
+
 ## Next
 
 [Reference](reference.md) — every config field and flag. [Prometheus metrics](reference.md#prometheus-metrics) —
