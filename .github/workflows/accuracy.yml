@@ -1,0 +1,71 @@
+name: Accuracy
+
+# The accuracy gate: LeetTest and ghz measure the reference stand at a known
+# delay (test/accuracy/accuracy.sh), and LeetTest's p50, p90 and p99 must be
+# within 2 ms of ghz's, its count the stand's to one call. Once a week, by
+# hand, and on a pull request that changes the measurement itself. A failure on
+# the schedule opens an issue, or comments on the open one, as stress.yml does.
+# A green run on the release candidate's commit is the gate before a tag.
+on:
+  schedule:
+    # Off the hour: GitHub delays runs due at :00 the most.
+    - cron: "41 3 * * 2"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - test/accuracy/**
+      - test/stand/**
+      - .github/workflows/accuracy.yml
+
+concurrency:
+  group: accuracy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: accuracy gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: measure and check
+        env:
+          ACCURACY_ASSERT: "1"
+        shell: bash -o pipefail {0}
+        run: |
+          make accuracy 2>&1 | tee accuracy.log
+      - name: the table in the summary
+        if: always()
+        run: |
+          {
+            echo '```'
+            grep -E '^(tool |ghz |leettest |accuracy gate:)' accuracy.log || echo "no table: see the log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  report:
+    name: report a failure
+    runs-on: ubuntu-latest
+    needs: gate
+    if: failure() && github.event_name == 'schedule'
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Accuracy gate failed on ${{ github.ref_name }}"
+          body="Run: $RUN. The table and the misses are in the run's summary."
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

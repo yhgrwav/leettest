@@ -1,7 +1,10 @@
 #!/bin/sh
 # Measures LeetTest and ghz (synchronous mode, its default) against the reference
 # stand holding every answer a constant D, at one rate, and prints one table.
-# Nothing is asserted: it is a measurement. Run from the repository root; `make
+# By default nothing is asserted: it is a measurement. With ACCURACY_ASSERT=1 it
+# is the accuracy gate: after the table it checks each (D, repeat) pair, LeetTest
+# within ACCURACY_TOLERANCE_MS (2) of ghz at p50, p90 and p99 and LeetTest's count
+# within one call of the stand's, lists every miss and exits 1 on any. Run from the repository root; `make
 # accuracy` runs it in a golang container, which has the Linux Go toolchain the
 # three binaries need. It takes (number of delays) x REPEATS x 2 x (RUN_FOR plus a
 # few seconds): 6 to 7 minutes with the defaults.
@@ -20,6 +23,8 @@ RUN_FOR=${RUN_FOR:-30}
 # ghz's own default; it is written out. At 100 calls a second and 100 ms a call
 # about 10 calls are in flight, so 50 workers never limit the rate.
 GHZ_C=${GHZ_C:-50}
+ACCURACY_ASSERT=${ACCURACY_ASSERT:-}
+ACCURACY_TOLERANCE_MS=${ACCURACY_TOLERANCE_MS:-2}
 
 PORT=50051
 METHOD=grpc.health.v1.Health/Check
@@ -123,9 +128,11 @@ measure() { # tool D repeat
 	arrived=$(stand_stop)
 	if [ "$ok" = 0 ]; then
 		row "$1" "$2" "$3" - - - - "${arrived:-?}" "the run failed"
+		echo "$1 $2 $3 failed" >>"$WORK/measured"
 		return
 	fi
 	row "$1" "$2" "$3" "$count" "$p50" "$p90" "$p99" "${arrived:-?}" "$note"
+	echo "$1 $2 $3 ok $count $p50 $p90 $p99 ${arrived:-?}" >>"$WORK/measured"
 }
 
 echo "ghz $GHZ_VERSION, stand delay D, $RATE calls/s for ${RUN_FOR}s, one connection, ghz -c $GHZ_C" >&2
@@ -144,3 +151,32 @@ for d in $DELAYS; do
 		r=$((r + 1))
 	done
 done
+
+# The gate: every pair measured, LeetTest beside ghz within the tolerance, and
+# LeetTest's count the stand's to one call (a call in flight at the end).
+if [ -n "$ACCURACY_ASSERT" ]; then
+	if ! awk -v tol="$ACCURACY_TOLERANCE_MS" '
+		{ key = $2 " repeat " $3; seen[key] = 1 }
+		$4 == "failed" { miss[++n] = $1 " " key ": the run failed"; next }
+		$1 == "ghz" { g50[key] = $6; g90[key] = $7; g99[key] = $8; next }
+		{
+			l50[key] = $6; l90[key] = $7; l99[key] = $8
+			if ($9 == "?" || $5 - $9 > 1 || $9 - $5 > 1)
+				miss[++n] = "leettest " key ": count " $5 ", the stand " $9
+		}
+		function off(a, b) { d = a - b; return d < 0 ? -d : d }
+		END {
+			for (key in seen) {
+				if (!(key in g50) || !(key in l50)) continue
+				if (off(l50[key], g50[key]) > tol) miss[++n] = key ": p50 leettest " l50[key] " ghz " g50[key]
+				if (off(l90[key], g90[key]) > tol) miss[++n] = key ": p90 leettest " l90[key] " ghz " g90[key]
+				if (off(l99[key], g99[key]) > tol) miss[++n] = key ": p99 leettest " l99[key] " ghz " g99[key]
+			}
+			for (i = 1; i <= n; i++) print "accuracy gate: " miss[i] > "/dev/stderr"
+			exit n > 0
+		}' "$WORK/measured"; then
+		echo "accuracy gate: failed, tolerance ${ACCURACY_TOLERANCE_MS} ms" >&2
+		exit 1
+	fi
+	echo "accuracy gate: passed, tolerance ${ACCURACY_TOLERANCE_MS} ms" >&2
+fi
