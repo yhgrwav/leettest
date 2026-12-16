@@ -34,15 +34,16 @@
 每个已有字段都保持名称、类型和含义，`schema_version` 只随主版本增长。顶层字段：
 
 - 运行（`mode: "run"`）：`schema_version`、`mode`、`leettest_version`、`target`、`name`、
-  `methods_source`、`outcome`、`invalid_reasons`、`tail_wait_cause`、
-  `generator_limit`、`stop_reason`、`stop`、`seq_overflow`、`clock_step_ns`、`started_at`、`duration_us`、`planned_us`、`warmup_us`、
-  `settings`、`passport`、`sent`、`failed`、`aborted`、`not_sent`、`not_sent_generator`、
-  `not_sent_stream`、`not_sent_connection`、`warmup_sent`、`warmup_failed`、`warmup_not_sent`、
-  `cap_hit`、`start_lag`、`schedule`、`connections`、`client_waits`、`generator_cpu`、`traffic`、
-  `methods`、`unchecked`、`thresholds`、`notes`。
+  `methods_source`、`outcome`、`invalid_reasons`、`tail_wait_cause`、`generator_limit`、
+  `stop_reason`、`stop`、`seq_overflow`、`clock_step_ns`、`started_at`、`duration_us`、
+  `planned_us`、`warmup_us`、`settings`、`passport`、`sent`、`failed`、`aborted`、`not_sent`、
+  `not_sent_generator`、`not_sent_stream`、`not_sent_connection`、`warmup_sent`、`warmup_failed`、
+  `warmup_not_sent`、`cap_hit`、`start_lag`、`schedule`、`connections`、`client_waits`、
+  `generator_cpu`、`traffic`、`methods`、`scenarios`、`unchecked`、`thresholds`、`notes`；
+  `windows_omitted`、`metadata_refresh`（未发布）。
 - 断点搜索（`mode: "breakpoint"`）：`schema_version`、`mode`、`leettest_version`、`target`、
   `name`、`methods_source`、`method`、`started_at`、`settings`、`passport`、`breakpoint`、
-  `thresholds`。
+  `invalid_reasons`、`thresholds`；`metadata_refresh`、`closes`（未发布）。
 
 嵌套字段、类型和含义见 [JSON 字段](../en/reference.md#json-fields)（英文）。模式的规则（单位、用 `null`
 代替 `0`、遇到未知字段怎么办）见 [JSON：用于脚本和 CI](../en/report.md#json-for-scripts-and-ci)（英文）。

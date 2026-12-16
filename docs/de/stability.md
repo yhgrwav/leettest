@@ -40,15 +40,16 @@ Jedes vorhandene Feld behält Namen, Typ und Bedeutung, und `schema_version` wä
 Major-Version. Felder der obersten Ebene:
 
 - Lauf (`mode: "run"`): `schema_version`, `mode`, `leettest_version`, `target`, `name`,
-  `methods_source`, `outcome`, `invalid_reasons`, `tail_wait_cause`,
-  `generator_limit`, `stop_reason`, `stop`, `seq_overflow`, `clock_step_ns`, `started_at`, `duration_us`, `planned_us`, `warmup_us`,
-  `settings`, `passport`, `sent`, `failed`, `aborted`, `not_sent`, `not_sent_generator`,
-  `not_sent_stream`, `not_sent_connection`, `warmup_sent`, `warmup_failed`, `warmup_not_sent`,
-  `cap_hit`, `start_lag`, `schedule`, `connections`, `client_waits`, `generator_cpu`, `traffic`,
-  `methods`, `unchecked`, `thresholds`, `notes`.
+  `methods_source`, `outcome`, `invalid_reasons`, `tail_wait_cause`, `generator_limit`,
+  `stop_reason`, `stop`, `seq_overflow`, `clock_step_ns`, `started_at`, `duration_us`,
+  `planned_us`, `warmup_us`, `settings`, `passport`, `sent`, `failed`, `aborted`, `not_sent`,
+  `not_sent_generator`, `not_sent_stream`, `not_sent_connection`, `warmup_sent`, `warmup_failed`,
+  `warmup_not_sent`, `cap_hit`, `start_lag`, `schedule`, `connections`, `client_waits`,
+  `generator_cpu`, `traffic`, `methods`, `scenarios`, `unchecked`, `thresholds`, `notes`;
+  `windows_omitted`, `metadata_refresh` (nicht veröffentlicht).
 - Suche nach dem Bruchpunkt (`mode: "breakpoint"`): `schema_version`, `mode`, `leettest_version`,
   `target`, `name`, `methods_source`, `method`, `started_at`, `settings`, `passport`, `breakpoint`,
-  `thresholds`.
+  `invalid_reasons`, `thresholds`; `metadata_refresh`, `closes` (nicht veröffentlicht).
 
 Verschachtelte Felder, ihre Typen und ihre Bedeutung stehen in den [JSON-Feldern](../en/reference.md#json-fields)
 (englisch). Die Regeln des Schemas (Einheiten, `null` statt `0`, was mit unbekannten Feldern zu tun

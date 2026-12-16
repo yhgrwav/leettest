@@ -38,15 +38,16 @@ Every existing field keeps its name, type and meaning, and `schema_version` rise
 version. The top-level fields:
 
 - A run (`mode: "run"`): `schema_version`, `mode`, `leettest_version`, `target`, `name`,
-  `methods_source`, `outcome`, `invalid_reasons`, `tail_wait_cause`,
-  `generator_limit`, `stop_reason`, `stop`, `seq_overflow`, `clock_step_ns`, `started_at`, `duration_us`, `planned_us`, `warmup_us`,
-  `settings`, `passport`, `sent`, `failed`, `aborted`, `not_sent`, `not_sent_generator`,
-  `not_sent_stream`, `not_sent_connection`, `warmup_sent`, `warmup_failed`, `warmup_not_sent`,
-  `cap_hit`, `start_lag`, `schedule`, `connections`, `client_waits`, `generator_cpu`, `traffic`,
-  `methods`, `unchecked`, `thresholds`, `notes`.
+  `methods_source`, `outcome`, `invalid_reasons`, `tail_wait_cause`, `generator_limit`,
+  `stop_reason`, `stop`, `seq_overflow`, `clock_step_ns`, `started_at`, `duration_us`,
+  `planned_us`, `warmup_us`, `settings`, `passport`, `sent`, `failed`, `aborted`, `not_sent`,
+  `not_sent_generator`, `not_sent_stream`, `not_sent_connection`, `warmup_sent`, `warmup_failed`,
+  `warmup_not_sent`, `cap_hit`, `start_lag`, `schedule`, `connections`, `client_waits`,
+  `generator_cpu`, `traffic`, `methods`, `scenarios`, `unchecked`, `thresholds`, `notes`;
+  `windows_omitted`, `metadata_refresh` (not released yet).
 - A breaking-point search (`mode: "breakpoint"`): `schema_version`, `mode`, `leettest_version`,
   `target`, `name`, `methods_source`, `method`, `started_at`, `settings`, `passport`, `breakpoint`,
-  `thresholds`.
+  `invalid_reasons`, `thresholds`; `metadata_refresh`, `closes` (not released yet).
 
 The nested fields, their types and meaning are in [JSON fields](reference.md#json-fields). The
 schema's rules (units, `null` instead of `0`, what to do with unknown fields) are in
