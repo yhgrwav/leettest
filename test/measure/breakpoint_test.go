@@ -190,9 +190,12 @@ func TestBreakpoint_AProbeAsShortAsTheSettleStillMeasures(t *testing.T) {
 		switch step.Kind {
 		case breakpoint.Probe:
 			probes++
-			if want := breakpoint.ProbeCalls - breakpoint.ProbeCalls/1000; step.Report.Sent < want {
-				t.Errorf("a probe measured %d calls, want at least %d: its whole %v after the settle",
-					step.Report.Sent, want, breakpoint.ProbeHold(plan.From))
+			// The product's own rule for a run that sent its schedule; the
+			// schedule itself must be the whole ProbeHold after the settle.
+			r := step.Report
+			if r.Scheduled < breakpoint.ProbeCalls || r.Sent < r.Scheduled-max(1, r.Scheduled/1000) {
+				t.Errorf("a probe measured %d of %d scheduled calls, want at least %d scheduled and sent: its whole %v after the settle",
+					r.Sent, r.Scheduled, breakpoint.ProbeCalls, breakpoint.ProbeHold(plan.From))
 			}
 			if step.Recovered {
 				recovered++
