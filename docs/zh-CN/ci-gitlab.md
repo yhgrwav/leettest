@@ -1,6 +1,6 @@
 # 在 GitLab CI 中运行 LeetTest
 
-> 译自 [docs/ru/ci-gitlab.md](../ru/ci-gitlab.md)，对应快照 34179767a6d76ab0，
+> 译自 [docs/ru/ci-gitlab.md](../ru/ci-gitlab.md)，对应快照 71c4a44，
 > 2026-12-15。两者不一致时以俄文版为准。
 
 [← 返回文档](README.md)

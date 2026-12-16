@@ -28,8 +28,8 @@ import (
 	"github.com/yhgrwav/leettest/pkg/metrics"
 )
 
-// JSONSchemaVersion changes when a field is renamed, removed or changes type.
-// Added fields and added enum values keep it. testdata/schema_v1.txt is the
+// JSONSchemaVersion changes only with a major version, when a field is renamed,
+// removed or changes type. Added fields and added enum values keep it. testdata/schema_v1.txt is the
 // schema it names.
 const JSONSchemaVersion = 1
 
@@ -74,7 +74,7 @@ type JSONReport struct {
 	// InvalidReasons are why the run is invalid: in_flight_cap, nothing_measured,
 	// clock_step, thresholds_undecided.
 	InvalidReasons []string `json:"invalid_reasons"`
-	// WindowsOmitted names the methods the windows cap cut; absent when none.
+	// WindowsOmitted names the methods the windows cap cut; [] when none.
 	WindowsOmitted []string `json:"windows_omitted"`
 	// TailWaitCause is the client-side wait that set the tail: generator, stream
 	// or connection; null without that verdict.

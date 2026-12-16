@@ -13,7 +13,8 @@
 # the container. The entrypoint is the CLI, not a shell: every leettest flag
 # follows the image name.
 
-FROM golang:1.27-alpine AS build
+# Base images are pinned by digest (Dependabot keeps them current).
+FROM golang:1.27-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS build
 
 WORKDIR /src
 COPY --from=repo go.mod go.sum ./
@@ -32,7 +33,7 @@ RUN GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} CGO_ENABLED=0 \
     GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} CGO_ENABLED=0 \
     go build -trimpath -ldflags "-s -w" -o /out/stand ./test/stand/cmd/stand
 
-FROM alpine:3.22
+FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
 
 # ca-certificates for TLS targets; tzdata only so timestamps read sanely.
 RUN apk add --no-cache ca-certificates tzdata && \

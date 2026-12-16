@@ -1,6 +1,6 @@
 # 在 Docker 容器中运行 LeetTest
 
-> 译自 [docs/ru/docker.md](../ru/docker.md)，对应快照 34179767a6d76ab0，
+> 译自 [docs/ru/docker.md](../ru/docker.md)，对应快照 71c4a44，
 > 2026-12-15。两者不一致时以俄文版为准。
 
 [← 返回文档](README.md)
@@ -29,9 +29,11 @@ docker run --rm -v "$PWD/stand.yaml:/work/load.yaml:ro" -v "$PWD/out:/work/out" 
 标准输出是常规报告，错误输出是进度；`out/report.json` 落在主机上，属于你这个人，
 而不是 root。
 
-## 镜像保证什么
+## 构建得到什么
 
-- 两种架构：同一标签下的 `linux/amd64` 和 `linux/arm64`。
+- 镜像从仓库的克隆构建，没有发布好的镜像。`--load` 只把一种架构放进本地 Docker；
+  要在同一标签下同时得到 `linux/amd64` 和 `linux/arm64`，需要 `--push` 到你的镜像仓库
+  （命令见 `examples/Dockerfile` 开头）。
 - 不用 root：进程以 uid 10001 运行，挂载进来的主机目录 `/work/out` 仍可写。
 - 只有两个程序：最后一层没有 Go 工具链，也没有源码。
 - 入口点是 `leettest`；任何参数都写在镜像名之后。台架位于
