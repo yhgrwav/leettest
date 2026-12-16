@@ -99,9 +99,15 @@ func TestRun_ASearchOnTheFakeTarget(t *testing.T) {
 		return writeSearchWith(t, closedPort(t), quickSearch, "200ms", "      dataset: '"+dataset+"'\n", checkMethod)
 	}
 
-	res := runCLI(t.Context(), t, 60*time.Second, "-fake", "-c", cfg())
+	path := newJSONPath(t)
+	res := runCLI(t.Context(), t, 60*time.Second, "-fake", "-json-file", path, "-c", cfg())
 	if res.err != nil {
 		t.Fatalf("run: %v\n%s", res.err, res.stderr)
+	}
+	// A loaded runner made the generator fall behind at the first step (CI,
+	// start-lag p99 42.9ms): the search then never reaches the steps it checks.
+	if last, report, ok := searchCutByTheGenerator(decodeOnly(t, string(readFile(t, path)))); ok {
+		t.Skipf("the generator was late, the search ended at %v rps: start-lag p99 %s", last["planned_rps"], lagP99(report))
 	}
 	if want := "breaking point: " + checkMethod + "\n  held every step up to 625 rps: the limit is above it\n"; !strings.Contains(res.stdout, want) {
 		t.Errorf("stdout lacks %q:\n%s", want, res.stdout)

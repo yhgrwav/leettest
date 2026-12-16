@@ -1,7 +1,7 @@
 GOBIN := $(shell go env GOPATH)/bin
 LINT  := $(GOBIN)/golangci-lint
 # Keep in step with GOLANGCI_LINT_VERSION in .github/workflows/ci.yml.
-LINT_VERSION := v2.14.0
+LINT_VERSION := v2.16.0
 
 # CI calls these targets rather than copying their commands: one definition,
 # so a local run and CI cannot drift apart.

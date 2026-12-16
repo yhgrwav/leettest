@@ -10,7 +10,7 @@ permissions:
 
 env:
   GO_LATEST: "1.27.5"
-  GOLANGCI_LINT_VERSION: "v2.14.0"
+  GOLANGCI_LINT_VERSION: "v2.16.0"
 
 jobs:
   test:
@@ -330,6 +330,39 @@ jobs:
           if-no-files-found: ignore
       # example workflow: end
 
+  # The composite action users call from their pipelines. Its inputs come from the caller's
+  # workflow, which may build them from a pull request (a branch name, a title): none of them
+  # may reach the shell as code.
+  action:
+    name: github action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_LATEST }}
+      - name: Build LeetTest and the reference stand
+        run: |
+          go build -o bin/ ./cmd/leettest ./test/stand/cmd/stand
+          bin/stand -delay 20ms -life 60s &
+          sleep 1
+      - name: Run the action with shell syntax in every input
+        id: lt
+        uses: ./.github/actions/leettest
+        with:
+          config: examples/ci.yaml
+          binary: bin/leettest
+          json-file: report-$(touch pwned-json).json
+          args: '-label x=$(touch${IFS}pwned-args) -label y=`touch${IFS}pwned-tick` -label z=a;touch${IFS}pwned-semi'
+      - name: No input ran as a command
+        if: always()
+        env:
+          EXIT_CODE: ${{ steps.lt.outputs.exit-code }}
+        run: |
+          if ls pwned-* 2>/dev/null; then echo "::error::an input ran as a shell command"; exit 1; fi
+          test "$EXIT_CODE" = 0
+          jq -e '.passport.labels.x == "$(touch${IFS}pwned-args)" and .passport.labels.y == "`touch${IFS}pwned-tick`" and .passport.labels.z == "a;touch${IFS}pwned-semi"' 'report-$(touch pwned-json).json'
+
   # The per-request cost of templates (Code rules: a speed trick keeps its
   # benchmark in CI). Gated only on what a shared runner does not blur: the
   # plain path allocates nothing, and the fast build beats the naive one it is
@@ -432,7 +465,7 @@ jobs:
       # cosign it finds.
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: "v2.18.2"
+          version: "v2.20.6"
           install-only: true
       - name: snapshot release with a stand-in cosign
         run: |
@@ -470,7 +503,7 @@ jobs:
       # (v0.0.0 before any tag) stands in for GITHUB_REF_NAME.
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: "v2.18.2"
+          version: "v2.20.6"
           args: build --snapshot --single-target --clean --output dist/leettest-check
       - name: version matches the tag
         run: |
