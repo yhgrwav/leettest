@@ -1,24 +1,26 @@
-<div align="center">
-
-[![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
-[![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](go.mod)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16533/badge)](https://www.bestpractices.dev/projects/16533)
-[![Поддержать](https://img.shields.io/badge/поддержать-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
+# LeetTest
 
 [Русский](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
-</div>
+[![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-<p align="center">
-  <picture>
-    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-ru.svg">
-    <img src="assets/readme/cover-ru.svg" width="100%" alt="LeetTest — нагрузочное тестирование gRPC-сервисов.">
-  </picture>
-</p>
+LeetTest — консольная программа для нагрузочного тестирования gRPC-сервисов. Один бинарник,
+нагрузка описывается в YAML-файле.
 
-LeetTest — утилита для нагрузочного тестирования gRPC-сервисов.
+Возможности:
+
+- нагрузка с заданным темпом, в запросах в секунду, на несколько методов одновременно;
+- задержка считается от запланированного момента отправки, а не от фактического;
+- перцентили p50–p99.9 и разбор ошибок по категориям и кодам gRPC;
+- описание методов через reflection, файлы `.proto` или protoset;
+- тела запросов из конфига, из файла JSON Lines или с подстановками `{{uuid}}` и `{{seq}}`;
+- сценарии: цепочка вызовов, в которой следующий шаг берёт значения из ответа предыдущего;
+- разгон, прогрев и остановка при росте ошибок;
+- пределы задержки и ошибок с кодом выхода для CI;
+- поиск нагрузки, при которой сервис перестаёт укладываться в пределы;
+- TLS и mTLS, заголовки из переменных окружения и файлов, несколько соединений, gzip;
+- отчёт в терминале или в JSON, сравнение двух отчётов, метрики для Prometheus во время прогона.
 
 ## Установить
 
@@ -34,77 +36,126 @@ curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/install.sh 
 $env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v0.9.0
 ```
 
-Бинарник появится в текущей папке. Проверьте установку командой `./leettest -version`.
+Бинарник появится в текущей папке. Проверка: `./leettest -version`.
 
 ## Попробовать
 
-Скачайте конфиг примера и запустите тест со встроенной заглушкой.
+Пример запускается без сервиса, против встроенной заглушки:
 
 ```sh
 curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
 ./leettest -c stand.yaml -fake
 ```
 
-В Windows используйте `curl.exe` и `./leettest.exe`. Через 20 секунд LeetTest
-выведет отчёт о задержках и ошибках.
+В Windows используйте `curl.exe` и `./leettest.exe`. Прогон идёт 20 секунд, затем печатается отчёт.
 
-<img src="assets/demo.gif" width="100%" alt="LeetTest в терминале во время прогона и итоговый отчёт.">
+## Конфиг
 
-## Настроить тест
-
-Этот конфиг одновременно проверяет баланс и отправляет переводы. Сохраните его как `leettest.yaml`.
-Укажите адрес тестового сервиса, его методы и поля запросов.
+Пример с большинством настроек. Обязательны только `app.target` и в каждом вызове `method`, `rps`
+и `duration`, остальное можно не указывать.
 
 ```yaml
-name: wallet-load                                # Имя прогона в отчёте
-labels:                                          # Метки для сравнения отчётов
-  env: staging                                   # Окружение
+name: wallet-load                 # имя прогона в отчёте
+labels:                           # метки, чтобы различать отчёты
+  env: staging
+  commit: "a1b2c3d"
 
-app:                                             # Подключение
-  target:                                        # Адрес gRPC-сервиса
-    ip: 127.0.0.1                                # Имя хоста или IP
-    port: 50051                                  # Порт
-  tls: false                                     # Без TLS на локальном стенде
-  connections: 2                                 # Число gRPC-соединений
-  metadata:                                      # Заголовки каждого вызова
-    x-request-source: leettest                   # Метка тестового трафика
+app:
+  target:
+    ip: wallet.staging.internal
+    port: 443
+  tls: true                       # по умолчанию true
+  ca: certs/ca.pem                # свой корневой сертификат вместо системных
+  cert: certs/client.pem          # клиентский сертификат для mTLS
+  key: certs/client.key
+  metadata:                       # заголовки каждого вызова
+    authorization: "Bearer ${WALLET_TOKEN}"   # значение из переменной окружения
+  connections: 4                  # число gRPC-соединений, по умолчанию 1
+  compression: gzip               # сжимать тела запросов
+  max_response_size: 8MiB         # по умолчанию 4MiB
+  protoset: wallet.protoset       # описание методов; без него — reflection
+  mode: real                      # сервис с живыми пользователями: нужны ramp и stop_on_errors
 
-load:                                            # План нагрузки
-  ramp: 10s                                      # Разгон до заданного темпа
-  warmup: 5s                                     # Первые 5 с на заданном темпе исключаются из замера
-  stop_on_errors: 5%                             # Остановка, если за 5 с у метода более 5 % ошибок
-  calls:                                         # Оба метода идут одновременно
-    - method: wallet.v1.WalletService/GetBalance # Проверка баланса
-      data: {wallet_id: w-42}                    # Кошелёк для запроса баланса
-      rps: 180                                   # Запросов в секунду
-      duration: 1m                               # Время на заданном темпе, включая прогрев
-      timeout: 500ms                             # Сколько ждать ответа
-      pass:                                      # Условия прохождения
-        p99: 150ms                               # Предел задержки для 99 % запросов
-        errors: 1%                               # Допустимая доля ошибок
+load:
+  ramp: 30s                       # разгон с 0 до rps
+  warmup: 10s                     # не входит в статистику
+  stop_on_errors: 5%              # остановить, если у метода за 5 с упало больше 5 % вызовов
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      rps: 500
+      duration: 5m                # время на заданном темпе, после разгона
+      timeout: 500ms              # по умолчанию 2s
+      dataset: wallets.jsonl      # тело запроса — строка файла
+      dataset_order: random
+      pass:                       # пределы; нарушен хотя бы один — код выхода 4
+        p99: 150ms
+        errors: 1%
 
-    - method: wallet.v1.WalletService/Transfer   # Перевод
-      data:                                      # Тело запроса
-        from: w-42                               # Кошелёк отправителя
-        to: w-77                                 # Кошелёк получателя
-        amount: 100                              # Сумма перевода
-      rps: 20                                    # Запросов в секунду
-      duration: 1m                               # Время на заданном темпе, включая прогрев
-      timeout: 1s                                # Сколько ждать ответа
-      pass:                                      # Условия прохождения
-        p99: 300ms                               # Предел задержки для 99 % запросов
-        errors: 0.5%                             # Допустимая доля ошибок
+    - method: wallet.v1.WalletService/Transfer
+      rps: 50
+      duration: 5m
+      timeout: 1s
+      templates: true             # включает {{uuid}} и {{seq}}
+      data:
+        from: "w-{{seq}}"
+        to: "{{uuid}}"
+        amount: 100
+      pass:
+        p99: 300ms
+        p999: 800ms
+        errors: 0.5%
 
-export:                                          # Экспорт метрик
-  prometheus:                                    # Метрики во время прогона
-    listen: 127.0.0.1:9464                       # Адрес, на котором доступен /metrics
-    linger: 0s                                   # Закрыть /metrics сразу после прогона
+    - method: wallet.v1.WalletService/GetBalance
+      scenario: pay-and-check     # сценарий: этот вызов — шаг 1
+      rps: 20
+      duration: 5m
+      templates: true             # нужно, чтобы шаги могли читать {{extract.…}}
+      data:
+        wallet_id: "w-{{seq}}"
+      extract:                    # значения из ответа для следующих шагов
+        wallet: wallet_id
+      steps:
+        - method: wallet.v1.WalletService/Transfer
+          timeout: 1s
+          templates: true
+          data:
+            from: "{{extract.wallet}}"
+            to: w-77
+            amount: 1
+
+export:
+  prometheus:
+    listen: 127.0.0.1:9464        # /metrics во время прогона
+    linger: 0s                    # сколько держать /metrics после конца
 ```
 
-Запуск без интерактивного экрана. JSON-отчёт выводится в stdout.
+Поиск точки отказа: вместо `rps` и `duration` LeetTest сам поднимает темп ступенями, пока сервис
+не выйдет за пределы.
+
+```yaml
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      timeout: 500ms
+  breakpoint:
+    from: 100                     # темп первой ступени
+    to: 2000                      # выше не поднимать
+    factor: 1.25                  # каждая ступень — прошлая × 1.25
+    hold: 10s                     # длина ступени
+    settle: 2s                    # начало ступени не входит в её оценку
+    p99_limit: 200ms
+    errors_limit: 1%
+```
+
+Запуск без интерактивного экрана, JSON-отчёт в stdout:
 
 ```sh
 ./leettest -c leettest.yaml -plain -output json
 ```
 
-TLS, наборы запросов, многошаговые сценарии и поиск предельной нагрузки описаны в [справочнике](docs/ru/reference.md#конфиг).
+Все поля, флаги и коды выхода — в [справочнике](docs/ru/reference.md), остальная документация —
+в [каталоге](docs/ru/README.md).
+
+## Лицензия
+
+Apache 2.0, см. [LICENSE](LICENSE). Поддержать проект: [docs/support.md](docs/support.md).
