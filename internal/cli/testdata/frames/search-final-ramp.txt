@@ -1,7 +1,7 @@
 [;m+────────────────────────────────────────────────────────────────────────────────────────────────+[0m
 [;m│[0m                                                                                                [;m│[0m
 [;m│[0m  ● load test finished  |  pkg.Svc/Do  |  localhost:50051                                       [;m│[0m
-[;m│[0m  breaking-point search                                                 1m12s of at most 4m28s  [;m│[0m
+[;m│[0m  breaking-point search                                                 1m12s of at most 4m58s  [;m│[0m
 [;m│[0m                                                                                                [;m│[0m
 [;m│[0m  breaking point: pkg.Svc/Do                                                                    [;m│[0m
 [;m│[0m    held 244 rps, broke at 305 rps                                                              [;m│[0m
