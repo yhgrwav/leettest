@@ -39,6 +39,8 @@ is in the [roadmap](roadmap.md).
 | What does it not do, and where do its numbers stop holding? | [Read](limitations.md) |
 | What will not change within version 1.x? | [Read](stability.md) |
 | How do I run LeetTest in CI and fail the build on a missed limit? | [Read](ci.md) |
+| How do I run it in GitLab CI? | [Read](ci-gitlab.md) |
+| How do I run LeetTest and the stand in Docker? | [Read](docker.md) |
 | What is call chaining and why does it matter? | [Read](chaining.md) |
 | Will there be a paid version? | [Read](commercial.md) |
 | Where do I ask a question or leave feedback? | [Read](feedback.md) |

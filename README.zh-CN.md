@@ -1,10 +1,3 @@
-<p align="center">
-  <picture>
-    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-zh-CN.svg">
-    <img src="assets/readme/cover-zh-CN.svg" width="100%" alt="LeetTest：gRPC 服务负载测试。">
-  </picture>
-</p>
-
 <div align="center">
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
@@ -18,112 +11,98 @@
 
 </div>
 
-### 两秒无响应
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-zh-CN.svg">
+    <img src="assets/readme/cover-zh-CN.svg" width="100%" alt="LeetTest：gRPC 服务负载测试。">
+  </picture>
+</p>
 
-一次示例运行中，测试服务停止响应。LeetTest 仍以每秒 200 个请求的速度发送请求。两秒暂停结束时，已有 **约 400 个请求**在等待响应。
+LeetTest 是一款用于 gRPC 服务负载测试的工具。
 
-6,000 个请求全部成功，没有报错。但测试仍然失败了：测试要求 99% 的请求在 100 毫秒内完成。
+## 安装
 
-<details>
-<summary>查看响应时间变化</summary>
-
-没有暂停时，99% 请求的响应时间（p99）为 **10.6 毫秒**。服务暂停后，p99 上升到 **1.71 秒**，超过了 100 毫秒的限值。
-
-如果生成器必须等到收到响应才发送下一个请求，暂停期间的负载也会下降，测量结果可能掩盖问题。
-[了解如何比较测试工具](docs/zh-CN/compare-ghz.md)
-
-</details>
-
-<details>
-<summary>查看终端中的运行过程</summary>
-
-<img src="assets/demo.gif" width="100%" alt="LeetTest 在终端中运行：负载界面、服务停止响应，报告显示未获响应的请求和较高的 p99">
-
-</details>
-
-### 首次运行
-
-从[发布页面](https://github.com/yhgrwav/leettest/releases/latest)下载并解压 LeetTest。v0.9.0 之后的版本在程序旁的 `examples` 目录中附带示例配置。在程序目录中打开终端，然后运行：
+**Linux 和 macOS**
 
 ```sh
-./leettest -c examples/stand.yaml -fake
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
 ```
 
-LeetTest 会模拟响应。运行结束后，你会看到延迟和错误报告。
-
-Windows 用户请在 PowerShell 中运行：
+**已安装 Go 的 Windows**
 
 ```powershell
-./leettest.exe -c examples/stand.yaml -fake
+$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v0.9.0
 ```
 
-如果使用 v0.9.0，请在克隆的仓库中运行 `make demo`。
+二进制文件会出现在当前目录。运行 `./leettest -version` 检查安装是否成功。
 
-[第一次运行指南](docs/zh-CN/guide/first-run.md) · [如何阅读报告](docs/zh-CN/report.md)
+## 试用
 
-### 编写自己的场景
+下载示例配置，并使用内置模拟目标运行测试。
 
-示例配置包含两个方法：余额查询和转账。配置设定了请求速率、请求数据、持续时间以及可接受的响应时间和错误比例。
+```sh
+curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
+./leettest -c stand.yaml -fake
+```
+
+在 Windows 上使用 `curl.exe` 和 `./leettest.exe`。20 秒后，LeetTest 会输出延迟和错误报告。
+
+<img src="assets/demo.gif" width="100%" alt="LeetTest 在终端中运行及最终报告。">
+
+## 配置测试
+
+此配置会同时检查余额并发送转账请求。将其保存为 `leettest.yaml`。填写测试服务地址、要调用的方法和请求字段。
 
 ```yaml
-name: wallet # 此次运行的名称
-labels:                                              # 报告标签
-  env: local # 添加到报告中的环境标签
+name: wallet-load                                # 报告中显示的运行名称
+labels:                                          # 用于比较报告的标签
+  env: staging                                   # 环境
 
-app:                                                 # 服务连接设置
-  target:                                            # 请求地址和连接参数
-    ip: 127.0.0.1 # 服务主机名或 IP 地址
-    port: 50051 # 服务端口
-  tls: false # 不使用 TLS 加密
-  connections: 2 # 并行连接数
-  metadata:                                          # 每次请求发送的 gRPC 元数据
-    x-request-source: leettest # 随请求发送的 gRPC 元数据
-  max_response_size: 1MiB # 最大响应大小
+app:                                             # 连接设置
+  target:                                        # gRPC 服务地址
+    ip: 127.0.0.1                                # 主机名或 IP 地址
+    port: 50051                                  # 端口
+  tls: false                                     # 本地测试环境不使用 TLS
+  connections: 2                                 # gRPC 连接数
+  metadata:                                      # 每次调用的请求头
+    x-request-source: leettest                   # 测试流量标记
 
-load:                                                # 负载设置
-  ramp: 5s # 将负载逐步提升到目标速率所用的时间
-  warmup: 2s # 不计入统计的预热时间
-  calls:                                             # 要调用的方法
-    - method: wallet.v1.WalletService/GetBalance # 要调用的 gRPC 方法
-      data:                                          # 请求内容
-        wallet_id: w-42 # 请求中的钱包 ID
-      rps: 180 # 每秒发送的请求数
-      duration: 20s # 目标速率下的持续时间
-      timeout: 500ms # 单个请求的超时时间
-      pass:                                          # 此方法的通过条件
-        p95: 80ms # 95% 的请求须在此时间内完成
-        p99: 150ms # 99% 的请求须在此时间内完成
-        errors: 1% # 允许的错误比例上限
+load:                                            # 负载计划
+  ramp: 10s                                      # 逐步升至目标速率
+  warmup: 5s                                     # 目标速率下前 5 秒不计入测量
+  stop_on_errors: 5%                             # 若某方法在 5 秒内错误率超过 5%，则停止
+  calls:                                         # 同时调用这两个方法
+    - method: wallet.v1.WalletService/GetBalance # 查询余额
+      data: {wallet_id: w-42}                    # 要查询的钱包
+      rps: 180                                   # 每秒请求数
+      duration: 1m                               # 目标速率下的运行时长，包含预热时间
+      timeout: 500ms                             # 等待响应的最长时间
+      pass:                                      # 通过条件
+        p99: 150ms                               # 第 99 百分位响应时间上限
+        errors: 1%                               # 允许的错误率
 
-    - method: wallet.v1.WalletService/Transfer # 要调用的 gRPC 方法
-      data:                                          # 请求内容
-        from: w-42 # 转出钱包 ID
-        to: w-77 # 转入钱包 ID
-        amount: 100 # 转账金额
-      rps: 20 # 每秒发送的请求数
-      duration: 20s # 目标速率下的持续时间
-      timeout: 1s # 单个请求的超时时间
-      pass:                                          # 此方法的通过条件
-        p99: 250ms # 99% 的请求须在此时间内完成
-        errors: 0.5% # 允许的错误比例上限
+    - method: wallet.v1.WalletService/Transfer   # 转账
+      data:                                      # 请求内容
+        from: w-42                               # 转出钱包
+        to: w-77                                 # 转入钱包
+        amount: 100                              # 转账金额
+      rps: 20                                    # 每秒请求数
+      duration: 1m                               # 目标速率下的运行时长，包含预热时间
+      timeout: 1s                                # 等待响应的最长时间
+      pass:                                      # 通过条件
+        p99: 300ms                               # 第 99 百分位响应时间上限
+        errors: 0.5%                             # 允许的错误率
+
+export:                                          # 指标导出
+  prometheus:                                    # 运行期间的指标
+    listen: 127.0.0.1:9464                       # /metrics 的访问地址
+    linger: 0s                                   # 测试结束后立即关闭 /metrics
 ```
 
-在程序目录打开终端，用内置模拟目标运行示例：
+不显示交互式界面地运行。JSON 报告会输出到 stdout。
 
 ```sh
-./leettest -c examples/wallet.yaml -fake
+./leettest -c leettest.yaml -plain -output json
 ```
 
-报告的 `Thresholds` 部分会显示每个方法是否满足设定的延迟和错误比例上限。若要向真实 gRPC 服务发送请求，请先阅读[连接配置指南](docs/zh-CN/guide/connection.md)。
-
-没有交互式终端时，可使用纯文本进度；也可以将报告输出为 JSON，或跳过真实模式的确认提示：
-
-```sh
-./leettest -c examples/wallet.yaml -fake -plain
-./leettest -c examples/wallet.yaml -fake -output json
-./leettest -c examples/wallet.yaml -yes
-```
-
-在持续集成中使用时，请参阅 [CI 指南](docs/zh-CN/guide/ci.md)。
-
-[全部配置参数](docs/zh-CN/reference.md) · [寻找负载上限](docs/zh-CN/guide/search.md) · [LeetTest 的用途](docs/zh-CN/why.md) · [完整文档](docs/zh-CN/)
+TLS、请求集、多步骤场景和负载上限搜索请参阅[配置参考](docs/zh-CN/reference.md#配置)。
