@@ -1,121 +1,174 @@
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="../../assets/readme/cover-mobile-zh-CN.svg">
+    <img src="../../assets/readme/cover-zh-CN.svg" width="100%" alt="LeetTest — gRPC 服务负载测试。">
+  </picture>
+</p>
+
 <div align="center">
-
-<h1><img src="../../assets/logo.png" width="360" alt="LeetTest"></h1>
-
-**找出你的 gRPC 服务在哪里崩溃——用可以信赖的数字。**
 
 [Русский](../ru/) · [English](../en/) · [Deutsch](../de/) · [简体中文](../zh-CN/)
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
-[![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](../../go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](../../LICENSE)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16533/badge)](https://www.bestpractices.dev/projects/16533)
 
 </div>
 
 ---
 
-> 译自 [README.md](../../README.md)，对应 9c56202，2026-12-01。如有出入，以俄文版为准。
+> 译自 [README.md](../../README.md)，对应 abb6078，2026-12-16。如有出入，以俄文版为准。
 > 另附中文文档目录，俄文原文中没有。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/README.md)。
 
-本工具回答人们做压测时要问的问题：**服务在多大负载下开始扛不住，瓶颈在哪里。** 它施加接近生产的
-负载——多个方法同时进行，每个方法有自己的 RPS——并且在服务退化时也保证测出的数字不说谎。不需要
-`.proto`，不需要代码生成，不需要脚本。
+LeetTest 是用于 gRPC 服务负载测试的命令行工具。
 
-优先级依次为：数字不说谎；工具好用——含糊的错误提示与错误的数字同样是缺陷；压测机本身绝不成为瓶颈。
+功能：
 
-项目在发展：目前已经可用的功能见下文，接下来的计划见[路线图](roadmap.md)。
-
-这是一次运行的样子：负载进行到一半，服务冻结三秒——屏幕上在途调用不断堆积，报告则统计没有得到
-应答的调用。
-
-<img src="../../assets/demo.gif" width="100%" alt="终端中的 LeetTest 运行：负载界面，目标冻结三秒，报告显示没有应答的调用和超过 2 秒的 p99">
-
-LeetTest 回答哪些问题——[列表](questions.md)。
+- 按设定速率（每秒请求数）施加负载，可同时压测多个方法；
+- 延迟从计划发送时刻算起，而不是从实际发送时刻算起；
+- p50–p99.9 百分位，以及按类别和 gRPC 状态码划分的错误；
+- 通过 reflection、`.proto` 文件或 protoset 描述方法；
+- 请求体可来自配置、JSON Lines 文件，或使用 `{{uuid}}` 和 `{{seq}}` 占位符；
+- 场景：一串调用，下一步从上一步的响应中取值；
+- 爬坡、预热，以及错误上升时停止；
+- 延迟和错误限值，并为 CI 返回退出码；
+- 搜索服务不再满足限值时的负载；
+- TLS 和 mTLS，来自环境变量和文件的请求头，多个连接，gzip；
+- 终端或 JSON 报告，两份报告的比较，运行期间的 Prometheus 指标。
 
 ## 安装
 
-**Linux 和 macOS**（amd64 和 arm64）：将[安装命令](guide/first-run.md#安装)整段复制到终端执行。
-命令会核对压缩包的 SHA-256 校验值，校验通过后将 LeetTest 安装到 `~/.local/bin`。
-
-**Windows**：从[发布页面](https://github.com/yhgrwav/leettest/releases/latest)下载 ZIP 压缩包，
-将 `leettest.exe` 解压到 `PATH` 中的某个目录。
-
-如果已安装 **Go 1.26 或更高版本**，也可以运行：
+**Linux 和 macOS**
 
 ```sh
-go install github.com/yhgrwav/leettest/cmd/leettest@latest
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
 ```
 
-检查：`leettest -version`。如果 `go install` 之后找不到该命令——
-把该目录加入 `PATH`：
+**已安装 Go 的 Windows**
+
+```powershell
+$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v0.9.0
+```
+
+二进制文件会出现在当前目录。检查：`./leettest -version`。
+
+## 试用
+
+示例无需服务，针对内置的桩运行：
 
 ```sh
-export PATH="$PATH:$(go env GOPATH)/bin"
+curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
+./leettest -c stand.yaml -fake
 ```
 
-**在哪里运行：**在 Linux 上、紧挨着目标——同一网络、同一集群或 CI runner。压测机与目标之间的一切
-都会计入延迟。详见[参考手册](reference.md#在哪里运行)。
+在 Windows 上使用 `curl.exe` 和 `./leettest.exe`。运行 20 秒后输出报告。
 
-**[快速上手 →](quickstart.md)**——在参考测试台上演示全部能力：包含所有字段的配置、阅读报告、
-目标的其他行为、CI。通过 AI 智能体工作——把 [AGENTS.md](../../AGENTS.md) 交给它。
+## 配置
 
-## 运行
+包含大部分设置的示例。只有 `app.target` 以及每个调用中的 `method`、`rps` 和 `duration`
+是必填项，其余均可省略。
 
 ```yaml
+name: wallet-load                 # 报告中的运行名称
+labels:                           # 用于区分报告的标签
+  env: staging
+  commit: "a1b2c3d"
+
 app:
   target:
-    ip: localhost
-    port: 50051
-  tls: false
+    ip: wallet.staging.internal
+    port: 443
+  tls: true                       # 默认为 true
+  ca: certs/ca.pem                # 用自己的根证书代替系统证书
+  cert: certs/client.pem          # mTLS 的客户端证书
+  key: certs/client.key
+  metadata:                       # 每次调用的请求头
+    authorization: "Bearer ${WALLET_TOKEN}"   # 取自环境变量
+  connections: 4                  # gRPC 连接数，默认 1
+  compression: gzip               # 压缩请求体
+  max_response_size: 8MiB         # 默认 4MiB
+  protoset: wallet.protoset       # 方法描述；不设则用 reflection
+  mode: real                      # 有真实用户的服务：必须设置 ramp 和 stop_on_errors
 
 load:
-  warmup: 5s
+  ramp: 30s                       # 从 0 爬坡到 rps
+  warmup: 10s                     # 不计入统计
+  stop_on_errors: 5%              # 某方法 5 秒内失败超过 5% 时停止
   calls:
     - method: wallet.v1.WalletService/GetBalance
-      rps: 800
-      duration: 1m
+      rps: 500
+      duration: 5m                # 爬坡后保持设定速率的时间
+      timeout: 500ms              # 默认 2s
+      dataset: wallets.jsonl      # 请求体：文件中的一行
+      dataset_order: random
+      pass:                       # 限值；任一未满足则退出码为 4
+        p99: 150ms
+        errors: 1%
 
     - method: wallet.v1.WalletService/Transfer
       rps: 50
-      duration: 1m
+      duration: 5m
+      timeout: 1s
+      templates: true             # 启用 {{uuid}} 和 {{seq}}
+      data:
+        from: "w-{{seq}}"
+        to: "{{uuid}}"
+        amount: 100
+      pass:
+        p99: 300ms
+        p999: 800ms
+        errors: 0.5%
+
+    - method: wallet.v1.WalletService/GetBalance
+      scenario: pay-and-check     # 场景：此调用是第 1 步
+      rps: 20
+      duration: 5m
+      templates: true             # 后续步骤读取 {{extract.…}} 所必需
+      data:
+        wallet_id: "w-{{seq}}"
+      extract:                    # 供后续步骤使用的响应值
+        wallet: wallet_id
+      steps:
+        - method: wallet.v1.WalletService/Transfer
+          timeout: 1s
+          templates: true
+          data:
+            from: "{{extract.wallet}}"
+            to: w-77
+            amount: 1
+
+export:
+  prometheus:
+    listen: 127.0.0.1:9464        # 运行期间的 /metrics
+    linger: 0s                    # 结束后 /metrics 保留多久
 ```
+
+崩溃点搜索：不设 `rps` 和 `duration`，由 LeetTest 逐级提高速率，直到服务超出限值。
+
+```yaml
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      timeout: 500ms
+  breakpoint:
+    from: 100                     # 第一级的速率
+    to: 2000                      # 不超过此值
+    factor: 1.25                  # 每一级是上一级 × 1.25
+    hold: 10s                     # 每一级的时长
+    settle: 2s                    # 每级开头不计入该级判定
+    p99_limit: 200ms
+    errors_limit: 1%
+```
+
+不使用交互界面运行，JSON 报告输出到 stdout：
 
 ```sh
-leettest -c leettest.yaml
+./leettest -c leettest.yaml -plain -output json
 ```
 
-方法名使用全名 `package.Service/Method`。工具通过 gRPC server reflection 从服务获取方法的结构，
-因此不需要 `.proto`。没有 reflection 的服务（自 v0.3 起）：结构来自 `.proto` 文件或 protoset——
-[`examples/proto.yaml`](../../examples/proto.yaml)，字段 `app.proto` / `app.protoset` 见
-[参考手册](reference.md)。配置、地址、方法和请求体都在启动前检查：任何错误都意味着退出码 1，且不会向
-目标发出任何调用。压测前检查配置：`leettest -c leettest.yaml -dry-run`——每个调用发送一个请求，
-请求和响应显示在屏幕上，没有报告。前 `warmup` 秒不计入统计。从零爬升到 `rps` 用 `load.ramp: 30s`
-（[`examples/ramp.yaml`](../../examples/ramp.yaml)）：运行时长为 `ramp` + `duration`，爬升期间的调用同样不计入统计
-（`pass` 限值只按保持阶段计算），而 `warmup` 与爬升不同，计入 `duration`。一个方法的每次调用都使用同一个请求体：对于带幂等键的
-写操作，测到的是重复请求的路径，而不是创建记录。每次调用使用不同的请求：用 `dataset` 指定文件，
-每行一个 JSON，按顺序循环使用（`dataset_order: random` 则按随机顺序，报告中的 seed 可复现该顺序）。所有字段、TLS、请求头、请求体和命令行参数都在
-**[参考手册](reference.md)**中。
+所有字段、参数和退出码见[参考手册](reference.md)，其余文档见[目录](#阅读报告)。
 
-在终端中运行时全屏显示，按 `q` 停止。没有终端时（CI、重定向输出）——每秒一行进度：
-
-```
-32.0s  sent 25600  rps 800  in-flight 47  failed 51  not-sent 0  p99 43ms
-```
-
-报告输出到 stdout，进度和错误输出到 stderr。没有屏幕时（例如通过 ssh）：`-plain`。
-
-## 通过 AI 智能体
-
-不想自己写配置——把链接交给你的智能体：它会安装 LeetTest，询问你的服务，并运行负载。
-
-```text
-Read https://raw.githubusercontent.com/yhgrwav/leettest/main/AGENTS.md and load-test my gRPC service
-```
-
-它所依据的指南是 [AGENTS.md](../../AGENTS.md)。
+---
 
 ## 阅读报告
 
@@ -516,6 +569,8 @@ Prometheus 把它和服务自身的指标放在一起抓取。没有默认地址
 | 它不做什么，数字在哪里不再成立？ | [阅读](limitations.md) |
 | 1.x 版本内不会改变什么？ | [阅读](stability.md) |
 | 如何在 CI 中运行 LeetTest，并在限值未达标时让构建失败？ | [阅读](ci.md) |
+| 如何在 GitLab CI 中运行它？ | [阅读](ci-gitlab.md) |
+| 如何在 Docker 中运行 LeetTest 和参考台架？ | [阅读](docker.md) |
 | LeetTest 解决什么问题？ | [阅读](problem.md) |
 | 为什么选这个工具？ | [阅读](why.md) |
 | 它解决了压测中的哪些问题？ | [阅读](pitfalls.md) |
