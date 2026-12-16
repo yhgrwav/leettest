@@ -1,121 +1,119 @@
 <div align="center">
 
-<h1><img src="../../assets/logo.png" width="360" alt="LeetTest"></h1>
-
-**找出你的 gRPC 服务在哪里崩溃——用可以信赖的数字。**
-
-[Русский](../ru/) · [English](../en/) · [Deutsch](../de/) · [简体中文](../zh-CN/)
-
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
 [![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](../../go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](../../LICENSE)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16533/badge)](https://www.bestpractices.dev/projects/16533)
+[![支持项目](https://img.shields.io/badge/支持项目-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](../support.md)
+
+[Русский](../ru/) · [English](../en/) · [Deutsch](../de/) · [简体中文](../zh-CN/)
 
 </div>
 
 ---
 
-> 译自 [README.md](../../README.md)，对应 9c56202，2026-12-01。如有出入，以俄文版为准。
+> 译自 [README.md](../../README.md)，对应 d426213，2026-12-16。如有出入，以俄文版为准。
 > 另附中文文档目录，俄文原文中没有。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/README.md)。
 
-本工具回答人们做压测时要问的问题：**服务在多大负载下开始扛不住，瓶颈在哪里。** 它施加接近生产的
-负载——多个方法同时进行，每个方法有自己的 RPS——并且在服务退化时也保证测出的数字不说谎。不需要
-`.proto`，不需要代码生成，不需要脚本。
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="../../assets/readme/cover-mobile-zh-CN.svg">
+    <img src="../../assets/readme/cover-zh-CN.svg" width="100%" alt="LeetTest：gRPC 服务负载测试。">
+  </picture>
+</p>
 
-优先级依次为：数字不说谎；工具好用——含糊的错误提示与错误的数字同样是缺陷；压测机本身绝不成为瓶颈。
-
-项目在发展：目前已经可用的功能见下文，接下来的计划见[路线图](roadmap.md)。
-
-这是一次运行的样子：负载进行到一半，服务冻结三秒——屏幕上在途调用不断堆积，报告则统计没有得到
-应答的调用。
-
-<img src="../../assets/demo.gif" width="100%" alt="终端中的 LeetTest 运行：负载界面，目标冻结三秒，报告显示没有应答的调用和超过 2 秒的 p99">
-
-LeetTest 回答哪些问题——[列表](questions.md)。
+LeetTest 是一款用于 gRPC 服务负载测试的工具。
 
 ## 安装
 
-**Linux 和 macOS**（amd64 和 arm64）：将[安装命令](guide/first-run.md#安装)整段复制到终端执行。
-命令会核对压缩包的 SHA-256 校验值，校验通过后将 LeetTest 安装到 `~/.local/bin`。
-
-**Windows**：从[发布页面](https://github.com/yhgrwav/leettest/releases/latest)下载 ZIP 压缩包，
-将 `leettest.exe` 解压到 `PATH` 中的某个目录。
-
-如果已安装 **Go 1.26 或更高版本**，也可以运行：
+**Linux 和 macOS**
 
 ```sh
-go install github.com/yhgrwav/leettest/cmd/leettest@latest
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
 ```
 
-检查：`leettest -version`。如果 `go install` 之后找不到该命令——
-把该目录加入 `PATH`：
+**已安装 Go 的 Windows**
+
+```powershell
+$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v0.9.0
+```
+
+二进制文件会出现在当前目录。运行 `./leettest -version` 检查安装是否成功。
+
+## 试用
+
+下载示例配置，并使用内置模拟目标运行测试。
 
 ```sh
-export PATH="$PATH:$(go env GOPATH)/bin"
+curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
+./leettest -c stand.yaml -fake
 ```
 
-**在哪里运行：**在 Linux 上、紧挨着目标——同一网络、同一集群或 CI runner。压测机与目标之间的一切
-都会计入延迟。详见[参考手册](reference.md#在哪里运行)。
+在 Windows 上使用 `curl.exe` 和 `./leettest.exe`。20 秒后，LeetTest 会输出延迟和错误报告。
 
-**[快速上手 →](quickstart.md)**——在参考测试台上演示全部能力：包含所有字段的配置、阅读报告、
-目标的其他行为、CI。通过 AI 智能体工作——把 [AGENTS.md](../../AGENTS.md) 交给它。
+<img src="../../assets/demo.gif" width="100%" alt="LeetTest 在终端中运行及最终报告。">
 
-## 运行
+## 配置测试
+
+此配置会同时检查余额并发送转账请求。将其保存为 `leettest.yaml`。填写测试服务地址、要调用的方法和请求字段。
 
 ```yaml
-app:
-  target:
-    ip: localhost
-    port: 50051
-  tls: false
+name: wallet-load                                # 报告中显示的运行名称
+labels:                                          # 用于比较报告的标签
+  env: staging                                   # 环境
 
-load:
-  warmup: 5s
-  calls:
-    - method: wallet.v1.WalletService/GetBalance
-      rps: 800
-      duration: 1m
+app:                                             # 连接设置
+  target:                                        # gRPC 服务地址
+    ip: 127.0.0.1                                # 主机名或 IP 地址
+    port: 50051                                  # 端口
+  tls: false                                     # 本地测试环境不使用 TLS
+  connections: 2                                 # gRPC 连接数
+  metadata:                                      # 每次调用的请求头
+    x-request-source: leettest                   # 测试流量标记
 
-    - method: wallet.v1.WalletService/Transfer
-      rps: 50
-      duration: 1m
+load:                                            # 负载计划
+  ramp: 10s                                      # 逐步升至目标速率
+  warmup: 5s                                     # 目标速率下前 5 秒不计入测量
+  stop_on_errors: 5%                             # 若某方法在 5 秒内错误率超过 5%，则停止
+  calls:                                         # 同时调用这两个方法
+    - method: wallet.v1.WalletService/GetBalance # 查询余额
+      data: {wallet_id: w-42}                    # 要查询的钱包
+      rps: 180                                   # 每秒请求数
+      duration: 1m                               # 目标速率下的运行时长，包含预热时间
+      timeout: 500ms                             # 等待响应的最长时间
+      pass:                                      # 通过条件
+        p99: 150ms                               # 第 99 百分位响应时间上限
+        errors: 1%                               # 允许的错误率
+
+    - method: wallet.v1.WalletService/Transfer   # 转账
+      data:                                      # 请求内容
+        from: w-42                               # 转出钱包
+        to: w-77                                 # 转入钱包
+        amount: 100                              # 转账金额
+      rps: 20                                    # 每秒请求数
+      duration: 1m                               # 目标速率下的运行时长，包含预热时间
+      timeout: 1s                                # 等待响应的最长时间
+      pass:                                      # 通过条件
+        p99: 300ms                               # 第 99 百分位响应时间上限
+        errors: 0.5%                             # 允许的错误率
+
+export:                                          # 指标导出
+  prometheus:                                    # 运行期间的指标
+    listen: 127.0.0.1:9464                       # /metrics 的访问地址
+    linger: 0s                                   # 测试结束后立即关闭 /metrics
 ```
+
+不显示交互式界面地运行。JSON 报告会输出到 stdout。
 
 ```sh
-leettest -c leettest.yaml
+./leettest -c leettest.yaml -plain -output json
 ```
 
-方法名使用全名 `package.Service/Method`。工具通过 gRPC server reflection 从服务获取方法的结构，
-因此不需要 `.proto`。没有 reflection 的服务（自 v0.3 起）：结构来自 `.proto` 文件或 protoset——
-[`examples/proto.yaml`](../../examples/proto.yaml)，字段 `app.proto` / `app.protoset` 见
-[参考手册](reference.md)。配置、地址、方法和请求体都在启动前检查：任何错误都意味着退出码 1，且不会向
-目标发出任何调用。压测前检查配置：`leettest -c leettest.yaml -dry-run`——每个调用发送一个请求，
-请求和响应显示在屏幕上，没有报告。前 `warmup` 秒不计入统计。从零爬升到 `rps` 用 `load.ramp: 30s`
-（[`examples/ramp.yaml`](../../examples/ramp.yaml)）：运行时长为 `ramp` + `duration`，爬升期间的调用同样不计入统计
-（`pass` 限值只按保持阶段计算），而 `warmup` 与爬升不同，计入 `duration`。一个方法的每次调用都使用同一个请求体：对于带幂等键的
-写操作，测到的是重复请求的路径，而不是创建记录。每次调用使用不同的请求：用 `dataset` 指定文件，
-每行一个 JSON，按顺序循环使用（`dataset_order: random` 则按随机顺序，报告中的 seed 可复现该顺序）。所有字段、TLS、请求头、请求体和命令行参数都在
-**[参考手册](reference.md)**中。
+TLS、请求集、多步骤场景和负载上限搜索请参阅[配置参考](reference.md#配置)。
 
-在终端中运行时全屏显示，按 `q` 停止。没有终端时（CI、重定向输出）——每秒一行进度：
-
-```
-32.0s  sent 25600  rps 800  in-flight 47  failed 51  not-sent 0  p99 43ms
-```
-
-报告输出到 stdout，进度和错误输出到 stderr。没有屏幕时（例如通过 ssh）：`-plain`。
-
-## 通过 AI 智能体
-
-不想自己写配置——把链接交给你的智能体：它会安装 LeetTest，询问你的服务，并运行负载。
-
-```text
-Read https://raw.githubusercontent.com/yhgrwav/leettest/main/AGENTS.md and load-test my gRPC service
-```
-
-它所依据的指南是 [AGENTS.md](../../AGENTS.md)。
+---
 
 ## 阅读报告
 
@@ -516,6 +514,8 @@ Prometheus 把它和服务自身的指标放在一起抓取。没有默认地址
 | 它不做什么，数字在哪里不再成立？ | [阅读](limitations.md) |
 | 1.x 版本内不会改变什么？ | [阅读](stability.md) |
 | 如何在 CI 中运行 LeetTest，并在限值未达标时让构建失败？ | [阅读](ci.md) |
+| 如何在 GitLab CI 中运行它？ | [阅读](ci-gitlab.md) |
+| 如何在 Docker 中运行 LeetTest 和参考台架？ | [阅读](docker.md) |
 | LeetTest 解决什么问题？ | [阅读](problem.md) |
 | 为什么选这个工具？ | [阅读](why.md) |
 | 它解决了压测中的哪些问题？ | [阅读](pitfalls.md) |
