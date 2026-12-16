@@ -1,6 +1,6 @@
 # LeetTest in a Docker container
 
-> Translated from [docs/ru/docker.md](../ru/docker.md) at 34179767a6d76ab0,
+> Translated from [docs/ru/docker.md](../ru/docker.md) at 71c4a44,
 > 2026-12-15. If they differ, the Russian one is right.
 
 [← Back to docs](README.md)
@@ -31,9 +31,11 @@ network with `--network container:<name>`.
 You will see the plain report on stdout and progress lines on stderr;
 `out/report.json` holds the JSON report owned by your user, not by root.
 
-## What the image guarantees
+## What the build gives
 
-- Two architectures: `linux/amd64` and `linux/arm64`, one tag.
+- The image is built from a repository checkout; no image is published. `--load` puts one
+  architecture into the local Docker; `linux/amd64` and `linux/arm64` under one tag need
+  `--push` to your registry (the command is at the top of `examples/Dockerfile`).
 - No root: the process runs as uid 10001, and `/work/out` stays writable for a
   mounted host directory.
 - Only two binaries: the final layer has no Go toolchain, no sources.
