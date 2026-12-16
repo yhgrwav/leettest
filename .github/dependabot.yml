@@ -18,3 +18,12 @@ updates:
       prefix: ci
     labels: [ci]
     open-pull-requests-limit: 5
+
+  - package-ecosystem: docker
+    directory: /examples
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    labels: [chore]
+    open-pull-requests-limit: 5
