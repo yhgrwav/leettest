@@ -38,13 +38,13 @@ func alignColumns(text string) string {
 		width[i] = make([]int, len(cells[i])-1)
 	}
 	for j := 0; ; j++ {
-		any := false
+		found := false
 		for start := 0; start < len(cells); {
 			if len(cells[start])-1 <= j {
 				start++
 				continue
 			}
-			any = true
+			found = true
 			end, widest := start, 0
 			for end < len(cells) && len(cells[end])-1 > j {
 				widest = max(widest, lipgloss.Width(cells[end][j]))
@@ -55,7 +55,7 @@ func alignColumns(text string) string {
 			}
 			start = end
 		}
-		if !any {
+		if !found {
 			break
 		}
 	}

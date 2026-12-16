@@ -65,12 +65,10 @@ func TestReportLanguage_EverySearchPhraseIsTranslated(t *testing.T) {
 		}
 		ast.Inspect(file, func(node ast.Node) bool {
 			call, ok := node.(*ast.CallExpr)
-			if fn, isIdent := ok && len(call.Args) > 0, false; fn {
-				ident, named := call.Fun.(*ast.Ident)
-				isIdent = named && ident.Name == "phrase"
-				if !isIdent {
-					return true
-				}
+			if !ok || len(call.Args) == 0 {
+				return true
+			}
+			if ident, named := call.Fun.(*ast.Ident); named && ident.Name == "phrase" {
 				text, ok := constString(call.Args[0])
 				if !ok {
 					t.Errorf("%s: a phrase whose format is not a constant", fs.Position(call.Pos()))

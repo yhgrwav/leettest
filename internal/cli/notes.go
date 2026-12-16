@@ -84,10 +84,6 @@ func (l ReportLanguage) noteLine(format string, args ...any) string {
 	return strings.TrimRight(l.format(format, args...), "\n")
 }
 
-func noteLine(format string, args ...any) string {
-	return English.noteLine(format, args...)
-}
-
 // Sent leaves the warmup out; this line holds it, so the two add up to
 // every call that went out. The window is the ramp (the config's, ramp) and
 // then the warm-up, and the line names whichever were there.

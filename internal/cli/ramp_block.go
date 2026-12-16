@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+
 	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
