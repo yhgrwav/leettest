@@ -1,139 +1,123 @@
 <div align="center">
 
-<h1><img src="../../assets/logo.png" width="360" alt="LeetTest"></h1>
-
-**Finden Sie heraus, wo Ihr gRPC-Dienst bricht — mit Zahlen, denen Sie trauen können.**
-
-[Русский](../ru/) · [English](../en/) · [Deutsch](../de/) · [简体中文](../zh-CN/)
-
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
 [![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](../../go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](../../LICENSE)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16533/badge)](https://www.bestpractices.dev/projects/16533)
+[![Unterstützen](https://img.shields.io/badge/поддержать-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](../support.md)
+
+[Русский](../ru/) · [English](../en/) · [Deutsch](../de/) · [简体中文](../zh-CN/)
 
 </div>
 
 ---
 
-> Übersetzt aus [README.md](../../README.md) bei 9c56202, 2026-12-01. Bei Abweichungen gilt die
+> Übersetzt aus [README.md](../../README.md) bei d426213, 2026-12-16. Bei Abweichungen gilt die
 > russische Fassung. Dazu ein Verzeichnis der deutschen Dokumentation, das im Original fehlt.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/README.md).
 
-Das Werkzeug beantwortet die Frage, mit der man zu einem Lasttest kommt: **ab welcher Last hält der
-Dienst nicht mehr mit, und wo liegt der Engpass.** Es erzeugt Last wie in der Produktion — mehrere
-Methoden gleichzeitig, jede mit eigener RPS — und misst so, dass die Zahlen nicht lügen, während der
-Dienst degradiert. Kein `.proto`, kein Codegen, keine Skripte.
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="../../assets/readme/cover-mobile-de.svg">
+    <img src="../../assets/readme/cover-de.svg" width="100%" alt="LeetTest — Lasttests für gRPC-Dienste.">
+  </picture>
+</p>
 
-Prioritäten, der Reihe nach: Die Zahlen lügen nicht; das Werkzeug ist angenehm zu benutzen — eine
-unklare Fehlermeldung ist ebenso ein Defekt wie eine falsche Zahl; der Generator wird nie zum
-Engpass.
-
-Das Projekt entwickelt sich: Was heute funktioniert, steht unten, was als Nächstes kommt, im [Plan](roadmap.md).
-
-So sieht ein Lauf aus: Mitten in der Last friert der Dienst drei Sekunden lang ein — auf dem
-Bildschirm sammeln sich die laufenden Aufrufe, und der Bericht zählt die, die ohne Antwort blieben.
-
-<img src="../../assets/demo.gif" width="100%" alt="Ein LeetTest-Lauf im Terminal: der Lastbildschirm, das Ziel friert drei Sekunden ein, der Bericht zeigt die Aufrufe ohne Antwort und ein p99 über 2 Sekunden">
-
-Welche Fragen LeetTest beantwortet — [als Liste](questions.md).
+LeetTest ist ein Werkzeug für Lasttests von gRPC-Diensten.
 
 ## Installation
 
-Für **Linux und macOS** (amd64 und arm64) kopieren Sie den
-[Befehlsblock zur Installation](guide/first-run.md#installation) ins Terminal. Er prüft die
-SHA-256-Prüfsumme des Archivs und installiert LeetTest in `~/.local/bin`.
-
-Für **Windows** laden Sie das ZIP-Archiv von der
-[Release-Seite](https://github.com/yhgrwav/leettest/releases/latest) herunter und entpacken
-`leettest.exe` in ein Verzeichnis im `PATH`.
-
-Mit **Go 1.26 oder neuer**:
+**Linux und macOS**
 
 ```sh
-go install github.com/yhgrwav/leettest/cmd/leettest@latest
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
 ```
 
-Prüfen: `leettest -version`. Wird der Befehl nach `go install` nicht gefunden —
-nehmen Sie das Verzeichnis in den `PATH` auf:
+**Windows mit installiertem Go**
+
+```powershell
+$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v0.9.0
+```
+
+Die Binärdatei erscheint im aktuellen Ordner. Prüfen Sie die Installation mit `./leettest -version`.
+
+## Ausprobieren
+
+Laden Sie die Beispielkonfiguration herunter und starten Sie den Test mit dem integrierten Stub.
 
 ```sh
-export PATH="$PATH:$(go env GOPATH)/bin"
+curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
+./leettest -c stand.yaml -fake
 ```
 
-**Wo man es ausführt:** unter Linux neben dem Ziel — im selben Netz, im selben Cluster oder auf einem
-CI-Runner. Alles zwischen Generator und Ziel landet in der Latenz. Mehr in der
-[Referenz](reference.md#wo-man-es-ausführt).
+Unter Windows verwenden Sie `curl.exe` und `./leettest.exe`. Nach 20 Sekunden gibt LeetTest
+einen Bericht zu Latenzen und Fehlern aus.
 
-**[Schnellstart →](quickstart.md)** — jede Fähigkeit am Referenz-Stand: eine Konfiguration mit
-allen Feldern, den Bericht lesen, andere Verhaltensweisen des Ziels, CI. Arbeiten Sie mit einem
-KI-Agenten — geben Sie ihm [AGENTS.md](../../AGENTS.md).
+<img src="../../assets/demo.gif" width="100%" alt="LeetTest während eines Laufs im Terminal und der Ergebnisbericht.">
 
-## Ausführen
+## Test konfigurieren
+
+Diese Konfiguration prüft den Kontostand und führt gleichzeitig Überweisungen aus. Speichern Sie
+sie als `leettest.yaml`. Geben Sie die Adresse des Testdienstes, seine Methoden und Anfragefelder an.
 
 ```yaml
-app:
-  target:
-    ip: localhost
-    port: 50051
-  tls: false
+name: wallet-load                                # Name des Laufs im Bericht
+labels:                                          # Kennzeichnungen zum Vergleichen von Berichten
+  env: staging                                   # Umgebung
 
-load:
-  warmup: 5s
-  calls:
-    - method: wallet.v1.WalletService/GetBalance
-      rps: 800
-      duration: 1m
+app:                                             # Verbindung
+  target:                                        # Adresse des gRPC-Dienstes
+    ip: 127.0.0.1                                # Hostname oder IP-Adresse
+    port: 50051                                  # Port
+  tls: false                                     # Kein TLS auf dem lokalen Stand
+  connections: 2                                 # Anzahl der gRPC-Verbindungen
+  metadata:                                      # Header für jeden Aufruf
+    x-request-source: leettest                   # Kennzeichnung des Testverkehrs
 
-    - method: wallet.v1.WalletService/Transfer
-      rps: 50
-      duration: 1m
+load:                                            # Lastplan
+  ramp: 10s                                      # Hochfahren bis zur vorgegebenen Rate
+  warmup: 5s                                     # Die ersten 5 s bei der vorgegebenen Rate werden nicht gemessen
+  stop_on_errors: 5%                             # Stoppen, wenn eine Methode in 5 s mehr als 5 % Fehler hat
+  calls:                                         # Beide Methoden laufen gleichzeitig
+    - method: wallet.v1.WalletService/GetBalance # Kontostand prüfen
+      data: {wallet_id: w-42}                    # Wallet für die Kontostandsabfrage
+      rps: 180                                   # Anfragen pro Sekunde
+      duration: 1m                               # Zeit bei der vorgegebenen Rate, einschließlich Aufwärmphase
+      timeout: 500ms                             # Wartezeit auf die Antwort
+      pass:                                      # Bestehenskriterien
+        p99: 150ms                               # Latenzgrenze für 99 % der Anfragen
+        errors: 1%                               # Zulässiger Fehleranteil
+
+    - method: wallet.v1.WalletService/Transfer   # Überweisung
+      data:                                      # Anfrageinhalt
+        from: w-42                               # Absender-Wallet
+        to: w-77                                 # Empfänger-Wallet
+        amount: 100                              # Überweisungsbetrag
+      rps: 20                                    # Anfragen pro Sekunde
+      duration: 1m                               # Zeit bei der vorgegebenen Rate, einschließlich Aufwärmphase
+      timeout: 1s                                # Wartezeit auf die Antwort
+      pass:                                      # Bestehenskriterien
+        p99: 300ms                               # Latenzgrenze für 99 % der Anfragen
+        errors: 0.5%                             # Zulässiger Fehleranteil
+
+export:                                          # Metriken exportieren
+  prometheus:                                    # Metriken während des Laufs
+    listen: 127.0.0.1:9464                       # Adresse, unter der /metrics erreichbar ist
+    linger: 0s                                   # /metrics direkt nach dem Lauf schließen
 ```
+
+Start ohne interaktive Anzeige. Der JSON-Bericht wird auf stdout ausgegeben.
 
 ```sh
-leettest -c leettest.yaml
+./leettest -c leettest.yaml -plain -output json
 ```
 
-Der Methodenname ist der volle, `package.Service/Method`. Das Werkzeug holt das Schema der Methode
-über gRPC Server Reflection vom Dienst, deshalb ist kein `.proto` nötig. Ein Dienst ohne Reflection
-(ab v0.3): Das Schema kommt aus `.proto`-Dateien oder einem Protoset —
-[`examples/proto.yaml`](../../examples/proto.yaml), das Feld `app.proto` / `app.protoset` in der
-[Referenz](reference.md). Konfiguration, Adresse,
-Methoden und Anfrage-Body werden vor dem Start geprüft: Jeder Fehler heißt Exit-Code 1 und kein
-einziger Aufruf ans Ziel. Die Konfiguration vor der Last prüfen:
-`leettest -c leettest.yaml -dry-run` — eine Anfrage pro Aufruf, Anfrage und
-Antwort auf dem Bildschirm, kein Bericht. Die ersten `warmup` Sekunden zählen nicht zur Statistik.
-Das Hochfahren von null auf `rps` ist `load.ramp: 30s`
-([`examples/ramp.yaml`](../../examples/ramp.yaml)): Ein Lauf dauert `ramp` + `duration`, auch die
-Aufrufe des Anlaufs bleiben aus der Statistik (die `pass`-Grenzen zählen die Haltephase), und
-`warmup` zählt, anders als der Anlauf, zu `duration`. Jeder Aufruf einer
-Methode geht mit demselben Body raus: Bei einem Schreibvorgang mit Idempotenzschlüssel wird der Weg
-der Wiederholung gemessen, nicht das Anlegen des Datensatzes. Eine andere Anfrage bei jedem Aufruf —
-eine Datei in `dataset`: ein JSON je Zeile, der Reihe nach und im Kreis (`dataset_order: random` —
-in zufälliger Reihenfolge, der Seed im Bericht wiederholt sie). Alle
-Felder, TLS, Header, der Anfrage-Body und die Flags stehen in der **[Referenz](reference.md)**.
+TLS, Anfragedatensätze, mehrstufige Szenarien und die Suche nach der Belastungsgrenze werden in der
+[Referenz](reference.md#konfiguration) beschrieben.
 
-Im Terminal läuft der Lauf im Vollbild, `q` zum Anhalten. Ohne Terminal (CI, umgeleitete Ausgabe) —
-eine Fortschrittszeile pro Sekunde:
-
-```
-32.0s  sent 25600  rps 800  in-flight 47  failed 51  not-sent 0  p99 43ms
-```
-
-Der Bericht geht nach stdout, Fortschritt und Fehler nach stderr. Ohne Bildschirm (zum Beispiel über
-ssh): `-plain`.
-
-## Mit Ihrem KI-Agenten
-
-Wenn Sie die Konfiguration nicht selbst schreiben wollen, geben Sie Ihrem Agenten den Link: Er
-installiert LeetTest, fragt nach Ihrem Dienst und fährt die Last.
-
-```text
-Read https://raw.githubusercontent.com/yhgrwav/leettest/main/AGENTS.md and load-test my gRPC service
-```
-
-Die Anleitung, nach der er arbeitet, ist [AGENTS.md](../../AGENTS.md).
+---
 
 ## Den Bericht lesen
 
@@ -612,6 +596,8 @@ die Warnungen in diesem Abschnitt.
 | Was tut es nicht, und wo tragen seine Zahlen nicht mehr? | [Lesen](limitations.md) |
 | Was ändert sich innerhalb der Version 1.x nicht? | [Lesen](stability.md) |
 | Wie starte ich LeetTest in CI und lasse den Build bei einer verfehlten Grenze scheitern? | [Lesen](ci.md) |
+| Wie starte ich es in GitLab CI? | [Lesen](ci-gitlab.md) |
+| Wie starte ich LeetTest und den Stand in Docker? | [Lesen](docker.md) |
 | Welches Problem löst LeetTest? | [Lesen](problem.md) |
 | Warum dieses Werkzeug? | [Lesen](why.md) |
 | Welche Probleme von Lasttests behebt es? | [Lesen](pitfalls.md) |
