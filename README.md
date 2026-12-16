@@ -1,12 +1,20 @@
-# LeetTest
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-ru.svg">
+    <img src="assets/readme/cover-ru.svg" width="100%" alt="LeetTest — нагрузочное тестирование gRPC-сервисов.">
+  </picture>
+</p>
+
+<div align="center">
 
 [Русский](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-LeetTest — консольная программа для нагрузочного тестирования gRPC-сервисов. Один бинарник,
-нагрузка описывается в YAML-файле.
+</div>
+
+LeetTest — консольная программа для нагрузочного тестирования gRPC-сервисов.
 
 Возможности:
 
