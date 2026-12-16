@@ -64,8 +64,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install LeetTest
+        working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
+          version=0.9.0
+          sha256=f93156777c3ec865015f6ed3fd81e187375eb59277a3c77fa38d5eab91ad36dd
+          archive="leettest_${version}_linux_amd64.tar.gz"
+          curl -fsSLo "$archive" "https://github.com/yhgrwav/leettest/releases/download/v$version/$archive"
+          echo "$sha256  $archive" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$archive" -C "$HOME/.local/bin" leettest
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Start the service under test
         run: docker compose up -d --wait
@@ -97,10 +104,10 @@ jobs:
 
 The step by step:
 
-- **Install.** `install.sh` puts the latest release into `~/.local/bin` and checks its checksum
-  ([install](guide/first-run.md#install)). A build that must not change under you pins a release: put
-  `LEETTEST_VERSION=<tag>` before `sh`, with a tag from the
-  [releases page](https://github.com/yhgrwav/leettest/releases).
+- **Install.** The example pins the LeetTest version and the SHA-256 digest of the Linux amd64
+  archive. A mismatch stops the step before extraction. To upgrade, choose a
+  [release](https://github.com/yhgrwav/leettest/releases) and update `version` and `sha256`
+  together. Use the `linux_amd64.tar.gz` entry in that release’s `checksums.txt`.
 - **Start the service.** Replace the step with however your service starts, and point
   `app.target` in `load.yaml` at it. The load starts as soon as LeetTest does: wait until the
   service answers before that step ends (`--wait` does it for Docker Compose).

@@ -1,0 +1,57 @@
+name: LeetTest
+
+# Run a LeetTest load test from a repository config and fail the step when the
+# service misses its pass limits. Exit codes are the CLI contract: 0 ok,
+# 2 invalid run, 3 stopped before the plan, 4 pass limit missed. The caller
+# uploads the JSON report with actions/upload-artifact and `if: always()`, so
+# it survives a red run — see examples/ci.yaml for the workflow that uses this.
+
+inputs:
+  config:
+    description: Path to the LeetTest YAML config, relative to the workspace.
+    required: true
+  args:
+    description: Extra leettest arguments (for example -label ci=true).
+    required: false
+    default: ""
+  json-file:
+    description: Where to write the JSON report, relative to the workspace.
+    required: false
+    default: leettest-report.json
+  version:
+    description: Release tag to install (for example v0.9.0). Ignored when binary is set.
+    required: false
+    default: v0.9.0
+  binary:
+    description: Path to an already built leettest executable; skips the download.
+    required: false
+    default: ""
+
+outputs:
+  exit-code:
+    description: LeetTest exit code.
+    value: ${{ steps.run.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      run: |
+        if [ -n '${{ inputs.binary }}' ]; then
+          echo 'bin=${{ inputs.binary }}' >> "$GITHUB_OUTPUT"
+        else
+          curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/${{ inputs.version }}/install.sh \
+            | LEETTEST_INSTALL_DIR="$RUNNER_TEMP" sh
+          echo "bin=$RUNNER_TEMP/leettest" >> "$GITHUB_OUTPUT"
+        fi
+
+    - id: run
+      shell: bash
+      run: |
+        '${{ steps.install.outputs.bin }}' -version
+        rc=0
+        '${{ steps.install.outputs.bin }}' -c '${{ inputs.config }}' -plain \
+          -json-file '${{ inputs.json-file }}' ${{ inputs.args }} || rc=$?
+        echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+        exit "$rc"

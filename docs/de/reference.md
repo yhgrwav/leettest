@@ -3,7 +3,7 @@
 [Русский](../ru/reference.md) · [English](../en/reference.md) · [Deutsch](reference.md) · [简体中文](../zh-CN/reference.md)
 [← Startseite](README.md)
 
-> Übersetzt aus [docs/ru/reference.md](../ru/reference.md) bei 772218e, 2026-12-08. Bei
+> Übersetzt aus [docs/ru/reference.md](../ru/reference.md) bei e46caa8, 2026-12-11. Bei
 > Abweichungen gilt die russische Fassung.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/reference.md).
@@ -1071,7 +1071,8 @@ Die übrigen sind einfache Zähler.
 | `methods[].warmup.p50`, `methods[].warmup.p99` | percentile? | Latenz ab dem geplanten Zeitpunkt, `lower_bound` wie in `methods[].latency`; `p99` ist unter 100 Beobachtungen `null` |
 | `methods[].warmup.response_bytes` | float? | Mittlerer Antwortkörper der Warm-up-Erfolge; `null`, wenn keiner erfolgreich war |
 | `methods[].latency` | object | Latenz erfolgreicher Aufrufe, mit Timeouts und abgebrochenen Aufrufen als Untergrenzen. Ein `DEADLINE_EXCEEDED`, das das Ziel vor 90 % des Timeouts des Aufrufs geschickt hat, ist seine eigene Antwort: als gemessen aufgezeichnet, nicht als Grenze |
-| `methods[].latency.min`, `methods[].latency.p50`, `methods[].latency.p90`, `methods[].latency.p95`, `methods[].latency.p99`, `methods[].latency.max` | percentile? | Minimum, Perzentile, Maximum |
+| `methods[].latency.min`, `methods[].latency.p50`, `methods[].latency.p90`, `methods[].latency.p95`, `methods[].latency.max` | percentile? | Minimum, Perzentile, Maximum |
+| `methods[].latency.p99` | percentile? | p99 ist null, solange die Methode weniger als 100 Beobachtungen (`observations`) hat. Bei so wenigen Werten wäre p99 das Maximum. |
 | `methods[].latency.p999` | percentile? | p99.9 nach derselben Regel; null, solange die Methode weniger als 1000 Beobachtungen (`observations`) hat, dann wäre p99.9 das Maximum |
 | `methods[].p99_without_client_waits` | percentile? | p99 derselben Aufrufe ohne Wartezeiten auf Client-Seite; kann etwas zu niedrig ausfallen |
 | `methods[].observations` | int | Beobachtungen hinter den Perzentilen von `latency` |
