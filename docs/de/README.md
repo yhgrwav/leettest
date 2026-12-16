@@ -596,6 +596,8 @@ die Warnungen in diesem Abschnitt.
 | Was tut es nicht, und wo tragen seine Zahlen nicht mehr? | [Lesen](limitations.md) |
 | Was ändert sich innerhalb der Version 1.x nicht? | [Lesen](stability.md) |
 | Wie starte ich LeetTest in CI und lasse den Build bei einer verfehlten Grenze scheitern? | [Lesen](ci.md) |
+| Wie starte ich es in GitLab CI? | [Lesen](ci-gitlab.md) |
+| Wie starte ich LeetTest und den Stand in Docker? | [Lesen](docker.md) |
 | Welches Problem löst LeetTest? | [Lesen](problem.md) |
 | Warum dieses Werkzeug? | [Lesen](why.md) |
 | Welche Probleme von Lasttests behebt es? | [Lesen](pitfalls.md) |
