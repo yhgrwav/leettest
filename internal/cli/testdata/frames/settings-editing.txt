@@ -13,7 +13,7 @@ window narrower than 60 columns - wid...
 [;m│[0m     Palette     [aurora ██████████]   ember ██████████                     [;m│[0m
 [;m│[0m                  forest ██████████    violet ██████████                    [;m│[0m
 [;m│[0m                  mono ██████████                                           [;m│[0m
-[;m│[0m     Report language [en]   ru    de    zh-CN                               [;m│[0m
+[;m│[0m     Report lang [en]   ru    de    zh-CN                                   [;m│[0m
 [;m│[0m                                                                            [;m│[0m
 [;m│[0m  /config/leettest/settings.yaml                                            [;m│[0m
 [;m│[0m                                                                            [;m│[0m
@@ -51,7 +51,7 @@ window narrower than 60 columns - wid...
 [;m│[0m   ▸ Mode        [dark]   light                                                                                     [;m│[0m
 [;m│[0m     Palette     [aurora ██████████]   ember ██████████    forest ██████████    violet ██████████                   [;m│[0m
 [;m│[0m                  mono ██████████                                                                                   [;m│[0m
-[;m│[0m     Report language [en]   ru    de    zh-CN                                                                       [;m│[0m
+[;m│[0m     Report lang [en]   ru    de    zh-CN                                                                           [;m│[0m
 [;m│[0m                                                                                                                    [;m│[0m
 [;m│[0m  /config/leettest/settings.yaml                                                                                    [;m│[0m
 [;m│[0m                                                                                                                    [;m│[0m
