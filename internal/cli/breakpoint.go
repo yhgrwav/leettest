@@ -137,15 +137,14 @@ func causeName(c breakpoint.Cause) *string {
 	return nil
 }
 
-// window is the measured part of a run of kind at rps: its hold less the
-// settle.
+// window is the measured part of a run of kind at rps: a step's hold less the
+// settle, a probe's ProbeHold (its settle runs before it).
 func window(p breakpoint.Plan, step *breakpoint.Step) time.Duration {
-	hold := p.Hold
 	if step.Kind == breakpoint.Probe {
-		hold = breakpoint.ProbeHold(step.RPS)
+		return breakpoint.ProbeHold(step.RPS)
 	}
 
-	return hold - p.Settle
+	return p.Hold - p.Settle
 }
 
 // sentRPS is the rate the generator sent in the measured window, rounded

@@ -497,7 +497,8 @@ func TestScenarioSearch_TheCapIsSizedForTheSumOfTheStepTimeouts(t *testing.T) {
 // Ground: contract — the pause before a repeat and the worst case use the
 // iteration's longest life, the sum of the timeouts of the call and its steps:
 // 500ms + 500ms + 1s = 2s. Worst of 100, 125, 156 with hold 1s is
-// 6 × (1s + 2s) + 10 × (5s + 2s) + 3 × 2s + 16 × 100ms = 95.6s.
+// 6 × (1s + 2s) + 10 × (100ms + 5s + 2s) + 3 × 2s + 16 × 100ms = 96.6s: a
+// probe runs its settle before its 5s.
 func TestPlan_CooldownAndWorstUseTheSumOfTheStepTimeouts(t *testing.T) {
 	p := Plan{
 		From: 100, To: 156, Settle: 100 * time.Millisecond, Hold: time.Second,
@@ -511,7 +512,7 @@ func TestPlan_CooldownAndWorstUseTheSumOfTheStepTimeouts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("worst: %v", err)
 	}
-	if want := 95*time.Second + 600*time.Millisecond; worst != want {
+	if want := 96*time.Second + 600*time.Millisecond; worst != want {
 		t.Errorf("worst %v, want %v", worst, want)
 	}
 

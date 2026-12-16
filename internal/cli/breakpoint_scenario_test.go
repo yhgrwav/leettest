@@ -63,7 +63,10 @@ func sbpMethod(key string, step, sent, rps int, p99 time.Duration) engine.Method
 // 40 fewer. Report.Sent is all three, Methods[0] is GetBalance. The head's p99
 // is 31ms, GetBalance's 7ms, the iteration's 142ms: no two alike.
 func sbpRun(kind breakpoint.Kind, rps int, broken bool, cause breakpoint.Cause, why string, at *breakpoint.Row) breakpoint.Step {
-	iters := rps * 4
+	iters := rps * 4 // a step: 5s hold less the 1s settle
+	if kind == breakpoint.Probe {
+		iters = rps * 5 // a probe at 100: its whole 5s after the settle
+	}
 	head := sbpMethod(sbpHead, 1, iters, rps, 31*time.Millisecond)
 	balance := sbpMethod(sbpBalance, 2, iters-20, 0, 7*time.Millisecond)
 	history := sbpMethod(sbpHistory, 3, iters-40, 0, 9*time.Millisecond)
