@@ -187,8 +187,9 @@ clean:
 	git clean -fdX -- bin dist reports
 
 # The measurement in test/accuracy/accuracy.sh: LeetTest and ghz at the stand, one
-# table, nothing asserted. It runs in a Linux container (about 7 minutes). The cd
-# is inside the command, as in proto.
+# table; with ACCURACY_ASSERT=1 also the gate (LeetTest within 2 ms of ghz).
+# It runs in a Linux container (about 7 minutes). The cd is inside the command,
+# as in proto.
 .PHONY: accuracy
 accuracy:
-	docker run --rm -v "$(CURDIR):/src" golang:1.27.1 sh -c "cd /src && sh test/accuracy/accuracy.sh"
+	docker run --rm -e ACCURACY_ASSERT -e ACCURACY_TOLERANCE_MS -v "$(CURDIR):/src" golang:1.27.1 sh -c "cd /src && sh test/accuracy/accuracy.sh"
