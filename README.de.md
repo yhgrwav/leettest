@@ -16,7 +16,28 @@
 
 LeetTest ist ein Kommandozeilenwerkzeug für Lasttests von gRPC-Diensten.
 
-Funktionen:
+## Wozu Lasttests?
+
+Gewöhnliche Tests prüfen, ob ein Dienst richtig antwortet. Ein Lasttest prüft, wie er antwortet,
+wenn viele Anfragen kommen.
+
+- Sie haben ein Pet-Projekt geschrieben und wissen nicht, wie viele Anfragen es verkraftet und was zuerst bricht. [Der erste Lauf](docs/de/guide/first-run.md)
+- Sie haben den Code optimiert und wollen prüfen, ob er schneller geworden ist. [Läufe vergleichen](docs/de/guide/compare.md)
+- Ein Dienst bei der Arbeit steht vor einer Lastspitze, und Sie müssen seine Reserve kennen. [Suche nach dem Bruchpunkt](docs/de/guide/search.md)
+- Der Dienst hat Vorgaben für Latenz und Fehlerquote, und Sie müssen prüfen, ob er sie einhält. [Grenzen](docs/de/guide/thresholds.md)
+- Der Build soll scheitern, wenn eine neue Version langsamer geworden ist. [CI](docs/de/guide/ci.md) · [GitLab CI](docs/de/ci-gitlab.md)
+- Sie müssen prüfen, wie der Dienst eine Mischung von Anfragen verkraftet: Lesen und Schreiben gleichzeitig, jede Methode in ihrem eigenen Takt. [Last](docs/de/guide/load.md)
+- Gleiche Anfragen treffen den Cache und liefern zu gute Zahlen, Sie brauchen unterschiedliche Daten. [Daten in Anfragen](docs/de/guide/data.md)
+- Ein Nutzer durchläuft eine Kette von Aufrufen, etwa „Bestellung anlegen → bezahlen“, und die ganze Kette muss geprüft werden. [Referenz: Szenarien](docs/de/reference.md#szenario-schritte-nach-dem-aufruf)
+- Der Dienst steht hinter einem Load Balancer, und die Last muss alle Kopien erreichen. [Mehrere Verbindungen](docs/de/guide/connections.md)
+- Der Dienst verlangt TLS und ein Token, oder Reflection ist ausgeschaltet. [Verbindung](docs/de/guide/connection.md) · [Schema aus .proto](docs/de/guide/proto.md)
+- Sie wollen Latenz und Fehler während des Laufs sehen, nicht erst am Ende. [Grafana](docs/de/guide/grafana.md)
+- Sie wollen alles in einem Container starten, ohne Installation. [Docker](docs/de/docker.md)
+
+Eine kostenpflichtige Enterprise-Version von LeetTest für Teams und Organisationen ist geplant.
+Die Entwicklung können Sie mit einer [Spende](docs/support.md) unterstützen.
+
+## Funktionen
 
 - Last mit festem Takt, in Anfragen pro Sekunde, auf mehrere Methoden gleichzeitig;
 - die Latenz zählt ab dem geplanten Sendezeitpunkt, nicht ab dem tatsächlichen;
