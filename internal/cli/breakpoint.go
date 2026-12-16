@@ -360,10 +360,10 @@ func printRowData(w io.Writer, report engine.Report) {
 
 	for _, m := range rows {
 		if m.Dataset != nil {
-			reportf(w, "  step %d, %s: %s\n", m.Step, displayMethod(m.Method), strings.TrimPrefix(datasetLine(m.Dataset), "  "))
+			reportf(w, "  step %d, %s: %s\n", m.Step, displayMethod(m.Method), strings.TrimPrefix(reportLang(w).datasetLine(m.Dataset), "  "))
 		}
 		if m.Templates != nil {
-			reportf(w, "  step %d, %s: %s\n", m.Step, displayMethod(m.Method), strings.TrimPrefix(templatesLine(m.Templates), "  "))
+			reportf(w, "  step %d, %s: %s\n", m.Step, displayMethod(m.Method), strings.TrimPrefix(reportLang(w).templatesLine(m.Templates), "  "))
 		}
 	}
 }
@@ -400,10 +400,10 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 	} else if len(res.Steps) > 0 {
 		if last := res.Steps[len(res.Steps)-1].Report; len(last.Methods) > 0 {
 			if last.Methods[0].Dataset != nil {
-				fmt.Fprintln(w, datasetLine(last.Methods[0].Dataset))
+				fmt.Fprintln(w, reportLang(w).datasetLine(last.Methods[0].Dataset))
 			}
 			if last.Methods[0].Templates != nil {
-				fmt.Fprintln(w, templatesLine(last.Methods[0].Templates))
+				fmt.Fprintln(w, reportLang(w).templatesLine(last.Methods[0].Templates))
 			}
 		}
 	}
@@ -440,7 +440,7 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 		printRampBlocksIn(w, run.Runs[i], rateUnit(scenario))
 	}
 
-	if notes := searchNotes(res, run.Closes); len(notes) > 0 {
+	if notes := reportLang(w).searchNotes(res, run.Closes); len(notes) > 0 {
 		fmt.Fprintln(w, "\n"+run.Language.text("notes:"))
 		for _, n := range notes {
 			reportf(w, "  - %s\n", n)
@@ -512,15 +512,19 @@ func overflowLine(run BreakpointRun) string {
 // finish is about something else; a sender that said nothing of its
 // connections gives no ground for it.
 func searchNotes(res breakpoint.Result, closes *CloseStats) []string {
+	return English.searchNotes(res, closes)
+}
+
+func (l ReportLanguage) searchNotes(res breakpoint.Result, closes *CloseStats) []string {
 	notes := append([]string{}, res.Notes...)
 
 	if (res.Outcome == breakpoint.BrokeBetween || res.Outcome == breakpoint.BrokeAtFirst) && len(res.Steps) > 0 {
 		if c := res.Steps[len(res.Steps)-1].Report.Connections; c != nil && c.Open == 1 {
-			notes = append(notes, oneConnectionSearchNote)
+			notes = append(notes, l.text(oneConnectionSearchNote))
 		}
 	}
 
-	return append(notes, closesNotes(closes)...)
+	return append(notes, l.closesNotes(closes)...)
 }
 
 // BreakpointReport is the search as --output json writes it: mode

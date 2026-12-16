@@ -163,7 +163,7 @@ func printRunHeader(w io.Writer, target string, run RunReport) {
 		}
 		reportf(w, "settings: warm-up %s%s, max in flight %d, connections %d%s%s\n", s.Warmup, ramp, s.MaxInFlight, s.Connections, compressionSuffix(s.Compression), idleSuffix(s.IdleTimeout))
 		printMetadataRefresh(w, run.MetadataRefresh)
-		if line := stopLimitLine(s.StopOnErrors); line != "" {
+		if line := reportLang(w).stopLimitLine(s.StopOnErrors); line != "" {
 			fmt.Fprintln(w, line)
 		}
 	}
@@ -256,10 +256,10 @@ func printMethodRow(w io.Writer, m *engine.MethodReport, compression string, ram
 	}
 
 	if m.Dataset != nil {
-		fmt.Fprintln(w, datasetLine(m.Dataset))
+		fmt.Fprintln(w, reportLang(w).datasetLine(m.Dataset))
 	}
 	if m.Templates != nil {
-		fmt.Fprintln(w, templatesLine(m.Templates))
+		fmt.Fprintln(w, reportLang(w).templatesLine(m.Templates))
 	}
 	if m.ResponseBytes != nil {
 		reportf(w, "  response: %.0f B per call\n", *m.ResponseBytes)
@@ -300,7 +300,7 @@ func printAnswerRows(w io.Writer, m *engine.MethodReport) {
 }
 
 func printRunNotes(w io.Writer, run RunReport) {
-	for _, note := range runNotesIn(run, reportLang(w)) {
+	for _, note := range reportLang(w).runNotes(run) {
 		reportf(w, "\n%s\n", note)
 	}
 }
@@ -308,7 +308,7 @@ func printRunNotes(w io.Writer, run RunReport) {
 // Not a note: the notes are also the JSON report's and the live screen's,
 // where the block would repeat per_connection or crowd the verdicts.
 func printConnectionsBlock(w io.Writer, target string, c *engine.Connections) {
-	if block := connectionsBlock(target, c); block != "" {
+	if block := reportLang(w).connectionsBlock(target, c); block != "" {
 		reportf(w, "\n%s\n", block)
 	}
 }

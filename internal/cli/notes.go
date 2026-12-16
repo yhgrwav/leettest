@@ -15,7 +15,6 @@
 package cli
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -35,28 +34,32 @@ const silencePlanTolerancePercent = 10
 // the last line of a late generator's verdict (generatorLimitLine; with
 // cpuNotMeasuredLine it says the generator's CPU was not measured).
 func reportNotesAfter(report engine.Report, maxResponse string, ramp time.Duration, searchStep bool, limitLine string) []string {
+	return English.reportNotesAfter(report, maxResponse, ramp, searchStep, limitLine)
+}
+
+func (l ReportLanguage) reportNotesAfter(report engine.Report, maxResponse string, ramp time.Duration, searchStep bool, limitLine string) []string {
 	notes := make([]string, 0, 8)
-	notes = append(notes, warmUpNote(report, ramp)...)
+	notes = append(notes, l.warmUpNote(report, ramp)...)
 
 	totals := methodTotals(report)
 
-	notes = append(notes, timedOutNotes(report)...)
-	notes = append(notes, failedCodeNotes(report)...)
-	notes = append(notes, streamNotes(report)...)
-	notes = append(notes, startLagNote(report)...)
-	notes = append(notes, rowNotes(report, totals, maxResponse)...)
-	notes = append(notes, capHitNote(report)...)
-	notes = append(notes, incompleteNote(report)...)
-	notes = append(notes, seqOverflowNote(report)...)
-	if v := verdictText(report, searchStep, limitLine); v != "" {
+	notes = append(notes, l.timedOutNotes(report)...)
+	notes = append(notes, l.failedCodeNotes(report)...)
+	notes = append(notes, l.streamNotes(report)...)
+	notes = append(notes, l.startLagNote(report)...)
+	notes = append(notes, l.rowNotes(report, totals, maxResponse)...)
+	notes = append(notes, l.capHitNote(report)...)
+	notes = append(notes, l.incompleteNote(report)...)
+	notes = append(notes, l.seqOverflowNote(report)...)
+	if v := l.verdictText(report, searchStep, limitLine); v != "" {
 		notes = append(notes, v)
 	}
-	notes = append(notes, cutOffNote(totals)...)
-	notes = append(notes, unansweredNote(totals)...)
-	notes = append(notes, outsideNote(totals)...)
-	notes = append(notes, unclassifiedNote(totals)...)
-	notes = append(notes, invalidMeasurementNote(totals)...)
-	if n := windowsCapNote(report); n != "" {
+	notes = append(notes, l.cutOffNote(totals)...)
+	notes = append(notes, l.unansweredNote(totals)...)
+	notes = append(notes, l.outsideNote(totals)...)
+	notes = append(notes, l.unclassifiedNote(totals)...)
+	notes = append(notes, l.invalidMeasurementNote(totals)...)
+	if n := l.windowsCapNote(report); n != "" {
 		notes = append(notes, n)
 	}
 
@@ -65,32 +68,36 @@ func reportNotesAfter(report engine.Report, maxResponse string, ramp time.Durati
 
 // windowsCapNote tells the reader which methods the windows cap kept and how
 // many were cut, beside the connections block it stands above.
-func windowsCapNote(report engine.Report) string {
+func (l ReportLanguage) windowsCapNote(report engine.Report) string {
 	if len(report.WindowsOmitted) == 0 {
 		return ""
 	}
 
-	return fmt.Sprintf("over time: the %d methods with the highest planned rate; %d others omitted",
+	return l.format("over time: the %d methods with the highest planned rate; %d others omitted",
 		len(report.Methods)-len(report.WindowsOmitted), len(report.WindowsOmitted))
 }
 
-// noteLine is one formatted note with the trailing newline the format strings
-// may carry removed.
+// noteLine is one formatted note in the language, with the trailing newline
+// the format strings may carry removed.
+func (l ReportLanguage) noteLine(format string, args ...any) string {
+	return strings.TrimRight(l.format(format, args...), "\n")
+}
+
 func noteLine(format string, args ...any) string {
-	return strings.TrimRight(fmt.Sprintf(format, args...), "\n")
+	return English.noteLine(format, args...)
 }
 
 // Sent leaves the warmup out; this line holds it, so the two add up to
 // every call that went out. The window is the ramp (the config's, ramp) and
 // then the warm-up, and the line names whichever were there.
-func warmUpNote(report engine.Report, ramp time.Duration) []string {
+func (l ReportLanguage) warmUpNote(report engine.Report, ramp time.Duration) []string {
 	if report.Warmup <= 0 {
 		return nil
 	}
 
 	failed := ""
 	if report.WarmupFailed > 0 {
-		failed = fmt.Sprintf(" (%d failed)", report.WarmupFailed)
+		failed = l.format(" (%d failed)", report.WarmupFailed)
 	}
 
 	what := "warm-up"
@@ -102,7 +109,7 @@ func warmUpNote(report engine.Report, ramp time.Duration) []string {
 		what = "ramp"
 	}
 
-	return []string{noteLine("%s %d sent%s, excluded from stats", what, report.WarmupSent, failed)}
+	return []string{l.noteLine("%s %d sent%s, excluded from stats", what, report.WarmupSent, failed)}
 }
 
 type noteTotals struct {
@@ -137,14 +144,14 @@ func methodTotals(report engine.Report) noteTotals {
 // What the target did: stated as measured, with no threshold. Whether the
 // rate is more than it can take needs one, and picking it is not this
 // report's job.
-func timedOutNotes(report engine.Report) []string {
+func (l ReportLanguage) timedOutNotes(report engine.Report) []string {
 	var notes []string
 	for i := range report.Methods {
 		m := &report.Methods[i]
 
-		planned := fmt.Sprintf("%d", m.RPSLow)
+		planned := l.format("%d", m.RPSLow)
 		if m.RPSHigh != m.RPSLow {
-			planned = fmt.Sprintf("%d-%d", m.RPSLow, m.RPSHigh)
+			planned = l.format("%d-%d", m.RPSLow, m.RPSHigh)
 		}
 		rate := "at " + planned + " rps"
 		switch {
@@ -156,15 +163,15 @@ func timedOutNotes(report engine.Report) []string {
 			// The target saw what went out, not the plan; the plan of that
 			// second is named only when the two part by more than
 			// silencePlanTolerancePercent, and never when no stage ran then.
-			rate = fmt.Sprintf("at %d rps", m.SentRPS)
+			rate = l.format("at %d rps", m.SentRPS)
 			low, high := m.SilentPlannedLow, m.SilentPlannedHigh
 			if high > 0 && (m.SentRPS*100 < low*(100-silencePlanTolerancePercent) ||
 				m.SentRPS*100 > high*(100+silencePlanTolerancePercent)) {
-				planned = fmt.Sprintf("%d", low)
+				planned = l.format("%d", low)
 				if high != low {
-					planned = fmt.Sprintf("%d-%d", low, high)
+					planned = l.format("%d-%d", low, high)
 				}
-				rate = fmt.Sprintf("sent at %d rps (planned %s)", m.SentRPS, planned)
+				rate = l.format("sent at %d rps (planned %s)", m.SentRPS, planned)
 			}
 		}
 
@@ -177,7 +184,7 @@ func timedOutNotes(report engine.Report) []string {
 			silence := ""
 			switch {
 			case m.SilentFrom != nil && m.LastAnswerAt != nil:
-				silence = fmt.Sprintf(",\nand nothing after the call sent at %s of the run got one",
+				silence = l.format(",\nand nothing after the call sent at %s of the run got one",
 					formatDuration(*m.LastAnswerAt))
 			case m.SilentFrom != nil:
 				silence = ",\nand the target answered nothing at all"
@@ -187,19 +194,19 @@ func timedOutNotes(report engine.Report) []string {
 				rate += ", "
 			}
 
-			lines = append(lines, fmt.Sprintf("%s: %s%d of %d calls (%.1f%%) got no answer within %s%s.",
+			lines = append(lines, l.format("%s: %s%d of %d calls (%.1f%%) got no answer within %s%s.",
 				displayMethod(m.Method), rate, stopped, m.Sent, share(stopped, m.Sent),
 				formatDuration(m.Timeout), silence))
 			// «Of them» is of the stopped calls: the engine counts the late sends
 			// among them, an early answer sent late is not one of them.
 			if late := m.TimedOutAfterWaitStopped; late > 0 {
-				lines = append(lines, fmt.Sprintf("%d of them went out with less than half the timeout left: the target had\n"+
+				lines = append(lines, l.format("%d of them went out with less than half the timeout left: the target had\n"+
 					"the smaller part of it.", late))
 			}
 		}
 
 		if m.UnsentTimedOut > 0 {
-			lines = append(lines, fmt.Sprintf("%s: %d calls timed out before going out: they waited on the connection or the\n"+
+			lines = append(lines, l.format("%s: %d calls timed out before going out: they waited on the connection or the\n"+
 				"generator, not the target.", displayMethod(m.Method), m.UnsentTimedOut))
 		}
 
@@ -214,7 +221,7 @@ func timedOutNotes(report engine.Report) []string {
 // The category says whose fault a failure is; the code is what the
 // target's logs call it. A code the client set is kept apart: next to the
 // target's it would read as the target's answer.
-func failedCodeNotes(report engine.Report) []string {
+func (l ReportLanguage) failedCodeNotes(report engine.Report) []string {
 	var codeLines []string
 	for i := range report.Methods {
 		m := &report.Methods[i]
@@ -225,11 +232,11 @@ func failedCodeNotes(report engine.Report) []string {
 			var codes []string
 			for _, c := range m.FailureCodes {
 				if c.FromTarget == group.fromTarget {
-					codes = append(codes, fmt.Sprintf("%s %d", c.Code, c.Count))
+					codes = append(codes, l.format("%s %d", c.Code, c.Count))
 				}
 			}
 			if len(codes) > 0 {
-				codeLines = append(codeLines, fmt.Sprintf("%s %s: %s", displayMethod(m.Method), group.label, strings.Join(codes, ", ")))
+				codeLines = append(codeLines, l.format("%s %s: %s", displayMethod(m.Method), group.label, strings.Join(codes, ", ")))
 			}
 		}
 	}
@@ -242,39 +249,39 @@ func failedCodeNotes(report engine.Report) []string {
 
 // What the generator did. Named for what it measures: a generator late to
 // pick up answers is not in it, so it does not vouch for the latencies.
-func startLagNote(report engine.Report) []string {
+func (l ReportLanguage) startLagNote(report engine.Report) []string {
 	if !report.StartLagP99.Defined && report.StartLagMax <= 0 {
 		return nil
 	}
 
-	lag := fmt.Sprintf("start lag, how late calls began against their schedule: p99 %s, max %s.\n"+
+	lag := l.format("start lag, how late calls began against their schedule: p99 %s, max %s.\n"+
 		"It does not see answers picked up late.",
 		formatQuantile(report.StartLagP99), formatLatency(report.StartLagMax))
 	if report.LateCancelMax > 0 {
-		lag += fmt.Sprintf("\nTimeouts returned up to %s past their deadline.", formatLatency(report.LateCancelMax))
+		lag += l.format("\nTimeouts returned up to %s past their deadline.", formatLatency(report.LateCancelMax))
 	}
 
 	return []string{lag}
 }
 
 // rowNotes explains the rows under a method's percentiles that the run filled.
-func rowNotes(report engine.Report, totals noteTotals, maxResponse string) []string {
+func (l ReportLanguage) rowNotes(report engine.Report, totals noteTotals, maxResponse string) []string {
 	var notes []string //nolint:prealloc // five appends of zero or one note: nothing to preallocate
 
-	notes = append(notes, requestErrorNote(totals)...)
-	notes = append(notes, requestRejectedNotes(report, maxResponse)...)
-	notes = append(notes, answerRowNotes(report)...)
-	notes = append(notes, abandonedNote(report, totals)...)
-	notes = append(notes, abortCutOffNote(report)...)
+	notes = append(notes, l.requestErrorNote(totals)...)
+	notes = append(notes, l.requestRejectedNotes(report, maxResponse)...)
+	notes = append(notes, l.answerRowNotes(report)...)
+	notes = append(notes, l.abandonedNote(report, totals)...)
+	notes = append(notes, l.abortCutOffNote(report)...)
 
 	return notes
 }
 
 // requestErrorNote speaks when some methods had requests that fail the same
 // way at any rate.
-func requestErrorNote(totals noteTotals) []string {
+func (l ReportLanguage) requestErrorNote(totals noteTotals) []string {
 	if len(totals.rejected) > 0 {
-		return []string{noteLine("The \"request error\" rows are calls that fail the same way at any rate. Either\n"+
+		return []string{l.noteLine("The \"request error\" rows are calls that fail the same way at any rate. Either\n"+
 			"the request is wrong - no such method, a bad argument, a body that does not match\n"+
 			"the schema - or\n"+
 			"a request refused as larger than accepted, by the target or a proxy in front of it.\n"+
@@ -286,12 +293,12 @@ func requestErrorNote(totals noteTotals) []string {
 
 // requestRejectedNotes gives one invalid-run line per method that measured
 // nothing about the load.
-func requestRejectedNotes(report engine.Report, maxResponse string) []string {
+func (l ReportLanguage) requestRejectedNotes(report engine.Report, maxResponse string) []string {
 	var notes []string
 	if report.RequestRejected {
 		for i := range report.Methods {
-			if note := invalidNote(&report.Methods[i], maxResponse); note != "" {
-				notes = append(notes, noteLine("%s", note))
+			if note := l.invalidNote(&report.Methods[i], maxResponse); note != "" {
+				notes = append(notes, l.noteLine("%s", note))
 			}
 		}
 	}
@@ -301,7 +308,7 @@ func requestRejectedNotes(report engine.Report, maxResponse string) []string {
 
 // answerRowNotes speaks when overload, failure or bad-response answers were
 // counted.
-func answerRowNotes(report engine.Report) []string {
+func (l ReportLanguage) answerRowNotes(report engine.Report) []string {
 	var overload, failure, bad int
 	for i := range report.Methods {
 		overload += report.Methods[i].Overload.Count
@@ -331,11 +338,11 @@ func answerRowNotes(report engine.Report) []string {
 
 // abandonedNote speaks when calls other than the aborted ones were abandoned
 // before answering.
-func abandonedNote(report engine.Report, totals noteTotals) []string {
+func (l ReportLanguage) abandonedNote(report engine.Report, totals noteTotals) []string {
 	// Aborted calls are censored too, but raising the timeout would not show
 	// their tail: the stop cut them off, not the deadline.
 	if timedOut := totals.censored - report.Aborted; timedOut > 0 {
-		return []string{noteLine("%d requests were abandoned before answering. A percentile shown as \"> value\"\n"+
+		return []string{l.noteLine("%d requests were abandoned before answering. A percentile shown as \"> value\"\n"+
 			"is a lower bound: the real tail lies above it. Raise the timeout to see it.", timedOut)}
 	}
 
@@ -343,22 +350,22 @@ func abandonedNote(report engine.Report, totals noteTotals) []string {
 }
 
 // abortCutOffNote speaks when the stop cut calls off.
-func abortCutOffNote(report engine.Report) []string {
+func (l ReportLanguage) abortCutOffNote(report engine.Report) []string {
 	if report.Aborted > 0 {
-		return []string{noteLine("%d requests were cut off by the abort. They are no fault of the target and are\n"+
+		return []string{l.noteLine("%d requests were cut off by the abort. They are no fault of the target and are\n"+
 			"not counted as failures; each is known only to have lasted until the abort.", report.Aborted)}
 	}
 
 	return nil
 }
 
-func capHitNote(report engine.Report) []string {
+func (l ReportLanguage) capHitNote(report engine.Report) []string {
 	hit := report.CapHit
 	if hit == nil {
 		return nil
 	}
 
-	return []string{noteLine("invalid run: calls held their slots more than %s (the allowance) past their\n"+
+	return []string{l.noteLine("invalid run: calls held their slots more than %s (the allowance) past their\n"+
 		"deadline, and the in-flight cap was hit at %s. The generator lacked CPU, or the sender\n"+
 		"does not honor deadlines; the target is not what filled the cap. At the hit %d slots\n"+
 		"were being held past their own deadline; %d call was refused by the cap and\n"+
@@ -366,96 +373,96 @@ func capHitNote(report engine.Report) []string {
 		formatDuration(engine.ReleaseMargin), formatDuration(hit.At), hit.OverDeadline, hit.Unsent)}
 }
 
-func incompleteNote(report engine.Report) []string {
+func (l ReportLanguage) incompleteNote(report engine.Report) []string {
 	if !report.Incomplete {
 		return nil
 	}
 
-	return []string{noteLine("incomplete: the run stopped before its planned end, and ran %s of the planned %s.\n"+
+	return []string{l.noteLine("incomplete: the run stopped before its planned end, and ran %s of the planned %s.\n"+
 		"The numbers are honest but cover only the part that ran; do not compare them with a\n"+
 		"full run.", formatDuration(report.Duration), formatDuration(report.Planned))}
 }
 
-func cutOffNote(totals noteTotals) []string {
+func (l ReportLanguage) cutOffNote(totals noteTotals) []string {
 	if totals.cutOff <= 0 {
 		return nil
 	}
 
-	return []string{noteLine("%d calls were cut off after going out: no status came back, and the other end,\n"+
+	return []string{l.noteLine("%d calls were cut off after going out: no status came back, and the other end,\n"+
 		"the target or a proxy in front of it, may have processed them.", totals.cutOff)}
 }
 
-func unansweredNote(totals noteTotals) []string {
+func (l ReportLanguage) unansweredNote(totals noteTotals) []string {
 	if totals.unanswered <= 0 {
 		return nil
 	}
 
-	return []string{noteLine("%d requests never reached the target and carry no latency, so they are\n"+
+	return []string{l.noteLine("%d requests never reached the target and carry no latency, so they are\n"+
 		"counted as failures but left out of the percentiles above.", totals.unanswered)}
 }
 
-func outsideNote(totals noteTotals) []string {
+func (l ReportLanguage) outsideNote(totals noteTotals) []string {
 	if totals.outside <= 0 {
 		return nil
 	}
 
-	return []string{noteLine("warning: %d requests fell outside the per-second timeline and are missing\n"+
+	return []string{l.noteLine("warning: %d requests fell outside the per-second timeline and are missing\n"+
 		"from it. The generator ran far behind its schedule or a clock jumped; the\n"+
 		"totals above still count them.", totals.outside)}
 }
 
-func unclassifiedNote(totals noteTotals) []string {
+func (l ReportLanguage) unclassifiedNote(totals noteTotals) []string {
 	if totals.unclassified <= 0 {
 		return nil
 	}
 
-	return []string{noteLine("warning: %d requests came back without a category and are left out of the\n"+
+	return []string{l.noteLine("warning: %d requests came back without a category and are left out of the\n"+
 		"percentiles. This is a bug in the sender, not in the target. Please report it.", totals.unclassified)}
 }
 
-func invalidMeasurementNote(totals noteTotals) []string {
+func (l ReportLanguage) invalidMeasurementNote(totals noteTotals) []string {
 	if totals.invalid <= 0 {
 		return nil
 	}
 
-	return []string{noteLine("warning: %d measurements were impossible (negative latency) and left out.\n"+
+	return []string{l.noteLine("warning: %d measurements were impossible (negative latency) and left out.\n"+
 		"This is a bug in LeetTest, not in the target. Please report it.", totals.invalid)}
 }
 
 // runNotes are reportNotesAfter and what the CLI measured beside the engine: the
 // CPU the process used and the host clock.
 func runNotes(run RunReport) []string {
-	return runNotesIn(run, English)
+	return English.runNotes(run)
 }
 
-func runNotesIn(run RunReport, language ReportLanguage) []string {
-	_, limitLine, _ := generatorLimitLine(run)
-	notes := reportNotesAfter(run.Report, run.MaxResponse, run.ramp(), run.searchStep, limitLine)
-	notes = append(notes, stopNotes(run)...)
-	notes = append(notes, connectionNotes(run.Target, run.Connections)...)
-	notes = append(notes, closesNotes(run.Closes)...)
+func (l ReportLanguage) runNotes(run RunReport) []string {
+	_, limitLine, _ := l.generatorLimitLine(run)
+	notes := l.reportNotesAfter(run.Report, run.MaxResponse, run.ramp(), run.searchStep, limitLine)
+	notes = append(notes, l.stopNotes(run)...)
+	notes = append(notes, l.connectionNotes(run.Target, run.Connections)...)
+	notes = append(notes, l.closesNotes(run.Closes)...)
 
-	if line := cpuNote(run.GeneratorCPU); line != "" {
+	if line := l.cpuNote(run.GeneratorCPU); line != "" {
 		notes = append(notes, line)
 	}
 
 	if clockGrew(run) {
-		notes = append(notes, language.format("invalid run: clock step changed during the run: %s before, %s after. The floor of\n"+
+		notes = append(notes, l.format("invalid run: clock step changed during the run: %s before, %s after. The floor of\n"+
 			"\"waited\" was set from the step before, so the waits by cause are counted wrong.",
 			formatLatency(run.ClockStepBefore), formatLatency(run.ClockStep)))
 	}
 	if m := coarseClockMethod(run); m != nil {
-		notes = append(notes, language.format("invalid run: the clock step on this host (%s) is over a quarter of the p50 of\n"+
+		notes = append(notes, l.format("invalid run: the clock step on this host (%s) is over a quarter of the p50 of\n"+
 			"%s (%s). Each latency is off by up to one step, so the percentiles are\n"+
 			"off by over %d%%. Run on a host with a finer clock, such as Linux next to the target.",
 			formatLatency(run.ClockStep), strings.TrimPrefix(m.Method, "/"), formatLatency(m.P50.Value),
 			100/engine.ClockStepRatio))
 	}
 	if run.ClockStep >= time.Microsecond {
-		line := language.format("clock step %s on this host: every latency and wait is +/- %s",
+		line := l.format("clock step %s on this host: every latency and wait is +/- %s",
 			formatLatency(run.ClockStep), formatLatency(run.ClockStep))
 		if run.WaitFloor > engine.StreamWaitFloor {
-			line += language.format("; a wait counts from %s, four steps of the %s before the run",
+			line += l.format("; a wait counts from %s, four steps of the %s before the run",
 				formatLatency(run.WaitFloor), formatLatency(run.ClockStepBefore))
 		}
 		notes = append(notes, line+".")
@@ -493,6 +500,10 @@ func share(part, whole int) float64 {
 // all of them is a reply over the limit, no such code on any is an encoding;
 // a mix gets the general line.
 func invalidNote(m *engine.MethodReport, maxResponse string) string {
+	return English.invalidNote(m, maxResponse)
+}
+
+func (l ReportLanguage) invalidNote(m *engine.MethodReport, maxResponse string) string {
 	bad := m.BadResponse.Count
 	if m.Sent == 0 || m.Rejected.Count+m.ClientError+bad != m.Sent {
 		return ""
@@ -501,11 +512,11 @@ func invalidNote(m *engine.MethodReport, maxResponse string) string {
 
 	switch m.Sent {
 	case m.Rejected.Count:
-		return fmt.Sprintf("invalid run: every measured call of %s came back as a request that will not\n"+
+		return l.format("invalid run: every measured call of %s came back as a request that will not\n"+
 			"be served, by the target or a proxy in front of it. Nothing about the load was\n"+
 			"tested there; fix the request and run again.", name)
 	case m.ClientError:
-		return fmt.Sprintf("invalid run: the client could not send any call of %s: the request did not\n"+
+		return l.format("invalid run: the client could not send any call of %s: the request did not\n"+
 			"encode, or the client's own stack refused it; see the codes set by the client.\n"+
 			"Nothing reached the target.", name)
 	case bad:
@@ -522,24 +533,24 @@ func invalidNote(m *engine.MethodReport, maxResponse string) string {
 		}
 		switch {
 		case missed == bad:
-			return fmt.Sprintf("invalid run: every reply of %s lacked the value a later step extracts from it:\n"+
+			return l.format("invalid run: every reply of %s lacked the value a later step extracts from it:\n"+
 				"the target answered OK and the path of an extract leads to nothing in the reply\n"+
 				"(a field the target left out or set to zero is not there). Nothing about the load\n"+
 				"was tested there; fix the extract path or the target and run again.", name)
 		case oversized == bad && maxResponse != "":
-			return fmt.Sprintf("invalid run: every response of %s was larger than max_response_size (%s):\n"+
+			return l.format("invalid run: every response of %s was larger than max_response_size (%s):\n"+
 				"raise it.", name, maxResponse)
 		case oversized == bad:
-			return fmt.Sprintf("invalid run: every response of %s was larger than 4MiB, the gRPC default:\n"+
+			return l.format("invalid run: every response of %s was larger than 4MiB, the gRPC default:\n"+
 				"set app.max_response_size above it.", name)
 		case oversized == 0 && missed == 0:
-			return fmt.Sprintf("invalid run: responses of %s came compressed with an encoding the client does\n"+
+			return l.format("invalid run: responses of %s came compressed with an encoding the client does\n"+
 				"not accept. gRPC lets a server compress only with an encoding the client\n"+
 				"announced in grpc-accept-encoding: the target or a proxy in front of it breaks that.", name)
 		}
 	}
 
-	return fmt.Sprintf("invalid run: every measured call of %s failed the same way at any rate:\n"+
+	return l.format("invalid run: every measured call of %s failed the same way at any rate:\n"+
 		"request error %d, client error %d, bad response %d. Nothing about the load was\n"+
 		"tested there.", name, m.Rejected.Count, m.ClientError, bad)
 }

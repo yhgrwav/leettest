@@ -16,7 +16,6 @@ package cli
 
 import (
 	"errors"
-	"fmt"
 	"math"
 	"math/big"
 	"sort"
@@ -377,19 +376,19 @@ var errCPUNotRead = errors.New("process CPU time not read")
 
 // cpuNote is the line about the generator's CPU for the report, or "". It
 // states what was measured and judges nothing: no verdict, no exit code.
-func cpuNote(g *GeneratorCPU) string {
+func (l ReportLanguage) cpuNote(g *GeneratorCPU) string {
 	if g == nil || g.BusySeconds == 0 || g.FirstBusy == nil {
 		return ""
 	}
 
-	return fmt.Sprintf("generator CPU: >= %d%% of the %s available in %d of %d s (from %d s);\n"+
+	return l.format("generator CPU: >= %d%% of the %s available in %d of %d s (from %d s);\n"+
 		"its own delays may be in the latencies.",
-		busyHundredths, coresText(g.AvailableCores), g.BusySeconds, g.Counted, *g.FirstBusy)
+		busyHundredths, l.coresText(g.AvailableCores), g.BusySeconds, g.Counted, *g.FirstBusy)
 }
 
 // coresText is "1 core", "1.5 cores": up to two decimals, so a quota of 1.25
 // is not read as 1.3.
-func coresText(cores float64) string {
+func (l ReportLanguage) coresText(cores float64) string {
 	text := strconv.FormatFloat(math.Round(cores*100)/100, 'f', -1, 64)
 	if text == "1" {
 		return text + " core"

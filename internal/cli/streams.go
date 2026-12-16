@@ -66,21 +66,21 @@ func exactP99s(m *engine.MethodReport) bool {
 	return m.P99.Defined && m.P99.Exact && m.P99WithoutClientWaits.Defined && m.P99WithoutClientWaits.Exact
 }
 
-func plural(n int, word string) string {
+func (l ReportLanguage) plural(n int, word string) string {
 	if n == 1 {
-		return fmt.Sprintf("%d %s", n, word)
+		return l.format("%d %s", n, word)
 	}
 
-	return fmt.Sprintf("%d %ss", n, word)
+	return l.format("%d %ss", n, word)
 }
 
 // changedTimes is "once" for one change, "N times" for more.
-func changedTimes(n int) string {
+func (l ReportLanguage) changedTimes(n int) string {
 	if n == 1 {
 		return "once"
 	}
 
-	return fmt.Sprintf("%d times", n)
+	return l.format("%d times", n)
 }
 
 // cause is one reason calls waited: tail counts the calls that waited over
@@ -153,7 +153,7 @@ func verdictCause(report engine.Report) (cause, engine.Side, bool) {
 // generator's lag is the run's limit, not an invalid run (the search ends on
 // it with its own cause). limitLine is the last line of the late generator's
 // verdict (generatorLimitLine; cpuNotMeasuredLine outside a search).
-func verdictText(report engine.Report, searchStep bool, limitLine string) string {
+func (l ReportLanguage) verdictText(report engine.Report, searchStep bool, limitLine string) string {
 	top, side, ok := verdictCause(report)
 
 	// A run the generator left a share of calls unsent in is invalid whoever
@@ -171,15 +171,15 @@ func verdictText(report engine.Report, searchStep bool, limitLine string) string
 	}
 	switch {
 	case lateRun && top.what == causeGenerator:
-		b.WriteString(generatorLateHeading(report, limitLine))
+		b.WriteString(l.generatorLateHeading(report, limitLine))
 	case lateRun:
-		b.WriteString(generatorShareHeading(report, limitLine))
+		b.WriteString(l.generatorShareHeading(report, limitLine))
 	case top.what == causeGenerator:
-		fmt.Fprintf(&b, "the generator fell behind for %s.", plural(top.n, "call"))
+		fmt.Fprintf(&b, "the generator fell behind for %s.", l.plural(top.n, "call"))
 	case top.what == causeConnection:
-		fmt.Fprintf(&b, "the connection to the target was not ready for %s.", plural(top.n, "call"))
+		fmt.Fprintf(&b, "the connection to the target was not ready for %s.", l.plural(top.n, "call"))
 	default:
-		b.WriteString(streamHeading(report))
+		b.WriteString(l.streamHeading(report))
 	}
 
 	// One cause has nothing to rank.
@@ -187,7 +187,7 @@ func verdictText(report engine.Report, searchStep bool, limitLine string) string
 	if len(ranked) > 1 {
 		var parts []string
 		for _, c := range ranked {
-			parts = append(parts, fmt.Sprintf("%s %d", c.what, c.tail))
+			parts = append(parts, l.format("%s %d", c.what, c.tail))
 		}
 		fmt.Fprintf(&b, "\ncauses in the p99 tail, largest first: %s.", strings.Join(parts, "; "))
 	}
@@ -198,7 +198,7 @@ func verdictText(report engine.Report, searchStep bool, limitLine string) string
 
 	// Which backends are at their limit: the connections that waited.
 	if conns := report.Connections; streamCause && severalConnections(conns) {
-		if named := connectionsThatWaited(conns); named != "" {
+		if named := l.connectionsThatWaited(conns); named != "" {
 			fmt.Fprintf(&b, "\ncalls waited for a stream on %s.", named)
 		}
 	}
@@ -210,7 +210,7 @@ func verdictText(report engine.Report, searchStep bool, limitLine string) string
 
 	if conns := report.Connections; streamCause && conns != nil {
 		if inFlight, ok := inFlightBound(conns); ok {
-			fmt.Fprintf(&b, " The target was not tested\nabove %s in flight.", plural(inFlight, "call"))
+			fmt.Fprintf(&b, " The target was not tested\nabove %s in flight.", l.plural(inFlight, "call"))
 		}
 	}
 
@@ -218,10 +218,10 @@ func verdictText(report engine.Report, searchStep bool, limitLine string) string
 }
 
 // streamHeading names the stream limit the run hit.
-func streamHeading(report engine.Report) string {
+func (l ReportLanguage) streamHeading(report engine.Report) string {
 	var b strings.Builder
 
-	waited := fmt.Sprintf("%d of %d sent calls waited for", report.StreamWaited, report.Sent)
+	waited := l.format("%d of %d sent calls waited for", report.StreamWaited, report.Sent)
 	conns := report.Connections
 
 	switch {
@@ -229,18 +229,18 @@ func streamHeading(report engine.Report) string {
 		fmt.Fprintf(&b, "%s a stream (p99 %s)", waited, formatQuantile(report.StreamWaitP99))
 	case severalConnections(conns) && conns.InFlightAnnounced:
 		fmt.Fprintf(&b, "on %s the target allows %s in all\n(MAX_CONCURRENT_STREAMS), and %s one (p99 %s)",
-			plural(conns.Open, "connection"), plural(conns.InFlightLimit, "stream"),
+			l.plural(conns.Open, "connection"), l.plural(conns.InFlightLimit, "stream"),
 			waited, formatQuantile(report.StreamWaitP99))
 	case severalConnections(conns) && announcedBy(conns) > 0:
 		fmt.Fprintf(&b, "on %s %s a stream\n(p99 %s), and %d of %d connections announced a stream limit",
-			plural(conns.Open, "connection"), waited, formatQuantile(report.StreamWaitP99), announcedBy(conns), conns.Open)
+			l.plural(conns.Open, "connection"), waited, formatQuantile(report.StreamWaitP99), announcedBy(conns), conns.Open)
 	case conns.LimitAnnounced && !severalConnections(conns):
 		fmt.Fprintf(&b, "on %s the target allows %s\n(MAX_CONCURRENT_STREAMS), and %s one (p99 %s)",
-			plural(conns.Open, "connection"), plural(int(conns.LastLimit), "stream"),
+			l.plural(conns.Open, "connection"), l.plural(int(conns.LastLimit), "stream"),
 			waited, formatQuantile(report.StreamWaitP99))
 	default:
 		fmt.Fprintf(&b, "on %s %s a stream\n(p99 %s), and the target announced no limit",
-			plural(conns.Open, "connection"), waited, formatQuantile(report.StreamWaitP99))
+			l.plural(conns.Open, "connection"), waited, formatQuantile(report.StreamWaitP99))
 	}
 
 	if report.NotSentStream > 0 {
@@ -252,7 +252,7 @@ func streamHeading(report engine.Report) string {
 }
 
 // shortStreamVerdict is verdictText in one ASCII phrase.
-func shortStreamVerdict(report engine.Report) string {
+func (l ReportLanguage) shortStreamVerdict(report engine.Report) string {
 	if report.GeneratorDecidedTail() {
 		return "invalid run: the generator fell behind"
 	}
@@ -279,35 +279,35 @@ func shortStreamVerdict(report engine.Report) string {
 	case conns == nil:
 		return run + "calls waited for streams"
 	case severalConnections(conns) && conns.InFlightAnnounced:
-		return fmt.Sprintf("limited by %s: target allows %s in all", plural(conns.Open, "connection"), plural(conns.InFlightLimit, "stream"))
+		return l.format("limited by %s: target allows %s in all", l.plural(conns.Open, "connection"), l.plural(conns.InFlightLimit, "stream"))
 	case severalConnections(conns) && announcedBy(conns) > 0:
-		return fmt.Sprintf("limited by %s: stream limit announced by %d of %d", plural(conns.Open, "connection"), announcedBy(conns), conns.Open)
+		return l.format("limited by %s: stream limit announced by %d of %d", l.plural(conns.Open, "connection"), announcedBy(conns), conns.Open)
 	case conns.LimitAnnounced && !severalConnections(conns):
-		return fmt.Sprintf("limited by %s: target allows %s",
-			plural(conns.Open, "connection"), plural(int(conns.LastLimit), "stream"))
+		return l.format("limited by %s: target allows %s",
+			l.plural(conns.Open, "connection"), l.plural(int(conns.LastLimit), "stream"))
 	default:
-		return fmt.Sprintf("limited by %s: no stream limit announced", plural(conns.Open, "connection"))
+		return l.format("limited by %s: no stream limit announced", l.plural(conns.Open, "connection"))
 	}
 }
 
 // streamNotes are the facts behind the verdict: the connections, why calls
 // did not go out, and what each moved method's p99 is without the wait.
-func streamNotes(report engine.Report) []string {
+func (l ReportLanguage) streamNotes(report engine.Report) []string {
 	var notes []string
 
 	if c := report.Connections; severalConnections(c) {
-		notes = append(notes, connectionsStreamLine(c))
+		notes = append(notes, l.connectionsStreamLine(c))
 	} else if c != nil {
-		line := fmt.Sprintf("connections: %d", c.Open)
+		line := l.format("connections: %d", c.Open)
 		if c.Reconnects > 0 {
-			line += fmt.Sprintf(" (reconnects: %d)", c.Reconnects)
+			line += l.format(" (reconnects: %d)", c.Reconnects)
 		}
 
 		switch {
 		case c.LimitChanges > 0:
-			line += fmt.Sprintf("; target stream limit %d to %d, changed %s", c.FirstLimit, c.LastLimit, changedTimes(c.LimitChanges))
+			line += l.format("; target stream limit %d to %d, changed %s", c.FirstLimit, c.LastLimit, l.changedTimes(c.LimitChanges))
 		case c.LimitAnnounced:
-			line += fmt.Sprintf("; target stream limit %d", c.LastLimit)
+			line += l.format("; target stream limit %d", c.LastLimit)
 		default:
 			line += "; no stream limit announced"
 		}
@@ -326,18 +326,18 @@ func streamNotes(report engine.Report) []string {
 			{report.NotSentGenerator, "generator late"},
 		} {
 			if r.n > 0 {
-				reasons = append(reasons, fmt.Sprintf("%s %d", r.what, r.n))
+				reasons = append(reasons, l.format("%s %d", r.what, r.n))
 			}
 		}
 		if unknown := report.NotSent - report.NotSentStream - report.NotSentConnection - report.NotSentGenerator; unknown > 0 {
-			reasons = append(reasons, fmt.Sprintf("cause unknown %d (a defect of the tool; please report it)", unknown))
+			reasons = append(reasons, l.format("cause unknown %d (a defect of the tool; please report it)", unknown))
 		}
-		notes = append(notes, fmt.Sprintf("not sent %d: %s.", report.NotSent, strings.Join(reasons, ", ")))
+		notes = append(notes, l.format("not sent %d: %s.", report.NotSent, strings.Join(reasons, ", ")))
 	}
 
 	moved, limited := clientWaitsMoved(report)
 	for _, m := range moved {
-		notes = append(notes, fmt.Sprintf("%s: p99 without client-side waits (generator, connection, stream) is %s.",
+		notes = append(notes, l.format("%s: p99 without client-side waits (generator, connection, stream) is %s.",
 			displayMethod(m.Method), formatQuantile(m.P99WithoutClientWaits)))
 	}
 	for _, m := range clientWaitsShifted(report) {
@@ -351,9 +351,9 @@ func streamNotes(report engine.Report) []string {
 		// run with no verdict.
 		share := "<1%"
 		if n := 100 * added / m.P99.Value; n >= 1 {
-			share = fmt.Sprintf("%d%%", n)
+			share = l.format("%d%%", n)
 		}
-		notes = append(notes, fmt.Sprintf("%s: client-side waits added %s to p99 (%s).",
+		notes = append(notes, l.format("%s: client-side waits added %s to p99 (%s).",
 			displayMethod(m.Method), formatLatency(added), share))
 	}
 
@@ -361,7 +361,7 @@ func streamNotes(report engine.Report) []string {
 	switch {
 	case limited, !clientWaitsKept(report):
 	case report.StreamWaited > 0:
-		notes = append(notes, fmt.Sprintf("%d of %d sent calls waited for a stream (p99 %s); %s",
+		notes = append(notes, l.format("%d of %d sent calls waited for a stream (p99 %s); %s",
 			report.StreamWaited, report.Sent, formatQuantile(report.StreamWaitP99), unmoved))
 	case report.GeneratorCauseCalls > 0 || report.ConnectionCauseCalls > 0:
 		var waited []string
@@ -370,10 +370,10 @@ func streamNotes(report engine.Report) []string {
 			{n: report.ConnectionCauseCalls, what: causeConnection},
 		} {
 			if c.n > 0 {
-				waited = append(waited, fmt.Sprintf("%s %d", c.what, c.n))
+				waited = append(waited, l.format("%s %d", c.what, c.n))
 			}
 		}
-		notes = append(notes, fmt.Sprintf("calls that waited over 1ms: %s; %s", strings.Join(waited, ", "), unmoved))
+		notes = append(notes, l.format("calls that waited over 1ms: %s; %s", strings.Join(waited, ", "), unmoved))
 	}
 
 	return notes

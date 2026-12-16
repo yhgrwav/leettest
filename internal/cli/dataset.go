@@ -28,7 +28,7 @@ import (
 // sub-line of its method. It states how much of the file went out and how often
 // the most used request did, never that the target saw that many distinct
 // requests: a request can repeat in the file itself.
-func datasetLine(d *engine.DatasetReport) string {
+func (l ReportLanguage) datasetLine(d *engine.DatasetReport) string {
 	// The path as the config wrote it, whichever separator the host that wrote
 	// it used.
 	name := path.Base(strings.ReplaceAll(d.File, `\`, "/"))
@@ -40,18 +40,18 @@ func datasetLine(d *engine.DatasetReport) string {
 
 	order := ""
 	if d.Random {
-		order = fmt.Sprintf(", random order, seed %d", d.Seed)
+		order = l.format(", random order, seed %d", d.Seed)
 	}
 
 	if d.Used == 0 {
-		return fmt.Sprintf("  data: none of %d %s from %s used%s%s", d.Records, noun(d.Records, "request"), name, rule, order)
+		return l.format("  data: none of %d %s from %s used%s%s", d.Records, noun(d.Records, "request"), name, rule, order)
 	}
 
 	if d.Once {
-		return fmt.Sprintf("  data: %d of %d %s from %s%s%s", d.Used, d.Records, noun(d.Records, "request"), name, rule, order)
+		return l.format("  data: %d of %d %s from %s%s%s", d.Used, d.Records, noun(d.Records, "request"), name, rule, order)
 	}
 
-	return fmt.Sprintf("  data: %d of %d %s from %s, each used up to %d %s%s",
+	return l.format("  data: %d of %d %s from %s, each used up to %d %s%s",
 		d.Used, d.Records, noun(d.Records, "request"), name, d.UsedMax, noun(d.UsedMax, "time"), order)
 }
 

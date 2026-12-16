@@ -123,17 +123,17 @@ func TestGeneratorLate_ARunOfFewObservationsIsNotInvalidForIt(t *testing.T) {
 // The final screen's one phrase follows the same predicate.
 func TestGeneratorLate_TheShortVerdictOfFewObservationsIsLimitedByTheRun(t *testing.T) {
 	few := lateRunOf(movedM(lateA, 15))
-	if got, want := shortStreamVerdict(few.Report), "limited by the run: the generator fell behind"; got != want {
+	if got, want := English.shortStreamVerdict(few.Report), "limited by the run: the generator fell behind"; got != want {
 		t.Errorf("short verdict %q, want %q", got, want)
 	}
 
 	enough := lateRunOf(movedM(lateA, 100))
-	if got, want := shortStreamVerdict(enough.Report), "invalid run: the generator fell behind"; got != want {
+	if got, want := English.shortStreamVerdict(enough.Report), "invalid run: the generator fell behind"; got != want {
 		t.Errorf("short verdict %q, want %q", got, want)
 	}
 
 	lost := lateRunOf(lostToGenerator(steadyM(lateA, 15), 1))
-	if got, want := shortStreamVerdict(lost.Report), "invalid run: the generator fell behind"; got != want {
+	if got, want := English.shortStreamVerdict(lost.Report), "invalid run: the generator fell behind"; got != want {
 		t.Errorf("short verdict of a lost call %q, want %q", got, want)
 	}
 }

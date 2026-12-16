@@ -86,13 +86,13 @@ func CheckTemplatesFit(calls []engine.Call) error {
 // templatesLine is the line under a templated method in the text report. It
 // says what the last seq counts: the requests handed to workers, which the
 // report's own counts leave out in the ramp and the warm-up.
-func templatesLine(t *engine.TemplatesReport) string {
+func (l ReportLanguage) templatesLine(t *engine.TemplatesReport) string {
 	if len(t.Placeholders) == 0 {
 		// Only {{extract.<name>}} stand in the data: no placeholder of the engine's.
-		return fmt.Sprintf("  data: templated (last seq %d, ramp and warm-up counted)", t.LastSeq)
+		return l.format("  data: templated (last seq %d, ramp and warm-up counted)", t.LastSeq)
 	}
 
-	return fmt.Sprintf("  data: templated, %s (last seq %d, ramp and warm-up counted)", strings.Join(t.Placeholders, " "), t.LastSeq)
+	return l.format("  data: templated, %s (last seq %d, ramp and warm-up counted)", strings.Join(t.Placeholders, " "), t.LastSeq)
 }
 
 func seqOverflowJSON(o *engine.SeqOverflow) *jsonSeqOverflow {
@@ -104,7 +104,7 @@ func seqOverflowJSON(o *engine.SeqOverflow) *jsonSeqOverflow {
 }
 
 // seqOverflowNote tells why a run ended early when the guard did it.
-func seqOverflowNote(report engine.Report) []string {
+func (l ReportLanguage) seqOverflowNote(report engine.Report) []string {
 	o := report.SeqOverflow
 	if o == nil {
 		return nil
@@ -115,7 +115,7 @@ func seqOverflowNote(report engine.Report) []string {
 		field = "the field of " + displayMethod(o.LimitAt)
 	}
 
-	return []string{noteLine("stopped: the next request of %s would carry a {{seq}} above %d, the largest %s\n"+
+	return []string{l.noteLine("stopped: the next request of %s would carry a {{seq}} above %d, the largest %s\n"+
 		"holds, so it was not built (a wrapped number would send a body that is not the one in\n"+
 		"the config). Put {{seq}} into a 64-bit number or a string, or run a shorter plan.",
 		displayMethod(o.Method), o.Limit, field)}

@@ -15,7 +15,6 @@
 package cli
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/yhgrwav/leettest/pkg/errstop"
@@ -49,29 +48,33 @@ type jsonStop struct {
 // the stop, to whole calls; nil says the plan had ended (the trip is the
 // moment of judging, not of sending: the failed calls may have left earlier).
 func StopLine(t errstop.Trip, planned *float64) string {
+	return English.StopLine(t, planned)
+}
+
+func (l ReportLanguage) StopLine(t errstop.Trip, planned *float64) string {
 	plan := "the plan had ended"
 	if planned != nil {
-		plan = fmt.Sprintf("the plan offered %.0f rps at that moment", *planned)
+		plan = l.format("the plan offered %.0f rps at that moment", *planned)
 	}
 
-	return fmt.Sprintf("stopped at %.1fs: %s failed %s (%d of %d calls in the last %ds), over stop_on_errors %s; %s; %d in flight",
+	return l.format("stopped at %.1fs: %s failed %s (%d of %d calls in the last %ds), over stop_on_errors %s; %s; %d in flight",
 		t.At.Seconds(), displayMethod(t.Method), shr.Format(t.Failed, t.Total, t.Limit, shr.Breaks),
 		t.Failed, t.Total, errstop.Window, t.Limit.Text, plan, t.InFlight)
 }
 
 // stopNotes is the stop line as a note of the report, none for a run nobody
 // stopped.
-func stopNotes(run RunReport) []string {
+func (l ReportLanguage) stopNotes(run RunReport) []string {
 	if run.Stop == nil {
 		return nil
 	}
 
-	return []string{StopLine(*run.Stop, run.StopPlanned)}
+	return []string{l.StopLine(*run.Stop, run.StopPlanned)}
 }
 
 // stopLimitLine is the settings echo of the limit; empty when nobody wrote
 // one. 100% is told as off, because that is what it does.
-func stopLimitLine(written string) string {
+func (l ReportLanguage) stopLimitLine(written string) string {
 	switch written {
 	case "":
 		return ""

@@ -26,11 +26,11 @@ import (
 const maxNamed = 5
 
 // namedList joins at most maxNamed items and counts the rest.
-func namedList(items []string) string {
+func (l ReportLanguage) namedList(items []string) string {
 	list := strings.Join(items[:min(len(items), maxNamed)], ", ")
 
 	if more := len(items) - maxNamed; more > 0 {
-		list += fmt.Sprintf(" and %d more", more)
+		list += l.format(" and %d more", more)
 	}
 
 	return list
@@ -61,7 +61,7 @@ func resolvedHost(target string, c *engine.Connections) string {
 
 // connectionsBlock is the paragraph that tells each connection apart, or ""
 // with one: which backend behind the name is slow or dead.
-func connectionsBlock(target string, c *engine.Connections) string {
+func (l ReportLanguage) connectionsBlock(target string, c *engine.Connections) string {
 	if !severalConnections(c) {
 		return ""
 	}
@@ -69,7 +69,7 @@ func connectionsBlock(target string, c *engine.Connections) string {
 	var b strings.Builder
 
 	if host := resolvedHost(target, c); host != "" {
-		addresses := fmt.Sprintf("%d addresses", len(c.Resolved))
+		addresses := l.format("%d addresses", len(c.Resolved))
 		if len(c.Resolved) == 1 {
 			addresses = "1 address"
 		}
@@ -87,14 +87,14 @@ func connectionsBlock(target string, c *engine.Connections) string {
 	var width [4]int
 
 	for i := range c.Each {
-		l := &c.Each[i]
+		link := &c.Each[i]
 		rows[i] = [4]string{
-			fmt.Sprint(i + 1), l.Address, plural(l.Calls, "call"),
-			shareFailed(l.Failed, l.Calls) + " failed",
+			fmt.Sprint(i + 1), link.Address, l.plural(link.Calls, "call"),
+			l.format("%s failed", l.shareFailed(link.Failed, link.Calls)),
 		}
 
-		if waited := l.StreamWaited + l.NotSentStream; waited > 0 {
-			waits[i] = fmt.Sprintf("%d waited for a stream", waited)
+		if waited := link.StreamWaited + link.NotSentStream; waited > 0 {
+			waits[i] = l.format("%d waited for a stream", waited)
 		}
 
 		for j, cell := range rows[i] {
@@ -111,7 +111,7 @@ func connectionsBlock(target string, c *engine.Connections) string {
 	}
 
 	for i, row := range rows {
-		line := fmt.Sprintf("  %*s  %-*s  %*s  %*s  %-*s", width[0], row[0], width[1], row[1], width[2], row[2], width[3], row[3],
+		line := l.format("  %*s  %-*s  %*s  %*s  %-*s", width[0], row[0], width[1], row[1], width[2], row[2], width[3], row[3],
 			p99Width, p99s[i])
 		if waits[i] != "" {
 			line += "  " + waits[i]
@@ -126,7 +126,7 @@ func connectionsBlock(target string, c *engine.Connections) string {
 // shareFailed is the share of a connection's calls that failed, to one
 // decimal, and never more than is known: a connection with a failure does not
 // read 0.0%, one with a call that held does not read 100.0%.
-func shareFailed(failed, calls int) string {
+func (l ReportLanguage) shareFailed(failed, calls int) string {
 	switch {
 	case calls == 0:
 		return "-"
@@ -136,7 +136,7 @@ func shareFailed(failed, calls int) string {
 		return ">99.9%"
 	}
 
-	return fmt.Sprintf("%.1f%%", 100*float64(failed)/float64(calls))
+	return l.format("%.1f%%", 100*float64(failed)/float64(calls))
 }
 
 // connectionNotes are the two ways connections can be spread badly over the
@@ -144,7 +144,7 @@ func shareFailed(failed, calls int) string {
 // evenly load some backends more, and more addresses than connections leave
 // some without a call. Nothing for an IP address or a target with a scheme:
 // there is one address.
-func connectionNotes(target string, c *engine.Connections) []string {
+func (l ReportLanguage) connectionNotes(target string, c *engine.Connections) []string {
 	if !severalConnections(c) {
 		return nil
 	}
@@ -169,12 +169,12 @@ func connectionNotes(target string, c *engine.Connections) []string {
 		for _, addr := range c.Resolved {
 			// Over the even share n/m, compared without a division.
 			if k := perAddress[addr]; k*m > n {
-				over = append(over, fmt.Sprintf("%s carries %d of %d", addr, k, n))
+				over = append(over, l.format("%s carries %d of %d", addr, k, n))
 			}
 		}
 
-		notes = append(notes, fmt.Sprintf("%d connections over %d addresses: %s, the backends are loaded unevenly.",
-			n, m, namedList(over)))
+		notes = append(notes, l.format("%d connections over %d addresses: %s, the backends are loaded unevenly.",
+			n, m, l.namedList(over)))
 	}
 
 	if m > n {
@@ -186,8 +186,8 @@ func connectionNotes(target string, c *engine.Connections) []string {
 			}
 		}
 
-		notes = append(notes, fmt.Sprintf("%s resolved to %d addresses; %d connections load %d of them: %s got no calls.",
-			host, m, n, m-len(unused), namedList(unused)))
+		notes = append(notes, l.format("%s resolved to %d addresses; %d connections load %d of them: %s got no calls.",
+			host, m, n, m-len(unused), l.namedList(unused)))
 	}
 
 	return notes
@@ -200,24 +200,24 @@ const oneConnectionSearchNote = "one connection: behind an L4 balancer this meas
 // connectionsStreamLine is the connections line of the stream notes at several
 // connections, and the limit changes under it, one line per connection that
 // changed its limit. Never the scalar limits: they are connection 1's.
-func connectionsStreamLine(c *engine.Connections) string {
-	line := fmt.Sprintf("connections: %d", c.Open)
+func (l ReportLanguage) connectionsStreamLine(c *engine.Connections) string {
+	line := l.format("connections: %d", c.Open)
 	if c.Reconnects > 0 {
-		line += fmt.Sprintf(" (reconnects: %d)", c.Reconnects)
+		line += l.format(" (reconnects: %d)", c.Reconnects)
 	}
 
 	switch announced := announcedBy(c); {
 	case c.InFlightAnnounced:
 		lowest, highest := lastLimitRange(c)
 		if lowest == highest {
-			line += fmt.Sprintf("; target stream limit %d on each (%d in all)", lowest, c.InFlightLimit)
+			line += l.format("; target stream limit %d on each (%d in all)", lowest, c.InFlightLimit)
 		} else {
-			line += fmt.Sprintf("; target stream limits %d to %d (%d in all)", lowest, highest, c.InFlightLimit)
+			line += l.format("; target stream limits %d to %d (%d in all)", lowest, highest, c.InFlightLimit)
 		}
 	case announced == 0:
 		line += "; no stream limit announced"
 	default:
-		line += fmt.Sprintf("; stream limit announced by %d of %d connections", announced, c.Open)
+		line += l.format("; stream limit announced by %d of %d connections", announced, c.Open)
 	}
 
 	line += "."
@@ -225,8 +225,8 @@ func connectionsStreamLine(c *engine.Connections) string {
 	changed := 0
 
 	for i := range c.Each {
-		l := &c.Each[i]
-		if l.LimitChanges == 0 {
+		link := &c.Each[i]
+		if link.LimitChanges == 0 {
 			continue
 		}
 
@@ -236,15 +236,15 @@ func connectionsStreamLine(c *engine.Connections) string {
 			continue
 		}
 
-		line += fmt.Sprintf("\nconnection %d: target stream limit %d to %d, changed %s",
-			i+1, l.FirstLimit, l.LastLimit, plural(l.LimitChanges, "time"))
+		line += l.format("\nconnection %d: target stream limit %d to %d, changed %s",
+			i+1, link.FirstLimit, link.LastLimit, l.plural(link.LimitChanges, "time"))
 	}
 
 	switch more := changed - maxNamed; {
 	case more == 1:
 		line += "\nand 1 more connection changed its stream limit"
 	case more > 1:
-		line += fmt.Sprintf("\nand %d more connections changed their stream limit", more)
+		line += l.format("\nand %d more connections changed their stream limit", more)
 	}
 
 	return line
@@ -280,7 +280,7 @@ func lastLimitRange(c *engine.Connections) (lowest, highest uint32) {
 // connectionsThatWaited names the connections whose calls waited for a stream
 // or expired waiting for one, numbered from 1, as a phrase for a verdict; ""
 // when none did.
-func connectionsThatWaited(c *engine.Connections) string {
+func (l ReportLanguage) connectionsThatWaited(c *engine.Connections) string {
 	var numbers []string
 
 	for i := range c.Each {
@@ -300,7 +300,7 @@ func connectionsThatWaited(c *engine.Connections) string {
 	list := strings.Join(numbers[:min(len(numbers), maxNamed)], ", ")
 
 	if more := len(numbers) - maxNamed; more > 0 {
-		list += fmt.Sprintf(" and %d more", more)
+		list += l.format(" and %d more", more)
 	}
 
 	return "connections " + list
