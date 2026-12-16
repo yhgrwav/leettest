@@ -1,10 +1,3 @@
-<p align="center">
-  <picture>
-    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-en.svg">
-    <img src="assets/readme/cover-en.svg" width="100%" alt="LeetTest — load testing for gRPC services.">
-  </picture>
-</p>
-
 <div align="center">
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
@@ -18,113 +11,98 @@
 
 </div>
 
-### Two seconds of silence
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-en.svg">
+    <img src="assets/readme/cover-en.svg" width="100%" alt="LeetTest — load testing for gRPC services.">
+  </picture>
+</p>
 
-The test service stopped responding. LeetTest kept sending 200 requests per second.
-By the end of the two-second pause, **about 400 requests** were waiting for a response.
+LeetTest is a load testing tool for gRPC services.
 
-All 6,000 requests eventually completed without errors. The test still failed: its p99 limit was
-100 ms, but p99 rose from **10.6 ms** to **1.71 s** during the pause. This illustrative run shows
-why a test needs a latency limit as well as an error limit.
+## Install
 
-<details>
-<summary>Why the result matters</summary>
-
-A load generator that waits for each response before sending the next request also reduces its
-load during a service pause. That can hide the service’s behavior under the requested load.
-[Compare the methods](docs/en/compare-ghz.md)
-
-</details>
-
-<details>
-<summary>Watch a run in the terminal</summary>
-
-<img src="assets/demo.gif" width="100%" alt="LeetTest running in a terminal: load display, service stops responding, report shows unanswered requests and high p99">
-
-</details>
-
-### First run
-
-[Download LeetTest](https://github.com/yhgrwav/leettest/releases/latest) and unpack the archive for
-your platform. Releases after v0.9.0 include the configs in the `examples` folder next to the executable.
-Open the extracted folder in a terminal and run the built-in example:
+**Linux and macOS**
 
 ```sh
-./leettest -c examples/stand.yaml -fake
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
 ```
 
-On Windows PowerShell, run `./leettest.exe -c examples/stand.yaml -fake`.
-LeetTest simulates responses and prints a report with latency and errors.
+**Windows with Go installed**
 
-For v0.9.0, run `make demo` from a clone of the repository.
+```powershell
+$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v0.9.0
+```
 
-### Your own scenario
+The binary will appear in the current folder. Verify the installation with `./leettest -version`.
 
-This example runs two wallet methods against LeetTest’s built-in fake target. It ramps up to
-180 balance checks and 20 test transfers per second, then holds that rate for 20 seconds.
-The first two seconds are warmup.
+## Try it
+
+Download the example config and run a test with the built-in fake target.
+
+```sh
+curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
+./leettest -c stand.yaml -fake
+```
+
+On Windows, use `curl.exe` and `./leettest.exe`. After 20 seconds, LeetTest prints a report on latency and errors.
+
+<img src="assets/demo.gif" width="100%" alt="LeetTest running in a terminal and the final report.">
+
+## Configure a test
+
+This config checks balances and sends transfers. Save it as `leettest.yaml`. Set the address of your test service, its methods, and request fields.
 
 ```yaml
-name: wallet # Name shown in the report
-labels: # Labels included in the report
-  env: local # Environment label
+name: wallet-load                                # Run name in the report
+labels:                                          # Labels for comparing reports
+  env: staging                                   # Environment
 
-app:                                                 # Service connection settings
-  target: # Service address
-    ip: 127.0.0.1 # Service IP address
-    port: 50051 # Service port
-  tls: false # Disable TLS
-  connections: 2 # Number of connections
-  metadata: # gRPC metadata sent with each request
-    x-request-source: leettest # Metadata value identifying the request source
-  max_response_size: 1MiB # Maximum response size
+app:                                             # Connection
+  target:                                        # gRPC service address
+    ip: 127.0.0.1                                # Host name or IP
+    port: 50051                                  # Port
+  tls: false                                     # No TLS on the local stand
+  connections: 2                                 # Number of gRPC connections
+  metadata:                                      # Headers sent with each call
+    x-request-source: leettest                   # Test traffic label
 
-load:                                                # Request rate, duration, and methods
-  ramp: 5s # Time to reach the configured request rates
-  warmup: 2s # Warmup period excluded from results
-  calls: # Methods to call
-    - method: wallet.v1.WalletService/GetBalance # gRPC method
-      data: # Request fields
-        wallet_id: w-42 # Wallet to check
-      rps: 180 # Requests per second
-      duration: 20s # Run duration
-      timeout: 500ms # Maximum wait for each response
-      pass: # Limits this method must meet
-        p95: 80ms # 95th percentile response time
-        p99: 150ms # 99th percentile response time
-        errors: 1% # Maximum error rate
+load:                                            # Load plan
+  ramp: 10s                                      # Ramp up to the configured rate
+  warmup: 5s                                     # First 5 s at the configured rate are excluded from measurement
+  stop_on_errors: 5%                             # Stop if a method has more than 5% errors in 5 s
+  calls:                                         # Both methods run at the same time
+    - method: wallet.v1.WalletService/GetBalance # Check balance
+      data: {wallet_id: w-42}                    # Wallet to check
+      rps: 180                                   # Requests per second
+      duration: 1m                               # Time at the configured rate, including warmup
+      timeout: 500ms                             # How long to wait for a response
+      pass:                                      # Pass criteria
+        p99: 150ms                               # Latency limit for 99% of requests
+        errors: 1%                               # Allowed error rate
 
-    - method: wallet.v1.WalletService/Transfer # gRPC method
-      data: # Request fields
-        from: w-42 # Source wallet
-        to: w-77 # Destination wallet
-        amount: 100 # Transfer amount
-      rps: 20 # Requests per second
-      duration: 20s # Run duration
-      timeout: 1s # Maximum wait for each response
-      pass: # Limits this method must meet
-        p99: 250ms # 99th percentile response time
-        errors: 0.5% # Maximum error rate
+    - method: wallet.v1.WalletService/Transfer   # Transfer
+      data:                                      # Request body
+        from: w-42                               # Sender wallet
+        to: w-77                                 # Recipient wallet
+        amount: 100                              # Transfer amount
+      rps: 20                                    # Requests per second
+      duration: 1m                               # Time at the configured rate, including warmup
+      timeout: 1s                                # How long to wait for a response
+      pass:                                      # Pass criteria
+        p99: 300ms                               # Latency limit for 99% of requests
+        errors: 0.5%                             # Allowed error rate
+
+export:                                          # Metrics export
+  prometheus:                                    # Metrics during the run
+    listen: 127.0.0.1:9464                       # Address where /metrics is available
+    linger: 0s                                   # Close /metrics immediately after the run
 ```
 
-Run the example against the built-in fake target:
+Run without the interactive display. The JSON report is written to stdout.
 
 ```sh
-./leettest -c examples/wallet.yaml -fake
+./leettest -c leettest.yaml -plain -output json
 ```
 
-The report’s `Thresholds` section shows whether each method stayed within its latency and
-error-rate limits. To send requests to a real service, set its address and method details in the
-config. See [Connection](docs/en/guide/connection.md) for the service address, TLS, headers, and tokens.
-
-To run without the interactive display:
-
-```sh
-./leettest -c examples/wallet.yaml -fake -plain
-```
-
-Progress goes to standard error and the report to standard output. Add `-output json` for JSON.
-Use `-yes` to skip the confirmation before a real load test. See the [CI guide](docs/en/guide/ci.md) for
-running checks in automation.
-
-[First run](docs/en/guide/first-run.md) · [Read the report](docs/en/report.md) · [All options](docs/en/reference.md) · [Find the breaking point](docs/en/guide/search.md) · [Why LeetTest](docs/en/why.md) · [Documentation](docs/en/)
+TLS, request sets, multi-step scenarios, and finding the maximum load are covered in the [reference](docs/en/reference.md#config).
