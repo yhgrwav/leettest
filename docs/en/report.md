@@ -320,7 +320,7 @@ against. A step that still ends with no p99 (too few of its calls got a measured
 set that baseline; a probe run with no baseline counts as recovered, and the report says so in a note
 (`no baseline: the first step measured too few calls for a p99, the knee was not checked`).
 
-A search can also take a scenario (not released yet): the call with `scenario` and `steps` is the
+A search can also take a scenario: the call with `scenario` and `steps` is the
 head, and `from`, `to` and `step` count iterations per second, not requests. Every step of the
 scenario is judged on its own; the report names the step that broke first (`broke_step` in JSON).
 `p99_limit` is not allowed with a scenario, and `pass` on a step is refused as on the call: the limit
@@ -461,8 +461,8 @@ a script computes it from `us`. Every field is described in the
 
 ## Save and merge histograms
 
-(not released yet) The report's percentiles do not add up: the p99 of two machines is not the p99 of their joint load. To
-merge runs honestly, save the raw histograms with `-histograms-file` (not released yet) or `app.histograms_file` (not released yet):
+The report's percentiles do not add up: the p99 of two machines is not the p99 of their joint load. To
+merge runs honestly, save the raw histograms with `-histograms-file` or `app.histograms_file`:
 
 ```sh
 leettest -c leettest.yaml -histograms-file a.lthist
