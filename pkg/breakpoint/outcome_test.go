@@ -78,16 +78,16 @@ func TestSearch_AStepTheGeneratorDidNotSendIsNotHeld(t *testing.T) {
 
 // Worst is every step broken once and held on its repeat after its cooldown
 // and all probes, each run waiting out its calls in flight for the timeout:
-// 2N × (hold + timeout) + (N − 1) × MaxProbes × (ProbeHold(from) + timeout)
-// + N × cooldown + (2N + (N − 1) × MaxProbes) × RunSlack. 100, 125, 156 with
-// hold 1s, timeout 500ms: 9s + 55s + 1.5s + 16 × 100ms.
+// 2N × (hold + timeout) + (N − 1) × MaxProbes × (settle + ProbeHold(from) +
+// timeout) + N × cooldown + (2N + (N − 1) × MaxProbes) × RunSlack. 100, 125,
+// 156 with settle 100ms, hold 1s, timeout 500ms: 9s + 56s + 1.5s + 16 × 100ms.
 func TestPlan_WorstIsEveryStepRepeatedAfterAllProbes(t *testing.T) {
 	p := Plan{From: 100, To: 156, Settle: 100 * time.Millisecond, Hold: time.Second, Timeout: 500 * time.Millisecond}
 	got, err := p.Worst()
 	if err != nil {
 		t.Fatalf("worst: %v", err)
 	}
-	if want := 67100 * time.Millisecond; got != want {
+	if want := 68100 * time.Millisecond; got != want {
 		t.Errorf("worst %v, want %v", got, want)
 	}
 	if _, err := (Plan{From: 0, To: 10, Hold: time.Second}).Worst(); err == nil {

@@ -351,20 +351,21 @@ func TestSearch_ARepeatComesAfterACooldown(t *testing.T) {
 	}
 }
 
-// A probe holds max(1s, 500/rate) so its p99 rests on at least 5 tail calls:
-// at 100 rps a 1s probe has 100 calls, and one slow call is its p99. Here a
-// probe of fewer than 500 calls shows that one slow call (10× the baseline);
-// a long enough one does not, and the target counts as recovered.
+// A probe measures max(1s, 500/rate) after its settle so its p99 rests on at
+// least 5 tail calls: at 100 rps a 1s probe has 100 calls, and one slow call is
+// its p99. Here a probe that measured fewer than 500 calls shows that one slow
+// call (10× the baseline); a long enough one does not, and the target counts
+// as recovered.
 func TestSearch_AProbeIsLongEnoughForItsP99(t *testing.T) {
 	var (
 		asked  []int
 		probes []time.Duration
 	)
-	run := func(_ context.Context, rps int, _, hold time.Duration, _ int) (engine.Report, error) {
+	run := func(_ context.Context, rps int, settle, hold time.Duration, _ int) (engine.Report, error) {
 		asked = append(asked, rps)
 		if rps == 100 && len(asked) > 6 {
-			probes = append(probes, hold)
-			if calls := float64(rps) * hold.Seconds(); calls < 500 {
+			probes = append(probes, hold-settle)
+			if calls := float64(rps) * (hold - settle).Seconds(); calls < 500 {
 				return report(int(calls), 0, 200*time.Millisecond, 200*time.Millisecond), nil
 			}
 		}
@@ -375,7 +376,7 @@ func TestSearch_AProbeIsLongEnoughForItsP99(t *testing.T) {
 		t.Fatalf("search: %v", err)
 	}
 	if len(probes) != 1 || probes[0] != 5*time.Second {
-		t.Errorf("probes held %v, want one of 5s: max(1s, 500 / 100 rps)", probes)
+		t.Errorf("probes measured %v, want one of 5s after the settle: max(1s, 500 / 100 rps)", probes)
 	}
 	if asked[len(asked)-1] != 305 {
 		t.Errorf("ran %v, want the repeat of 305 after the probe", asked)

@@ -67,7 +67,7 @@ var outcomes = map[string]struct {
 		Steps: []breakpoint.Step{
 			held(100), held(125), held(156), held(195), held(244),
 			bpRun(breakpoint.RateStep, 305, 1220, 341*time.Millisecond, true, breakpoint.CauseP99VsBase, kneeWhy),
-			recovered(bpRun(breakpoint.Probe, 100, 400, 22*time.Millisecond, false, breakpoint.NoCause, "")), // 5s probe, 4s measured
+			recovered(bpRun(breakpoint.Probe, 100, 500, 22*time.Millisecond, false, breakpoint.NoCause, "")), // 5s measured after the 1s settle
 			bpRun(breakpoint.Repeat, 305, 1220, 338*time.Millisecond, true, breakpoint.CauseP99VsBase, kneeWhy),
 		},
 	}, "held 244|broke at 305", "stopped|invalid|gave out"},
@@ -218,8 +218,8 @@ func TestBreakpoint_AProbeRowSaysWhetherItRecovered(t *testing.T) {
 // The plan line says before the first step how long the search can take.
 func TestBreakpoint_ThePlanLine(t *testing.T) {
 	p := breakpoint.Plan{From: 100, To: 156, Settle: 100 * time.Millisecond, Hold: time.Second, Timeout: 500 * time.Millisecond}
-	// Plan.Worst 67.1s + connect 5s, rounded up.
-	if got, want := PlanLineRamp(p, 5*time.Second, 0), "breakpoint: up to 3 steps, at most 1m13s"; got != want {
+	// Plan.Worst 68.1s + connect 5s, rounded up.
+	if got, want := PlanLineRamp(p, 5*time.Second, 0), "breakpoint: up to 3 steps, at most 1m14s"; got != want {
 		t.Errorf("plan line %q, want %q", got, want)
 	}
 }
@@ -231,21 +231,21 @@ func TestBreakpoint_ThePlanLine(t *testing.T) {
 // whole), and a ramp of 0 is the release's line byte for byte.
 func TestBreakpoint_ThePlanLineCountsTheRamp(t *testing.T) {
 	p := breakpoint.Plan{From: 100, To: 156, Settle: 100 * time.Millisecond, Hold: time.Second, Timeout: 500 * time.Millisecond}
-	// Plan.Worst 67.1s + connect 5s = 72.1s, plus the ramp, rounded up.
+	// Plan.Worst 68.1s + connect 5s = 73.1s, plus the ramp, rounded up.
 	for _, tc := range []struct {
 		ramp time.Duration
 		want string
 	}{
-		{0, "breakpoint: up to 3 steps, at most 1m13s"},
-		{10 * time.Second, "breakpoint: up to 3 steps, at most 1m23s"},
-		{1500 * time.Millisecond, "breakpoint: up to 3 steps, at most 1m14s"},
-		{2900 * time.Millisecond, "breakpoint: up to 3 steps, at most 1m15s"},
+		{0, "breakpoint: up to 3 steps, at most 1m14s"},
+		{10 * time.Second, "breakpoint: up to 3 steps, at most 1m24s"},
+		{1500 * time.Millisecond, "breakpoint: up to 3 steps, at most 1m15s"},
+		{2900 * time.Millisecond, "breakpoint: up to 3 steps, at most 1m16s"},
 	} {
 		if got := PlanLineRamp(p, 5*time.Second, tc.ramp); got != tc.want {
 			t.Errorf("ramp %v: plan line %q, want %q", tc.ramp, got, tc.want)
 		}
 	}
-	if got, want := PlanLineRamp(p, 5*time.Second, 0), "breakpoint: up to 3 steps, at most 1m13s"; got != want {
+	if got, want := PlanLineRamp(p, 5*time.Second, 0), "breakpoint: up to 3 steps, at most 1m14s"; got != want {
 		t.Errorf("plan line without a ramp %q, want the release's %q", got, want)
 	}
 }

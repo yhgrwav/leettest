@@ -161,6 +161,57 @@ func TestBreakpoint_FindsTheStandsCapacity(t *testing.T) {
 	}
 }
 
+// A probe as short as the settle still measures: from 250 a probe is
+// ProbeHold(250) = 2s, the same as the settle. The stand serves 280 calls a
+// second: 250 holds, 313 queues 1/280 − 1/313 = 0.38ms a call, ~0.5s over the
+// 4.5s hold, past the 3× knee over 20ms. After the 2s cooldown the queue is
+// gone, so the probe at 250 recovers, the repeat of 313 breaks again, and the
+// search names 250–313. A probe whose settle ate its hold sends nothing
+// measured, cannot recover, and the search would stop without the repeat.
+func TestBreakpoint_AProbeAsShortAsTheSettleStillMeasures(t *testing.T) {
+	target := stand.Start(stand.Capacity(280, 20*time.Millisecond))
+	t.Cleanup(target.Stop)
+
+	plan := breakpoint.Plan{
+		From: 250, To: 313, Settle: 2 * time.Second, Hold: 4500 * time.Millisecond,
+		Timeout: time.Second,
+	}
+	res, err := breakpoint.Search(t.Context(), plan, stepsOn(t, target, plan.Timeout))
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	for _, step := range res.Steps {
+		t.Logf("%v %d rps: sent %d, failed %d, broken %v, recovered %v (%s)",
+			step.Kind, step.RPS, step.Report.Sent, step.Report.Failed, step.Broken, step.Recovered, step.Why)
+	}
+
+	probes, recovered, repeats := 0, 0, 0
+	for _, step := range res.Steps {
+		switch step.Kind {
+		case breakpoint.Probe:
+			probes++
+			if want := breakpoint.ProbeCalls - breakpoint.ProbeCalls/1000; step.Report.Sent < want {
+				t.Errorf("a probe measured %d calls, want at least %d: its whole %v after the settle",
+					step.Report.Sent, want, breakpoint.ProbeHold(plan.From))
+			}
+			if step.Recovered {
+				recovered++
+			}
+		case breakpoint.Repeat:
+			repeats++
+		}
+	}
+	if probes == 0 || recovered != 1 || repeats != 1 {
+		t.Errorf("%d probes, %d recovered, %d repeats; want the first probe to recover and one repeat", probes, recovered, repeats)
+	}
+	if res.Outcome != breakpoint.BrokeBetween || res.Held != 250 || res.Broke != 313 {
+		t.Errorf("%v: held %d, broke %d; want BrokeBetween 250 313", res.Outcome, res.Held, res.Broke)
+	}
+	if slices.ContainsFunc(res.Notes, func(n string) bool { return strings.Contains(n, "recovery could not be determined") }) {
+		t.Errorf("notes %q: recovery was left undetermined", res.Notes)
+	}
+}
+
 // A target that does not come back after its break: once a call has queued
 // over 100ms, it hangs every call from then on. The probes never recover,
 // and the search names the break without a repeat.
