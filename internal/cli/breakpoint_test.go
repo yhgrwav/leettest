@@ -470,10 +470,10 @@ func TestBreakpoint_TheFirstStepShowsItsRampBySecond(t *testing.T) {
 
 	verdicts := make([]string, len(run.Result.Steps))
 	for i := range run.Result.Steps {
-		verdicts[i] = verdict(&run.Result, i)
+		verdicts[i] = verdict(&run.Result, i, English)
 	}
 
-	table := runsTableOf(run.Plan, run.Result.Steps, verdicts, "  ", false)
+	table := runsTableOf(run.Plan, run.Result.Steps, verdicts, "  ", false, English)
 	at := strings.Index(got, table)
 	if at < 0 {
 		t.Fatalf("no runs table in the search's text:\n%s", got)

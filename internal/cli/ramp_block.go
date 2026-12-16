@@ -21,6 +21,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
+
 	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
@@ -29,7 +31,7 @@ import (
 const maxRampRows = 20
 
 // rampBlockNote is the one line under every ramp block.
-const rampBlockNote = "failed is counted in the second a call was scheduled for; " +
+const rampBlockNote = "failed is counted in the second a call was scheduled for; " + // lang:key
 	"calls still in flight when the run ended are not counted as failed"
 
 // rampRow is one line of the ramp block: the fold of one or more seconds.
@@ -74,14 +76,15 @@ func printRampBlock(w io.Writer, run RunReport, m *engine.MethodReport, unit str
 		return
 	}
 
-	what := "ramp"
+	l := reportLang(w)
+	what := l.text("ramp")
 	if run.Warmup > run.ramp() {
-		what = "ramp and warm-up"
+		what = l.text("ramp and warm-up")
 	}
 
 	rows := rampRows(secs)
 	cells := make([][4]string, 0, len(rows)+1)
-	cells = append(cells, [4]string{"at", "planned " + unit, "sent", "failed"})
+	cells = append(cells, [4]string{l.text("at"), l.format("planned %s", unit), l.text("sent"), l.text("failed")})
 
 	for _, row := range rows {
 		cells = append(cells, [4]string{
@@ -95,29 +98,29 @@ func printRampBlock(w io.Writer, run RunReport, m *engine.MethodReport, unit str
 	var width [4]int
 	for _, line := range cells {
 		for i, cell := range line {
-			width[i] = max(width[i], len(cell))
+			width[i] = max(width[i], lipgloss.Width(cell))
 		}
 	}
 
-	fmt.Fprintf(w, "\n%s by second, %s:\n", what, displayMethod(m.Method))
+	reportf(w, "\n%s by second, %s:\n", what, displayMethod(m.Method))
 
 	for _, line := range cells {
 		var out strings.Builder
 
 		// The label is left-aligned, the numbers right-aligned under their names.
 		out.WriteString(line[0])
-		out.WriteString(strings.Repeat(" ", width[0]-len(line[0])))
+		out.WriteString(strings.Repeat(" ", width[0]-lipgloss.Width(line[0])))
 
 		for i := 1; i < len(line); i++ {
 			out.WriteString("  ")
-			out.WriteString(strings.Repeat(" ", width[i]-len(line[i])))
+			out.WriteString(strings.Repeat(" ", width[i]-lipgloss.Width(line[i])))
 			out.WriteString(line[i])
 		}
 
 		fmt.Fprintln(w, out.String())
 	}
 
-	fmt.Fprintln(w, rampBlockNote)
+	fmt.Fprintln(w, l.text(rampBlockNote))
 }
 
 // rampRows folds the seconds into at most maxRampRows rows: k of them to a

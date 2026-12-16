@@ -135,7 +135,7 @@ func TestReport_StreamLimitsAtN(t *testing.T) {
 				t.Errorf("a bound on calls in flight though a connection announced no limit:\n%s", verdict)
 			}
 
-			phrase := shortStreamVerdict(report)
+			phrase := English.shortStreamVerdict(report)
 			if phrase != tc.phrase {
 				t.Errorf("short verdict %q, want %q", phrase, tc.phrase)
 			}

@@ -131,7 +131,8 @@ release-test-race:
 release-test-plain: | release-test-race
 	go test -count=1 -timeout 30m -run "$(STRESS_SKIP)" ./...
 
-# The fuzz targets read untrusted input (config, template text, dataset file):
+# The fuzz targets read untrusted input (config, template text, dataset file,
+# a saved snapshot):
 # 30 s each, mutating their seeds; `go test` alone replays the seeds. go test
 # -fuzz takes one target at a time, hence one line each. A crash is written to
 # testdata/fuzz next to the target; commit it.
@@ -141,6 +142,8 @@ fuzz:
 	go test ./pkg/config -run NONE -fuzz "^FuzzParseTemplate$$" -fuzztime $(FUZZTIME)
 	go test ./pkg/config -run NONE -fuzz "^FuzzExpandEnvRefs$$" -fuzztime $(FUZZTIME)
 	go test ./pkg/config -run NONE -fuzz "^FuzzReadDataset$$" -fuzztime $(FUZZTIME)
+	go test ./pkg/metrics -run NONE -fuzz "^FuzzSnapshotUnmarshalBinary$$" -fuzztime $(FUZZTIME)
+	go test ./pkg/metrics -run NONE -fuzz "^FuzzUnmarshalHistograms$$" -fuzztime $(FUZZTIME)
 
 lint:
 	$(LINT) run ./...

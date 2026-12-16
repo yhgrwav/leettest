@@ -51,6 +51,8 @@ type searchSetup struct {
 	// jsonFile is the -json-file path, empty when not given.
 	jsonFile    string
 	interactive bool
+	language    cli.ReportLanguage
+	settings    *cli.Settings
 	stepBefore  time.Duration
 	// source is where the method came from; nil under -fake.
 	source *cli.MethodsSource
@@ -127,6 +129,12 @@ func runSearch(ctx context.Context, abort context.CancelFunc, stopper *atomic.Po
 	defer stopSearch()
 
 	screen := searchScreen(s.interactive, s.json)
+	settings, err := loadSettings(screen, stderr)
+	if err != nil {
+		return err
+	}
+	settings.SetReportLanguageOverride(s.language)
+	s.settings = settings
 
 	// Who ended the search first: a key pressed, or a dataset that ran out.
 	var stopWhy stopReason
@@ -138,10 +146,7 @@ func runSearch(ctx context.Context, abort context.CancelFunc, stopper *atomic.Po
 
 	maxResponse := searchMaxResponse(s.cfg)
 
-	program, feed, obs, err := openSearchScreen(s, screen, method, plan, st, stderr)
-	if err != nil {
-		return err
-	}
+	program, feed, obs := openSearchScreen(s, screen, method, plan, st, stderr)
 
 	cores := cli.AvailableCPU()
 	runner := &searchRunner{
@@ -223,24 +228,20 @@ func searchMaxResponse(cfg *config.MasterConfig) string {
 
 func openSearchScreen(s searchSetup, screen bool, method string, plan breakpoint.Plan, st *cli.Stopper,
 	stderr io.Writer,
-) (*tea.Program, *cli.SearchFeed, breakpoint.Observer, error) {
+) (*tea.Program, *cli.SearchFeed, breakpoint.Observer) {
 	var (
 		program *tea.Program
 		feed    *cli.SearchFeed
 		obs     breakpoint.Observer
 	)
 	if screen {
-		settings, err := screenSettings()
-		if err != nil {
-			return nil, nil, breakpoint.Observer{}, err
-		}
-		program, feed = cli.NewSearchProgram(s.target, method, plan, s.connect, s.cfg.Load.Ramp, settings, st, viewInputOpts()...)
+		program, feed = cli.NewSearchProgram(s.target, method, plan, s.connect, s.cfg.Load.Ramp, s.settings, st, viewInputOpts()...)
 		obs = feed.Observer()
 	} else {
 		fmt.Fprintln(stderr, cli.PlanLineRamp(plan, s.connect, s.cfg.Load.Ramp))
 	}
 
-	return program, feed, obs, nil
+	return program, feed, obs
 }
 
 // searchRunner runs one step of the search and the plan over those steps.
@@ -362,6 +363,7 @@ func newBreakpointRun(s searchSetup, method string, started time.Time, plan brea
 ) cli.BreakpointRun {
 	report := cli.BreakpointRun{
 		StopReason: reason,
+		Language:   s.settings.EffectiveReportLanguage(),
 		Target:     s.target, Name: cli.ServiceLabel(s.cfg, s.configPath), Version: versionString(version, info), Method: method,
 		Scenario:  s.calls[0].Scenario,
 		StartedAt: started, Plan: plan, Result: res, Runs: aligned(res.Steps, runs,
@@ -416,22 +418,6 @@ func searchSettings(s searchSetup, maxInFlight int, settle, ramp time.Duration) 
 		MaxInFlight: maxInFlight, Connections: s.cfg.App.Connections, Warmup: settle, Ramp: ramp,
 		Compression: s.cfg.App.Compression, Mode: s.cfg.App.Mode, IdleTimeout: s.cfg.App.IdleTimeout,
 	}
-}
-
-// screenSettings are the screen's settings, set up on first use as for a
-// plain run.
-func screenSettings() (*cli.Settings, error) {
-	settings, err := cli.LoadSettings()
-	if err != nil {
-		return nil, err
-	}
-	if !settings.Configured() {
-		if err := runSetup(settings); err != nil {
-			return nil, err
-		}
-	}
-
-	return settings, nil
 }
 
 // aligned pairs each step with the run it made, in order; a step that never

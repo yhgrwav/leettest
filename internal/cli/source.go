@@ -43,19 +43,21 @@ type MethodsSource struct {
 func ReflectionSource() *MethodsSource { return &MethodsSource{Kind: SourceReflection} }
 
 // Line is the text report's line under the one that names the target.
-func (s *MethodsSource) Line() string {
+func (s *MethodsSource) Line() string { return s.lineIn(English) }
+
+func (s *MethodsSource) lineIn(l ReportLanguage) string {
 	switch s.Kind {
 	case SourceProto:
 		if s.Files == 1 {
-			return "methods: 1 .proto file"
+			return l.text("methods: 1 .proto file")
 		}
 
-		return fmt.Sprintf("methods: %d .proto files", s.Files)
+		return l.format("methods: %d .proto files", s.Files)
 	case SourceProtoset:
-		return "methods: protoset " + s.Path
+		return l.format("methods: protoset %s", s.Path)
 	}
 
-	return "methods: server reflection"
+	return l.text("methods: server reflection")
 }
 
 // kind is the JSON value: nil, which is null, when nothing was resolved.

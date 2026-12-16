@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/yhgrwav/leettest/pkg/engine"
@@ -219,11 +218,13 @@ const (
 type Step struct {
 	RPS    int
 	Report engine.Report
-	// Broken says the step broke; Why names the criterion with its numbers.
-	Broken bool
-	Why    string
-	Cause  Cause
-	Kind   Kind
+	// Broken says the step broke; Why names the criterion with its numbers,
+	// WhyPhrase is the same as a Phrase.
+	Broken    bool
+	Why       string
+	WhyPhrase Phrase
+	Cause     Cause
+	Kind      Kind
 	// BrokeStep, for a scenario, is the first row to break, in the order of the
 	// steps; nil for a plain call and for a step that broke on no row.
 	BrokeStep *Row
@@ -288,8 +289,10 @@ type Result struct {
 	BrokeStep *Row
 	Steps     []Step
 	// Notes say what the outcome does not: a step that broke once and held
-	// on its repeat, a knee with no baseline below it.
-	Notes []string
+	// on its repeat, a knee with no baseline below it. NotePhrases are the
+	// same as phrases, one for each note.
+	Notes       []string
+	NotePhrases []Phrase
 }
 
 // IterationTimeout is the longest an iteration can live: the call's Timeout,
@@ -432,9 +435,9 @@ func (s *search) loop(ctx context.Context, rates []int) (Result, error) {
 			if verdict != recoveryConfirmed {
 				s.broke(step, BrokeBetween)
 				if verdict == recoveryUndecided {
-					s.res.Notes = append(s.res.Notes, fmt.Sprintf("%d: recovery could not be determined: no comparable p99 from valid probes (attempted %d)", rps, MaxProbes))
+					s.note(phrase("%d: recovery could not be determined: no comparable p99 from valid probes (attempted %d)", rps, MaxProbes))
 				} else {
-					s.res.Notes = append(s.res.Notes, fmt.Sprintf("%d: broke and did not recover within %d probes of %v at %s",
+					s.note(phrase("%d: broke and did not recover within %d probes of %v at %s",
 						rps, MaxProbes, ProbeHold(s.first), s.rate(s.first)))
 					s.res.Cause = CauseNoRecovery
 				}
@@ -451,14 +454,14 @@ func (s *search) loop(ctx context.Context, rates []int) (Result, error) {
 		}
 		if repeat.Broken {
 			if i == 0 {
-				s.res.Notes = append(s.res.Notes, "no lower step to check recovery against; start lower (from) for a reliable result")
+				s.note(phrase("no lower step to check recovery against; start lower (from) for a reliable result"))
 
 				return s.broke(repeat, BrokeAtFirst), nil
 			}
 
 			return s.broke(repeat, BrokeBetween), nil
 		}
-		s.res.Notes = append(s.res.Notes, fmt.Sprintf("%d broke once, held on repeat", rps))
+		s.note(phrase("%d broke once, held on repeat", rps))
 		s.hold(repeat)
 	}
 
@@ -480,10 +483,11 @@ func (s *search) step(ctx context.Context, rps int, hold time.Duration, kind Kin
 	step := Step{RPS: rps, Kind: kind}
 	if s.plan.MaxInFlight > 0 && need > s.plan.MaxInFlight {
 		step.Cause = CauseInFlightCap
-		step.Why = fmt.Sprintf("in-flight cap %d is too low for %s with timeout %v", s.plan.MaxInFlight, s.rate(rps), s.plan.Timeout)
+		why := phrase("in-flight cap %d is too low for %s with timeout %v", s.plan.MaxInFlight, s.rate(rps), s.plan.Timeout)
 		if len(call.Next) > 0 {
-			step.Why = fmt.Sprintf("in-flight cap %d is too low for %s with the steps' timeouts totalling %v", s.plan.MaxInFlight, s.rate(rps), s.plan.IterationTimeout())
+			why = phrase("in-flight cap %d is too low for %s with the steps' timeouts totalling %v", s.plan.MaxInFlight, s.rate(rps), s.plan.IterationTimeout())
 		}
+		step.because(why)
 		s.record(step)
 
 		return step, nil
@@ -497,10 +501,16 @@ func (s *search) step(ctx context.Context, rps int, hold time.Duration, kind Kin
 	step.Report = report
 	switch {
 	case errors.Is(err, ErrInvalidRun):
-		step.Cause, step.Why = CauseRequestErrors, err.Error()
+		step.Cause = CauseRequestErrors
+		why := phrase("invalid run: every call a request error")
 		if errors.Is(err, ErrClockStep) {
-			step.Cause = CauseClockStep
+			step.Cause, why = CauseClockStep, phrase("invalid run: clock step")
 		}
+		if why.String() != err.Error() {
+			// An error that says more than its kind: its own words.
+			why = phrase("%s", err.Error())
+		}
+		step.because(why)
 		s.record(step)
 
 		return step, err
@@ -513,19 +523,21 @@ func (s *search) step(ctx context.Context, rps int, hold time.Duration, kind Kin
 		return step, err
 	}
 	s.scenario = scenarioRun(report)
-	step.Broken, step.Cause, step.Why = s.waits(rps, report)
-	if step.Why == "" && s.scenario {
-		step.Cause, step.Why = undersentRows(rps, report)
+	var why Phrase
+	step.Broken, step.Cause, why = s.waits(rps, report)
+	if why.Format == "" && s.scenario {
+		step.Cause, why = undersentRows(rps, report)
 	}
-	if step.Why == "" && !s.scenario {
-		step.Cause, step.Why = undersent(rps, report)
+	if why.Format == "" && !s.scenario {
+		step.Cause, why = undersent(rps, report)
 	}
-	if step.Why == "" && s.scenario {
-		step.Broken, step.Cause, step.Why, step.BrokeStep = s.brokenRows(report, kind)
+	if why.Format == "" && s.scenario {
+		step.Broken, step.Cause, why, step.BrokeStep = s.brokenRows(report, kind)
 	}
-	if step.Why == "" && !s.scenario {
-		step.Broken, step.Cause, step.Why = s.broken(report, kind)
+	if why.Format == "" && !s.scenario {
+		step.Broken, step.Cause, why = s.broken(report, kind)
 	}
+	step.because(why)
 	if kind == Probe && !step.Broken && step.Why == "" {
 		// No baseline: nothing to be far from, the knee is not checked either.
 		verdict := s.recovery(report)
@@ -540,12 +552,12 @@ func (s *search) step(ctx context.Context, rps int, hold time.Duration, kind Kin
 // undersent names a run whose generator did not send its schedule: sent
 // short of the calls scheduled in the measured window by over 0.1%, at least
 // one call.
-func undersent(rps int, r engine.Report) (cause Cause, why string) {
+func undersent(rps int, r engine.Report) (cause Cause, why Phrase) {
 	if r.Sent >= r.Scheduled-max(1, r.Scheduled/1000) {
-		return NoCause, ""
+		return NoCause, Phrase{}
 	}
 
-	return CauseGenerator, fmt.Sprintf("the generator sent %d of %d scheduled calls at %d rps; the target above that is untested",
+	return CauseGenerator, phrase("the generator sent %d of %d scheduled calls at %d rps; the target above that is untested",
 		r.Sent, r.Scheduled, rps)
 }
 
@@ -574,6 +586,17 @@ func (s *search) hold(step Step) {
 	}
 }
 
+// because sets the step's why: the phrase and its English.
+func (step *Step) because(why Phrase) {
+	step.Why, step.WhyPhrase = why.String(), why
+}
+
+// note adds a note to the result: the phrase and its English.
+func (s *search) note(p Phrase) {
+	s.res.Notes = append(s.res.Notes, p.String())
+	s.res.NotePhrases = append(s.res.NotePhrases, p)
+}
+
 func (s *search) broke(step Step, outcome Outcome) Result {
 	s.res.Outcome, s.res.Broke, s.res.Cause, s.res.BrokeStep = outcome, step.RPS, step.Cause, step.BrokeStep
 
@@ -583,29 +606,29 @@ func (s *search) broke(step Step, outcome Outcome) Result {
 // waits judges a step by its client-side waits (engine.Report.WaitVerdict):
 // the run's side gave out — why without broken — or the target's side broke.
 // Nothing to say: "".
-func (s *search) waits(rps int, r engine.Report) (broken bool, cause Cause, why string) {
+func (s *search) waits(rps int, r engine.Report) (broken bool, cause Cause, why Phrase) {
 	at := rate(rps, scenarioRun(r))
 	if r.CapHit != nil {
-		return false, CauseInFlightCap, fmt.Sprintf("in-flight cap reached at %s; the target above that is untested", at)
+		return false, CauseInFlightCap, phrase("in-flight cap reached at %s; the target above that is untested", at)
 	}
 	wait, side, ok := r.WaitVerdict()
 	switch {
 	case !ok:
-		return false, NoCause, ""
+		return false, NoCause, Phrase{}
 	case side == engine.SideTarget:
-		return true, CauseConnection, fmt.Sprintf("the connection to the target was not ready for %d calls at %s", r.ConnectionCauseCalls, at)
+		return true, CauseConnection, phrase("the connection to the target was not ready for %d calls at %s", r.ConnectionCauseCalls, at)
 	case wait == engine.WaitStream && r.Connections != nil && r.Connections.InFlightAnnounced && r.Connections.Open > 1:
 		// The limit of the run is what the connections allow together; one
 		// that announced none leaves it unknown, and the wait stays a wait.
-		return false, CauseStreamLimit, fmt.Sprintf("stream limits of %d connections (%d in flight) reached at %s; the target above that is untested",
+		return false, CauseStreamLimit, phrase("stream limits of %d connections (%d in flight) reached at %s; the target above that is untested",
 			r.Connections.Open, r.Connections.InFlightLimit, at)
 	case wait == engine.WaitStream && r.Connections != nil && r.Connections.InFlightAnnounced:
-		return false, CauseStreamLimit, fmt.Sprintf("stream limit %d of a single connection reached at %s; the target above that is untested",
+		return false, CauseStreamLimit, phrase("stream limit %d of a single connection reached at %s; the target above that is untested",
 			r.Connections.InFlightLimit, at)
 	case wait == engine.WaitStream:
-		return false, CauseStreamWait, fmt.Sprintf("calls waited for a stream at %s; the target above that is untested", at)
+		return false, CauseStreamWait, phrase("calls waited for a stream at %s; the target above that is untested", at)
 	default:
-		return false, CauseGenerator, fmt.Sprintf("the generator fell behind at %s; the target above that is untested", at)
+		return false, CauseGenerator, phrase("the generator fell behind at %s; the target above that is untested", at)
 	}
 }
 
@@ -614,15 +637,15 @@ func (s *search) waits(rps int, r engine.Report) (broken bool, cause Cause, why 
 // share keeps within the limit but all of them do not (share.Undecided) say
 // nothing of the target: the step is the run's limit, except for a probe, which
 // only has to show the p99 back.
-func (s *search) broken(r engine.Report, kind Kind) (broken bool, cause Cause, why string) {
+func (s *search) broken(r engine.Report, kind Kind) (broken bool, cause Cause, why Phrase) {
 	limit := s.plan.EffectiveErrorsLimit()
 	bad, client, total := failures(r)
 
 	switch verdict := share.Decide(bad, client, total, limit); {
 	case verdict == share.Breaks:
-		return true, CauseErrors, fmt.Sprintf("%s over errors_limit %s", failedText(r, limit, verdict), limit.Text)
+		return true, CauseErrors, phrase("%s over errors_limit %s", failedText(r, limit, verdict), limit.Text)
 	case verdict == share.Undecided && kind != Probe:
-		return false, CauseClientErrors, fmt.Sprintf("%s over errors_limit %s only with the client's; the target's own are within it, the target above that is untested",
+		return false, CauseClientErrors, phrase("%s over errors_limit %s only with the client's; the target's own are within it, the target above that is untested",
 			failedText(r, limit, verdict), limit.Text)
 	}
 	// The printed p99 is the bucket's top; a step breaks only on what is
@@ -630,16 +653,16 @@ func (s *search) broken(r engine.Report, kind Kind) (broken bool, cause Cause, w
 	got, floor := p99(r), p99Floor(r)
 	if s.plan.P99Limit > 0 {
 		if floor > s.plan.P99Limit {
-			return true, CauseP99Limit, fmt.Sprintf("p99 %v over p99_limit %v", overLimit(got, s.plan.P99Limit), s.plan.P99Limit)
+			return true, CauseP99Limit, phrase("p99 %v over p99_limit %v", overLimit(got, s.plan.P99Limit), s.plan.P99Limit)
 		}
 
-		return false, NoCause, ""
+		return false, NoCause, Phrase{}
 	}
 	if s.baseline > 0 && floor > KneeRatio*s.baseline {
-		return true, CauseP99VsBase, fmt.Sprintf("p99 %v = %.1fx baseline %v (no p99_limit set)", short(got), float64(got)/float64(s.baseline), short(s.baseline))
+		return true, CauseP99VsBase, phrase("p99 %v = %.1fx baseline %v (no p99_limit set)", short(got), float64(got)/float64(s.baseline), short(s.baseline))
 	}
 
-	return false, NoCause, ""
+	return false, NoCause, Phrase{}
 }
 
 // failures counts a run's calls as a pass threshold on errors does: every
@@ -657,7 +680,7 @@ func failures(r engine.Report) (bad, client, total int) {
 
 // failedText names the failures with the share beside the limit it is judged
 // by, and, when there are any, the parts that are not the target's.
-func failedText(r engine.Report, limit share.Percent, v share.Verdict) string {
+func failedText(r engine.Report, limit share.Percent, v share.Verdict) Phrase {
 	bad, client, total := failures(r)
 
 	return failedCounts(bad, client, r.NotSentConnection, total, limit, v)
@@ -665,21 +688,21 @@ func failedText(r engine.Report, limit share.Percent, v share.Verdict) string {
 
 // failedCounts is failedText over counts: bad of total, client of them the
 // client's, noConn of them calls lost to the connection.
-func failedCounts(bad, client, noConn, total int, limit share.Percent, v share.Verdict) string {
-	text := fmt.Sprintf("failed %d of %d calls (%s", bad, total, share.Format(bad, total, limit, v))
-
-	if client > 0 || noConn > 0 {
-		parts := []string{fmt.Sprintf("%d failed", bad-noConn)}
-		if noConn > 0 {
-			parts = append(parts, fmt.Sprintf("%d no connection", noConn))
-		}
-		if client > 0 {
-			parts = append(parts, fmt.Sprintf("%d client side", client))
-		}
-		text += ": " + strings.Join(parts, ", ")
+func failedCounts(bad, client, noConn, total int, limit share.Percent, v share.Verdict) Phrase {
+	text := share.Format(bad, total, limit, v)
+	if client == 0 && noConn == 0 {
+		return phrase("failed %d of %d calls (%s)", bad, total, text)
 	}
 
-	return text + ")"
+	parts := Phrases{Items: []Phrase{phrase("%d failed", bad-noConn)}, Sep: ", "}
+	if noConn > 0 {
+		parts.Items = append(parts.Items, phrase("%d no connection", noConn))
+	}
+	if client > 0 {
+		parts.Items = append(parts.Items, phrase("%d client side", client))
+	}
+
+	return phrase("failed %d of %d calls (%s: %s)", bad, total, text, parts)
 }
 
 // noBaselineText is the note of a probe judged with no baseline: every step
@@ -690,7 +713,7 @@ const noBaselineText = "no baseline: the first step measured too few calls for a
 // within Recovered of the baseline; with no baseline the first one has recovered.
 func (s *search) probe(ctx context.Context) (recoveryVerdict, error) {
 	if s.noBaseline() && !slices.Contains(s.res.Notes, noBaselineText) {
-		s.res.Notes = append(s.res.Notes, noBaselineText)
+		s.note(phrase(noBaselineText))
 	}
 	verdict := recoveryUndecided
 	for k := range MaxProbes {

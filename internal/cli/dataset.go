@@ -28,36 +28,47 @@ import (
 // sub-line of its method. It states how much of the file went out and how often
 // the most used request did, never that the target saw that many distinct
 // requests: a request can repeat in the file itself.
-func datasetLine(d *engine.DatasetReport) string {
+func (l ReportLanguage) datasetLine(d *engine.DatasetReport) string {
 	// The path as the config wrote it, whichever separator the host that wrote
 	// it used.
 	name := path.Base(strings.ReplaceAll(d.File, `\`, "/"))
 
 	rule := ""
 	if d.Once {
-		rule = ", each at most once"
+		rule = l.text(", each at most once")
 	}
 
 	order := ""
 	if d.Random {
-		order = fmt.Sprintf(", random order, seed %d", d.Seed)
+		order = l.format(", random order, seed %d", d.Seed)
 	}
 
 	if d.Used == 0 {
-		return fmt.Sprintf("  data: none of %d %s from %s used%s%s", d.Records, noun(d.Records, "request"), name, rule, order)
+		return l.format("  data: none of %d %s from %s used%s%s", d.Records, l.noun(d.Records, "request"), name, rule, order)
 	}
 
 	if d.Once {
-		return fmt.Sprintf("  data: %d of %d %s from %s%s%s", d.Used, d.Records, noun(d.Records, "request"), name, rule, order)
+		return l.format("  data: %d of %d %s from %s%s%s", d.Used, d.Records, l.noun(d.Records, "request"), name, rule, order)
 	}
 
-	return fmt.Sprintf("  data: %d of %d %s from %s, each used up to %d %s%s",
-		d.Used, d.Records, noun(d.Records, "request"), name, d.UsedMax, noun(d.UsedMax, "time"), order)
+	return l.format("  data: %d of %d %s from %s, each used up to %d %s%s",
+		d.Used, d.Records, l.noun(d.Records, "request"), name, d.UsedMax, l.noun(d.UsedMax, "time"), order)
 }
 
-// noun is word, in the plural unless n is 1.
-func noun(n int, word string) string {
-	if n == 1 {
+// noun is word as it follows the number n: in English the plural unless n
+// is 1.
+func (l ReportLanguage) noun(n int, word string) string {
+	forms, ok := pluralForms[word]
+	switch {
+	case l == Russian && ok:
+		return forms.ru[russianPlural(n)]
+	case l == German && ok && n == 1:
+		return forms.de[0]
+	case l == German && ok:
+		return forms.de[1]
+	case l == SimplifiedChinese && ok:
+		return forms.zh
+	case n == 1:
 		return word
 	}
 
@@ -84,9 +95,9 @@ func CheckDatasetsFit(calls []engine.Call) error {
 
 		need := engine.ScheduledAfter(call.Stages, 0)
 		if have := len(call.Payloads); have < need {
-			included := "warm-up"
+			included := "warm-up" // lang:en: an error
 			if hasRamp(call.Stages) {
-				included = "ramp and warm-up"
+				included = "ramp and warm-up" // lang:en: an error
 			}
 			errs = append(errs, fmt.Errorf("call %q: dataset %s has %d records, the run hands out %d (%s included); "+
 				"dataset_reuse: false sends each at most once",

@@ -162,6 +162,14 @@ leettest -c leettest.yaml
 
 每个数字和类别见[如何阅读报告](../../en/report.md#reading-the-report)（英文）一节。
 
+在终端设置菜单中选择最终报告的语言。无需菜单时，使用 `--lang`。
+
+```sh
+bin/leettest -c examples/leettest.yaml -fake -plain --lang zh-CN
+```
+
+最终报告将以简体中文显示。可用值为 `en`、`ru`、`de` 和 `zh-CN`。命令行选项优先于已保存的语言。
+
 ## 用测试服务试跑
 
 测试服务就在仓库里：一个行为可控的 gRPC 服务。它响应 `grpc.health.v1.Health/Check` 和

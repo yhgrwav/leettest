@@ -335,11 +335,11 @@ func (a *App) validateTLSFiles() error {
 	return nil
 }
 
-// relativeTo makes the certificate paths and the paths of ${file:PATH}
+// relativeTo makes the certificate paths, the histograms file and the paths of ${file:PATH}
 // relative to dir. A file path keeps the text as written for messages: only
 // where it is read from moves.
 func (a *App) relativeTo(dir string) {
-	for _, p := range []*string{&a.CA, &a.Cert, &a.Key} {
+	for _, p := range []*string{&a.CA, &a.Cert, &a.Key, &a.HistogramsFile} {
 		if *p != "" && !filepath.IsAbs(*p) {
 			*p = filepath.Join(dir, *p)
 		}

@@ -66,7 +66,7 @@ func (m *model) shortVerdicts(width int) []string {
 		out = append(out, fmt.Sprintf("incomplete: ran %s of the planned %s",
 			formatDuration(report.Duration), formatDuration(report.Planned)))
 	}
-	if v := shortStreamVerdict(report); v != "" {
+	if v := English.shortStreamVerdict(report); v != "" {
 		out = append(out, v)
 	}
 	if m.err != nil && !m.stopper.Stopping() {

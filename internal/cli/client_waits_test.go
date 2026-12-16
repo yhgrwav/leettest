@@ -139,7 +139,7 @@ func TestVerdict_AMoveWithNoCauseOverTheFloorIsNoVerdict(t *testing.T) {
 	if !strings.Contains(notes, "pkg.Svc/Do: p99 without client-side waits (generator, connection, stream) is 1.20ms.") {
 		t.Errorf("the note with the number is gone:\n%s", notes)
 	}
-	if s := shortStreamVerdict(r); s != "" {
+	if s := English.shortStreamVerdict(r); s != "" {
 		t.Errorf("short verdict %q", s)
 	}
 }

@@ -246,7 +246,9 @@ func TestReleased_ProseMarksUnreleasedNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range append(readmes, pages...) {
-		if filepath.Base(f) == "reference.md" {
+		// Release notes describe the release being cut: every name in them is
+		// new until released.txt is rewritten on the release branch.
+		if filepath.Base(f) == "reference.md" || filepath.Base(filepath.Dir(f)) == "release-notes" {
 			continue
 		}
 		mark, ok := unreleasedMark[filepath.Base(filepath.Dir(f))]
@@ -277,7 +279,7 @@ func TestReleased_ProseMarksUnreleasedNames(t *testing.T) {
 func flagNames() []string {
 	return []string{
 		"c", "connect-timeout", "dry-run", "fake", "fake-delay", "fake-fail-ratio", "fake-jitter",
-		"json-file", "label", "max-in-flight", "metrics-listen", "output", "plain", "version", "yes",
+		"histograms-file", "json-file", "label", "lang", "max-in-flight", "metrics-listen", "output", "plain", "version", "yes",
 	}
 }
 

@@ -10,13 +10,38 @@
 [Русский](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
+[![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16533/badge)](https://www.bestpractices.dev/projects/16533)
+[![Поддержать](https://img.shields.io/badge/поддержать-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
 
 </div>
 
 LeetTest — консольная программа для нагрузочного тестирования gRPC-сервисов.
 
-Возможности:
+## Зачем нужно нагрузочное тестирование?
+
+Обычные тесты проверяют, что сервис отвечает правильно. Нагрузочный тест проверяет, как он
+отвечает, когда запросов много.
+
+- Вы написали пет-проект и не знаете, сколько запросов он выдержит и что сломается первым. [Первый прогон](docs/ru/guide/first-run.md)
+- Вы оптимизировали код и хотите проверить, стало ли быстрее. [Сравнение прогонов](docs/ru/guide/compare.md)
+- Сервис на работе ждёт пик трафика, и нужно знать его запас. [Поиск точки отказа](docs/ru/guide/search.md)
+- У сервиса есть требования к задержке и доле ошибок, и нужно проверить, что он в них укладывается. [Пороги](docs/ru/guide/thresholds.md)
+- Вы хотите, чтобы сборка падала, если новая версия стала медленнее. [CI](docs/ru/guide/ci.md) · [GitLab CI](docs/ru/ci-gitlab.md)
+- Нужно проверить, как сервис держит смесь запросов: чтение и запись одновременно, каждый метод со своим темпом. [Нагрузка](docs/ru/guide/load.md)
+- Одинаковые запросы попадают в кэш и дают слишком хорошие цифры, нужны разные данные. [Данные в запросах](docs/ru/guide/data.md)
+- Пользователь проходит цепочку вызовов, например «создать заказ → оплатить», и проверять нужно всю цепочку. [Справочник: сценарии](docs/ru/reference.md#сценарий-шаги-за-вызовом)
+- Сервис стоит за балансировщиком, и нагрузка должна дойти до всех его копий. [Несколько соединений](docs/ru/guide/connections.md)
+- Сервис требует TLS и токен, или у него выключен reflection. [Подключение](docs/ru/guide/connection.md) · [Схема из .proto](docs/ru/guide/proto.md)
+- Вы хотите видеть задержки и ошибки во время прогона, а не только в конце. [Grafana](docs/ru/guide/grafana.md)
+- Вы хотите запустить всё в контейнере, без установки на машину. [Docker](docs/ru/docker.md)
+
+В будущем планируется платная Enterprise-версия LeetTest для команд и организаций. Поддержать
+разработку можно [донатом](docs/support.md).
+
+## Возможности
 
 - нагрузка с заданным темпом, в запросах в секунду, на несколько методов одновременно;
 - задержка считается от запланированного момента отправки, а не от фактического;

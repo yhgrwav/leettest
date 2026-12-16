@@ -10,13 +10,38 @@
 [Русский](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
+[![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16533/badge)](https://www.bestpractices.dev/projects/16533)
+[![Support](https://img.shields.io/badge/support-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
 
 </div>
 
 LeetTest is a command-line tool for load testing gRPC services.
 
-Features:
+## Why load testing?
+
+Ordinary tests check that a service answers correctly. A load test checks how it answers when
+there are many requests.
+
+- You wrote a pet project and don't know how many requests it will take or what breaks first. [First run](docs/en/guide/first-run.md)
+- You optimized the code and want to check whether it got faster. [Comparing runs](docs/en/guide/compare.md)
+- A service at work faces a traffic peak, and you need to know its headroom. [Breaking-point search](docs/en/guide/search.md)
+- The service has latency and error-rate requirements, and you need to check that it meets them. [Thresholds](docs/en/guide/thresholds.md)
+- You want the build to fail if a new version got slower. [CI](docs/en/guide/ci.md) · [GitLab CI](docs/en/ci-gitlab.md)
+- You need to check how the service handles a mix of requests: reads and writes at once, each method at its own rate. [Load](docs/en/guide/load.md)
+- Identical requests hit the cache and give numbers that are too good, so you need varied data. [Data in requests](docs/en/guide/data.md)
+- A user goes through a chain of calls, such as "create an order → pay", and the whole chain needs testing. [Reference: scenarios](docs/en/reference.md#scenario-steps-after-a-call)
+- The service sits behind a load balancer, and the load has to reach every replica. [Several connections](docs/en/guide/connections.md)
+- The service requires TLS and a token, or has reflection turned off. [Connection](docs/en/guide/connection.md) · [Schema from .proto](docs/en/guide/proto.md)
+- You want to see latency and errors during the run, not only at the end. [Grafana](docs/en/guide/grafana.md)
+- You want to run everything in a container, without installing anything. [Docker](docs/en/docker.md)
+
+A paid Enterprise version of LeetTest for teams and organizations is planned. You can support
+development with a [donation](docs/support.md).
+
+## Features
 
 - load at a set rate, in requests per second, on several methods at once;
 - latency is measured from the scheduled send time, not the actual one;

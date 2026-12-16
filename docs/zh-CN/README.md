@@ -10,19 +10,42 @@
 [Русский](../ru/) · [English](../en/) · [Deutsch](../de/) · [简体中文](../zh-CN/)
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
+[![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](../../go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](../../LICENSE)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16533/badge)](https://www.bestpractices.dev/projects/16533)
+[![支持项目](https://img.shields.io/badge/支持项目-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](../support.md)
 
 </div>
 
 ---
 
-> 译自 [README.md](../../README.md)，对应 abb6078，2026-12-16。如有出入，以俄文版为准。
+> 译自 [README.md](../../README.md)，对应 be211be，2026-12-16。如有出入，以俄文版为准。
 > 另附中文文档目录，俄文原文中没有。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/README.md)。
 
 LeetTest 是用于 gRPC 服务负载测试的命令行工具。
 
-功能：
+## 为什么需要负载测试？
+
+普通测试检查服务的回答是否正确。负载测试检查请求很多时服务如何回答。
+
+- 你写了一个个人项目，不知道它能承受多少请求、哪里先出问题。[第一次运行](guide/first-run.md)
+- 你优化了代码，想确认是否变快了。[比较运行](guide/compare.md)
+- 工作中的服务将迎来流量高峰，需要知道它还有多少余量。[断点搜索](guide/search.md)
+- 服务对延迟和错误率有要求，需要检查它是否达标。[限值](guide/thresholds.md)
+- 希望新版本变慢时构建失败。[CI](guide/ci.md) · [GitLab CI](ci-gitlab.md)
+- 需要检查服务如何承受混合请求：读写同时进行，每个方法各有速率。[负载](guide/load.md)
+- 相同的请求命中缓存，数字好得不真实，需要不同的数据。[请求中的数据](guide/data.md)
+- 用户会经过一串调用，例如“创建订单 → 支付”，需要测试整条链路。[参考手册：场景](reference.md#场景调用之后的步骤)
+- 服务位于负载均衡器之后，负载需要到达每个副本。[多条连接](guide/connections.md)
+- 服务要求 TLS 和令牌，或者关闭了 reflection。[连接](guide/connection.md) · [从 .proto 获取 schema](guide/proto.md)
+- 希望在运行期间而不只是结束时看到延迟和错误。[Grafana](guide/grafana.md)
+- 希望在容器中运行一切，无需安装。[Docker](docker.md)
+
+LeetTest 计划推出面向团队和组织的付费 Enterprise 版本。你可以通过[捐赠](../support.md)支持开发。
+
+## 功能
 
 - 按设定速率（每秒请求数）施加负载，可同时压测多个方法；
 - 延迟从计划发送时刻算起，而不是从实际发送时刻算起；

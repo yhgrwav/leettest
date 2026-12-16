@@ -10,20 +10,45 @@
 [Русский](../ru/) · [English](../en/) · [Deutsch](../de/) · [简体中文](../zh-CN/)
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
+[![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](../../go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](../../LICENSE)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16533/badge)](https://www.bestpractices.dev/projects/16533)
+[![Unterstützen](https://img.shields.io/badge/unterstützen-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](../support.md)
 
 </div>
 
 ---
 
-> Übersetzt aus [README.md](../../README.md) bei abb6078, 2026-12-16. Bei Abweichungen gilt die
+> Übersetzt aus [README.md](../../README.md) bei be211be, 2026-12-16. Bei Abweichungen gilt die
 > russische Fassung. Dazu ein Verzeichnis der deutschen Dokumentation, das im Original fehlt.
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/README.md).
 
 LeetTest ist ein Kommandozeilenwerkzeug für Lasttests von gRPC-Diensten.
 
-Funktionen:
+## Wozu Lasttests?
+
+Gewöhnliche Tests prüfen, ob ein Dienst richtig antwortet. Ein Lasttest prüft, wie er antwortet,
+wenn viele Anfragen kommen.
+
+- Sie haben ein Pet-Projekt geschrieben und wissen nicht, wie viele Anfragen es verkraftet und was zuerst bricht. [Der erste Lauf](guide/first-run.md)
+- Sie haben den Code optimiert und wollen prüfen, ob er schneller geworden ist. [Läufe vergleichen](guide/compare.md)
+- Ein Dienst bei der Arbeit steht vor einer Lastspitze, und Sie müssen seine Reserve kennen. [Suche nach dem Bruchpunkt](guide/search.md)
+- Der Dienst hat Vorgaben für Latenz und Fehlerquote, und Sie müssen prüfen, ob er sie einhält. [Grenzen](guide/thresholds.md)
+- Der Build soll scheitern, wenn eine neue Version langsamer geworden ist. [CI](guide/ci.md) · [GitLab CI](ci-gitlab.md)
+- Sie müssen prüfen, wie der Dienst eine Mischung von Anfragen verkraftet: Lesen und Schreiben gleichzeitig, jede Methode in ihrem eigenen Takt. [Last](guide/load.md)
+- Gleiche Anfragen treffen den Cache und liefern zu gute Zahlen, Sie brauchen unterschiedliche Daten. [Daten in Anfragen](guide/data.md)
+- Ein Nutzer durchläuft eine Kette von Aufrufen, etwa „Bestellung anlegen → bezahlen“, und die ganze Kette muss geprüft werden. [Referenz: Szenarien](reference.md#szenario-schritte-nach-dem-aufruf)
+- Der Dienst steht hinter einem Load Balancer, und die Last muss alle Kopien erreichen. [Mehrere Verbindungen](guide/connections.md)
+- Der Dienst verlangt TLS und ein Token, oder Reflection ist ausgeschaltet. [Verbindung](guide/connection.md) · [Schema aus .proto](guide/proto.md)
+- Sie wollen Latenz und Fehler während des Laufs sehen, nicht erst am Ende. [Grafana](guide/grafana.md)
+- Sie wollen alles in einem Container starten, ohne Installation. [Docker](docker.md)
+
+Eine kostenpflichtige Enterprise-Version von LeetTest für Teams und Organisationen ist geplant.
+Die Entwicklung können Sie mit einer [Spende](../support.md) unterstützen.
+
+## Funktionen
 
 - Last mit festem Takt, in Anfragen pro Sekunde, auf mehrere Methoden gleichzeitig;
 - die Latenz zählt ab dem geplanten Sendezeitpunkt, nicht ab dem tatsächlichen;
