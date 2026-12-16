@@ -138,13 +138,13 @@ func TestInvalidNote_ABadResponseThatIsNotAnExtractIsStillTheEncoding(t *testing
 // Ground: boundary — the empty list of placeholders.
 // Mutation: the list joined unconditionally (two spaces in the line).
 func TestTemplatesLine_NoPlaceholdersLeavesNoGap(t *testing.T) {
-	got := templatesLine(&engine.TemplatesReport{LastSeq: 40})
+	got := English.templatesLine(&engine.TemplatesReport{LastSeq: 40})
 
 	if want := "  data: templated (last seq 40, ramp and warm-up counted)"; got != want {
 		t.Errorf("line = %q, want %q", got, want)
 	}
 
-	withSome := templatesLine(&engine.TemplatesReport{Placeholders: []string{"seq", "uuid"}, LastSeq: 40})
+	withSome := English.templatesLine(&engine.TemplatesReport{Placeholders: []string{"seq", "uuid"}, LastSeq: 40})
 	if want := "  data: templated, seq uuid (last seq 40, ramp and warm-up counted)"; withSome != want {
 		t.Errorf("line = %q, want %q", withSome, want)
 	}

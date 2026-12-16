@@ -16,6 +16,7 @@ package cli
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -87,6 +88,7 @@ type settingsRow int
 const (
 	rowMode settingsRow = iota
 	rowPalette
+	rowReportLanguage
 	settingsRows
 )
 
@@ -341,6 +343,13 @@ func (m *model) cycleSetting(step int) {
 		}
 
 		m.settings.Palette = palettes[wrap(index+step, len(palettes))].Name
+
+	case rowReportLanguage:
+		if m.settings.reportLanguageOverride != "" {
+			return
+		}
+		index := slices.Index(reportLanguages[:], m.settings.EffectiveReportLanguage())
+		m.settings.ReportLanguage = reportLanguages[wrap(index+step, len(reportLanguages))]
 	}
 
 	m.applySettings()

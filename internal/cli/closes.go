@@ -15,7 +15,6 @@
 package cli
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -47,7 +46,7 @@ type CloseStats struct {
 // closes with no call on the connection, one for those with calls on it; a
 // part with a zero count is left out, and nothing is said when nothing was
 // counted.
-func closesNotes(c *CloseStats) []string {
+func (l ReportLanguage) closesNotes(c *CloseStats) []string {
 	if c == nil {
 		return nil
 	}
@@ -60,19 +59,19 @@ func closesNotes(c *CloseStats) []string {
 		if c.IdleOurs > 0 {
 			by := "app.idle_timeout"
 			if c.IdleDefault {
-				by = "the default idle timeout"
+				by = l.text("the default idle timeout")
 			}
 
-			parts = append(parts, fmt.Sprintf("%d by %s %s", c.IdleOurs, by, c.IdleTimeout))
+			parts = append(parts, l.format("%d by %s %s", c.IdleOurs, by, c.IdleTimeout))
 		}
 
 		if c.IdlePeer > 0 {
-			parts = append(parts, fmt.Sprintf("%d by the other side or the network after %s or more without calls",
+			parts = append(parts, l.format("%d by the other side or the network after %s or more without calls",
 				c.IdlePeer, floorIdle(c.PeerIdleMin)))
 		}
 
-		line := "closed with no call on it: " + strings.Join(parts, ", ")
-		if advice := idleAdvice(c); advice != "" {
+		line := l.text("closed with no call on it: ") + strings.Join(parts, ", ")
+		if advice := l.idleAdvice(c); advice != "" {
 			line += "; " + advice
 		}
 
@@ -80,7 +79,7 @@ func closesNotes(c *CloseStats) []string {
 	}
 
 	if c.Busy > 0 {
-		notes = append(notes, fmt.Sprintf("closed while calls were on it: %d", c.Busy))
+		notes = append(notes, l.format("closed while calls were on it: %d", c.Busy))
 	}
 
 	return notes
@@ -93,7 +92,7 @@ func closesNotes(c *CloseStats) []string {
 // accepts nothing under config.MinIdleTimeout, and the check before the start
 // refuses anything shorter than -connect-timeout, so the value must stay above
 // both.
-func idleAdvice(c *CloseStats) string {
+func (l ReportLanguage) idleAdvice(c *CloseStats) string {
 	if c.IdlePeer == 0 || c.IdleTimeout != 0 && c.IdleTimeout < c.PeerIdleMin {
 		return ""
 	}
@@ -103,7 +102,7 @@ func idleAdvice(c *CloseStats) string {
 		return ""
 	}
 
-	return "set app.idle_timeout below " + below.String()
+	return l.format("set app.idle_timeout below %s", below)
 }
 
 // floorIdle rounds down: to whole seconds from 10s, to milliseconds below it.

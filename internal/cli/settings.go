@@ -34,7 +34,29 @@ type Settings struct {
 	Mode    string `yaml:"mode"`
 	Palette string `yaml:"palette"`
 
-	path string
+	ReportLanguage ReportLanguage `yaml:"report_language,omitempty"`
+
+	path                   string
+	reportLanguageOverride ReportLanguage
+}
+
+// SetReportLanguageOverride applies a CLI choice for this run only.
+func (s *Settings) SetReportLanguageOverride(language ReportLanguage) {
+	s.reportLanguageOverride = language
+}
+
+// EffectiveReportLanguage returns the selected language, defaulting to English.
+func (s *Settings) EffectiveReportLanguage() ReportLanguage {
+	if s == nil {
+		return English
+	}
+	if s.reportLanguageOverride != "" {
+		return s.reportLanguageOverride
+	}
+	if s.ReportLanguage.localized() {
+		return s.ReportLanguage
+	}
+	return English
 }
 
 // LoadSettings reads the stored settings, returning defaults when there are none.

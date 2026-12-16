@@ -15,7 +15,6 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -31,27 +30,30 @@ var scheduleOrder = []string{engine.ScheduleNoPreciseSleep, engine.ScheduleClock
 // scheduleClaim is what a schedule that was not exact does to the numbers: the
 // p99 without the client-side waits takes the whole start lag off, the
 // latencies do not.
-const scheduleClaim = ": calls may start late, and latencies include that delay (p99 without client-side waits does not)."
+const scheduleClaim = ": calls may start late, and latencies include that delay (p99 without client-side waits does not)." // lang:key
 
 // scheduleWords is a reason in the line's words; goos names the host in the
-// reason that depends on it.
-func scheduleWords(reason, goos string) string {
+// reason that depends on it, "" this host.
+func (l ReportLanguage) scheduleWords(reason, goos string) string {
+	if goos == "" {
+		goos = l.text("this host")
+	}
 	switch reason {
 	case engine.ScheduleNoPreciseSleep:
-		return "no microsecond sleep on " + goos
+		return l.format("no microsecond sleep on %s", goos)
 	case engine.ScheduleClockStep:
-		return "clock step 1us or coarser"
+		return l.text("clock step 1us or coarser")
 	case engine.ScheduleGOMAXPROCS:
-		return "GOMAXPROCS below 2"
+		return l.text("GOMAXPROCS below 2")
 	}
 
 	return reason
 }
 
-// scheduleHost is the OS the passport names, "this host" without one.
+// scheduleHost is the OS the passport names, "" without one.
 func scheduleHost(p *Passport) string {
-	if p == nil || p.OS == "" {
-		return "this host"
+	if p == nil {
+		return ""
 	}
 
 	return p.OS
@@ -64,7 +66,7 @@ func printScheduleLine(w io.Writer, parts []string, tail string) {
 		return
 	}
 
-	fmt.Fprintf(w, "schedule: not exact (%s)%s%s\n", strings.Join(parts, ", "), scheduleClaim, tail)
+	reportf(w, "schedule: not exact (%s)%s%s\n", strings.Join(parts, ", "), reportLang(w).text(scheduleClaim), tail)
 }
 
 // printRunSchedule writes the line of a run: the reasons its engine named and,
@@ -76,13 +78,13 @@ func printRunSchedule(w io.Writer, run RunReport) {
 
 	for _, reason := range scheduleOrder {
 		if slices.Contains(run.ScheduleNotExact, reason) {
-			parts = append(parts, scheduleWords(reason, host))
+			parts = append(parts, reportLang(w).scheduleWords(reason, host))
 		}
 	}
 
 	tail := ""
 	if run.StartLagP99.Defined || run.StartLagMax > 0 {
-		tail = fmt.Sprintf(" Start lag in this run: p99 %s, max %s.", formatQuantile(run.StartLagP99), formatLatency(run.StartLagMax))
+		tail = reportLang(w).format(" Start lag in this run: p99 %s, max %s.", formatQuantile(run.StartLagP99), formatLatency(run.StartLagMax))
 	}
 
 	printScheduleLine(w, parts, tail)
@@ -108,9 +110,9 @@ func printSearchSchedule(w io.Writer, p *Passport, steps []breakpoint.Step) {
 		switch {
 		case n == 0:
 		case n == len(steps):
-			parts = append(parts, scheduleWords(reason, host))
+			parts = append(parts, reportLang(w).scheduleWords(reason, host))
 		default:
-			parts = append(parts, fmt.Sprintf("%s in %d of %d steps", scheduleWords(reason, host), n, len(steps)))
+			parts = append(parts, reportLang(w).format("%s in %d of %d steps", reportLang(w).scheduleWords(reason, host), n, len(steps)))
 		}
 	}
 
@@ -128,7 +130,7 @@ func scheduleText(s jsonSchedule) string {
 		return "exact"
 	}
 
-	return "not exact (" + strings.Join(s.NotExactReasons, ", ") + ")"
+	return "not exact (" + strings.Join(s.NotExactReasons, ", ") + ")" // lang:en: the compare report is English
 }
 
 // scheduleJSON is the schedule of a run report; the list is never nil.

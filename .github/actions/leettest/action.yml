@@ -2,6 +2,7 @@ name: LeetTest
 
 # Run a LeetTest load test from a repository config and fail the step when the
 # service misses its pass limits. Exit codes are the CLI contract: 0 ok,
+# 1 no report (the run did not happen or the report was not written),
 # 2 invalid run, 3 stopped before the plan, 4 pass limit missed. The caller
 # uploads the JSON report with actions/upload-artifact and `if: always()`, so
 # it survives a red run — see examples/ci.yaml for the workflow that uses this.
@@ -11,7 +12,7 @@ inputs:
     description: Path to the LeetTest YAML config, relative to the workspace.
     required: true
   args:
-    description: Extra leettest arguments (for example -label ci=true).
+    description: Extra leettest arguments (for example -label ci=true), split on whitespace; quotes are not parsed.
     required: false
     default: ""
   json-file:
@@ -35,23 +36,41 @@ outputs:
 runs:
   using: composite
   steps:
+    # Inputs reach the scripts only through env: a caller may build them from a
+    # pull request, and text pasted into run: would execute as shell code.
     - id: install
       shell: bash
+      env:
+        LT_BINARY: ${{ inputs.binary }}
+        LT_VERSION: ${{ inputs.version }}
       run: |
-        if [ -n '${{ inputs.binary }}' ]; then
-          echo 'bin=${{ inputs.binary }}' >> "$GITHUB_OUTPUT"
+        set -euo pipefail
+        if [ -n "$LT_BINARY" ]; then
+          echo "bin=$LT_BINARY" | head -n 1 >> "$GITHUB_OUTPUT"
         else
-          curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/${{ inputs.version }}/install.sh \
+          if ! [[ "$LT_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+            echo "::error::version must be a release tag such as v1.0.0, got: $LT_VERSION"
+            exit 1
+          fi
+          curl -fsSL "https://raw.githubusercontent.com/yhgrwav/leettest/$LT_VERSION/install.sh" \
             | LEETTEST_INSTALL_DIR="$RUNNER_TEMP" sh
           echo "bin=$RUNNER_TEMP/leettest" >> "$GITHUB_OUTPUT"
         fi
 
     - id: run
       shell: bash
+      env:
+        LT_BIN: ${{ steps.install.outputs.bin }}
+        LT_CONFIG: ${{ inputs.config }}
+        LT_JSON_FILE: ${{ inputs.json-file }}
+        LT_ARGS: ${{ inputs.args }}
       run: |
-        '${{ steps.install.outputs.bin }}' -version
+        # args split on whitespace, with globbing off; quotes in it are not parsed.
+        set -f
+        read -ra args <<< "$LT_ARGS"
+        set +f
+        "$LT_BIN" -version
         rc=0
-        '${{ steps.install.outputs.bin }}' -c '${{ inputs.config }}' -plain \
-          -json-file '${{ inputs.json-file }}' ${{ inputs.args }} || rc=$?
+        "$LT_BIN" -c "$LT_CONFIG" -plain -json-file "$LT_JSON_FILE" "${args[@]}" || rc=$?
         echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
         exit "$rc"

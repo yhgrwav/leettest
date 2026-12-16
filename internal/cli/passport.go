@@ -88,12 +88,13 @@ func printPassport(w io.Writer, p *Passport) {
 		return
 	}
 
+	l := reportLang(w)
 	var line strings.Builder
-	fmt.Fprintf(&line, "machine: %s/%s, %d CPU, GOMAXPROCS %d", p.OS, p.Arch, p.NumCPU, p.GOMAXPROCS)
+	line.WriteString(l.format("machine: %s/%s, %d CPU, GOMAXPROCS %d", p.OS, p.Arch, p.NumCPU, p.GOMAXPROCS))
 	if q, ok := usableQuota(p.CPUQuota); ok {
-		fmt.Fprintf(&line, ", quota %s", quotaCoresText(q))
+		line.WriteString(l.format(", quota %s", quotaCoresText(q)))
 	}
-	fmt.Fprintf(&line, ", %s; config sha256:%s", p.GoVersion, p.ConfigSHA256[:min(shortHashLen, len(p.ConfigSHA256))])
+	line.WriteString(l.format(", %s; config sha256:%s", p.GoVersion, p.ConfigSHA256[:min(shortHashLen, len(p.ConfigSHA256))]))
 	fmt.Fprintln(w, line.String())
 
 	if len(p.Labels) == 0 {
@@ -103,7 +104,7 @@ func printPassport(w io.Writer, p *Passport) {
 	for _, k := range slices.Sorted(maps.Keys(p.Labels)) {
 		pairs = append(pairs, k+"="+p.Labels[k])
 	}
-	fmt.Fprintf(w, "labels: %s\n", strings.Join(pairs, ", "))
+	reportf(w, "labels: %s\n", strings.Join(pairs, ", "))
 }
 
 // jsonPassport is Passport as JSON has it. Labels is always an object, its

@@ -90,6 +90,7 @@ and `_count`. What each series counts, its labels and type are in
 - The stand and the CI tooling.
 - Stricter config validation: it rejects only what was already wrong or undefined.
 - A fix of a wrong number: a number that lied is a bug, not a change of the promise.
+- The Go packages under `pkg/*`: their API is not part of the promise. What is stable is the `leettest` program, its config, JSON, exit codes and metrics; code that imports `pkg/*` pins a version.
 
 ## Deprecation
 

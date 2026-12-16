@@ -61,7 +61,7 @@ func TestVerdict_NamesTheLargestCauseAndListsTheRest(t *testing.T) {
 	if !strings.Contains(v, "causes in the p99 tail, largest first: generator late 28839; connection not ready 24372; waited for a stream 213") {
 		t.Errorf("causes not listed largest first:\n%s", v)
 	}
-	if s := shortStreamVerdict(ledgerShaped()); !strings.Contains(s, "generator") {
+	if s := English.shortStreamVerdict(ledgerShaped()); !strings.Contains(s, "generator") {
 		t.Errorf("short verdict %q does not name the generator", s)
 	}
 }
@@ -83,7 +83,7 @@ func TestVerdict_AConnectionNotReadyIsNotLimitedByTheRun(t *testing.T) {
 	if strings.Contains(strings.Join(reportNotes(r, ""), "\n"), "limited by the run") {
 		t.Errorf("a connection not ready reads as the run's limit:\n%s", strings.Join(reportNotes(r, ""), "\n\n"))
 	}
-	if s := shortStreamVerdict(r); strings.Contains(s, "limited by") {
+	if s := English.shortStreamVerdict(r); strings.Contains(s, "limited by") {
 		t.Errorf("short verdict %q", s)
 	}
 }
@@ -146,7 +146,7 @@ func TestVerdict_StreamWaitThatMovedNothingMakesNoVerdict(t *testing.T) {
 	if !strings.Contains(notes, "5 of 50 sent calls waited for a stream (p99 2.00ms); client-side waits (generator, connection, stream) did not move p99.") {
 		t.Errorf("the p99-unchanged note is gone:\n%s", notes)
 	}
-	if s := shortStreamVerdict(r); s != "" {
+	if s := English.shortStreamVerdict(r); s != "" {
 		t.Errorf("short verdict %q", s)
 	}
 }

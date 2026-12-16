@@ -50,8 +50,9 @@ docker run --rm --network container:lt-stand \
 docker rm -f lt-stand
 ```
 
-Exit codes are the same contract as any run: 0 ok, 2 invalid run, 3 stopped
-before the plan, 4 a pass limit missed. In CI that code is the verdict — see
+Exit codes are the same contract as any run: 0 ok, 1 no report (the run did not
+happen or the report was not written), 2 invalid run, 3 stopped before the plan,
+4 a pass limit missed. In CI that code is the verdict — see
 [CI](ci.md).
 
 ## compose

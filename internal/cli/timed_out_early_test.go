@@ -43,7 +43,7 @@ func timedOutMethod(timedOut, early int) engine.Report {
 func TestTimedOutNotes_AnEarlyAnswerIsNotNoAnswer(t *testing.T) {
 	report := timedOutMethod(3, 3)
 
-	if got := timedOutNotes(report); len(got) != 0 {
+	if got := English.timedOutNotes(report); len(got) != 0 {
 		t.Errorf("timedOutNotes = %q, want none: every timeout was the target's own answer", got)
 	}
 	if text := strings.Join(reportNotes(report, "4MB"), "\n"); strings.Contains(text, "got no answer") {
@@ -53,7 +53,7 @@ func TestTimedOutNotes_AnEarlyAnswerIsNotNoAnswer(t *testing.T) {
 
 // Ground: contract — 3 early answers and 2 calls we gave up on: the note counts the 2.
 func TestTimedOutNotes_OnlyTheCallsWeStoppedWaitingForAreCounted(t *testing.T) {
-	got := timedOutNotes(timedOutMethod(5, 3))
+	got := English.timedOutNotes(timedOutMethod(5, 3))
 
 	want := []string{echoMethod + ": at 100 rps, 2 of 100 calls (2.0%) got no answer within 1.0s."}
 	if len(got) != 1 || got[0] != want[0] {
@@ -63,7 +63,7 @@ func TestTimedOutNotes_OnlyTheCallsWeStoppedWaitingForAreCounted(t *testing.T) {
 
 // Ground: boundary — guard. With no early answer the note is what it was, byte for byte.
 func TestTimedOutNotes_WithNoEarlyAnswerTheNoteIsUnchanged(t *testing.T) {
-	got := timedOutNotes(timedOutMethod(5, 0))
+	got := English.timedOutNotes(timedOutMethod(5, 0))
 
 	want := []string{echoMethod + ": at 100 rps, 5 of 100 calls (5.0%) got no answer within 1.0s."}
 	if len(got) != 1 || got[0] != want[0] {
@@ -77,7 +77,7 @@ func TestTimedOutNotes_UnsentTimeoutsAreStillSaidWhenEveryTimeoutWasEarly(t *tes
 	report := timedOutMethod(3, 3)
 	report.Methods[0].UnsentTimedOut = 2
 
-	got := timedOutNotes(report)
+	got := English.timedOutNotes(report)
 
 	want := echoMethod + ": 2 calls timed out before going out: they waited on the connection or the\n" +
 		"generator, not the target."
@@ -94,14 +94,14 @@ func TestTimedOutNotes_ALateEarlyAnswerIsNotAmongTheStopped(t *testing.T) {
 	report := timedOutMethod(2, 1)
 	report.Methods[0].TimedOutAfterWait = 1
 
-	got := timedOutNotes(report)
+	got := English.timedOutNotes(report)
 	want := echoMethod + ": at 100 rps, 1 of 100 calls (1.0%) got no answer within 1.0s."
 	if len(got) != 1 || got[0] != want {
 		t.Errorf("timedOutNotes:\n got %q\nwant %q (no late line: the stopped call went out on time)", got, want)
 	}
 
 	report.Methods[0].TimedOutAfterWaitStopped = 1
-	got = timedOutNotes(report)
+	got = English.timedOutNotes(report)
 	if len(got) != 1 || !strings.HasSuffix(got[0], "\n1 of them went out with less than half the timeout left: the target had\nthe smaller part of it.") {
 		t.Errorf("timedOutNotes = %q, want the late line of the one stopped call sent late", got)
 	}
@@ -127,7 +127,7 @@ func TestTimedOutNotes_TheLateSentCountIsNotMoreThanTheCallsCounted(t *testing.T
 		report.Methods[0].TimedOutAfterWait = tc.afterWait
 		report.Methods[0].TimedOutAfterWaitStopped = tc.lateStopped
 
-		got := timedOutNotes(report)
+		got := English.timedOutNotes(report)
 		if len(got) != 1 || !strings.HasSuffix(got[0], "\n"+tc.wantLateLine) {
 			t.Errorf("%s: timedOutNotes = %q, want it to end with %q", tc.name, got, tc.wantLateLine)
 		}
