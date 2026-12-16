@@ -26,7 +26,7 @@ import (
 )
 
 // scenarioBlockNote is the one line under every scenario block.
-const scenarioBlockNote = "  step latency is measured from the end of the previous step; " +
+const scenarioBlockNote = "  step latency is measured from the end of the previous step; " + // lang:key
 	"the rows above count calls, the iteration counts runs"
 
 // categoryOrder is the contract order of the categories: success first, then
@@ -47,15 +47,16 @@ func printScenarioBlocks(w io.Writer, run RunReport) {
 }
 
 func printScenarioBlock(w io.Writer, run RunReport, s *engine.ScenarioReport) {
-	fmt.Fprintf(w, "\nscenario %s\n", s.Name)
+	language := reportLang(w)
+	reportf(w, "\nscenario %s\n", s.Name)
 
 	noun := "iterations"
 	if s.Iterations == 1 {
 		noun = "iteration"
 	}
-	line := fmt.Sprintf("  %d %s", s.Iterations, noun)
+	line := fmt.Sprintf("  %d %s", s.Iterations, language.text(noun))
 	if rate := scenarioRate(run, s); rate != "" {
-		line += ", started at " + rate + "/s"
+		line += language.format(", started at %s/s", rate)
 	}
 	if s.Iterations > 0 {
 		var parts []string
@@ -70,19 +71,21 @@ func printScenarioBlock(w io.Writer, run RunReport, s *engine.ScenarioReport) {
 
 	p99 := formatQuantile(s.P99)
 	if !s.P99.Defined {
-		p99 = fmt.Sprintf("too few observations (%d of %d)", s.Latencies, metrics.MinCount(0.99))
+		p99 = language.format("too few observations (%d of %d)", s.Latencies, metrics.MinCount(0.99))
 	}
-	fmt.Fprintf(w, "  iteration latency (tick to end of the last step): p50 %s, p99 %s\n", formatQuantile(s.P50), p99)
+	reportf(w, "  iteration latency (tick to end of the last step): p50 %s, p99 %s\n", formatQuantile(s.P50), p99)
 
 	const row = "  %-4s %-44s %8s %11s %12s %8s %11s\n"
-	fmt.Fprintf(w, row, "step", "method", "reached", "failed here", "aborted here", "not sent", "not reached")
+	fmt.Fprintf(w, "  %s %s %s %s %s %s %s\n", padRight(language.text("step"), 4), padRight(language.text("method"), 44),
+		padLeft(language.text("reached"), 8), padLeft(language.text("failed here"), 11), padLeft(language.text("aborted here"), 12),
+		padLeft(language.text("not sent"), 8), padLeft(language.text("not reached"), 11))
 	for k, st := range s.Steps {
 		fmt.Fprintf(w, row, strconv.Itoa(k+1), displayMethod(st.Method), strconv.Itoa(st.Reached),
 			strconv.Itoa(st.FailedHere), strconv.Itoa(st.AbortedHere), strconv.Itoa(st.NotSentHere),
 			strconv.Itoa(st.NotReached))
 	}
 
-	fmt.Fprintln(w, scenarioBlockNote)
+	fmt.Fprintln(w, language.text(scenarioBlockNote))
 }
 
 // scenarioRate is the rate the iterations were started at: the plan of the

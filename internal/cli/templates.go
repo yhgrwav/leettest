@@ -71,7 +71,7 @@ func CheckTemplatesFit(calls []engine.Call) error {
 			// A narrow field in a step is named: the call's method is not the one to edit.
 			field := "a field"
 			if at := call.Template.MaxAt; at != "" {
-				field = "a field of " + at
+				field = "a field of " + at // lang:en: an error
 			}
 
 			errs = append(errs, fmt.Errorf("%w: %s: the plan hands out %d requests and {{seq}} goes into %s that holds %d; "+
@@ -86,13 +86,13 @@ func CheckTemplatesFit(calls []engine.Call) error {
 // templatesLine is the line under a templated method in the text report. It
 // says what the last seq counts: the requests handed to workers, which the
 // report's own counts leave out in the ramp and the warm-up.
-func templatesLine(t *engine.TemplatesReport) string {
+func (l ReportLanguage) templatesLine(t *engine.TemplatesReport) string {
 	if len(t.Placeholders) == 0 {
 		// Only {{extract.<name>}} stand in the data: no placeholder of the engine's.
-		return fmt.Sprintf("  data: templated (last seq %d, ramp and warm-up counted)", t.LastSeq)
+		return l.format("  data: templated (last seq %d, ramp and warm-up counted)", t.LastSeq)
 	}
 
-	return fmt.Sprintf("  data: templated, %s (last seq %d, ramp and warm-up counted)", strings.Join(t.Placeholders, " "), t.LastSeq)
+	return l.format("  data: templated, %s (last seq %d, ramp and warm-up counted)", strings.Join(t.Placeholders, " "), t.LastSeq)
 }
 
 func seqOverflowJSON(o *engine.SeqOverflow) *jsonSeqOverflow {
@@ -104,18 +104,18 @@ func seqOverflowJSON(o *engine.SeqOverflow) *jsonSeqOverflow {
 }
 
 // seqOverflowNote tells why a run ended early when the guard did it.
-func seqOverflowNote(report engine.Report) []string {
+func (l ReportLanguage) seqOverflowNote(report engine.Report) []string {
 	o := report.SeqOverflow
 	if o == nil {
 		return nil
 	}
 
-	field := "its field"
+	field := l.text("its field")
 	if o.LimitAt != "" {
-		field = "the field of " + displayMethod(o.LimitAt)
+		field = l.format("the field of %s", displayMethod(o.LimitAt))
 	}
 
-	return []string{noteLine("stopped: the next request of %s would carry a {{seq}} above %d, the largest %s\n"+
+	return []string{l.noteLine("stopped: the next request of %s would carry a {{seq}} above %d, the largest %s\n"+
 		"holds, so it was not built (a wrapped number would send a body that is not the one in\n"+
 		"the config). Put {{seq}} into a 64-bit number or a string, or run a shorter plan.",
 		displayMethod(o.Method), o.Limit, field)}
@@ -382,7 +382,7 @@ func (c *templateCompiler) number(kfd protoreflect.FieldDescriptor, v any, path 
 
 	if name := firstExtract(parts); name != "" {
 		if len(parts) != 1 {
-			c.fail(path, "a %s field takes only a whole {{extract.%s}}, not %q", kfd.Kind(), name, text)
+			c.fail(path, "a %s field takes only a whole {{extract.%s}}, not %q", kfd.Kind(), name, text) // lang:en: an error
 
 			return v
 		}
@@ -401,7 +401,7 @@ func (c *templateCompiler) number(kfd protoreflect.FieldDescriptor, v any, path 
 	}
 
 	if len(parts) != 1 || parts[0].Placeholder != config.PlaceholderSeq {
-		c.fail(path, "a %s field takes only a whole {{seq}}, not %q", kfd.Kind(), text)
+		c.fail(path, "a %s field takes only a whole {{seq}}, not %q", kfd.Kind(), text) // lang:en: an error
 
 		return v
 	}
@@ -417,7 +417,7 @@ func (c *templateCompiler) number(kfd protoreflect.FieldDescriptor, v any, path 
 // opaque is a value in a place that takes no placeholder: an error if it holds one.
 func (c *templateCompiler) opaque(path string, v any) any {
 	if containsPlaceholder(v) {
-		c.fail(path, "a field of this type takes no placeholder")
+		c.fail(path, "a field of this type takes no placeholder") // lang:en: an error
 	}
 
 	return v

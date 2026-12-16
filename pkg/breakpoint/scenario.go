@@ -15,9 +15,7 @@
 package breakpoint
 
 import (
-	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/yhgrwav/leettest/pkg/engine"
@@ -36,17 +34,17 @@ func scenarioRun(r engine.Report) bool {
 
 // rate is rps as the texts of a search print it: a scenario's step is
 // iterations per second.
-func rate(rps int, scenario bool) string {
+func rate(rps int, scenario bool) Phrase {
 	if scenario {
-		return fmt.Sprintf("%d iterations/s", rps)
+		return phrase("%d iterations/s", rps)
 	}
 
-	return fmt.Sprintf("%d rps", rps)
+	return phrase("%d rps", rps)
 }
 
 // rate is rate for the unit of this search: known from the runs seen, or, before
 // the first, from the plan's steps.
-func (s *search) rate(rps int) string {
+func (s *search) rate(rps int) Phrase {
 	return rate(rps, s.scenario || len(s.plan.StepTimeouts) > 0)
 }
 
@@ -76,8 +74,8 @@ func stepsOf(r engine.Report, rows []*engine.MethodReport) int {
 }
 
 // rowName names a row as the reasons print it: its step of n and its key.
-func rowName(m *engine.MethodReport, n int) string {
-	return fmt.Sprintf("step %d of %d, %s", m.Step, n, m.Method)
+func rowName(m *engine.MethodReport, n int) Phrase {
+	return phrase("step %d of %d, %s", m.Step, n, m.Method)
 }
 
 // rowFailures counts a row's calls as failures() counts a run's: over the calls
@@ -92,7 +90,7 @@ func rowFailures(m *engine.MethodReport) (bad, client, total int) {
 // deliver its schedule: the head's Sent short of the scheduled iterations by
 // over 0.1% (at least one), or a later step that lost over 0.1% of the calls
 // that reached it (at least one) to something other than the connection.
-func undersentRows(rps int, r engine.Report) (cause Cause, why string) {
+func undersentRows(rps int, r engine.Report) (cause Cause, why Phrase) {
 	rows := rowsOf(r)
 	n := stepsOf(r, rows)
 
@@ -103,7 +101,7 @@ func undersentRows(rps int, r engine.Report) (cause Cause, why string) {
 		}
 	}
 	if headSent < r.Scheduled-max(1, r.Scheduled/1000) {
-		return CauseGenerator, fmt.Sprintf("the generator sent %d of %d scheduled iterations at %s; the target above that is untested",
+		return CauseGenerator, phrase("the generator sent %d of %d scheduled iterations at %s; the target above that is untested",
 			headSent, r.Scheduled, rate(rps, true))
 	}
 
@@ -114,26 +112,26 @@ func undersentRows(rps int, r engine.Report) (cause Cause, why string) {
 		}
 
 		// The reason as threshold's runSideOf names it.
-		reason, by := CauseGenerator, "the generator"
+		reason, by := CauseGenerator, phrase("the generator")
 		if m.NotSentGenerator == 0 && m.NotSentStream > 0 {
-			reason, by = CauseStreamWait, "a stream"
+			reason, by = CauseStreamWait, phrase("a stream")
 		}
 
-		return reason, fmt.Sprintf("%s: %d of %d calls were not sent for %s at %s; the target above that is untested",
+		return reason, phrase("%s: %d of %d calls were not sent for %s at %s; the target above that is untested",
 			rowName(m, n), lost, reached, by, rate(rps, true))
 	}
 
-	return NoCause, ""
+	return NoCause, Phrase{}
 }
 
 // rowCall is one row's verdicts of a step: the text of each criterion that
 // fired, empty when it did not.
 type rowCall struct {
 	row       *engine.MethodReport
-	name      string
-	errs      string
-	undecided string
-	knee      string
+	name      Phrase
+	errs      Phrase
+	undecided Phrase
+	knee      Phrase
 }
 
 // brokenRows judges the rows of a scenario's run the held step of which was
@@ -143,7 +141,7 @@ type rowCall struct {
 // A broken step is named by its first broken row, in the order of the steps,
 // whatever the tier, and says every broken row. A row nobody reached gives no
 // verdict.
-func (s *search) brokenRows(r engine.Report, kind Kind) (broken bool, cause Cause, why string, row *Row) {
+func (s *search) brokenRows(r engine.Report, kind Kind) (broken bool, cause Cause, why Phrase, row *Row) {
 	limit := s.plan.EffectiveErrorsLimit()
 	rows := rowsOf(r)
 	n := stepsOf(r, rows)
@@ -158,61 +156,61 @@ func (s *search) brokenRows(r engine.Report, kind Kind) (broken bool, cause Caus
 		c := rowCall{row: m, name: rowName(m, n)}
 		switch verdict := share.Decide(bad, client, total, limit); {
 		case verdict == share.Breaks:
-			c.errs = fmt.Sprintf("%s over errors_limit %s", failedCounts(bad, client, m.NotSentConnection, total, limit, verdict), limit.Text)
+			c.errs = phrase("%s over errors_limit %s", failedCounts(bad, client, m.NotSentConnection, total, limit, verdict), limit.Text)
 		case verdict == share.Undecided && kind != Probe:
-			c.undecided = fmt.Sprintf("%s over errors_limit %s only with the client's; the target's own are within it, the target above that is untested",
+			c.undecided = phrase("%s over errors_limit %s only with the client's; the target's own are within it, the target above that is untested",
 				failedCounts(bad, client, m.NotSentConnection, total, limit, verdict), limit.Text)
 		}
 
 		// The printed p99 is the bucket's top; the knee is crossed only by what
 		// is certainly over, the bucket's bottom.
 		if base := s.rowBase[m.Step]; base > 0 && m.P99.Defined && m.P99.Floor() > KneeRatio*base {
-			c.knee = fmt.Sprintf("p99 %v = %.1fx baseline %v", short(m.P99.Value), float64(m.P99.Value)/float64(base), short(base))
+			c.knee = phrase("p99 %v = %.1fx baseline %v", short(m.P99.Value), float64(m.P99.Value)/float64(base), short(base))
 		}
 
 		calls = append(calls, c)
 	}
 
 	var anyErrs, anyKnee bool
-	var undecided []string
+	undecided := Phrases{Sep: "; "}
 	for _, c := range calls {
-		anyErrs = anyErrs || c.errs != ""
-		anyKnee = anyKnee || c.knee != ""
+		anyErrs = anyErrs || c.errs.Format != ""
+		anyKnee = anyKnee || c.knee.Format != ""
 
-		if c.undecided != "" {
-			undecided = append(undecided, c.name+": "+c.undecided)
+		if c.undecided.Format != "" {
+			undecided.Items = append(undecided.Items, phrase("%s: %s", c.name, c.undecided))
 		}
 	}
 
 	switch {
 	case anyErrs:
 		cause = CauseErrors
-	case len(undecided) > 0:
-		return false, CauseClientErrors, strings.Join(undecided, "; "), nil
+	case len(undecided.Items) > 0:
+		return false, CauseClientErrors, phrase("%s", undecided), nil
 	case anyKnee:
 		cause = CauseP99VsBase
 	default:
-		return false, NoCause, "", nil
+		return false, NoCause, Phrase{}, nil
 	}
 
-	var texts []string
+	texts := Phrases{Sep: "; "}
 	for _, c := range calls {
-		var parts []string
-		for _, part := range []string{c.errs, c.knee} {
-			if part != "" {
-				parts = append(parts, part)
+		parts := Phrases{Sep: ", "}
+		for _, part := range []Phrase{c.errs, c.knee} {
+			if part.Format != "" {
+				parts.Items = append(parts.Items, part)
 			}
 		}
-		if len(parts) == 0 {
+		if len(parts.Items) == 0 {
 			continue
 		}
 		if row == nil {
 			row = &Row{Step: c.row.Step, Method: c.row.Method}
 		}
-		texts = append(texts, c.name+": "+strings.Join(parts, ", "))
+		texts.Items = append(texts.Items, phrase("%s: %s", c.name, parts))
 	}
 
-	return true, cause, "first to break: " + strings.Join(texts, "; "), row
+	return true, cause, phrase("first to break: %s", texts), row
 }
 
 // holdRows lowers each row's baseline by a held step: only a defined p99 does,

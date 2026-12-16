@@ -52,12 +52,13 @@ func printWindowsBlock(w io.Writer, run RunReport, m *engine.MethodReport) {
 		return
 	}
 
-	span := "rows of " + windowRowSize(rows[0].width)
+	l := reportLang(w)
+	span := l.format("rows of %s", windowRowSize(rows[0].width))
 	if hadWarmup(run) {
-		span += ", since the end of warm-up"
+		span += l.text(", since the end of warm-up")
 	}
 
-	fmt.Fprintf(w, "\nover time, %s (%s):\n", displayMethod(m.Method), span)
+	reportf(w, "\nover time, %s (%s):\n", displayMethod(m.Method), span)
 	for _, row := range rows {
 		printWindowRow(w, row)
 	}
@@ -110,7 +111,7 @@ func windowRows(windows []engine.Window) []windowRow {
 func printWindowRow(w io.Writer, row windowRow) {
 	label := windowLabel(row.start, row.width)
 	if row.sent == 0 {
-		fmt.Fprintf(w, "%s no calls\n", label)
+		reportf(w, "%s no calls\n", label)
 
 		return
 	}

@@ -383,14 +383,14 @@ func TestGeneratorLate_AStreamOrAConnectionLeavesTheVerdictAsItWas(t *testing.T)
 func TestGeneratorLate_TheShortVerdictIsInvalid(t *testing.T) {
 	run := lateRun()
 
-	if got, want := shortStreamVerdict(run.Report), "invalid run: the generator fell behind"; got != want {
+	if got, want := English.shortStreamVerdict(run.Report), "invalid run: the generator fell behind"; got != want {
 		t.Errorf("short verdict %q, want %q", got, want)
 	}
 
 	stream := lateRun()
 	stream.GeneratorCauseCalls, stream.GeneratorTailCalls = 0, 0
 	stream.StreamCauseCalls, stream.StreamTailCalls = 30, 30
-	if got := shortStreamVerdict(stream.Report); strings.HasPrefix(got, "invalid") {
+	if got := English.shortStreamVerdict(stream.Report); strings.HasPrefix(got, "invalid") {
 		t.Errorf("short verdict of a stream %q", got)
 	}
 }

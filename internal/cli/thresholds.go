@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	shr "github.com/yhgrwav/leettest/pkg/share"
@@ -108,52 +107,52 @@ func thresholdsUndecided(results []threshold.Result) bool {
 
 // reasonWords say in words why a limit is not decided.
 var reasonWords = map[threshold.Reason]string{
-	threshold.ReasonIncomplete:      "the run was stopped",
-	threshold.ReasonInvalid:         "the run is invalid",
-	threshold.ReasonFewObservations: "too few observations",
-	threshold.ReasonRunLimit:        "the search hit the run's own limit",
-	threshold.ReasonGenerator:       "the generator was late",
-	threshold.ReasonStream:          "calls waited for a free stream",
-	threshold.ReasonClientErrors:    "the client's own failures decide it",
-	threshold.ReasonNothingSent:     "nothing was sent",
-	threshold.ReasonCensored:        "timeouts in the tail",
+	threshold.ReasonIncomplete:      "the run was stopped",                 // lang:key
+	threshold.ReasonInvalid:         "the run is invalid",                  // lang:key
+	threshold.ReasonFewObservations: "too few observations",                // lang:key
+	threshold.ReasonRunLimit:        "the search hit the run's own limit",  // lang:key
+	threshold.ReasonGenerator:       "the generator was late",              // lang:key
+	threshold.ReasonStream:          "calls waited for a free stream",      // lang:key
+	threshold.ReasonClientErrors:    "the client's own failures decide it", // lang:key
+	threshold.ReasonNothingSent:     "nothing was sent",                    // lang:key
+	threshold.ReasonCensored:        "timeouts in the tail",                // lang:key
 }
 
 // thresholdsBlock is the text report's last block: the worst verdict, then a
 // row per limit. run is the report the limits were checked against, nil for a
 // search. Empty when there are no limits.
-func thresholdsBlock(results []threshold.Result, run *RunReport) string {
+func thresholdsBlock(language ReportLanguage, results []threshold.Result, run *RunReport) string {
 	if len(results) == 0 {
 		return ""
 	}
 
 	var b strings.Builder
 
-	b.WriteString("Thresholds: ")
-	b.WriteString(thresholdsHeader(results))
+	b.WriteString(language.text("Thresholds: "))
+	b.WriteString(thresholdsHeader(language, results))
 	b.WriteString("\n")
 
-	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+	var rows strings.Builder
 	for i := range results {
-		fmt.Fprintf(tw, "  %s\n", strings.Join(thresholdCells(&results[i], run), "\t"))
+		fmt.Fprintf(&rows, "  %s\n", strings.Join(thresholdCells(language, &results[i], run), "\t"))
 	}
-	_ = tw.Flush()
+	b.WriteString(alignColumns(rows.String()))
 
 	return strings.TrimRight(b.String(), "\n")
 }
 
 // thresholdsHeader is the worst row's verdict; the count is of the rows with
 // that verdict.
-func thresholdsHeader(results []threshold.Result) string {
+func thresholdsHeader(language ReportLanguage, results []threshold.Result) string {
 	switch threshold.Overall(results) {
 	case threshold.VerdictFail:
-		return fmt.Sprintf("FAILED, %d of %d limits missed", countVerdict(results, threshold.VerdictFail), len(results))
+		return language.format("FAILED, %d of %d limits missed", countVerdict(results, threshold.VerdictFail), len(results))
 	case threshold.VerdictUnknown:
-		return fmt.Sprintf("not decided, %d of %d limits could not be checked", countVerdict(results, threshold.VerdictUnknown), len(results))
+		return language.format("not decided, %d of %d limits could not be checked", countVerdict(results, threshold.VerdictUnknown), len(results))
 	case threshold.VerdictPass:
 	}
 
-	return "passed"
+	return language.text("passed")
 }
 
 func countVerdict(results []threshold.Result, v threshold.Verdict) int {
@@ -170,7 +169,7 @@ func countVerdict(results []threshold.Result, v threshold.Verdict) int {
 
 // thresholdCells are a row's columns: what is checked, the limit, the
 // verdict, and what was measured with the reason of an unknown.
-func thresholdCells(r *threshold.Result, run *RunReport) []string {
+func thresholdCells(language ReportLanguage, r *threshold.Result, run *RunReport) []string {
 	var cells []string
 
 	if r.Method != "" {
@@ -183,20 +182,20 @@ func thresholdCells(r *threshold.Result, run *RunReport) []string {
 	switch r.Key {
 	case threshold.HeldRPS:
 		cells = append(cells, fmt.Sprintf(">= %d", r.LimitRPS))
-		detail = fmt.Sprintf("held %d", r.HeldRPS)
+		detail = language.format("held %d", r.HeldRPS)
 	case threshold.Errors:
 		cells = append(cells, "<= "+r.LimitPercent)
-		detail = shareText(r, run)
+		detail = shareText(language, r, run)
 	case threshold.P50, threshold.P90, threshold.P95, threshold.P99, threshold.P999:
 		cells = append(cells, "<= "+exactLatency(r.Limit))
 		detail = latencyText(r)
 	}
 
 	if r.Reason != "" {
-		detail += " - " + reasonWords[r.Reason]
+		detail += " - " + language.text(reasonWords[r.Reason])
 	}
 
-	return append(cells, string(r.Verdict), detail)
+	return append(cells, language.text(string(r.Verdict)), detail)
 }
 
 // exactLatency prints whole microseconds with no rounding: 199950us is
@@ -292,7 +291,7 @@ func latencyText(r *threshold.Result) string {
 }
 
 // shareText is the share of failed calls with the parts it is made of.
-func shareText(r *threshold.Result, run *RunReport) string {
+func shareText(language ReportLanguage, r *threshold.Result, run *RunReport) string {
 	if r.Total == 0 {
 		return "-"
 	}
@@ -314,18 +313,18 @@ func shareText(r *threshold.Result, run *RunReport) string {
 	if noConn > 0 || r.BadClient > 0 {
 		var p []string
 		if failed := r.Bad - noConn; failed > 0 {
-			p = append(p, fmt.Sprintf("%d failed", failed))
+			p = append(p, language.format("%d failed", failed))
 		}
 		if noConn > 0 {
-			p = append(p, fmt.Sprintf("%d no connection", noConn))
+			p = append(p, language.format("%d no connection", noConn))
 		}
 		if r.BadClient > 0 {
-			p = append(p, fmt.Sprintf("%d client side", r.BadClient))
+			p = append(p, language.format("%d client side", r.BadClient))
 		}
 		parts = ": " + strings.Join(p, ", ")
 	}
 
-	return fmt.Sprintf("%s (%d of %d%s)", text, r.Bad, r.Total, parts)
+	return language.format("%s (%d of %d%s)", text, r.Bad, r.Total, parts)
 }
 
 // shareWithoutLying prints the share beside the limit it was judged by

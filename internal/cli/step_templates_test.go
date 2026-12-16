@@ -356,7 +356,7 @@ func TestReport_SeqOverflowNamesTheStepWithTheNarrowestField(t *testing.T) {
 	if report.SeqOverflow == nil {
 		t.Fatalf("the guard did not end the run: %+v", report)
 	}
-	note := strings.Join(seqOverflowNote(report), "\n")
+	note := strings.Join(English.seqOverflowNote(report), "\n")
 	for _, want := range []string{"PayOrder", "steps[0]", "{{seq}}"} {
 		if !strings.Contains(note, want) {
 			t.Errorf("the note lacks %q:\n%s", want, note)
