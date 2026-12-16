@@ -22,7 +22,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/yhgrwav/leettest/pkg/breakpoint"
@@ -220,10 +219,10 @@ func headline(res breakpoint.Result, scenario bool, language ReportLanguage) (he
 		return language.format("held every step up to %s: the limit is above it", at(res.Held)), ""
 	case breakpoint.RunLimit:
 		if res.Held == 0 {
-			return language.format("the run gave out at the first step (%s); nothing was learned about the target", at(res.Broke)), last.Why
+			return language.format("the run gave out at the first step (%s); nothing was learned about the target", at(res.Broke)), language.why(&last)
 		}
 
-		return language.format("the run gave out at %s, not the target: %s; the target held %s", at(res.Broke), last.Why, at(res.Held)), ""
+		return language.format("the run gave out at %s, not the target: %s; the target held %s", at(res.Broke), language.why(&last), at(res.Held)), ""
 	case breakpoint.Stopped:
 		switch {
 		case len(res.Steps) <= 1:
@@ -239,7 +238,7 @@ func headline(res breakpoint.Result, scenario bool, language ReportLanguage) (he
 			reason = language.text("clock step")
 		}
 
-		return language.format("invalid search: %s at %s; no breaking point is reported", reason, at(last.RPS)), last.Why
+		return language.format("invalid search: %s at %s; no breaking point is reported", reason, at(last.RPS)), language.why(&last)
 	}
 
 	return language.text("no outcome"), ""
@@ -249,7 +248,7 @@ func headline(res breakpoint.Result, scenario bool, language ReportLanguage) (he
 func brokeLine(res breakpoint.Result, scenario bool, language ReportLanguage) string {
 	for i := len(res.Steps) - 1; i >= 0; i-- {
 		if s := &res.Steps[i]; s.Broken && s.RPS == res.Broke {
-			line := fmt.Sprintf("%s: %s", language.rateText(s.RPS, scenario), s.Why)
+			line := fmt.Sprintf("%s: %s", language.rateText(s.RPS, scenario), language.why(s))
 			if res.Cause == breakpoint.CauseNoRecovery {
 				line += language.format("; the target did not recover within %d probes", breakpoint.MaxProbes)
 			}
@@ -274,11 +273,11 @@ func verdict(res *breakpoint.Result, i int, language ReportLanguage) string {
 func stepVerdict(s *breakpoint.Step, language ReportLanguage) string {
 	switch {
 	case s.Broken:
-		return language.text("broke: ") + s.Why
+		return language.text("broke: ") + language.why(s)
 	case s.Cause == breakpoint.CauseClockStep || s.Cause == breakpoint.CauseRequestErrors:
-		return language.text("invalid: ") + s.Why
+		return language.text("invalid: ") + language.why(s)
 	case s.Why != "":
-		return language.text("run limit: ") + s.Why
+		return language.text("run limit: ") + language.why(s)
 	case s.RecoveryUndecided:
 		return language.text("recovery undetermined: no comparable p99")
 	case s.Kind == breakpoint.Probe && s.Recovered:
@@ -300,15 +299,12 @@ func runsTableOf(plan breakpoint.Plan, steps []breakpoint.Step, verdicts []strin
 	}
 
 	var b strings.Builder
-	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, indent+strings.Join([]string{language.text("kind"), language.text("planned"), language.text("sent"), language.text("failed"), language.text(heading), language.text("verdict")}, "\t"))
+	fmt.Fprintln(&b, indent+strings.Join([]string{language.text("kind"), language.text("planned"), language.text("sent"), language.text("failed"), language.text(heading), language.text("verdict")}, "\t"))
 	for i := range steps {
 		s := &steps[i]
-		fmt.Fprintf(tw, "%s%v\t%d\t%d\t%d\t%s\t%s\n", indent, language.text(s.Kind.String()), s.RPS, sentRPS(plan, s), s.Report.Failed, runP99(s.Report, scenario), verdicts[i])
+		fmt.Fprintf(&b, "%s%v\t%d\t%d\t%d\t%s\t%s\n", indent, language.text(s.Kind.String()), s.RPS, sentRPS(plan, s), s.Report.Failed, runP99(s.Report, scenario), verdicts[i])
 	}
-	_ = tw.Flush()
-
-	return b.String()
+	return alignColumns(b.String())
 }
 
 // runP99 is the p99 a row of the runs table shows: the first method's of a
@@ -519,6 +515,11 @@ func searchNotes(res breakpoint.Result, closes *CloseStats) []string {
 
 func (l ReportLanguage) searchNotes(res breakpoint.Result, closes *CloseStats) []string {
 	notes := append([]string{}, res.Notes...)
+	if len(res.NotePhrases) == len(res.Notes) {
+		for i := range res.NotePhrases {
+			notes[i] = l.phrase(res.NotePhrases[i])
+		}
+	}
 
 	if (res.Outcome == breakpoint.BrokeBetween || res.Outcome == breakpoint.BrokeAtFirst) && len(res.Steps) > 0 {
 		if c := res.Steps[len(res.Steps)-1].Report.Connections; c != nil && c.Open == 1 {

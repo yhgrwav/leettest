@@ -386,7 +386,7 @@ func (m *model) settingsView(width int) string {
 	}{
 		{label: m.text.ModeRow(), options: m.modeOptions()},
 		{label: m.text.PaletteRow(), options: m.paletteOptions()},
-		{label: "Report language ", options: m.reportLanguageOptions()},
+		{label: m.text.ReportLanguageRow(), options: m.reportLanguageOptions()},
 	}
 
 	var b strings.Builder

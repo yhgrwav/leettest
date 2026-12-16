@@ -104,8 +104,11 @@ func (Text) HelpSettings() string { return "open the settings: mode, palette" }
 func (Text) Settings() string     { return "settings" }
 func (Text) ModeRow() string      { return "Mode" }
 func (Text) PaletteRow() string   { return "Palette" }
-func (Text) ModeDark() string     { return "dark" }
-func (Text) ModeLight() string    { return "light" }
+
+// ReportLanguageRow fits the 12 columns of a settings label, as the others do.
+func (Text) ReportLanguageRow() string { return "Report lang" }
+func (Text) ModeDark() string          { return "dark" }
+func (Text) ModeLight() string         { return "light" }
 
 func (Text) SettingsHint() string {
 	return "up/down row   <- -> value   esc back to the tabs   saved immediately"

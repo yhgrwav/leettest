@@ -20,6 +20,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/yhgrwav/leettest/pkg/breakpoint"
 )
 
 // ReportLanguage is the language of the human-readable final report.
@@ -199,4 +201,52 @@ var reportTranslations = map[string]translations{
 	"%d no connection":                    {"без соединения: %d", "%d ohne Verbindung", "%d 次无连接"},
 	"%d client side":                      {"на стороне клиента: %d", "%d auf Clientseite", "客户端 %d 次"},
 	"%s (%d of %d%s)":                     {"%s (%d из %d%s)", "%s (%d von %d%s)", "%s（%d/%d%s）"},
+}
+
+// phrase words a phrase of the search in the language: its format, and the
+// parts among its values; any other value stays as it is.
+func (l ReportLanguage) phrase(p breakpoint.Phrase) string {
+	args := make([]any, len(p.Args))
+	for i, arg := range p.Args {
+		switch v := arg.(type) {
+		case breakpoint.Phrase:
+			args[i] = l.phrase(v)
+		case breakpoint.Phrases:
+			parts := make([]string, len(v.Items))
+			for j := range v.Items {
+				parts[j] = l.phrase(v.Items[j])
+			}
+			args[i] = strings.Join(parts, l.separator(v.Sep))
+		default:
+			args[i] = arg
+		}
+	}
+
+	return l.format(p.Format, args...)
+}
+
+// separator is a list's separator in the language: Chinese has its own comma
+// and semicolon.
+func (l ReportLanguage) separator(sep string) string {
+	if l != SimplifiedChinese {
+		return sep
+	}
+	switch sep {
+	case ", ":
+		return "，"
+	case "; ":
+		return "；"
+	}
+
+	return sep
+}
+
+// why is a step's reason in the language; a step built with the English alone
+// keeps it.
+func (l ReportLanguage) why(s *breakpoint.Step) string {
+	if s.WhyPhrase.Format == "" {
+		return s.Why
+	}
+
+	return l.phrase(s.WhyPhrase)
 }

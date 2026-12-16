@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	shr "github.com/yhgrwav/leettest/pkg/share"
@@ -133,11 +132,11 @@ func thresholdsBlock(language ReportLanguage, results []threshold.Result, run *R
 	b.WriteString(thresholdsHeader(language, results))
 	b.WriteString("\n")
 
-	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+	var rows strings.Builder
 	for i := range results {
-		fmt.Fprintf(tw, "  %s\n", strings.Join(thresholdCells(language, &results[i], run), "\t"))
+		fmt.Fprintf(&rows, "  %s\n", strings.Join(thresholdCells(language, &results[i], run), "\t"))
 	}
-	_ = tw.Flush()
+	b.WriteString(alignColumns(rows.String()))
 
 	return strings.TrimRight(b.String(), "\n")
 }

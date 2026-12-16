@@ -208,8 +208,9 @@ func formatBitRate(bits float64) string {
 }
 
 func printMethodTable(w io.Writer, run RunReport) {
-	reportf(w, "%-44s %8s %8s %9s %9s %9s %9s %9s\n",
-		reportLang(w).text("method"), reportLang(w).text("sent"), reportLang(w).text("failed"), reportLang(w).text("sent/s"), "p50", "p90", "p95", "p99")
+	l := reportLang(w)
+	fmt.Fprintf(w, "%s %s %s %s %9s %9s %9s %9s\n",
+		padRight(l.text("method"), 44), padLeft(l.text("sent"), 8), padLeft(l.text("failed"), 8), padLeft(l.text("sent/s"), 9), "p50", "p90", "p95", "p99")
 
 	compression := ""
 	if run.Settings != nil {
@@ -294,7 +295,7 @@ func (l ReportLanguage) warmupLine(w *engine.WarmupReport) string {
 func printAnswerRows(w io.Writer, m *engine.MethodReport) {
 	for _, sub := range answerRows(m) {
 		r := sub.r
-		reportf(w, "%-44s %8s %8d %9s %9s %9s %9s %9s\n", "  "+reportLang(w).text(sub.label), "", r.Count, "",
+		fmt.Fprintf(w, "%s %8s %8d %9s %9s %9s %9s %9s\n", padRight("  "+reportLang(w).text(sub.label), 44), "", r.Count, "",
 			formatQuantile(r.P50), formatQuantile(r.P90), formatQuantile(r.P95), formatQuantile(r.P99))
 	}
 }

@@ -29,9 +29,9 @@ func TestPlainReportLanguage(t *testing.T) {
 	config := writeConfig(t, "127.0.0.1:50051", "test.Service/Call", "")
 	for lang, heading := range map[string]string{
 		"en":    "run finished:",
-		"ru":    "тест завершён:",
-		"de":    "Test beendet:",
-		"zh-CN": "测试结束：",
+		"ru":    "прогон завершён:",
+		"de":    "Lauf beendet:",
+		"zh-CN": "运行结束：",
 	} {
 		t.Run(lang, func(t *testing.T) {
 			var out, diagnostics bytes.Buffer
@@ -73,8 +73,8 @@ func TestPlainBreakpointReportLanguage(t *testing.T) {
 		flags   []string
 		heading string
 	}{
-		{"saved", nil, "предел нагрузки: "},
-		{"override", []string{"--lang", "de"}, "Belastungsgrenze: "},
+		{"saved", nil, "точка отказа: "},
+		{"override", []string{"--lang", "de"}, "Bruchpunkt: "},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var out, diagnostics bytes.Buffer

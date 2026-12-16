@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -49,6 +50,49 @@ func TestReportLanguage_EveryReportPhraseIsTranslated(t *testing.T) {
 		case tr.ru == "" || tr.de == "" || tr.zh == "":
 			t.Errorf("%s: %q lacks a language: ru %q, de %q, zh %q", phrase.at, phrase.text, tr.ru, tr.de, tr.zh)
 		}
+	}
+}
+
+// Ground: contract — the search's reasons and notes reach the text report as
+// breakpoint.Phrase values: every format of the package has its translations.
+func TestReportLanguage_EverySearchPhraseIsTranslated(t *testing.T) {
+	fs := token.NewFileSet()
+	found := 0
+	for _, name := range []string{"breakpoint.go", "scenario.go"} {
+		file, err := parser.ParseFile(fs, filepath.Join("..", "..", "pkg", "breakpoint", name), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if fn, isIdent := ok && len(call.Args) > 0, false; fn {
+				ident, named := call.Fun.(*ast.Ident)
+				isIdent = named && ident.Name == "phrase"
+				if !isIdent {
+					return true
+				}
+				text, ok := constString(call.Args[0])
+				if !ok {
+					t.Errorf("%s: a phrase whose format is not a constant", fs.Position(call.Pos()))
+					return true
+				}
+				found++
+				if !hasWords(text) {
+					return true
+				}
+				tr, ok := reportTranslations[text]
+				switch {
+				case !ok:
+					t.Errorf("%s: no translation for %q", fs.Position(call.Pos()), text)
+				case tr.ru == "" || tr.de == "" || tr.zh == "":
+					t.Errorf("%s: %q lacks a language", fs.Position(call.Pos()), text)
+				}
+			}
+			return true
+		})
+	}
+	if found == 0 {
+		t.Fatal("no phrase( call found in pkg/breakpoint: the test reads nothing")
 	}
 }
 
@@ -203,6 +247,16 @@ func constString(e ast.Expr) (string, bool) {
 		return x + y, ok
 	case *ast.ParenExpr:
 		return constString(n.X)
+	case *ast.Ident:
+		// A constant of the file: its value.
+		if n.Obj == nil || n.Obj.Kind != ast.Con {
+			return "", false
+		}
+		spec, ok := n.Obj.Decl.(*ast.ValueSpec)
+		if !ok || len(spec.Values) != 1 {
+			return "", false
+		}
+		return constString(spec.Values[0])
 	}
 	return "", false
 }

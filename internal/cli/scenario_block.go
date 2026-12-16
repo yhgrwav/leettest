@@ -76,8 +76,9 @@ func printScenarioBlock(w io.Writer, run RunReport, s *engine.ScenarioReport) {
 	reportf(w, "  iteration latency (tick to end of the last step): p50 %s, p99 %s\n", formatQuantile(s.P50), p99)
 
 	const row = "  %-4s %-44s %8s %11s %12s %8s %11s\n"
-	fmt.Fprintf(w, row, language.text("step"), language.text("method"), language.text("reached"),
-		language.text("failed here"), language.text("aborted here"), language.text("not sent"), language.text("not reached"))
+	fmt.Fprintf(w, "  %s %s %s %s %s %s %s\n", padRight(language.text("step"), 4), padRight(language.text("method"), 44),
+		padLeft(language.text("reached"), 8), padLeft(language.text("failed here"), 11), padLeft(language.text("aborted here"), 12),
+		padLeft(language.text("not sent"), 8), padLeft(language.text("not reached"), 11))
 	for k, st := range s.Steps {
 		fmt.Fprintf(w, row, strconv.Itoa(k+1), displayMethod(st.Method), strconv.Itoa(st.Reached),
 			strconv.Itoa(st.FailedHere), strconv.Itoa(st.AbortedHere), strconv.Itoa(st.NotSentHere),
