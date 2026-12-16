@@ -11,6 +11,12 @@
 
 </div>
 
+---
+
+> 译自 [README.md](../../README.md)，对应 d426213，2026-12-16。如有出入，以俄文版为准。
+> 另附中文文档目录，俄文原文中没有。
+> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/README.md)。
+
 <p align="center">
   <picture>
     <source media="(max-width: 640px)" srcset="../../assets/readme/cover-mobile-zh-CN.svg">
@@ -108,10 +114,6 @@ export:                                          # 指标导出
 TLS、请求集、多步骤场景和负载上限搜索请参阅[配置参考](reference.md#配置)。
 
 ---
-
-> 译自 [README.md](../../README.md)，对应 9c56202，2026-12-01。如有出入，以俄文版为准。
-> 另附中文文档目录，俄文原文中没有。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/README.md)。
 
 ## 阅读报告
 
