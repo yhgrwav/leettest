@@ -95,6 +95,8 @@ Labels: `method`, `category`, `cause`, `le`. Histogramme haben die üblichen `_b
 - Die Prüfung der Konfiguration verschärfen: Abgelehnt wird nur, was auch vorher falsch oder
   undefiniert war.
 - Eine falsche Zahl korrigieren: Eine Zahl, die log, ist ein Fehler, keine Änderung des Versprechens.
+- Die Go-Pakete `pkg/*` ändern: ihre Go-API gehört nicht zum Versprechen. Stabil sind CLI,
+  Konfiguration, JSON, Exit-Codes und Metriken.
 
 ## Veralten
 
