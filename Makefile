@@ -143,6 +143,7 @@ fuzz:
 	go test ./pkg/config -run NONE -fuzz "^FuzzExpandEnvRefs$$" -fuzztime $(FUZZTIME)
 	go test ./pkg/config -run NONE -fuzz "^FuzzReadDataset$$" -fuzztime $(FUZZTIME)
 	go test ./pkg/metrics -run NONE -fuzz "^FuzzSnapshotUnmarshalBinary$$" -fuzztime $(FUZZTIME)
+	go test ./pkg/metrics -run NONE -fuzz "^FuzzUnmarshalHistograms$$" -fuzztime $(FUZZTIME)
 
 lint:
 	$(LINT) run ./...

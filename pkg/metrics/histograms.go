@@ -74,6 +74,9 @@ func MarshalHistograms(hs []Histogram) ([]byte, error) {
 		}
 		seen[key] = true
 
+		if h.Snapshot == nil {
+			return nil, fmt.Errorf("metrics: %s %q has no snapshot", h.Kind, h.Name)
+		}
 		snap, err := h.Snapshot.MarshalBinary()
 		if err != nil {
 			return nil, fmt.Errorf("%s %q: %w", h.Kind, h.Name, err)

@@ -154,6 +154,7 @@ func TestHistograms_MalformedIsRefused(t *testing.T) {
 		"empty name":   {{Kind: KindMethod, Snapshot: snapshotsUnderTest()["empty"]}},
 		"repeated":     {{KindMethod, "a", snapshotsUnderTest()["empty"]}, {KindMethod, "a", snapshotsUnderTest()["empty"]}},
 		"no histogram": {{Kind: KindMethod, Name: "a", Snapshot: Merge()}},
+		"nil snapshot": {{Kind: KindMethod, Name: "a"}},
 	} {
 		if _, err := MarshalHistograms(hs); err == nil {
 			t.Errorf("Marshal, %s: nil error", name)

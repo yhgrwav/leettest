@@ -78,6 +78,7 @@ var exitNow = func() {
 	fmt.Fprintln(os.Stderr, "leettest: aborted without a report")
 	sig, _ := lastSignal.Load().(os.Signal)
 	discardJSONFile()
+	discardHistogramsFile()
 	exitProcess(abortCode(sig))
 }
 
