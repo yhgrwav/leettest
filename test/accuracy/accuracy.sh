@@ -40,8 +40,9 @@ fi
 
 echo "building ghz $GHZ_VERSION, the stand and leettest" >&2
 GOBIN=$BIN CGO_ENABLED=0 go install "github.com/bojand/ghz/cmd/ghz@$GHZ_VERSION"
-CGO_ENABLED=0 go build -o "$BIN/stand" ./test/stand/cmd/stand
-CGO_ENABLED=0 go build -o "$BIN/leettest" ./cmd/leettest
+# The mounted checkout belongs to another user, so git refuses its status: no VCS stamp.
+CGO_ENABLED=0 go build -buildvcs=false -o "$BIN/stand" ./test/stand/cmd/stand
+CGO_ENABLED=0 go build -buildvcs=false -o "$BIN/leettest" ./cmd/leettest
 
 # ms prints nanoseconds as milliseconds with two decimals.
 ms() { awk -v ns="$1" 'BEGIN { printf "%.2f", ns / 1e6 }'; }
