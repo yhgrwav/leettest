@@ -246,7 +246,7 @@ func (p Plan) Worst() (time.Duration, error) {
 
 	life := p.IterationTimeout()
 
-	return 2*n*(p.Hold+life) + (n-1)*MaxProbes*(ProbeHold(rates[0])+life) + n*p.Cooldown() + runs*RunSlack, nil
+	return 2*n*(p.Hold+life) + (n-1)*MaxProbes*(p.Settle+ProbeHold(rates[0])+life) + n*p.Cooldown() + runs*RunSlack, nil
 }
 
 // RunSlack is what a run takes beyond its hold and timeout in Worst: building
@@ -308,7 +308,8 @@ func (p Plan) Cooldown() time.Duration {
 	return max(p.IterationTimeout(), p.Settle)
 }
 
-// ProbeHold is how long a recovery probe at rps runs: max(1s, ProbeCalls/rps).
+// ProbeHold is how long a recovery probe at rps measures, after the plan's
+// settle: max(1s, ProbeCalls/rps).
 func ProbeHold(rps int) time.Duration {
 	return max(time.Second, time.Duration(ProbeCalls)*time.Second/time.Duration(rps))
 }
@@ -694,7 +695,9 @@ func (s *search) probe(ctx context.Context) (recoveryVerdict, error) {
 	verdict := recoveryUndecided
 	for k := range MaxProbes {
 		s.probeN = k + 1
-		step, err := s.step(ctx, s.first, ProbeHold(s.first), Probe)
+		// The settle goes on top: inside ProbeHold it would leave a probe
+		// as short as the settle nothing to measure.
+		step, err := s.step(ctx, s.first, s.plan.Settle+ProbeHold(s.first), Probe)
 		if err != nil {
 			return recoveryUndecided, err
 		}
