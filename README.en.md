@@ -60,13 +60,13 @@ development with a [donation](docs/support.md).
 **Linux and macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
 ```
 
 **Windows with Go installed**
 
 ```powershell
-$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v0.9.0
+$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v1.0.0
 ```
 
 The binary appears in the current folder. Check: `./leettest -version`.
@@ -76,7 +76,7 @@ The binary appears in the current folder. Check: `./leettest -version`.
 The example runs without a service, against the built-in fake target:
 
 ```sh
-curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
+curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/examples/stand.yaml
 ./leettest -c stand.yaml -fake
 ```
 

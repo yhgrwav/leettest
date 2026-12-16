@@ -16,7 +16,7 @@ docker buildx build --platform linux/amd64 -t leettest:local \
 用主机上的配置压测，并把报告留在主机上：
 
 ```sh
-curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
+curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/examples/stand.yaml
 mkdir -p out
 docker run --rm -v "$PWD/stand.yaml:/work/load.yaml:ro" -v "$PWD/out:/work/out" \
   leettest:local -c load.yaml -fake -plain -json-file out/report.json

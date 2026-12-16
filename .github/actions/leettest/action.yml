@@ -20,9 +20,9 @@ inputs:
     required: false
     default: leettest-report.json
   version:
-    description: Release tag to install (for example v0.9.0). Ignored when binary is set.
+    description: Release tag to install (for example v1.0.0). Ignored when binary is set.
     required: false
-    default: v0.9.0
+    default: v1.0.0
   binary:
     description: Path to an already built leettest executable; skips the download.
     required: false
