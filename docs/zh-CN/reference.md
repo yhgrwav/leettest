@@ -47,6 +47,7 @@ load:
 | `app.connections` | 向目标打开多少条连接，1 到 256 的整数。省略时为 1。调用在这些连接间轮流进行，报告打印一个 `Connections:` 块，每条连接一行 |
 | `app.compression` | 压缩请求体：`gzip`。省略时不压缩。报告在方法下打印 `bytes: <raw> -> <wire> per call` |
 | `app.idle_timeout` | （未发布）一条连接上多久没有任何调用后客户端就关闭它：`50s`、`1m30s`，不小于 `1s`，且不小于 `-connect-timeout`。省略时——30 分钟，grpc-go 的默认值。下一次调用会重新打开连接。请把它设到目标前面的代理或负载均衡器的空闲上限之下。该值打印在 `settings:` 行中。详见下文「连接空闲」 |
+| `app.histograms_file` | （未发布）与 `-histograms-file` 相同，路径相对于配置文件；标志优先。键没有值时退出码 1 |
 | `app.mode` | `local` 或 `real`，必须原样书写（`Real` 是错误，没有值的键也是）。省略时为 `local`。`real` 表示对有人在使用的系统施压，并且在发出第一个调用之前要求有 `load.ramp`（从 0 爬升到 `rps`），否则退出码为 1；配合 `load.breakpoint` 时同样要求爬升：它在搜索第一级之前从 0 爬升到 `breakpoint.from`，没有它搜索不会启动（退出码 1）。报告在 `name` 下打印该模式，`local` 也一样。没有对应的命令行参数，但 `real` 运行在第一次调用之前会询问（见 `-yes`）。还要求有 `load.stop_on_errors`（搜索除外）。 |
 | `app.proto.files` | 提供服务定义的 `.proto` 文件，用于没有 reflection 的服务。路径从配置文件所在目录算起。每个文件必须位于某个 `import_paths` 之内 |
 | `app.proto.import_paths` | 在哪里查找这些文件及其 import，与 `protoc -I` 相同。路径从配置文件所在目录算起。省略时为该目录。标准类型（`google/protobuf/…`）不需要路径 |
@@ -538,6 +539,7 @@ load:
 | `-c` | 配置文件路径 |
 | `-output` | stdout 上的报告格式：`text`（默认）或供脚本和 CI 使用的 `json` |
 | `-json-file` | 新文件的路径：JSON 报告（与 `-output json` 输出的对象相同）写入该文件，stdout 仍按 `-output` 的设定。文件已存在或目录不存在，则在开始前退出码 1。没有报告的运行不留下文件。写入失败为退出码 1 |
+| `-histograms-file` | （未发布）新文件的路径：运行结束后，把每一行以及每个场景迭代的延迟直方图（不含预热）——报告百分位所依据的数据——写入该文件。覆盖 `app.histograms_file`。文件已存在或目录不存在，则在开始前退出码 1；按 Ctrl+C 停止的运行（退出码 3）也会写入；没有报告的运行不留下文件。与断点搜索或 `-dry-run` 一起使用时退出码 1。格式与合并见[报告](report.md#保存并合并直方图) |
 | `-label` | 给报告“护照”的 `key=value` 标签；可重复使用。与配置 `labels` 中的同名键冲突时以它为准。同一个键给两次，或违反键、值规则，都在开始前退出码 1 |
 | `-metrics-listen` | `host:port`：在加压期间于该地址提供 `/metrics`；优先于 `export.prometheus.listen`，并自动开启导出，详见[下文](#prometheus-指标)。端口 `0` 取一个空闲端口。**`:9464` 会在所有网卡上开放端口且没有密码**；安全的示例是 `127.0.0.1:9464`。不能与 `-dry-run` 和 `load.breakpoint` 同用。 |
 | `-connect-timeout` | 服务接受了连接却不应答时等待多久。默认 `10s`。连接被拒绝和地址错误不会等待 |

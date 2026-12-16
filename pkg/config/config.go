@@ -85,6 +85,8 @@ var (
 	ErrInvalidMode = errors.New("app.mode must be local or real, or left out")
 	// ErrRealNeedsRamp is app.mode: real without load.ramp.
 	ErrRealNeedsRamp = errors.New("app.mode: real needs load.ramp (a ramp from 0 to rps), e.g. load.ramp: 30s")
+	// ErrInvalidHistogramsFile is an app.histograms_file with no value.
+	ErrInvalidHistogramsFile = errors.New("invalid app.histograms_file")
 	// ErrInvalidMetadataRefresh is an app.metadata_refresh below 1s, with no
 	// value, or with no ${file:PATH} in app.metadata to read again.
 	ErrInvalidMetadataRefresh = errors.New("invalid app.metadata_refresh")
@@ -169,6 +171,10 @@ type App struct {
 	// left out. MetadataRefresh is how often every ${file:PATH} of app.metadata
 	// is read again during the run, at least 1s; 0 reads each file once at the
 	// start.
+	// HistogramsFile is app.histograms_file: a new file the run's histograms
+	// are saved to, as -histograms-file does; empty when not asked for.
+	// LoadFile makes it relative to the config file.
+	HistogramsFile     string         `yaml:"histograms_file"`
 	RawMetadataRefresh *time.Duration `yaml:"metadata_refresh"`
 	MetadataRefresh    time.Duration  `yaml:"-"`
 	// RawIdleTimeout is app.idle_timeout as written, nil when it was left out.

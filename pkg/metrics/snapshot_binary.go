@@ -156,11 +156,17 @@ func (s *Snapshot) UnmarshalBinary(data []byte) error {
 type reader struct {
 	data []byte
 	err  error
+	// base is the error the failures wrap; nil means errSnapshotData.
+	base error
 }
 
 func (r *reader) fail(what string) {
 	if r.err == nil {
-		r.err = fmt.Errorf("%w: %s", errSnapshotData, what)
+		base := r.base
+		if base == nil {
+			base = errSnapshotData
+		}
+		r.err = fmt.Errorf("%w: %s", base, what)
 	}
 }
 
