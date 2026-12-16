@@ -26,7 +26,7 @@ import (
 )
 
 // scenarioBlockNote is the one line under every scenario block.
-const scenarioBlockNote = "  step latency is measured from the end of the previous step; " +
+const scenarioBlockNote = "  step latency is measured from the end of the previous step; " + // lang:key
 	"the rows above count calls, the iteration counts runs"
 
 // categoryOrder is the contract order of the categories: success first, then

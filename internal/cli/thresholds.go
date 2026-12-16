@@ -108,15 +108,15 @@ func thresholdsUndecided(results []threshold.Result) bool {
 
 // reasonWords say in words why a limit is not decided.
 var reasonWords = map[threshold.Reason]string{
-	threshold.ReasonIncomplete:      "the run was stopped",
-	threshold.ReasonInvalid:         "the run is invalid",
-	threshold.ReasonFewObservations: "too few observations",
-	threshold.ReasonRunLimit:        "the search hit the run's own limit",
-	threshold.ReasonGenerator:       "the generator was late",
-	threshold.ReasonStream:          "calls waited for a free stream",
-	threshold.ReasonClientErrors:    "the client's own failures decide it",
-	threshold.ReasonNothingSent:     "nothing was sent",
-	threshold.ReasonCensored:        "timeouts in the tail",
+	threshold.ReasonIncomplete:      "the run was stopped",                 // lang:key
+	threshold.ReasonInvalid:         "the run is invalid",                  // lang:key
+	threshold.ReasonFewObservations: "too few observations",                // lang:key
+	threshold.ReasonRunLimit:        "the search hit the run's own limit",  // lang:key
+	threshold.ReasonGenerator:       "the generator was late",              // lang:key
+	threshold.ReasonStream:          "calls waited for a free stream",      // lang:key
+	threshold.ReasonClientErrors:    "the client's own failures decide it", // lang:key
+	threshold.ReasonNothingSent:     "nothing was sent",                    // lang:key
+	threshold.ReasonCensored:        "timeouts in the tail",                // lang:key
 }
 
 // thresholdsBlock is the text report's last block: the worst verdict, then a

@@ -40,14 +40,14 @@ func printMetadataRefresh(w io.Writer, r *MetadataRefresh) {
 		return
 	}
 
-	fmt.Fprintf(w, "metadata refresh: every %s, %d reads, %d changed, %d failed", r.Every, r.Reads, r.Changed, r.Failures)
+	reportf(w, "metadata refresh: every %s, %d reads, %d changed, %d failed", r.Every, r.Reads, r.Changed, r.Failures)
 
 	if r.Failures > 0 {
 		if r.FailingAtEnd {
-			fmt.Fprint(w, " (failing at the end)")
+			reportf(w, " (failing at the end)")
 		}
 
-		fmt.Fprintf(w, "; the last good value stayed in use; last error: %s", r.LastError)
+		reportf(w, "; the last good value stayed in use; last error: %s", r.LastError)
 	}
 
 	fmt.Fprintln(w)

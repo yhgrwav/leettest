@@ -67,20 +67,16 @@ func exactP99s(m *engine.MethodReport) bool {
 }
 
 func (l ReportLanguage) plural(n int, word string) string {
-	if n == 1 {
-		return l.format("%d %s", n, word)
-	}
-
-	return l.format("%d %ss", n, word)
+	return fmt.Sprintf("%d %s", n, l.noun(n, word))
 }
 
 // changedTimes is "once" for one change, "N times" for more.
 func (l ReportLanguage) changedTimes(n int) string {
 	if n == 1 {
-		return "once"
+		return l.text("once")
 	}
 
-	return l.format("%d times", n)
+	return l.plural(n, "time")
 }
 
 // cause is one reason calls waited: tail counts the calls that waited over
@@ -92,9 +88,9 @@ type cause struct {
 }
 
 const (
-	causeGenerator  = "generator late"
-	causeStream     = "waited for a stream"
-	causeConnection = "connection not ready"
+	causeGenerator  = "generator late"       // lang:key
+	causeStream     = "waited for a stream"  // lang:key
+	causeConnection = "connection not ready" // lang:key
 )
 
 // rankedCauses lists the causes present in the tail, largest there first; a
@@ -167,7 +163,7 @@ func (l ReportLanguage) verdictText(report engine.Report, searchStep bool, limit
 	var b strings.Builder
 
 	if side == engine.SideRun && !lateRun {
-		b.WriteString("limited by the run, not the target: ")
+		b.WriteString(l.text("limited by the run, not the target: "))
 	}
 	switch {
 	case lateRun && top.what == causeGenerator:
@@ -175,9 +171,9 @@ func (l ReportLanguage) verdictText(report engine.Report, searchStep bool, limit
 	case lateRun:
 		b.WriteString(l.generatorShareHeading(report, limitLine))
 	case top.what == causeGenerator:
-		fmt.Fprintf(&b, "the generator fell behind for %s.", l.plural(top.n, "call"))
+		b.WriteString(l.format("the generator fell behind for %s.", l.plural(top.n, "call")))
 	case top.what == causeConnection:
-		fmt.Fprintf(&b, "the connection to the target was not ready for %s.", l.plural(top.n, "call"))
+		b.WriteString(l.format("the connection to the target was not ready for %s.", l.plural(top.n, "call")))
 	default:
 		b.WriteString(l.streamHeading(report))
 	}
@@ -187,9 +183,9 @@ func (l ReportLanguage) verdictText(report engine.Report, searchStep bool, limit
 	if len(ranked) > 1 {
 		var parts []string
 		for _, c := range ranked {
-			parts = append(parts, l.format("%s %d", c.what, c.tail))
+			parts = append(parts, fmt.Sprintf("%s %d", l.text(c.what), c.tail))
 		}
-		fmt.Fprintf(&b, "\ncauses in the p99 tail, largest first: %s.", strings.Join(parts, "; "))
+		b.WriteString(l.format("\ncauses in the p99 tail, largest first: %s.", strings.Join(parts, "; ")))
 	}
 
 	// A call that waited for a stream means the limit was reached; without one
@@ -199,18 +195,18 @@ func (l ReportLanguage) verdictText(report engine.Report, searchStep bool, limit
 	// Which backends are at their limit: the connections that waited.
 	if conns := report.Connections; streamCause && severalConnections(conns) {
 		if named := l.connectionsThatWaited(conns); named != "" {
-			fmt.Fprintf(&b, "\ncalls waited for a stream on %s.", named)
+			b.WriteString(l.format("\ncalls waited for a stream on %s.", named))
 		}
 	}
 
 	moved, _ := clientWaitsMoved(report)
 	if len(moved) > 0 {
-		fmt.Fprintf(&b, "\nThe printed p99 includes the wait for %d of %d methods.", len(moved), len(report.Methods))
+		b.WriteString(l.format("\nThe printed p99 includes the wait for %d of %d methods.", len(moved), len(report.Methods)))
 	}
 
 	if conns := report.Connections; streamCause && conns != nil {
 		if inFlight, ok := inFlightBound(conns); ok {
-			fmt.Fprintf(&b, " The target was not tested\nabove %s in flight.", l.plural(inFlight, "call"))
+			b.WriteString(l.format(" The target was not tested\nabove %s in flight.", l.plural(inFlight, "call")))
 		}
 	}
 
@@ -226,25 +222,25 @@ func (l ReportLanguage) streamHeading(report engine.Report) string {
 
 	switch {
 	case conns == nil:
-		fmt.Fprintf(&b, "%s a stream (p99 %s)", waited, formatQuantile(report.StreamWaitP99))
+		b.WriteString(l.format("%s a stream (p99 %s)", waited, formatQuantile(report.StreamWaitP99)))
 	case severalConnections(conns) && conns.InFlightAnnounced:
-		fmt.Fprintf(&b, "on %s the target allows %s in all\n(MAX_CONCURRENT_STREAMS), and %s one (p99 %s)",
+		b.WriteString(l.format("on %s the target allows %s in all\n(MAX_CONCURRENT_STREAMS), and %s one (p99 %s)",
 			l.plural(conns.Open, "connection"), l.plural(conns.InFlightLimit, "stream"),
-			waited, formatQuantile(report.StreamWaitP99))
+			waited, formatQuantile(report.StreamWaitP99)))
 	case severalConnections(conns) && announcedBy(conns) > 0:
-		fmt.Fprintf(&b, "on %s %s a stream\n(p99 %s), and %d of %d connections announced a stream limit",
-			l.plural(conns.Open, "connection"), waited, formatQuantile(report.StreamWaitP99), announcedBy(conns), conns.Open)
+		b.WriteString(l.format("on %s %s a stream\n(p99 %s), and %d of %d connections announced a stream limit",
+			l.plural(conns.Open, "connection"), waited, formatQuantile(report.StreamWaitP99), announcedBy(conns), conns.Open))
 	case conns.LimitAnnounced && !severalConnections(conns):
-		fmt.Fprintf(&b, "on %s the target allows %s\n(MAX_CONCURRENT_STREAMS), and %s one (p99 %s)",
+		b.WriteString(l.format("on %s the target allows %s\n(MAX_CONCURRENT_STREAMS), and %s one (p99 %s)",
 			l.plural(conns.Open, "connection"), l.plural(int(conns.LastLimit), "stream"),
-			waited, formatQuantile(report.StreamWaitP99))
+			waited, formatQuantile(report.StreamWaitP99)))
 	default:
-		fmt.Fprintf(&b, "on %s %s a stream\n(p99 %s), and the target announced no limit",
-			l.plural(conns.Open, "connection"), waited, formatQuantile(report.StreamWaitP99))
+		b.WriteString(l.format("on %s %s a stream\n(p99 %s), and the target announced no limit",
+			l.plural(conns.Open, "connection"), waited, formatQuantile(report.StreamWaitP99)))
 	}
 
 	if report.NotSentStream > 0 {
-		fmt.Fprintf(&b, ", %d more were not sent", report.NotSentStream)
+		b.WriteString(l.format(", %d more were not sent", report.NotSentStream))
 	}
 	b.WriteString(".")
 
@@ -254,7 +250,7 @@ func (l ReportLanguage) streamHeading(report engine.Report) string {
 // shortStreamVerdict is verdictText in one ASCII phrase.
 func (l ReportLanguage) shortStreamVerdict(report engine.Report) string {
 	if report.GeneratorDecidedTail() {
-		return "invalid run: the generator fell behind"
+		return l.text("invalid run: the generator fell behind")
 	}
 
 	top, side, ok := verdictCause(report)
@@ -264,20 +260,20 @@ func (l ReportLanguage) shortStreamVerdict(report engine.Report) string {
 
 	run := ""
 	if side == engine.SideRun {
-		run = "limited by the run: "
+		run = l.text("limited by the run: ")
 	}
 	switch top.what {
 	case causeGenerator:
-		return run + "the generator fell behind"
+		return run + l.text("the generator fell behind")
 	case causeConnection:
-		return run + "the connection to the target was not ready"
+		return run + l.text("the connection to the target was not ready")
 	}
 
 	conns := report.Connections
 
 	switch {
 	case conns == nil:
-		return run + "calls waited for streams"
+		return run + l.text("calls waited for streams")
 	case severalConnections(conns) && conns.InFlightAnnounced:
 		return l.format("limited by %s: target allows %s in all", l.plural(conns.Open, "connection"), l.plural(conns.InFlightLimit, "stream"))
 	case severalConnections(conns) && announcedBy(conns) > 0:
@@ -309,7 +305,7 @@ func (l ReportLanguage) streamNotes(report engine.Report) []string {
 		case c.LimitAnnounced:
 			line += l.format("; target stream limit %d", c.LastLimit)
 		default:
-			line += "; no stream limit announced"
+			line += l.text("; no stream limit announced")
 		}
 
 		notes = append(notes, line+".")
@@ -321,12 +317,12 @@ func (l ReportLanguage) streamNotes(report engine.Report) []string {
 			n    int
 			what string
 		}{
-			{report.NotSentStream, "waited for a stream"},
-			{report.NotSentConnection, "waited for the connection"},
-			{report.NotSentGenerator, "generator late"},
+			{report.NotSentStream, l.text("waited for a stream")},
+			{report.NotSentConnection, l.text("waited for the connection")},
+			{report.NotSentGenerator, l.text("generator late")},
 		} {
 			if r.n > 0 {
-				reasons = append(reasons, l.format("%s %d", r.what, r.n))
+				reasons = append(reasons, fmt.Sprintf("%s %d", r.what, r.n))
 			}
 		}
 		if unknown := report.NotSent - report.NotSentStream - report.NotSentConnection - report.NotSentGenerator; unknown > 0 {
@@ -351,13 +347,13 @@ func (l ReportLanguage) streamNotes(report engine.Report) []string {
 		// run with no verdict.
 		share := "<1%"
 		if n := 100 * added / m.P99.Value; n >= 1 {
-			share = l.format("%d%%", n)
+			share = fmt.Sprintf("%d%%", n)
 		}
 		notes = append(notes, l.format("%s: client-side waits added %s to p99 (%s).",
 			displayMethod(m.Method), formatLatency(added), share))
 	}
 
-	const unmoved = "client-side waits (generator, connection, stream) did not move p99."
+	unmoved := l.text("client-side waits (generator, connection, stream) did not move p99.")
 	switch {
 	case limited, !clientWaitsKept(report):
 	case report.StreamWaited > 0:
@@ -370,11 +366,36 @@ func (l ReportLanguage) streamNotes(report engine.Report) []string {
 			{n: report.ConnectionCauseCalls, what: causeConnection},
 		} {
 			if c.n > 0 {
-				waited = append(waited, l.format("%s %d", c.what, c.n))
+				waited = append(waited, fmt.Sprintf("%s %d", l.text(c.what), c.n))
 			}
 		}
 		notes = append(notes, l.format("calls that waited over 1ms: %s; %s", strings.Join(waited, ", "), unmoved))
 	}
 
 	return notes
+}
+
+// pluralForms are the counted forms of the nouns plural takes: Russian one,
+// few, many; German one, other; the Chinese measure word and noun.
+var pluralForms = map[string]struct {
+	ru [3]string
+	de [2]string
+	zh string
+}{
+	"request":    {[3]string{"запрос", "запроса", "запросов"}, [2]string{"Anfrage", "Anfragen"}, "个请求"},
+	"call":       {[3]string{"вызов", "вызова", "вызовов"}, [2]string{"Aufruf", "Aufrufe"}, "次调用"},
+	"connection": {[3]string{"соединение", "соединения", "соединений"}, [2]string{"Verbindung", "Verbindungen"}, "个连接"},
+	"stream":     {[3]string{"поток", "потока", "потоков"}, [2]string{"Stream", "Streams"}, "个流"},
+	"time":       {[3]string{"раз", "раза", "раз"}, [2]string{"Mal", "Mal"}, "次"},
+}
+
+// russianPlural picks the Russian form for n: 1 вызов, 2 вызова, 5 вызовов.
+func russianPlural(n int) int {
+	switch n10, n100 := n%10, n%100; {
+	case n10 == 1 && n100 != 11:
+		return 0
+	case n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14):
+		return 1
+	}
+	return 2
 }

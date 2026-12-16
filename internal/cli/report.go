@@ -146,7 +146,7 @@ func printRunHeader(w io.Writer, target string, run RunReport) {
 
 	reportf(w, "run finished: %s in %s\n", target, formatDuration(report.Duration))
 	if run.MethodsSource != nil {
-		fmt.Fprintln(w, run.MethodsSource.Line())
+		fmt.Fprintln(w, run.MethodsSource.lineIn(reportLang(w)))
 	}
 	printPassport(w, run.Passport)
 	printRunSchedule(w, run)
@@ -264,7 +264,7 @@ func printMethodRow(w io.Writer, m *engine.MethodReport, compression string, ram
 	if m.ResponseBytes != nil {
 		reportf(w, "  response: %.0f B per call\n", *m.ResponseBytes)
 	}
-	if line := warmupLine(m.Warmup); line != "" {
+	if line := reportLang(w).warmupLine(m.Warmup); line != "" {
 		fmt.Fprintln(w, line)
 	}
 
@@ -274,18 +274,18 @@ func printMethodRow(w io.Writer, m *engine.MethodReport, compression string, ram
 // warmupLine is the method's warm-up measured apart from the run. The p99 of a
 // warm-up too small for one is told with the count, as p99.9 is, never as a
 // number.
-func warmupLine(w *engine.WarmupReport) string {
+func (l ReportLanguage) warmupLine(w *engine.WarmupReport) string {
 	if w == nil {
 		return ""
 	}
 
 	p99 := "p99 " + formatQuantile(w.P99)
 	if !w.P99.Defined {
-		p99 = fmt.Sprintf("p99 too few observations (%d of %d)", w.Calls, metrics.MinCount(0.99))
+		p99 = l.format("p99 too few observations (%d of %d)", w.Calls, metrics.MinCount(0.99))
 	}
-	line := fmt.Sprintf("  warm-up: %d calls, p50 %s, %s", w.Calls, formatQuantile(w.P50), p99)
+	line := l.format("  warm-up: %d calls, p50 %s, %s", w.Calls, formatQuantile(w.P50), p99)
 	if w.ResponseBytes != nil {
-		line += fmt.Sprintf(", response %.0f B", *w.ResponseBytes)
+		line += l.format(", response %.0f B", *w.ResponseBytes)
 	}
 
 	return line
@@ -314,7 +314,7 @@ func printConnectionsBlock(w io.Writer, target string, c *engine.Connections) {
 }
 
 func printUncheckedNote(w io.Writer, methods []Unchecked) {
-	if note := uncheckedNote(methods); note != "" {
+	if note := reportLang(w).uncheckedNote(methods); note != "" {
 		reportf(w, "\n%s\n", note)
 	}
 }
@@ -330,25 +330,27 @@ func printThresholdsBlock(w io.Writer, run RunReport) {
 // a warning printed before a full-screen run is gone by the time the numbers
 // are read, and a typo in one of these methods shows up above only as
 // failures.
-func uncheckedNote(methods []Unchecked) string {
+func uncheckedNote(methods []Unchecked) string { return English.uncheckedNote(methods) }
+
+func (l ReportLanguage) uncheckedNote(methods []Unchecked) string {
 	if len(methods) == 0 {
 		return ""
 	}
 
 	var b strings.Builder
-	b.WriteString("not checked before the run:")
+	b.WriteString(l.text("not checked before the run:"))
 	for _, m := range methods {
 		// "off" only when the target said it does not implement reflection.
 		// Refused, timed out or answered with something else is a different
 		// fact, and naming it "off" would send the reader to the wrong place.
-		why := fmt.Sprintf("server reflection could not be used: %v", m.Err)
+		why := l.format("server reflection could not be used: %v", m.Err)
 		if errors.Is(m.Err, descriptor.ErrReflectionUnsupported) {
-			why = "server reflection is off on the target"
+			why = l.text("server reflection is off on the target")
 		}
 
 		fmt.Fprintf(&b, "\n  %s: %s", displayMethod(m.Method), why)
 	}
-	b.WriteString("\nA method that does not exist on the target is then seen only as the failures\nabove.")
+	b.WriteString(l.text("\nA method that does not exist on the target is then seen only as the failures\nabove."))
 
 	return b.String()
 }
@@ -491,7 +493,7 @@ type answerRow struct {
 func answerRows(m *engine.MethodReport) []answerRow {
 	var rows []answerRow
 	for _, row := range []answerRow{
-		{"request error", m.Rejected}, {"overload", m.Overload}, {"failure", m.Failure}, {"bad response", m.BadResponse},
+		{"request error", m.Rejected}, {"overload", m.Overload}, {"failure", m.Failure}, {"bad response", m.BadResponse}, // lang:key
 	} {
 		if row.r.Count > 0 {
 			rows = append(rows, row)

@@ -71,7 +71,7 @@ func CheckTemplatesFit(calls []engine.Call) error {
 			// A narrow field in a step is named: the call's method is not the one to edit.
 			field := "a field"
 			if at := call.Template.MaxAt; at != "" {
-				field = "a field of " + at
+				field = "a field of " + at // lang:en: an error
 			}
 
 			errs = append(errs, fmt.Errorf("%w: %s: the plan hands out %d requests and {{seq}} goes into %s that holds %d; "+
@@ -110,9 +110,9 @@ func (l ReportLanguage) seqOverflowNote(report engine.Report) []string {
 		return nil
 	}
 
-	field := "its field"
+	field := l.text("its field")
 	if o.LimitAt != "" {
-		field = "the field of " + displayMethod(o.LimitAt)
+		field = l.format("the field of %s", displayMethod(o.LimitAt))
 	}
 
 	return []string{l.noteLine("stopped: the next request of %s would carry a {{seq}} above %d, the largest %s\n"+
@@ -382,7 +382,7 @@ func (c *templateCompiler) number(kfd protoreflect.FieldDescriptor, v any, path 
 
 	if name := firstExtract(parts); name != "" {
 		if len(parts) != 1 {
-			c.fail(path, "a %s field takes only a whole {{extract.%s}}, not %q", kfd.Kind(), name, text)
+			c.fail(path, "a %s field takes only a whole {{extract.%s}}, not %q", kfd.Kind(), name, text) // lang:en: an error
 
 			return v
 		}
@@ -401,7 +401,7 @@ func (c *templateCompiler) number(kfd protoreflect.FieldDescriptor, v any, path 
 	}
 
 	if len(parts) != 1 || parts[0].Placeholder != config.PlaceholderSeq {
-		c.fail(path, "a %s field takes only a whole {{seq}}, not %q", kfd.Kind(), text)
+		c.fail(path, "a %s field takes only a whole {{seq}}, not %q", kfd.Kind(), text) // lang:en: an error
 
 		return v
 	}
@@ -417,7 +417,7 @@ func (c *templateCompiler) number(kfd protoreflect.FieldDescriptor, v any, path 
 // opaque is a value in a place that takes no placeholder: an error if it holds one.
 func (c *templateCompiler) opaque(path string, v any) any {
 	if containsPlaceholder(v) {
-		c.fail(path, "a field of this type takes no placeholder")
+		c.fail(path, "a field of this type takes no placeholder") // lang:en: an error
 	}
 
 	return v

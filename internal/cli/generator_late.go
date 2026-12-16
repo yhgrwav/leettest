@@ -15,7 +15,6 @@
 package cli
 
 import (
-	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -49,11 +48,11 @@ const (
 	limitUnknown    = "unknown"
 )
 
-const limitAdvice = "lower the rate, or split it over several machines."
+const limitAdvice = "lower the rate, or split it over several machines." // lang:key
 
 // cpuNotMeasuredLine is the verdict's last line when the generator's CPU is not
 // known: nothing can be said of what limited it.
-const cpuNotMeasuredLine = "The generator's CPU was not measured for a whole second and the report cannot name the limit: " + limitAdvice
+const cpuNotMeasuredLine = "The generator's CPU was not measured for a whole second and the report cannot name the limit: lower the rate, or split it over several machines." // lang:key
 
 // GeneratorLimit names the limit of its own the generator hit in a
 // generator_late run: gomaxprocs, cpu_quota, cpu, schedule or unknown. ok is
@@ -79,7 +78,7 @@ func (l ReportLanguage) generatorLimitLine(run RunReport) (limit, line string, o
 
 	cpu := run.GeneratorCPU
 	if cpu == nil || cpu.Counted == 0 {
-		return limitUnknown, cpuNotMeasuredLine, true
+		return limitUnknown, l.text(cpuNotMeasuredLine), true
 	}
 
 	busy := cpu.BusySeconds > 0
@@ -98,30 +97,29 @@ func (l ReportLanguage) generatorLimitLine(run RunReport) (limit, line string, o
 		if busy && p.GOMAXPROCS < reach {
 			quotaWords := ""
 			if belowCPUs {
-				quotaWords = ", quota " + quotaCoresText(quota)
+				quotaWords = l.format(", quota %s", quotaCoresText(quota))
 			}
 
 			return limitGOMAXPROCS, l.format("The generator ran on GOMAXPROCS %d of %d CPUs%s: raise GOMAXPROCS, %s",
-				p.GOMAXPROCS, p.NumCPU, quotaWords, limitAdvice), true
+				p.GOMAXPROCS, p.NumCPU, quotaWords, l.text(limitAdvice)), true
 		}
 
 		if busy && belowCPUs {
 			return limitCPUQuota, l.format("The generator used 90%% or more of its CPU quota (%s of %d CPUs) in %d of %d s: raise the quota, %s",
-				quotaCoresText(quota), p.NumCPU, cpu.BusySeconds, cpu.Counted, limitAdvice), true
+				quotaCoresText(quota), p.NumCPU, cpu.BusySeconds, cpu.Counted, l.text(limitAdvice)), true
 		}
 	}
 
 	if busy {
 		return limitCPU, l.format("The generator used 90%% or more of the %s available to it in %d of %d s: %s",
-			l.coresText(cpu.AvailableCores), cpu.BusySeconds, cpu.Counted, limitAdvice), true
+			l.coresText(cpu.AvailableCores), cpu.BusySeconds, cpu.Counted, l.text(limitAdvice)), true
 	}
 
 	if reasons, fixes := l.scheduleAdvice(run); reasons != "" {
-		return limitSchedule, "The generator's CPU was not busy, and the schedule is not exact here (" + reasons + "): " +
-			fixes + ", or lower the rate.", true
+		return limitSchedule, l.format("The generator's CPU was not busy, and the schedule is not exact here (%s): %s, or lower the rate.", reasons, fixes), true
 	}
 
-	return limitUnknown, "The generator's CPU was not busy and the report cannot name the limit: " + limitAdvice, true
+	return limitUnknown, l.format("The generator's CPU was not busy and the report cannot name the limit: %s", l.text(limitAdvice)), true
 }
 
 // scheduleAdvice is the reasons the run's schedule was not exact in the words
@@ -137,11 +135,11 @@ func (l ReportLanguage) scheduleAdvice(run RunReport) (reasons, fixes string) {
 			continue
 		}
 
-		words = append(words, scheduleWords(reason, host))
+		words = append(words, l.scheduleWords(reason, host))
 
-		text := "run from Linux"
+		text := l.text("run from Linux")
 		if reason == engine.ScheduleGOMAXPROCS {
-			text = "set GOMAXPROCS to 2 or more"
+			text = l.text("set GOMAXPROCS to 2 or more")
 		}
 		if !slices.Contains(fix, text) {
 			fix = append(fix, text)
@@ -184,14 +182,14 @@ func (l ReportLanguage) generatorLateHeading(report engine.Report, limitLine str
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "invalid run: the generator fell behind its schedule and decided the p99 tail of %s: start lag p99 %s, max %s",
-		strings.Join(names, ", "), formatQuantile(report.StartLagP99), formatDuration(report.StartLagMax))
-	fmt.Fprintf(&b, ", tail: %d generator / %d stream / %d connection calls",
-		report.GeneratorTailCalls, report.StreamTailCalls, report.ConnectionTailCalls)
+	b.WriteString(l.format("invalid run: the generator fell behind its schedule and decided the p99 tail of %s: start lag p99 %s, max %s",
+		strings.Join(names, ", "), formatQuantile(report.StartLagP99), formatDuration(report.StartLagMax)))
+	b.WriteString(l.format(", tail: %d generator / %d stream / %d connection calls",
+		report.GeneratorTailCalls, report.StreamTailCalls, report.ConnectionTailCalls))
 	if n := report.NotSentGenerator; n > 0 {
-		fmt.Fprintf(&b, ", %d calls never sent", n)
+		b.WriteString(l.format(", %d calls never sent", n))
 	}
-	b.WriteString(".\nThe latencies include this machine's delay and do not measure the target.\n" +
+	b.WriteString(l.text(".\nThe latencies include this machine's delay and do not measure the target.\n") +
 		limitLine)
 
 	return b.String()

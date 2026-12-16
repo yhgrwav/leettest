@@ -15,6 +15,7 @@
 package cli
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -100,13 +101,13 @@ func (l ReportLanguage) warmUpNote(report engine.Report, ramp time.Duration) []s
 		failed = l.format(" (%d failed)", report.WarmupFailed)
 	}
 
-	what := "warm-up"
+	what := l.text("warm-up")
 	switch {
 	case ramp <= 0:
 	case report.Warmup > ramp:
-		what = "ramp and warm-up"
+		what = l.text("ramp and warm-up")
 	default:
-		what = "ramp"
+		what = l.text("ramp")
 	}
 
 	return []string{l.noteLine("%s %d sent%s, excluded from stats", what, report.WarmupSent, failed)}
@@ -153,7 +154,7 @@ func (l ReportLanguage) timedOutNotes(report engine.Report) []string {
 		if m.RPSHigh != m.RPSLow {
 			planned = l.format("%d-%d", m.RPSLow, m.RPSHigh)
 		}
-		rate := "at " + planned + " rps"
+		rate := l.format("at %s rps", planned)
 		switch {
 		case isStepMethod(report, m):
 			// No plan of its own: «at 0 rps» would be a number that lies, and the
@@ -187,7 +188,7 @@ func (l ReportLanguage) timedOutNotes(report engine.Report) []string {
 				silence = l.format(",\nand nothing after the call sent at %s of the run got one",
 					formatDuration(*m.LastAnswerAt))
 			case m.SilentFrom != nil:
-				silence = ",\nand the target answered nothing at all"
+				silence = l.text(",\nand the target answered nothing at all")
 			}
 
 			if rate != "" {
@@ -228,15 +229,15 @@ func (l ReportLanguage) failedCodeNotes(report engine.Report) []string {
 		for _, group := range []struct {
 			fromTarget bool
 			label      string
-		}{{true, "codes sent by the target"}, {false, "codes set by the client"}} {
+		}{{true, l.text("codes sent by the target")}, {false, l.text("codes set by the client")}} {
 			var codes []string
 			for _, c := range m.FailureCodes {
 				if c.FromTarget == group.fromTarget {
-					codes = append(codes, l.format("%s %d", c.Code, c.Count))
+					codes = append(codes, fmt.Sprintf("%s %d", c.Code, c.Count))
 				}
 			}
 			if len(codes) > 0 {
-				codeLines = append(codeLines, l.format("%s %s: %s", displayMethod(m.Method), group.label, strings.Join(codes, ", ")))
+				codeLines = append(codeLines, fmt.Sprintf("%s %s: %s", displayMethod(m.Method), group.label, strings.Join(codes, ", ")))
 			}
 		}
 	}
@@ -244,7 +245,7 @@ func (l ReportLanguage) failedCodeNotes(report engine.Report) []string {
 		return nil
 	}
 
-	return []string{"failed calls by gRPC code:\n" + strings.Join(codeLines, "\n")}
+	return []string{l.text("failed calls by gRPC code:\n") + strings.Join(codeLines, "\n")}
 }
 
 // What the generator did. Named for what it measures: a generator late to
@@ -316,19 +317,19 @@ func (l ReportLanguage) answerRowNotes(report engine.Report) []string {
 		bad += report.Methods[i].BadResponse.Count
 	}
 	if overload+failure+bad > 0 {
-		rows := []string{"A method's percentiles are the time to serve a call: successes, and timeouts\n" +
-			"as lower bounds. The rows under it time the other answers:"}
+		rows := []string{l.text("A method's percentiles are the time to serve a call: successes, and timeouts\n" +
+			"as lower bounds. The rows under it time the other answers:")}
 		if overload > 0 {
-			rows = append(rows, "\"overload\": the status says overloaded or unavailable (RESOURCE_EXHAUSTED,\n"+
+			rows = append(rows, l.text("\"overload\": the status says overloaded or unavailable (RESOURCE_EXHAUSTED,\n"+
 				"UNAVAILABLE), from the target or a proxy in front of it; a proxy with no live\n"+
-				"backend says the same;")
+				"backend says the same;"))
 		}
 		if failure > 0 {
-			rows = append(rows, "\"failure\": the status says the call broke (INTERNAL, UNKNOWN, ABORTED and\n"+
-				"others), from the target or a proxy in front of it;")
+			rows = append(rows, l.text("\"failure\": the status says the call broke (INTERNAL, UNKNOWN, ABORTED and\n"+
+				"others), from the target or a proxy in front of it;"))
 		}
 		if bad > 0 {
-			rows = append(rows, "\"bad response\": a reply came and the client did not accept it.")
+			rows = append(rows, l.text("\"bad response\": a reply came and the client did not accept it."))
 		}
 		return []string{strings.Join(rows, "\n")}
 	}

@@ -390,7 +390,17 @@ func (l ReportLanguage) cpuNote(g *GeneratorCPU) string {
 // is not read as 1.3.
 func (l ReportLanguage) coresText(cores float64) string {
 	text := strconv.FormatFloat(math.Round(cores*100)/100, 'f', -1, 64)
-	if text == "1" {
+	switch {
+	case l == Russian:
+		// "CPU" is not declined: «из доступных 1,5 CPU» reads at any count.
+		return text + " CPU"
+	case l == German && text == "1":
+		return text + " Kern"
+	case l == German:
+		return text + " Kerne"
+	case l == SimplifiedChinese:
+		return text + " 核"
+	case text == "1":
 		return text + " core"
 	}
 

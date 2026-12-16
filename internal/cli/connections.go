@@ -195,7 +195,7 @@ func (l ReportLanguage) connectionNotes(target string, c *engine.Connections) []
 
 // oneConnectionSearchNote warns that a search over one connection found the
 // breaking point of one backend when the service sits behind an L4 balancer.
-const oneConnectionSearchNote = "one connection: behind an L4 balancer this measures one backend; see connections"
+const oneConnectionSearchNote = "one connection: behind an L4 balancer this measures one backend; see connections" // lang:key
 
 // connectionsStreamLine is the connections line of the stream notes at several
 // connections, and the limit changes under it, one line per connection that
@@ -215,7 +215,7 @@ func (l ReportLanguage) connectionsStreamLine(c *engine.Connections) string {
 			line += l.format("; target stream limits %d to %d (%d in all)", lowest, highest, c.InFlightLimit)
 		}
 	case announced == 0:
-		line += "; no stream limit announced"
+		line += l.text("; no stream limit announced")
 	default:
 		line += l.format("; stream limit announced by %d of %d connections", announced, c.Open)
 	}
@@ -242,7 +242,7 @@ func (l ReportLanguage) connectionsStreamLine(c *engine.Connections) string {
 
 	switch more := changed - maxNamed; {
 	case more == 1:
-		line += "\nand 1 more connection changed its stream limit"
+		line += l.text("\nand 1 more connection changed its stream limit")
 	case more > 1:
 		line += l.format("\nand %d more connections changed their stream limit", more)
 	}

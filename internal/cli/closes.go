@@ -59,7 +59,7 @@ func (l ReportLanguage) closesNotes(c *CloseStats) []string {
 		if c.IdleOurs > 0 {
 			by := "app.idle_timeout"
 			if c.IdleDefault {
-				by = "the default idle timeout"
+				by = l.text("the default idle timeout")
 			}
 
 			parts = append(parts, l.format("%d by %s %s", c.IdleOurs, by, c.IdleTimeout))
@@ -70,7 +70,7 @@ func (l ReportLanguage) closesNotes(c *CloseStats) []string {
 				c.IdlePeer, floorIdle(c.PeerIdleMin)))
 		}
 
-		line := "closed with no call on it: " + strings.Join(parts, ", ")
+		line := l.text("closed with no call on it: ") + strings.Join(parts, ", ")
 		if advice := l.idleAdvice(c); advice != "" {
 			line += "; " + advice
 		}
@@ -102,7 +102,7 @@ func (l ReportLanguage) idleAdvice(c *CloseStats) string {
 		return ""
 	}
 
-	return "set app.idle_timeout below " + below.String()
+	return l.format("set app.idle_timeout below %s", below)
 }
 
 // floorIdle rounds down: to whole seconds from 10s, to milliseconds below it.

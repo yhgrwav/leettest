@@ -100,7 +100,7 @@ func PlanLineRamp(p breakpoint.Plan, connect, ramp time.Duration) string {
 	worst, _ := p.Worst()
 	at := (worst + connect + ramp + time.Second - 1).Truncate(time.Second)
 
-	return fmt.Sprintf("breakpoint: up to %d steps, at most %v", len(rates), at)
+	return fmt.Sprintf("breakpoint: up to %d steps, at most %v", len(rates), at) // lang:en: stderr
 }
 
 // outcomeNames are the JSON names of the outcomes: a closed list.
@@ -181,14 +181,16 @@ func headSent(r engine.Report) int {
 
 // rateText is a rate as the report words it: requests per second of a call,
 // iterations per second of a scenario.
-func rateText(n int, scenario bool) string {
-	return fmt.Sprintf("%d %s", n, rateUnit(scenario))
+func rateText(n int, scenario bool) string { return English.rateText(n, scenario) }
+
+func (l ReportLanguage) rateText(n int, scenario bool) string {
+	return fmt.Sprintf("%d %s", n, l.rateUnit(scenario))
 }
 
 // rateUnit is the unit of a search's rate in the text.
-func rateUnit(scenario bool) string {
+func (l ReportLanguage) rateUnit(scenario bool) string {
 	if scenario {
-		return "iterations/s"
+		return l.text("iterations/s")
 	}
 
 	return "rps"
@@ -207,7 +209,7 @@ func lastWhy(res breakpoint.Result) (breakpoint.Step, bool) {
 // criterion where the outcome has one.
 func headline(res breakpoint.Result, scenario bool, language ReportLanguage) (head, criterion string) {
 	last, _ := lastWhy(res)
-	at := func(n int) string { return rateText(n, scenario) }
+	at := func(n int) string { return language.rateText(n, scenario) }
 
 	switch res.Outcome {
 	case breakpoint.BrokeBetween:
@@ -247,7 +249,7 @@ func headline(res breakpoint.Result, scenario bool, language ReportLanguage) (he
 func brokeLine(res breakpoint.Result, scenario bool, language ReportLanguage) string {
 	for i := len(res.Steps) - 1; i >= 0; i-- {
 		if s := &res.Steps[i]; s.Broken && s.RPS == res.Broke {
-			line := fmt.Sprintf("%s: %s", rateText(s.RPS, scenario), s.Why)
+			line := fmt.Sprintf("%s: %s", language.rateText(s.RPS, scenario), s.Why)
 			if res.Cause == breakpoint.CauseNoRecovery {
 				line += language.format("; the target did not recover within %d probes", breakpoint.MaxProbes)
 			}
@@ -381,13 +383,13 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 		reportf(w, "breaking point: %s\n", run.Method)
 	}
 	if run.MethodsSource != nil {
-		fmt.Fprintln(w, run.MethodsSource.Line())
+		fmt.Fprintln(w, run.MethodsSource.lineIn(reportLang(w)))
 	}
 	head, why := headline(res, scenario, run.Language)
-	if line := exhaustedLine(run); line != "" {
+	if line := run.Language.exhaustedLine(run); line != "" {
 		why = line
 	}
-	if line := overflowLine(run); line != "" {
+	if line := run.Language.overflowLine(run); line != "" {
 		why = line
 	}
 	reportf(w, "  %s\n", head)
@@ -419,10 +421,10 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 	}
 	var ramp string
 	if run.Ramp > 0 {
-		ramp = fmt.Sprintf("first step after a %s ramp, ", run.Ramp)
+		ramp = reportLang(w).format("first step after a %s ramp, ", run.Ramp)
 	}
 	reportf(w, "settings: settle %s, hold %s, %smax in flight %s, connections %d%s\n",
-		run.Plan.Settle, run.Plan.Hold, ramp, searchCap(run.Plan), run.Connections, compressionSuffix(run.Compression))
+		run.Plan.Settle, run.Plan.Hold, ramp, reportLang(w).searchCap(run.Plan), run.Connections, compressionSuffix(run.Compression))
 	printMetadataRefresh(w, run.MetadataRefresh)
 	fmt.Fprintln(w)
 
@@ -437,7 +439,7 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 		}
 	}
 	for i := range run.Runs {
-		printRampBlocksIn(w, run.Runs[i], rateUnit(scenario))
+		printRampBlocksIn(w, run.Runs[i], run.Language.rateUnit(scenario))
 	}
 
 	if notes := reportLang(w).searchNotes(res, run.Closes); len(notes) > 0 {
@@ -471,18 +473,18 @@ func idleSuffix(d time.Duration) string {
 }
 
 // searchCap is the cap the search was told: the flag's, else each step's own.
-func searchCap(p breakpoint.Plan) string {
+func (l ReportLanguage) searchCap(p breakpoint.Plan) string {
 	if p.MaxInFlight > 0 {
 		return strconv.Itoa(p.MaxInFlight)
 	}
 
-	return "per step"
+	return l.text("per step")
 }
 
 // exhaustedLine says which dataset ended the search, at which rate; empty when
 // the search was not ended by one. It follows the stop reason, not only the
 // run's report: whoever stopped the search first is the reason.
-func exhaustedLine(run BreakpointRun) string {
+func (l ReportLanguage) exhaustedLine(run BreakpointRun) string {
 	last, ok := lastWhy(run.Result)
 	if !ok || run.StopReason != StopDatasetExhausted || run.Result.Outcome != breakpoint.Stopped || last.Report.DatasetExhausted == nil {
 		return ""
@@ -490,12 +492,12 @@ func exhaustedLine(run BreakpointRun) string {
 
 	ex := last.Report.DatasetExhausted
 
-	return fmt.Sprintf("dataset %s (call %s) ran out at %s", path.Base(strings.ReplaceAll(ex.File, `\`, "/")), displayMethod(ex.Method), rateText(last.RPS, run.Scenario != ""))
+	return l.format("dataset %s (call %s) ran out at %s", path.Base(strings.ReplaceAll(ex.File, `\`, "/")), displayMethod(ex.Method), l.rateText(last.RPS, run.Scenario != ""))
 }
 
 // overflowLine says which call ended the search by a {{seq}} its field could
 // not hold, at which rate; empty when the search was not ended by one.
-func overflowLine(run BreakpointRun) string {
+func (l ReportLanguage) overflowLine(run BreakpointRun) string {
 	last, ok := lastWhy(run.Result)
 	if !ok || run.StopReason != StopSeqOverflow || run.Result.Outcome != breakpoint.Stopped || last.Report.SeqOverflow == nil {
 		return ""
@@ -503,7 +505,7 @@ func overflowLine(run BreakpointRun) string {
 
 	o := last.Report.SeqOverflow
 
-	return fmt.Sprintf("{{seq}} of %s outgrew its field (limit %d) at %s", displayMethod(o.Method), o.Limit, rateText(last.RPS, run.Scenario != ""))
+	return l.format("{{seq}} of %s outgrew its field (limit %d) at %s", displayMethod(o.Method), o.Limit, l.rateText(last.RPS, run.Scenario != ""))
 }
 
 // searchNotes are the search's notes, the same in the text and in JSON, and,

@@ -23,15 +23,27 @@ var reportSources = []string{
 // value and is checked where it is printed.
 var englishPhrase = regexp.MustCompile(`[A-Za-z]{2,}[ ,:;()-]+[a-z]{2,}`)
 
+// formatVerb is a fmt verb; a literal with no word left once they are gone
+// ("  %s\n", "%d-%d") reads the same in every language.
+var (
+	formatVerb = regexp.MustCompile(`%[-+# 0-9.*]*[a-zA-Z%]`)
+	word       = regexp.MustCompile(`[A-Za-z]{2,}`)
+)
+
+func hasWords(s string) bool { return word.MatchString(formatVerb.ReplaceAllString(s, " ")) }
+
 // Ground: contract — -lang promises the whole text report in the chosen
 // language; one phrase left out is an English sentence in a Russian report.
 // Every phrase literal of the report files is a key of reportTranslations with
 // all three translations, unless it is an error's text (stderr) or its line
-// says `lang:en` (a value the reader types or greps, such as a flag or a field).
+// says `lang:en` (a value the reader types or greps, such as a flag or a field)
+// or it goes to stderr.
 func TestReportLanguage_EveryReportPhraseIsTranslated(t *testing.T) {
 	for _, phrase := range reportPhrases(t) {
 		tr, ok := reportTranslations[phrase.text]
 		switch {
+		case !phrase.routed:
+			t.Errorf("%s: %q reaches the report without the language (wrap it in l.text or l.format)", phrase.at, phrase.text)
 		case !ok:
 			t.Errorf("%s: no translation for %q", phrase.at, phrase.text)
 		case tr.ru == "" || tr.de == "" || tr.zh == "":
@@ -43,14 +55,13 @@ func TestReportLanguage_EveryReportPhraseIsTranslated(t *testing.T) {
 // Ground: contract — a translation that drops or reorders a verb prints a
 // value in the wrong place or %!d(MISSING): the number lies.
 func TestReportLanguage_TranslationsKeepTheVerbs(t *testing.T) {
-	verbs := regexp.MustCompile(`%[-+# 0-9.]*[a-zA-Z%]`)
 	for english, tr := range reportTranslations {
-		want := verbs.FindAllString(english, -1)
+		want := formatVerb.FindAllString(english, -1)
 		for lang, text := range map[string]string{"ru": tr.ru, "de": tr.de, "zh": tr.zh} {
 			if text == "" {
 				continue
 			}
-			got := verbs.FindAllString(text, -1)
+			got := formatVerb.FindAllString(text, -1)
 			if strings.Join(got, " ") != strings.Join(want, " ") {
 				t.Errorf("%s of %q: verbs %v, want %v in the same order", lang, english, got, want)
 			}
@@ -62,8 +73,33 @@ func TestReportLanguage_TranslationsKeepTheVerbs(t *testing.T) {
 }
 
 type phrase struct {
-	at   string
-	text string
+	at     string
+	text   string
+	routed bool
+}
+
+// translatedArg is the literal a call hands to the language, or nil: the
+// first argument of l.text, l.format, l.noteLine, the second of reportf and
+// l.fprintf.
+func translatedArg(call *ast.CallExpr) ast.Expr {
+	at := -1
+	switch fn := call.Fun.(type) {
+	case *ast.SelectorExpr:
+		switch fn.Sel.Name {
+		case "text", "format", "noteLine":
+			at = 0
+		case "fprintf":
+			at = 1
+		}
+	case *ast.Ident:
+		if fn.Name == "reportf" {
+			at = 1
+		}
+	}
+	if at < 0 || len(call.Args) <= at {
+		return nil
+	}
+	return call.Args[at]
 }
 
 func reportPhrases(t *testing.T) []phrase {
@@ -75,14 +111,19 @@ func reportPhrases(t *testing.T) []phrase {
 		if err != nil {
 			t.Fatal(err)
 		}
-		keep := map[int]bool{}
+		keep, keys := map[int]bool{}, map[int]bool{}
 		for _, group := range file.Comments {
 			for _, c := range group.List {
-				if strings.Contains(c.Text, "lang:en") {
-					keep[fs.Position(c.Pos()).Line] = true
+				line := fs.Position(c.Pos()).Line
+				switch {
+				case strings.Contains(c.Text, "lang:en"):
+					keep[line] = true
+				case strings.Contains(c.Text, "lang:key"):
+					keys[line] = true
 				}
 			}
 		}
+		routed := map[ast.Expr]bool{}
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch n := node.(type) {
 			case *ast.ImportSpec, *ast.Field:
@@ -91,14 +132,28 @@ func reportPhrases(t *testing.T) []phrase {
 				if isErrorCall(n) {
 					return false
 				}
+				if arg := translatedArg(n); arg != nil {
+					if s, ok := constString(arg); ok && hasWords(s) {
+						// Any literal handed to the language needs its
+						// translations, a lone word included.
+						out = append(out, phrase{at: fs.Position(arg.Pos()).String(), text: s, routed: true})
+						routed[arg] = true
+					}
+				}
 			case *ast.BinaryExpr:
+				if routed[n] {
+					return false
+				}
 				if s, ok := constString(n); ok {
-					out = appendPhrase(out, fs, keep, n, s)
+					out = appendPhrase(out, fs, keep, keys, n, s)
 					return false
 				}
 			case *ast.BasicLit:
+				if routed[n] {
+					return false
+				}
 				if s, ok := constString(n); ok {
-					out = appendPhrase(out, fs, keep, n, s)
+					out = appendPhrase(out, fs, keep, keys, n, s)
 				}
 			}
 			return true
@@ -107,12 +162,15 @@ func reportPhrases(t *testing.T) []phrase {
 	return out
 }
 
-func appendPhrase(out []phrase, fs *token.FileSet, keep map[int]bool, n ast.Node, s string) []phrase {
+// appendPhrase adds a phrase literal that is not an argument of the language.
+// A line marked `lang:key` holds a key the code translates where it prints it
+// (a constant compared before it is shown): it needs translations, not a call.
+func appendPhrase(out []phrase, fs *token.FileSet, keep, keys map[int]bool, n ast.Node, s string) []phrase {
 	pos := fs.Position(n.Pos())
 	if !englishPhrase.MatchString(s) || keep[pos.Line] || keep[fs.Position(n.End()).Line] {
 		return out
 	}
-	return append(out, phrase{at: pos.String(), text: s})
+	return append(out, phrase{at: pos.String(), text: s, routed: keys[pos.Line]})
 }
 
 func isErrorCall(call *ast.CallExpr) bool {

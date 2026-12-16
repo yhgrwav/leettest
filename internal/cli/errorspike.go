@@ -52,7 +52,7 @@ func StopLine(t errstop.Trip, planned *float64) string {
 }
 
 func (l ReportLanguage) StopLine(t errstop.Trip, planned *float64) string {
-	plan := "the plan had ended"
+	plan := l.text("the plan had ended")
 	if planned != nil {
 		plan = l.format("the plan offered %.0f rps at that moment", *planned)
 	}
@@ -79,7 +79,7 @@ func (l ReportLanguage) stopLimitLine(written string) string {
 	case "":
 		return ""
 	case "100%":
-		return "stop_on_errors: off (100%)"
+		return l.text("stop_on_errors: off (100%)")
 	default:
 		return "stop_on_errors: " + written
 	}
