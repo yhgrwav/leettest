@@ -33,7 +33,7 @@ RUN GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} CGO_ENABLED=0 \
     GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} CGO_ENABLED=0 \
     go build -trimpath -ldflags "-s -w" -o /out/stand ./test/stand/cmd/stand
 
-FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
 # ca-certificates for TLS targets; tzdata only so timestamps read sanely.
 RUN apk add --no-cache ca-certificates tzdata && \
