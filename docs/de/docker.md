@@ -1,6 +1,6 @@
 # LeetTest im Docker-Container
 
-> Übersetzt aus [docs/ru/docker.md](../ru/docker.md) bei 34179767a6d76ab0,
+> Übersetzt aus [docs/ru/docker.md](../ru/docker.md) bei 71c4a44,
 > 2026-12-15. Bei Unterschieden gilt die russische Fassung.
 
 [← Zurück zur Dokumentation](README.md)
@@ -31,9 +31,12 @@ tritt dem Netz eines anderen bei: `--network container:<name>`.
 Auf stdout erscheint der normale Bericht, auf stderr der Fortschritt;
 `out/report.json` liegt auf dem Host und gehört Ihrem Benutzer, nicht root.
 
-## Was das Image zusichert
+## Was der Build liefert
 
-- Zwei Architekturen: `linux/amd64` und `linux/arm64` unter einem Tag.
+- Das Image wird aus einem Klon des Repositorys gebaut; ein veröffentlichtes Image gibt es
+  nicht. `--load` legt eine Architektur in das lokale Docker; `linux/amd64` und `linux/arm64`
+  unter einem Tag brauchen `--push` in Ihre Registry (der Befehl steht oben in
+  `examples/Dockerfile`).
 - Nicht als root: der Prozess läuft unter uid 10001, `/work/out` bleibt für ein
   eingebundenes Hostverzeichnis beschreibbar.
 - Nur zwei Programme: die letzte Schicht enthält weder die Go-Toolchain noch
