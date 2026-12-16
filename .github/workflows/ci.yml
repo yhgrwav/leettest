@@ -10,7 +10,7 @@ permissions:
 
 env:
   GO_LATEST: "1.27.5"
-  GOLANGCI_LINT_VERSION: "v2.14.0"
+  GOLANGCI_LINT_VERSION: "v2.16.0"
 
 jobs:
   test:
@@ -432,7 +432,7 @@ jobs:
       # cosign it finds.
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: "v2.18.2"
+          version: "v2.20.6"
           install-only: true
       - name: snapshot release with a stand-in cosign
         run: |
@@ -470,7 +470,7 @@ jobs:
       # (v0.0.0 before any tag) stands in for GITHUB_REF_NAME.
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: "v2.18.2"
+          version: "v2.20.6"
           args: build --snapshot --single-target --clean --output dist/leettest-check
       - name: version matches the tag
         run: |
