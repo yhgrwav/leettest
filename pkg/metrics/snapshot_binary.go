@@ -18,6 +18,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"math"
 
 	hdrhistogram "github.com/HdrHistogram/hdrhistogram-go"
@@ -29,6 +30,7 @@ import (
 //	measured histogram, censored histogram
 //	[censoredMin censoredMax]  only when the censored histogram is not empty
 //	invalid count
+//	CRC-32C (Castagnoli) of every byte before it, 4 bytes big-endian
 //
 // A histogram is its shape (lowest, highest, significant figures, number of
 // buckets) and its non-empty buckets: their number, then per bucket the gap
@@ -37,12 +39,18 @@ import (
 // censored totals are not stored: they are the sums of the buckets.
 //
 // The form is canonical: a valid input reads back and saves to the same bytes.
+// The checksum catches a value changed inside its valid range, which the
+// structure alone cannot: a flipped bit in a threshold or a bucket count.
 const (
 	snapshotMagic   = "LTSNAP"
 	snapshotVersion = 1
 )
 
 var errSnapshotData = errors.New("metrics: not a valid snapshot")
+
+var castagnoli = crc32.MakeTable(crc32.Castagnoli)
+
+const checksumLen = 4
 
 // MarshalBinary saves the snapshot: both histograms, the censoring thresholds
 // and the invalid count, enough to read it back with UnmarshalBinary and merge
@@ -60,6 +68,7 @@ func (s *Snapshot) MarshalBinary() ([]byte, error) {
 		b = binary.AppendUvarint(b, uint64(s.censoredMax)) //nolint:gosec // as above
 	}
 	b = binary.AppendUvarint(b, uint64(s.invalidN)) //nolint:gosec // a count, never negative
+	b = binary.BigEndian.AppendUint32(b, crc32.Checksum(b, castagnoli))
 
 	return b, nil
 }
@@ -103,7 +112,12 @@ func (s *Snapshot) UnmarshalBinary(data []byte) error {
 		return fmt.Errorf("%w: format version %d, this build reads version %d", errSnapshotData, v, snapshotVersion)
 	}
 
-	r := reader{data: data[len(snapshotMagic)+1:]}
+	body := data[:max(len(data)-checksumLen, 0)]
+	if len(body) <= len(snapshotMagic) || crc32.Checksum(body, castagnoli) != binary.BigEndian.Uint32(data[len(body):]) {
+		return fmt.Errorf("%w: checksum mismatch: the data is cut or damaged", errSnapshotData)
+	}
+
+	r := reader{data: body[len(snapshotMagic)+1:]}
 	measuredRaw, measuredN := r.histogram()
 	censoredRaw, censoredN := r.histogram()
 	censoredMin, censoredMax := int64(math.MaxInt64), int64(0)

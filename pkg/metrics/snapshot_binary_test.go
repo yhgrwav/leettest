@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding"
 	"encoding/binary"
+	"hash/crc32"
 	"math"
 	"strings"
 	"testing"
@@ -181,13 +182,41 @@ func TestSnapshotBinary_TruncatedOrTrailingIsRefused(t *testing.T) {
 	}
 }
 
-// header builds a version-1 prefix by hand, for inputs Marshal never makes.
+// Ground: boundary — damage inside a valid range (a threshold, a bucket count)
+// reads as another distribution unless caught: every single-bit flip of a
+// saved snapshot is an error.
+func TestSnapshotBinary_EveryBitFlipIsRefused(t *testing.T) {
+	data, err := snapshotsUnderTest()["censored tail"].MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := append([]byte(nil), data...)
+	for i := range len(bad) * 8 {
+		bad[i/8] ^= 1 << (i % 8)
+		var s Snapshot
+		if err := s.UnmarshalBinary(bad); err == nil {
+			t.Fatalf("bit %d of byte %d flipped: nil error", i%8, i/8)
+		}
+		bad[i/8] ^= 1 << (i % 8)
+	}
+}
+
+// header builds a version-1 input by hand, for inputs Marshal never makes,
+// sealed with a valid checksum so the parser sees them.
 func header(fields ...uint64) []byte {
+	return seal(unsealed(fields...))
+}
+
+func unsealed(fields ...uint64) []byte {
 	b := append([]byte(snapshotMagic), snapshotVersion)
 	for _, f := range fields {
 		b = binary.AppendUvarint(b, f)
 	}
 	return b
+}
+
+func seal(b []byte) []byte {
+	return binary.BigEndian.AppendUint32(b, crc32.Checksum(b, castagnoli))
 }
 
 // histogramBytes is one histogram in the wire layout: shape, then the
@@ -224,6 +253,7 @@ func TestSnapshotBinary_MalformedIsRefused(t *testing.T) {
 		"bounds reversed":       cat(shape(), shape(5, 1), []uint64{9, 3, 0}),
 		"bound above the top":   cat(shape(), shape(5, 1), []uint64{3, uint64(highestTrackableNanos) + 1, 0}),
 		"invalid count too big": cat(shape(), shape(), []uint64{math.MaxUint64}),
+		"total overflows":       cat(shape(0, math.MaxInt64), shape(5, 1), []uint64{3, 3, 0}),
 	}
 	for name, fields := range cases {
 		var s Snapshot
@@ -243,9 +273,9 @@ func TestSnapshotBinary_MalformedIsRefused(t *testing.T) {
 
 	// The same input with its last number, the invalid count 1, written in two
 	// bytes instead of one.
-	wellFormed := header(cat(shape(5, 2), shape(7, 1), []uint64{40, 40, 1})...)
+	wellFormed := unsealed(cat(shape(5, 2), shape(7, 1), []uint64{40, 40, 1})...)
 	overlong := append([]byte(nil), wellFormed[:len(wellFormed)-1]...)
-	overlong = append(overlong, 0x81, 0x00)
+	overlong = seal(append(overlong, 0x81, 0x00))
 	if err := new(Snapshot).UnmarshalBinary(overlong); err == nil {
 		t.Error("overlong varint: nil error")
 	}
@@ -263,13 +293,14 @@ func FuzzSnapshotUnmarshalBinary(f *testing.F) {
 	}
 	f.Add([]byte{})
 	f.Add(header(1))
+	other := snapshotsUnderTest()["censored tail"]
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var s Snapshot
 		if err := s.UnmarshalBinary(data); err != nil {
 			return
 		}
-		m := Merge(&s, snapshotsUnderTest()["censored tail"])
+		m := Merge(&s, other)
 		for _, p := range percentilesUnderTest {
 			_ = s.Percentile(p)
 			_ = m.Percentile(p)
