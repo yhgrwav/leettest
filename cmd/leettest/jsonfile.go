@@ -38,7 +38,7 @@ const jsonFileMode os.FileMode = 0o644
 // exists, or cannot be created, ends the command before the target sees a
 // call, and a repeated command never meets half of an earlier one.
 func reserveJSONFile(path string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, jsonFileMode)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, jsonFileMode) //nolint:gosec // a report is shared like any build output; umask narrows it
 	if err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return fmt.Errorf("-json-file %s: exists; remove it or choose another path", path)
