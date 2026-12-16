@@ -88,6 +88,11 @@ func TestRun_AnErrorSpikeOnTwoPlainCallsNamesTheTrippedRow(t *testing.T) {
 	// spike's incomplete (exitCode): the stop assertions' premise is gone.
 	doc, _ := os.ReadFile(path)
 	skipIfStarved(t, res.err, doc)
+	// Not only under stress: a plain `go test ./...` on four loaded cores made
+	// the generator late here in 5 of 20 runs, invalid_reasons [generator_late].
+	if reasons, ok := starvedReasons(doc); ok && errors.Is(res.err, ErrInvalidRun) {
+		t.Skipf("invalid run (%s) on a starved generator: the stop is not judged", strings.Join(reasons, ","))
+	}
 
 	if !errors.Is(res.err, ErrIncomplete) || exitCode(res.err) != 3 {
 		t.Fatalf("err = %v (exit %d), want ErrIncomplete, exit 3\nstderr:\n%s", res.err, exitCode(res.err), res.stderr)

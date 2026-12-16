@@ -47,7 +47,8 @@ docker run --rm --network container:lt-stand \
 docker rm -f lt-stand
 ```
 
-退出码与任何一次运行相同：0 正常，2 运行无效，3 计划未完成即停止，4 未守住阈值。
+退出码与任何一次运行相同：0 正常，1 没有报告（运行未进行或报告未写出），2 运行无效，
+3 计划未完成即停止，4 未守住阈值。
 在 CI 里这个代码就是结论 —— 见 [CI](ci.md)。
 
 ## compose
