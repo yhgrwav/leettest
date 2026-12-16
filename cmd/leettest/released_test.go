@@ -246,7 +246,9 @@ func TestReleased_ProseMarksUnreleasedNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range append(readmes, pages...) {
-		if filepath.Base(f) == "reference.md" {
+		// Release notes describe the release being cut: every name in them is
+		// new until released.txt is rewritten on the release branch.
+		if filepath.Base(f) == "reference.md" || filepath.Base(filepath.Dir(f)) == "release-notes" {
 			continue
 		}
 		mark, ok := unreleasedMark[filepath.Base(filepath.Dir(f))]
