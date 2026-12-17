@@ -7,14 +7,13 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/ci.md).
 
-In CI ist der Exit-Code das Urteil des Builds, und das JSON ist der Bericht für Skripte. Mit
-`pass`-Grenzen gibt ein Lauf, der sein Ende erreicht, nur dann `0` zurück, wenn jede Grenze gehalten
-wurde. Ein fertiger GitHub-Actions-Workflow — [LeetTest in CI](../ci.md); hier — die Exit-Codes und
-das JSON, auf denen er steht.
+In CI entscheidet der Exit-Code über den Build, und Skripte lesen das JSON. Mit `pass`-Grenzen gibt
+ein Lauf nur dann `0` zurück, wenn alle Grenzen gehalten wurden. Ein fertiger Workflow für GitHub
+Actions steht in [LeetTest in CI](../ci.md), hier geht es um Codes und JSON.
 
 ## Die minimale Konfiguration
 
-Die Grenzen machen den Exit-Code zum Urteil — [Grenzen](thresholds.md):
+Mit [Grenzen](thresholds.md):
 
 ```yaml
 app:
@@ -37,9 +36,8 @@ load:
 leettest -c leettest.yaml -json-file report.json
 ```
 
-Auf stdout — der Textbericht, in `report.json` — derselbe Bericht als JSON. Die Datei wird vor dem
-Start angelegt und nicht überschrieben: gibt es sie schon oder fehlt das Verzeichnis, ist der Code `1`
-und keine einzige Anfrage an den Dienst.
+Auf stdout kommt der Textbericht, in `report.json` derselbe als JSON. Eine vorhandene Datei wird nicht
+überschrieben: Gibt es sie schon oder fehlt das Verzeichnis, ist der Code `1` vor dem Start.
 
 ## Exit-Codes
 
@@ -53,41 +51,39 @@ und keine einzige Anfrage an den Dienst.
 | `130` | Ohne Bericht abgebrochen nach Ctrl+C |
 | `143` | Ohne Bericht abgebrochen nach SIGTERM |
 
-Die Codes haben einen Rang: ein ungültiger Lauf (`2`) steht über einem unvollständigen (`3`). Die
-Grenzen machen aus einem ungültigen oder angehaltenen Lauf kein `4`. Die Codes ändern sich innerhalb
-der Version 1.x nicht — [was sich nicht ändert](../stability.md#exit-codes).
+Treffen mehrere Codes zu, gewinnt `2` vor `3`. Grenzen machen aus einem ungültigen oder angehaltenen
+Lauf kein `4`. In 1.x ändern sich die Codes nicht, siehe
+[was sich nicht ändert](../stability.md#exit-codes).
 
-## Was im JSON erscheint
+## Was das JSON enthält
 
-- `-output json` druckt auf stdout genau ein JSON-Objekt und einen Zeilenumbruch; alles andere geht
-  nach stderr, sodass stdout direkt in `jq` gehen kann. Das Objekt wird für die Codes `0`, `2`, `3`,
-  `4` gedruckt; bei `1`, `130` und `143` ist stdout leer. Die einzige Ausnahme: der Bericht ließ sich
-  nicht in `-json-file` schreiben — Code `1`, und das Objekt des Laufs bleibt auf stdout.
-- `outcome` — `complete`, `invalid` oder `incomplete` — passt zu den Codes `0`, `2`, `3`; Code `4` ist
-  `complete`, und die verfehlte Grenze steht in `thresholds`.
-- Das Schema ist über das Feld `schema_version` versioniert, derzeit `1`. Ein neues Feld kommt ohne
-  Versionswechsel hinzu; Umbenennen, Entfernen oder ein Typwechsel erhöhen sie. Ein Verbraucher muss
-  unbekannte Felder überspringen und an einem neuen Enum-Wert nicht scheitern.
-- Die Einheit steht im Feldnamen: `_us` — ganze Mikrosekunden, `_s` — ganze Sekunden. Ein Wert, den
-  der Lauf nicht hervorgebracht hat, ist `null`, nicht `0`.
-- Der Textbericht wird nur in ASCII gedruckt und ist kein Vertrag: werten Sie das JSON aus, nicht den
-  Bildschirm.
+- `-output json` druckt ein JSON-Objekt auf stdout und alles andere nach stderr, also kann stdout
+  direkt in `jq`. Das Objekt gibt es bei den Codes `0`, `2`, `3`, `4`; bei `1`, `130` und `143` ist
+  stdout leer. Ausnahme: Ließ sich `-json-file` nicht schreiben, ist der Code `1`, das Objekt steht aber
+  trotzdem auf stdout.
+- `outcome` ist `complete`, `invalid` oder `incomplete`, passend zu den Codes `0`, `2`, `3`. Code `4`
+  ergibt `complete`, die verfehlte Grenze steht in `thresholds`.
+- `schema_version` ist derzeit `1`. Neue Felder kommen ohne Versionswechsel hinzu, Umbenennen,
+  Entfernen oder ein Typwechsel erhöhen sie. Skripte müssen unbekannte Felder und Werte überspringen.
+- Die Einheit steht im Feldnamen: `_us` — Mikrosekunden, `_s` — Sekunden, jeweils ganz. Ein fehlender
+  Wert ist `null`, nicht `0`.
+- Der Textbericht kann sich ändern, für Skripte ist nur das JSON da.
 
 Jedes Feld steht in der [Referenz](../../en/reference.md#json-fields) (englisch); die Regeln des
 Vertrags stehen im [Bericht](../../en/report.md#json-for-scripts-and-ci) (englisch).
 
 ## Häufige Fehler
 
-- **`0` ohne `pass` für „der Dienst ist gesund" gehalten.** Es sagt nichts über ihn: es gab keine
-  Grenzen.
-- **`report.json` vom vorigen Start übrig.** Die Datei wird nicht überschrieben: Code `1` vor dem
-  Start. Sie brauchen ein leeres Verzeichnis für jeden Start.
-- **`jq` liest stdout ohne `-output json`.** Standardmäßig steht auf stdout Text; für ein Skript setzen
-  Sie `-output json` oder lesen die Datei `-json-file`.
-- **Code `2` als Bestehen gewertet.** Die Zahlen in so einem Bericht handeln nicht von der Last auf den
-  Dienst; richten Sie die Umgebung — [ungültiger Lauf](invalid.md).
-- **Den Text des Berichts mit Regexen auswerten.** Der Text ändert sich frei; der Vertrag sind das
-  JSON und die Exit-Codes.
+- **Code `0` ohne `pass` als „der Dienst ist gesund“ gelesen.** Ohne Grenzen sagt er nichts über den
+  Dienst.
+- **`report.json` vom vorigen Start übrig.** Die Datei wird nicht überschrieben, Sie bekommen Code `1`.
+  Nehmen Sie für jeden Start ein leeres Verzeichnis.
+- **`jq` liest stdout ohne `-output json`.** Standardmäßig steht dort Text. Setzen Sie `-output json`
+  oder lesen Sie `-json-file`.
+- **Code `2` als Bestehen gewertet.** Den Zahlen ist nicht zu trauen, siehe
+  [ungültiger Lauf](invalid.md).
+- **Den Textbericht mit Regexen auswerten.** Der Text ändert sich, stabil sind nur das JSON und die
+  Exit-Codes.
 
 ## Weiter
 

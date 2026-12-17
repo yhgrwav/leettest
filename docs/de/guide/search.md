@@ -7,9 +7,9 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/search.md).
 
-Ab welcher Last der Dienst nicht mehr mithält. Statt eines festen Tempos hebt der Abschnitt
-`load.breakpoint` die Last in Stufen und nennt die Stufe, die der Dienst gehalten hat, und die, bei
-der er brach. Genau ein Aufruf in der Konfiguration, ohne `rps`, `duration` und `load.warmup`.
+Wie man die Last findet, ab der der Dienst nicht mehr mithält. Der Abschnitt `load.breakpoint` hebt
+das Tempo in Stufen und sagt, welche Stufe der Dienst gehalten hat und bei welcher er brach. Die
+Konfiguration hat einen Aufruf, ohne `rps`, `duration` und `load.warmup`.
 
 ## Die minimale Konfiguration
 
@@ -36,17 +36,14 @@ load:
 leettest -c leettest.yaml
 ```
 
-Vor der ersten Stufe steht in stderr die Zeile `breakpoint: up to N steps, at most T`: wie viele
-Stufen und wie lange die Suche im schlimmsten Fall dauert. Am Ende — ein Bericht mit dem Ergebnis der
-Suche.
+Vor dem Start zeigt stderr `breakpoint: up to N steps, at most T` — wie viele Stufen und wie lange es
+im schlimmsten Fall dauert. Am Ende kommt ein Bericht mit dem Ergebnis.
 
-Eine Stufe bricht, wenn mehr als `errors_limit` ihrer Anfragen fehlschlugen (Standard 1 %) oder ihr
-p99 die Grenze überschritt. p99 ist die Latenz, die 1 Anfrage von 100 überschritten hat. Ohne
-`p99_limit` bricht eine Stufe bei einem p99 von mehr als dem Dreifachen des besten p99 der gehaltenen
-Stufen. Eine gebrochene Stufe wird nach einer Pause wiederholt: Der Dienst muss zu seinem früheren
-p99 zurückkehren. Eine Stufe gilt nur dann als gehalten, wenn der Generator mindestens 99,9 % der
-geplanten Anfragen des Messfensters gesendet hat: sonst ist es die Grenze des Laufs, nicht des
-Dienstes.
+Eine Stufe ist gebrochen, wenn die Fehler `errors_limit` übersteigen (Standard 1 %) oder p99 über der
+Grenze liegt. Ohne `p99_limit` ist die Grenze das Dreifache des besten p99 der gehaltenen Stufen. Eine
+gebrochene Stufe wiederholt die Suche nach einer Pause: Der Dienst muss zu seinem früheren p99
+zurückkehren. Gehalten ist eine Stufe nur, wenn der Generator mindestens 99,9 % der geplanten
+Anfragen gesendet hat. Sonst stieß der Generator an seine Grenze, nicht der Dienst.
 
 ## Was im Bericht erscheint
 
@@ -69,17 +66,15 @@ Alle Schlüssel, Ergebnisse und Ursachen stehen im
 
 - **`rps`, `duration` oder `warmup` neben `breakpoint`.** Ein Konfigurationsfehler: die Suche setzt
   das Tempo selbst.
-- **Die erste Stufe misst weniger als 100 Anfragen.** Die Suche wird vor der Last abgelehnt: das p99
-  der ersten Stufe ist die Bezugsgröße für die folgenden. Erhöhen Sie `from` oder `hold`, senken Sie
-  `settle`; der Fehler nennt die Zahlen.
+- **Auf der ersten Stufe weniger als 100 gemessene Anfragen.** Fehler vor dem Start: Am p99 der
+  ersten Stufe werden die übrigen gemessen. Erhöhen Sie `from` oder `hold` oder senken Sie `settle`;
+  der Fehler schlägt Zahlen vor.
 - **`settle` ist nicht unter der Hälfte von `hold`.** Ein Konfigurationsfehler vor dem Start.
-- **Die Grenze wird nur durch Client-Fehler überschritten.** Eine falsche Anfrage oder ein
-  Kodierungsfehler beweisen nicht, dass der Dienst brach: die Suche hält als `run_limit` an, das
-  gehaltene Tempo bleibt im Bericht.
-- **Eine Verbindung hinter einem L4-Balancer.** Standardmäßig geht die Suche über eine Verbindung und
-  belastet einen Server; mehrere Verbindungen setzt `app.connections` —
-  [mehrere Verbindungen](connections.md). Einen Wiederaufbau gibt es in der Suche nicht: der Dienst
-  hat die Verbindung abgerissen — die Stufe ist gebrochen.
+- **Die Grenze wird nur durch Client-Fehler überschritten.** Eine falsche Anfrage heißt nicht, dass
+  der Dienst brach: Die Suche hält mit `run_limit` an, das gehaltene Tempo bleibt im Bericht.
+- **Eine Verbindung hinter einem L4-Balancer.** Eine Verbindung belastet einen Server, Sie brauchen
+  [mehrere Verbindungen](connections.md). Die Suche baut keine Verbindung neu auf: Reißt der Dienst
+  sie ab, ist die Stufe gebrochen.
 
 ## Weiter
 

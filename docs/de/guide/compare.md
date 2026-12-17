@@ -7,14 +7,14 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/compare.md).
 
-Was sich nach einer Änderung am Dienst getan hat: zwei Berichte derselben Art — zwei Läufe oder zwei
-[Suchen nach dem Bruchpunkt](search.md), vorher und nachher aufgenommen. `leettest compare` druckt,
-was sich geändert hat, und urteilt mit einem Grenzen-Flag darüber. Eine eigene Konfiguration hat der
-Vergleich nicht: er liest zwei JSON-Berichte.
+Wie man sieht, was sich nach einer Änderung am Dienst getan hat. Nehmen Sie zwei Berichte auf, vorher
+und nachher: zwei Läufe oder zwei [Suchen nach dem Bruchpunkt](search.md). `leettest compare` zeigt
+den Unterschied und fällt mit einer Grenze ein Urteil. Eine Konfiguration braucht es nicht, es liest
+zwei JSON-Berichte.
 
 ## Die minimalen Befehle
 
-Ein Lauf vor der Änderung und danach — mit dem Bericht in eine Datei geschrieben:
+Ein Lauf vor der Änderung und danach, mit dem Bericht in einer Datei:
 
 ```sh
 leettest -c leettest.yaml -json-file before.json
@@ -24,56 +24,54 @@ leettest -c leettest.yaml -json-file before.json
 leettest -c leettest.yaml -json-file after.json
 ```
 
-Auf stdout — der gewöhnliche Bericht, in der Datei — derselbe Bericht als JSON. Der Vergleich:
+Auf stdout kommt der gewöhnliche Bericht, in die Datei derselbe als JSON. Der Vergleich:
 
 ```sh
 leettest compare -max-p99-rise 20% before.json after.json
 ```
 
-Er druckt eine Zeile je gemeinsame Methode: p99 und Fehleranteil „vorher" und „nachher", den Anstieg
-und das Urteil. Ein Beispiel aus dem [Bericht](../../en/report.md#compare-two-runs) (englisch), am
-Testdienst; Ihre Zahlen werden andere sein:
+Eine Zeile je gemeinsamer Methode: p99 und Fehleranteil vorher und nachher, Anstieg und Urteil. Ein
+Beispiel am Testdienst aus dem [Bericht](../../en/report.md#compare-two-runs) (englisch):
 
 ```text
 grpc.health.v1.Health/Check: p99 21.2ms -> 31.3ms, rise 47.3%, limit 20%: FAIL
 grpc.health.v1.Health/Check: errors 0.0% -> 0.0%, no change
 ```
 
-Der p99 stieg um 47.3 % bei einer Grenze von 20 % — Exit-Code `4`. Die Grenzen-Flags:
+Der p99 stieg um 47.3 % bei einer Grenze von 20 %, daher Exit-Code `4`. Die Grenzen:
 
 - `-max-p99-rise` — der Anstieg des p99 einer Methode in Prozent des p99 „vorher";
 - `-max-errors-rise` — der Anstieg des Anteils fehlgeschlagener Anfragen in Prozentpunkten;
 - `-max-capacity-drop` — für zwei Suchen: der Rückgang der Kapazität (`held_rps`) in Prozent der
   Kapazität „vorher".
 
-Ohne Grenze wird die Zeile gedruckt, aber nicht beurteilt.
+Ohne Grenze wird der Unterschied gedruckt, aber es gibt kein Urteil.
 
-## Was im Bericht erscheint
+## Was die Ausgabe zeigt
 
-- Ein Urteil je Prüfung: `pass`, `fail` oder `unknown`. `unknown` — der Zahl ist nicht zu trauen: die
-  Berichte sind nicht vergleichbar, der Lauf ist ungültig oder unvollständig, es gibt zu wenige
-  Messungen, der p99 hing am Timeout.
-- Die Berichte sind nur vergleichbar, wenn Dienst, Methode, LeetTest-Version, der Pass des Laufs
-  (außer den Labels) und das Dataset übereinstimmen; sonst nennen die Zeilen `differs:` das Feld.
-- Bei Suchen kann die Kapazität eine Schranke sein: die Suche endete vor dem Bruch — `>= N rps`, brach
-  bei der ersten Stufe — `below N rps`. Die Grenze wird nur entschieden, wenn die Schranke sie
-  entscheidet.
-- Für ein Skript: `-output json` druckt ein Objekt mit `verdict` und `checks`; einen Anstieg in Prozent
-  gibt es darin nicht, das Skript rechnet ihn aus den Werten.
-- Exit-Codes: `0` — innerhalb der Grenze oder keine Grenze, `1` — ein Bericht nicht gelesen, `2` — die
-  Berichte sind nicht vergleichbar oder die Grenze lässt sich nicht entscheiden, `4` — die Grenze ist
-  verfehlt.
+- Ein Urteil je Prüfung: `pass`, `fail` oder `unknown`. `unknown` heißt, der Zahl ist nicht zu
+  trauen: Die Berichte sind nicht vergleichbar, ein Lauf ist ungültig oder unvollständig, es gibt zu
+  wenige Messungen, oder p99 hing am Timeout.
+- Vergleichbar sind Berichte, wenn Dienst, Methode, LeetTest-Version, Pass des Laufs (außer Labels)
+  und Dataset übereinstimmen. Sonst nennen Zeilen `differs:`, was abweicht.
+- Die Kapazität einer Suche kann eine Schranke sein: `>= N rps`, wenn die Suche ohne Bruch bis zum Ende
+  kam, `below N rps`, wenn die erste Stufe brach. Eine Grenze wird nur entschieden, wenn diese Schranke
+  reicht.
+- Für Skripte druckt `-output json` ein Objekt mit `verdict` und `checks`. Einen Anstieg in Prozent
+  gibt es darin nicht, er wird aus den Werten gerechnet.
+- Exit-Codes: `0` — innerhalb der Grenze oder keine Grenze, `1` — ein Bericht ließ sich nicht lesen,
+  `2` — die Berichte sind nicht vergleichbar oder die Grenze lässt sich nicht entscheiden, `4` — die
+  Grenze ist verfehlt.
 
 ## Häufige Fehler
 
-- **Ein Suchbericht und ein Laufbericht in einem Befehl.** Code `1`: verglichen werden zwei Berichte
+- **Ein Suchbericht gegen einen Laufbericht.** Code `1`: Vergleichen lassen sich nur Berichte
   derselben Art.
-- **Die Konfiguration änderte sich zwischen den Läufen.** Der Hash der Konfigurationsdatei geht in den
-  Pass des Laufs ein; jede Änderung, auch an einem Kommentar, ändert ihn, und das Urteil ist
+- **Die Konfiguration änderte sich zwischen den Läufen.** Der Hash der Konfiguration gehört zum Pass,
+  und jede Änderung, auch an einem Kommentar, ergibt `unknown`.
+- **Keine Grenze.** Der Unterschied wird gedruckt, aber Code `0` heißt nichts.
+- **Der p99 hing am Timeout.** Das ist nur eine Untergrenze, der Anstieg lässt sich nicht rechnen:
   `unknown`.
-- **Kein Grenzen-Flag.** Der Vergleich wird gedruckt, aber nicht beurteilt: Code `0` heißt nichts.
-- **Der p99 hing am Timeout.** Der gedruckte Wert ist eine Untergrenze; der Anstieg ist daraus nicht
-  zu entscheiden, das Urteil ist `unknown`.
 
 ## Weiter
 

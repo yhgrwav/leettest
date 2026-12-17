@@ -7,9 +7,9 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/grafana.md).
 
-Solange die Last läuft, liefert der Lauf Metriken im Prometheus-Format an einer angegebenen Adresse:
-Prometheus scrapt sie, Grafana zeichnet sie. Eine Standardadresse gibt es nicht — sie kommt vom
-Schlüssel `export.prometheus.listen` oder vom Flag `-metrics-listen`.
+Während eines Laufs kann LeetTest Metriken im Prometheus-Format liefern: Prometheus holt sie ab,
+Grafana zeichnet sie. Die Adresse setzt der Schlüssel `export.prometheus.listen` oder das Flag
+`-metrics-listen`.
 
 ## Die minimale Konfiguration
 
@@ -36,15 +36,14 @@ export:
 leettest -c leettest.yaml
 ```
 
-Der Lauf geht wie gewohnt; an `127.0.0.1:9464` öffnet sich der Punkt `/metrics`. Aus einem anderen
-Terminal, solange die Last läuft:
+Der Lauf geht wie gewohnt, und unter `127.0.0.1:9464` erscheint `/metrics`. Prüfen aus einem anderen
+Terminal:
 
 ```sh
 curl http://127.0.0.1:9464/metrics
 ```
 
-In der Antwort — Textzeilen der Metriken: das geplante Tempo, Anfragen nach Kategorien, die Latenzen
-der erfolgreichen Anfragen. Die wichtigsten Serien:
+Die wichtigsten Serien:
 
 | Serie | Was sie ist |
 |---|---|
@@ -55,43 +54,39 @@ der erfolgreichen Anfragen. Die wichtigsten Serien:
 | `leettest_start_lag_seconds` | Wie viel später als der Plan die Anfragen begannen |
 | `leettest_not_sent_total` | Anfragen, die den Generator nicht verließen, nach Ursache |
 
-Die Labels aus `labels:` der Konfiguration und `-label` kommen zu jeder Serie hinzu. Alle Serien
-stehen in der [Referenz](../../en/reference.md#prometheus-metrics) (englisch).
+Labels aus `labels:` und `-label` kommen zu jeder Serie hinzu. Alle Serien stehen in der
+[Referenz](../../en/reference.md#prometheus-metrics) (englisch).
 
-## Was im Bericht erscheint
+## Gut zu wissen
 
-Der Bericht ist derselbe wie ohne den Export. Was man über den Punkt selbst wissen muss:
+Der Bericht ist derselbe wie ohne Export. Zu den Metriken selbst:
 
-- Die Werte werden höchstens einmal pro Sekunde neu berechnet. Nach dem Ende des Laufs hält der Punkt
-  die Endwerte noch `linger` (Standard 15 s), damit der letzte Scrape sie sieht. Das verzögert das Ende
-  jedes Laufs; in CI setzen Sie `linger: 0`.
-- `127.0.0.1:9464` hört nur diese Maschine. `:9464` öffnet den Port auf allen Schnittstellen ohne
-  Passwort, und im Body stehen die Methodennamen und Ihre Labels.
-- Die Buckets des Histogramms sind fest, `histogram_quantile` interpoliert innerhalb eines Buckets.
-  Die Zahl für eine Aussage nehmen Sie aus dem p99 des Berichts: er ist aus einem Histogramm hoher
-  Genauigkeit berechnet und hängt nicht von den Buckets ab. Grafana zeigt die Form der Verteilung.
-  Eine Beispielabfrage:
+- Die Werte werden einmal pro Sekunde aktualisiert. Nach dem Lauf bleiben sie noch `linger` (Standard
+  15 s) stehen, damit Prometheus sie abholen kann. Das Programmende verzögert sich um diese Zeit, in
+  CI setzen Sie `linger: 0`.
+- `127.0.0.1:9464` ist nur von dieser Maschine erreichbar. `:9464` öffnet den Port nach außen ohne
+  Passwort, und in den Metriken stehen Methodennamen und Ihre Labels.
+- `histogram_quantile` interpoliert innerhalb fester Buckets, das ist ungefähr. Für Schlüsse nehmen
+  Sie das p99 aus dem Bericht, Grafana für die Form der Verteilung. Eine Beispielabfrage:
 
 ```text
 histogram_quantile(0.99, sum by (le, method) (rate(leettest_latency_seconds_bucket[30s])))
 ```
 
-- Ein Einbruch der Last zusammen mit einem Anstieg von `leettest_start_lag_seconds` ist die Schuld des
-  Generators, nicht des Dienstes.
-- Der Export funktioniert nicht zusammen mit `load.breakpoint` und `-dry-run`.
+- Bricht die Last ein, während `leettest_start_lag_seconds` steigt, ist der Generator schuld, nicht
+  der Dienst.
+- Der Export funktioniert nicht mit `load.breakpoint` und `-dry-run`.
 
 ## Häufige Fehler
 
-- **`export.prometheus` ohne Adresse.** Weder `listen` noch `-metrics-listen` — ein
+- **`export.prometheus` ohne Adresse.** Weder `listen` noch `-metrics-listen` ist ein
   Konfigurationsfehler.
-- **Das Standard-`linger` in CI.** Jeder Lauf wartet weitere 15 s; setzen Sie `linger: 0`.
-- **Ein Scrape-Intervall von Prometheus länger als `linger`.** Der letzte Scrape kann das Fenster
-  verfehlen; setzen Sie `linger` auf mindestens das Scrape-Intervall.
-- **Ein belegter Port.** Die Adresse wird vor der Anfrage an den Dienst belegt: ein Fehler vor dem
-  Start.
-- **Eine Aussage aus dem p99 von `histogram_quantile` bei einem schnellen Dienst.** Der unterste
-  Bucket kann einen merklichen Anteil der Anfragen halten; die Zahl für eine Aussage ist das p99 des
-  Berichts.
+- **Das Standard-`linger` in CI.** Jeder Lauf wartet 15 s länger; setzen Sie `linger: 0`.
+- **Ein Scrape-Intervall länger als `linger`.** Die Endwerte können verloren gehen. `linger` sollte
+  mindestens so lang sein wie das Scrape-Intervall.
+- **Der Port ist belegt.** Ein Fehler vor dem Start.
+- **p99 aus `histogram_quantile` bei einem schnellen Dienst.** Im untersten Bucket kann ein großer Teil
+  der Anfragen liegen, und die Zahl stimmt nicht. Nehmen Sie das p99 aus dem Bericht.
 
 ## Weiter
 

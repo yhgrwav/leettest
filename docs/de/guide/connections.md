@@ -7,10 +7,10 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/connections.md).
 
-Standardmäßig geht die Last über eine Verbindung, und sie trifft einen Server. Hinter einem
-L4-Balancer (Kubernetes ClusterIP, NLB — verteilt Verbindungen, nicht Anfragen) und wenn DNS mehrere
-Adressen liefert, wird nur dieser Server belastet. Die Aussage „hält X nicht" betrifft ihn, nicht den
-ganzen Dienst, und der Bericht zeigt das nicht. `app.connections` öffnet mehrere Verbindungen.
+Standardmäßig öffnet LeetTest eine Verbindung, und sie landet auf einem Server. Hinter einem
+L4-Balancer (Kubernetes ClusterIP, NLB) oder wenn DNS mehrere Adressen liefert, wird nur dieser
+Server belastet, und „hält X nicht" betrifft ihn, nicht den ganzen Dienst. `app.connections` öffnet
+mehrere Verbindungen.
 
 ## Die minimale Konfiguration
 
@@ -33,34 +33,32 @@ load:
 leettest -c leettest.yaml
 ```
 
-`connections` ist eine ganze Zahl von 1 bis 256, Standard 1. Die Anfragen gehen der Reihe nach über
-die Verbindungen. Ein Name, den DNS in mehrere Adressen auflöst, wird einmal vor dem Start aufgelöst,
-und Verbindung i geht auf Adresse i mod M: drei Verbindungen auf zwei Adressen — zwei und eine.
+`connections` liegt zwischen 1 und 256, Standard 1. Die Anfragen gehen der Reihe nach über die
+Verbindungen. Ein DNS-Name wird einmal vor dem Start aufgelöst, und die Verbindungen verteilen sich der
+Reihe nach auf die Adressen: drei Verbindungen auf zwei Adressen ergeben zwei und eine.
 
-Ein L7-Balancer, der einzelne Anfragen verteilt (Envoy, ein gRPC-Ingress), verteilt auch eine
-Verbindung: mehrere Verbindungen sind für ihn nicht nötig.
+Ein L7-Balancer (Envoy, ein gRPC-Ingress) braucht das nicht: Er verteilt Anfragen, nicht Verbindungen.
 
 ## Was im Bericht erscheint
 
 - Ein Block `Connections:` — eine Zeile je Verbindung: Adresse, Anfragen, Fehleranteil und p99. Ein
-  zurückbleibender Server ist sichtbar, nicht mit den übrigen gemittelt.
+  zurückbleibender Server fällt sofort auf, statt im Durchschnitt zu verschwinden.
 - Wie oft die Verbindung neu aufgebaut wurde und wie viele gleichzeitige Anfragen der Dienst auf
   einer Verbindung erlaubt.
 - Im JSON — `connections.per_connection` und `connections.resolved`.
 
-Warteten Anfragen auf einen freien Stream innerhalb einer Verbindung, ist die Kapazität des Dienstes
-über „Limit × Verbindungen" nicht gemessen: der Bericht nennt das Warten auf den Stream als Ursache
-des Latenz-Endes. Einzelheiten — im [Bericht](../../en/report.md#reading-the-report) (englisch).
+Warteten Anfragen auf einen freien Stream in einer Verbindung, nennt der Bericht das als Ursache des
+Latenz-Endes. Die Kapazität über „Limit × Verbindungen" ist dann nicht gemessen. Mehr im
+[Bericht](../../en/report.md#reading-the-report) (englisch).
 
 ## Häufige Fehler
 
-- **Eine Verbindung hinter einem L4-Balancer.** Der Bericht handelt von einem Server, die Aussage
-  wird aber über den ganzen Dienst gemacht. Setzen Sie `app.connections`, um mehrere zu belasten.
-- **Eine Adresse, die der Dienst nicht bedient.** `localhost` kann zu `::1` aufgelöst werden, der
-  Server hört aber nur auf `127.0.0.1`: der Start hält an, der Fehler nennt die Adresse. Geben Sie
-  die IP an.
-- **Mehr Verbindungen als Adressen im DNS.** Auf eine Adresse kommen mehrere Verbindungen; das ist im
-  Block `Connections:` sichtbar.
+- **Eine Verbindung hinter einem L4-Balancer.** Der Bericht handelt von einem Server, der Schluss wird
+  aber über den ganzen Dienst gezogen. Setzen Sie `app.connections`.
+- **`localhost` statt einer IP.** Der Name kann zu `::1` aufgelöst werden, der Server hört aber nur auf
+  `127.0.0.1`. Der Lauf startet nicht, der Fehler nennt die Adresse. Geben Sie die IP an.
+- **Mehr Verbindungen als DNS-Adressen.** Manche Adressen bekommen mehrere Verbindungen; der Block
+  `Connections:` zeigt es.
 
 ## Weiter
 
