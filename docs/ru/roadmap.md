@@ -2,12 +2,9 @@
 
 [← К документации](README.md)
 
-> **Не хватает возможности? [Напишите issue](https://github.com/yhgrwav/leettest/issues/new/choose)** —
-> опишите задачу, которую решаете. Вопросы без конкретной задачи — в
-> [Discussions](https://github.com/yhgrwav/leettest/discussions). Порядок ниже меняется от того,
-> что просят пользователи.
-
-Это планы, а не обещания сроков. Что уже работает — в [документации](README.md).
+Не хватает возможности? [Напишите issue](https://github.com/yhgrwav/leettest/issues/new/choose) с
+описанием задачи. Вопросы — в [Discussions](https://github.com/yhgrwav/leettest/discussions).
+Порядок зависит от того, что просят пользователи, сроков нет.
 
 ## Дальше
 
@@ -17,5 +14,5 @@
 
 ## Платная версия
 
-В будущем планируется платная Enterprise-версия LeetTest для команд и организаций. Подробнее — в
-разделе [«Будет ли платная версия?»](commercial.md).
+Позже появится платная Enterprise-версия для команд, подробнее — в
+[«Будет ли платная версия?»](commercial.md).
