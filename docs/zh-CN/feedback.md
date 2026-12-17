@@ -5,28 +5,24 @@
 > 译自 [docs/ru/feedback.md](../ru/feedback.md)，对应 c64b80a，2026-11-10。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/feedback.md)。
 
-项目尚处早期，此刻反馈比代码更有价值：在接口定型之前，纠正一个糟糕的想法成本很低。
+现在反馈比代码更有价值：接口定型之前，不好的决定很容易改。
 
 ## GitHub Issues
 
-主要渠道是[仓库的 issues](https://github.com/yhgrwav/leettest/issues)。
-任何拥有 GitHub 账号的人都可以创建：它会获得编号、对所有人可见、可在其中讨论，
-也可以从提交中引用。
-
-什么都可以提：
+请写到 [issues](https://github.com/yhgrwav/leettest/issues)。什么都可以提：
 
 - **缺陷**——你运行了什么、预期是什么、实际发生了什么；
-- **缺少的能力**——最好说明你想解决的问题，而不只是你设想的方案；
-- **文档或错误提示不清楚**——这是缺陷，不是小题大做；
-- **疑问**——如果这里没有答案，说明文档存在缺口。
+- **缺少的能力**——描述你的任务，而不只是方案；
+- **文档不清楚或错误提示有误**——这同样是缺陷；
+- **疑问**——如果文档里没有答案，文档就需要补充。
 
 通过 AI 智能体工作时遇到的问题，有[专门的表单](https://github.com/yhgrwav/leettest/issues/new?template=agent_feedback.yml)。
 
-创建 issue 不需要任何手续：只有提交代码的 pull request 才需要签署 [CLA](../../CLA.md)。
+issue 不需要 CLA，只有 pull request 需要 [CLA](../../CLA.md)。
 
 ## 讨论区
 
-没有具体目标的开放性问题，可以使用同一仓库的 Discussions（如已启用），形式比 issues 更宽松。
+没有具体任务的问题，请到同一仓库的 Discussions。
 
 ## 目前还没有的
 
