@@ -337,7 +337,7 @@ Latenz), setzt diesen Anker nicht; eine Probe ohne Anker gilt als erholt, und de
 einem Hinweis (`no baseline: the first step measured too few calls for a p99, the knee was not
 checked`).
 
-Die Suche kann auch ein Szenario nehmen (noch nicht veröffentlicht): Der Aufruf mit `scenario` und
+Die Suche kann auch ein Szenario nehmen: Der Aufruf mit `scenario` und
 `steps` ist der Kopf, und `from`, `to` und `step` zählen Iterationen pro Sekunde, nicht Anfragen.
 Jeder Schritt des Szenarios wird für sich beurteilt; der Bericht nennt den Schritt, der als erster
 brach (`broke_step` im JSON). `p99_limit` ist mit einem Szenario nicht erlaubt, und `pass` an einem
@@ -485,9 +485,9 @@ Objekt nicht — das Skript rechnet ihn aus `us`. Jedes Feld ist in der
 
 ## Histogramme speichern und zusammenführen
 
-(noch nicht veröffentlicht) Die Perzentile des Berichts lassen sich nicht addieren: das p99 zweier Maschinen ist nicht das p99
+Die Perzentile des Berichts lassen sich nicht addieren: das p99 zweier Maschinen ist nicht das p99
 ihrer gemeinsamen Last. Um Läufe ehrlich zusammenzuführen, speichern Sie die rohen Histogramme mit
-`-histograms-file` (noch nicht veröffentlicht) oder `app.histograms_file` (noch nicht veröffentlicht):
+`-histograms-file` oder `app.histograms_file`:
 
 ```sh
 leettest -c leettest.yaml -histograms-file a.lthist

@@ -44,12 +44,12 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `app.cert`, `app.key` | Ein Client-Zertifikat und sein Schlüssel in PEM, für einen Dienst mit mTLS. Nur zusammen, braucht TLS |
 | `app.server_name` | Der Name, gegen den das Zertifikat des Dienstes geprüft wird, wenn es die Adresse aus `target` nicht nennt. Braucht TLS |
 | `app.metadata` | Header jedes Aufrufs: `authorization`, `x-api-key` usw. `${NAME}` kommt aus einer Umgebungsvariable, `${file:PATH}` aus einer Datei |
-| `app.metadata_refresh` | (noch nicht veröffentlicht) Wie oft die Dateien aus `${file:PATH}` während des Laufs erneut gelesen werden: `5m`, `30s`, mindestens `1s`. Weggelassen — jede Datei wird einmal gelesen, beim Start. Braucht einen Header, der eine Datei liest. Der Bericht druckt eine Zeile `metadata refresh:` unter `settings:` |
+| `app.metadata_refresh` | Wie oft die Dateien aus `${file:PATH}` während des Laufs erneut gelesen werden: `5m`, `30s`, mindestens `1s`. Weggelassen — jede Datei wird einmal gelesen, beim Start. Braucht einen Header, der eine Datei liest. Der Bericht druckt eine Zeile `metadata refresh:` unter `settings:` |
 | `app.max_response_size` | Die größte Antwort, die ein Aufruf annimmt: `16MiB`, `512KB`. Die Einheit ist Pflicht (`MB` = 10⁶ Bytes, `MiB` = 2²⁰), unter 2 GiB. Weggelassen — 4 MiB, wie in gRPC. Eine größere Antwort ist eine `bad response`. Ein laufender Aufruf kann bis zum Doppelten des Limits puffern: standardmäßig bis zu 8 MiB je Aufruf |
 | `app.connections` | Wie viele Verbindungen zum Ziel geöffnet werden, eine ganze Zahl von 1 bis 256. Weggelassen — 1. Die Aufrufe nehmen die Verbindungen reihum, der Bericht druckt einen Block `Connections:`, eine Zeile je Verbindung |
 | `app.compression` | Anfragekörper komprimieren: `gzip`. Weggelassen — keine. Der Bericht druckt unter der Methode `bytes: <raw> -> <wire> per call` |
-| `app.idle_timeout` | (noch nicht veröffentlicht) Nach wie viel Zeit ohne einen einzigen Aufruf auf einer Verbindung der Client sie schließt: `50s`, `1m30s`, mindestens `1s` und mindestens `-connect-timeout`. Weggelassen — 30 Minuten, der Standard von grpc-go. Der nächste Aufruf öffnet die Verbindung erneut. Setzen Sie ihn unter das Leerlauf-Limit des Proxys oder Balancers vor dem Ziel. Der Wert wird in der Zeile `settings:` gedruckt. Mehr unter „Leerlauf einer Verbindung" unten |
-| `app.histograms_file` | (noch nicht veröffentlicht) Dasselbe wie `-histograms-file`, der Pfad relativ zur Konfigurationsdatei; das Flag gewinnt. Der Schlüssel ohne Wert ist Exit 1 |
+| `app.idle_timeout` | Nach wie viel Zeit ohne einen einzigen Aufruf auf einer Verbindung der Client sie schließt: `50s`, `1m30s`, mindestens `1s` und mindestens `-connect-timeout`. Weggelassen — 30 Minuten, der Standard von grpc-go. Der nächste Aufruf öffnet die Verbindung erneut. Setzen Sie ihn unter das Leerlauf-Limit des Proxys oder Balancers vor dem Ziel. Der Wert wird in der Zeile `settings:` gedruckt. Mehr unter „Leerlauf einer Verbindung" unten |
+| `app.histograms_file` | Dasselbe wie `-histograms-file`, der Pfad relativ zur Konfigurationsdatei; das Flag gewinnt. Der Schlüssel ohne Wert ist Exit 1 |
 | `app.mode` | `local` oder `real`, genau so geschrieben (`Real` ist ein Fehler, ebenso ein Schlüssel ohne Wert). Weggelassen — `local`. `real` kennzeichnet einen Lauf gegen ein System, das Menschen nutzen, und verlangt vor dem ersten Aufruf `load.ramp` (einen Anlauf von 0 auf `rps`), sonst Exit 1; mit `load.breakpoint` ist der Anlauf ebenso nötig: Er geht vor dem ersten Schritt der Suche von 0 auf `breakpoint.from`, und ohne ihn startet die Suche nicht (Exit 1). Der Bericht druckt den Modus unter `name`, auch bei `local`. Ein Flag dafür gibt es nicht, aber ein Lauf `real` fragt vor dem ersten Aufruf (siehe `-yes`). Verlangt auch `load.stop_on_errors`, außer bei einer Suche. |
 | `app.proto.files` | `.proto`-Dateien, aus denen die Dienste genommen werden, für einen Dienst ohne Reflection. Pfade gelten ab dem Verzeichnis der Konfigurationsdatei. Jede Datei muss in einem der `import_paths` liegen |
 | `app.proto.import_paths` | Wo die Dateien und ihre Imports gesucht werden, wie bei `protoc -I`. Pfade gelten ab dem Verzeichnis der Konfigurationsdatei. Weggelassen — dieses Verzeichnis. Für Standardtypen (`google/protobuf/…`) braucht es keinen Pfad |
@@ -78,7 +78,7 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].steps[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Datensätze des Schritts. Braucht `dataset` des Schritts |
 | `load.calls[].steps[].dataset_seed` | Seed der zufälligen Reihenfolge, eine ganze Zahl von 0 bis 9007199254740991, wie `load.calls[].dataset_seed`. Braucht `dataset_order: random` am Schritt |
 | `load.calls[].steps[].extract` | Wie `load.calls[].extract`, für die Antwort des Schritts selbst: Der nächste Schritt liest die Namen als `{{extract.<name>}}`, siehe [unten](#extract-ein-wert-aus-einer-früheren-antwort). Ein Name wird im Szenario einmal vergeben: vom Aufruf oder von einem Schritt |
-| `load.calls[].steps[].pass` | (nicht veröffentlicht) Die Grenzen der eigenen Zeile des Schritts, mit den Schlüsseln von `load.calls[].pass` (siehe [unten](#grenzen-pass)); das `pass` des Aufrufs selbst beurteilt den ersten Schritt und wird nicht vererbt. Eine Latenzgrenze liegt unter dem Timeout des Schritts, `p999` nimmt `rps` und `duration` des Aufrufs |
+| `load.calls[].steps[].pass` | Die Grenzen der eigenen Zeile des Schritts, mit den Schlüsseln von `load.calls[].pass` (siehe [unten](#grenzen-pass)); das `pass` des Aufrufs selbst beurteilt den ersten Schritt und wird nicht vererbt. Eine Latenzgrenze liegt unter dem Timeout des Schritts, `p999` nimmt `rps` und `duration` des Aufrufs |
 | `load.calls[].pass` | Die Grenzen, die ein Lauf einhalten muss, um zu bestehen: `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, siehe [unten](#grenzen-pass). Weggelassen — keine Grenzen |
 | `load.breakpoint.from` | Die Rate der ersten Stufe der Bruchpunkt-Suche, Aufrufe pro Sekunde. Eine ganze Zahl ab 1; eine Dezimalzahl ist ein Konfigurationsfehler (`rps must be a whole number of requests: 100.5`). Pflicht: fehlend oder unter 1 — `invalid breakpoint: breakpoint.from: breaking-point plan: from 0, want at least 1 rps`, Exit 1. Die erste Stufe muss mindestens 100 Aufrufe messen, `from` × (`hold` − `settle`), sonst vor der Last der Fehler `invalid breakpoint: the first step measures 8 calls, a p99 needs 100: raise from, hold or lower settle`. Mit `app.mode: real` geht ein Anlauf von 0 auf `from` |
 | `load.breakpoint.to` | Über dieser Rate gibt es keine Stufen. Eine ganze Zahl, nicht unter `from` (gleich `from` — eine Stufe). Pflicht: fehlend oder unter `from` — `invalid breakpoint: breakpoint.to: breaking-point plan: to 50 is below from 100`, Exit 1. Erreicht die Suche die letzte Stufe und hält sie, lautet das Ergebnis `held_all` |
@@ -134,7 +134,7 @@ Alle Schlüssel stehen in [`examples/pass.yaml`](../../examples/pass.yaml), die 
 Eine Konfiguration mit falschem `pass` ist ein Fehler vor dem Start (Exit-Code 1), kein Lauf ohne
 die Prüfung. Auch ein leeres `pass: {}` ist ein Fehler.
 
-In einem Szenario (noch nicht veröffentlicht) steht `pass` auch unter einem Schritt, und das des
+In einem Szenario steht `pass` auch unter einem Schritt, und das des
 Aufrufs selbst beurteilt den Kopf: die Regeln stehen im Abschnitt
 [Szenario](#szenario-schritte-nach-dem-aufruf) (`pass` in einem Szenario).
 
@@ -262,7 +262,7 @@ Die Service Config des Dienstes wird ignoriert: Wiederholungen und Balancing-Str
 nicht angewandt. Ein produktiver Client, der sie anwendet, sieht andere Kategorien und ein anderes
 p99.
 
-**Leerlauf einer Verbindung.** (noch nicht veröffentlicht) `app.idle_timeout` ist, wie lange eine
+**Leerlauf einer Verbindung.** `app.idle_timeout` ist, wie lange eine
 Verbindung keinen einzigen Aufruf auf sich haben darf, bevor der Client sie schließt; der nächste
 Aufruf öffnet die Verbindung erneut und wartet auf sie. Weggelassen — 30 Minuten, der Standard von
 grpc-go. Der Schlüssel ist eine Dauer (`50s`, `1m30s`), mindestens `1s`: `0s` und eine negative sind
@@ -613,7 +613,7 @@ Die Erwartung für Anfragen im Flug rechnet mit der Summe der Timeouts der Schri
 Timeouts der Schritte); liegt sie über `-max-in-flight`, startet der Lauf nicht, und es gibt einen
 einzigen Rat: `-max-in-flight <N>`.
 
-**`pass` in einem Szenario** (noch nicht veröffentlicht) ist eine Grenze je Zeile, nicht je
+**`pass` in einem Szenario** ist eine Grenze je Zeile, nicht je
 Iteration. Das `pass` des Aufrufs beurteilt den Kopf, Schritt 1, und die Schritte erben es nicht;
 `steps[].pass` beurteilt die Zeile seines Schritts. Die Schlüssel und Prüfungen sind die des Aufrufs
 (siehe [Grenzen: pass](#grenzen-pass)), mit zwei Ersetzungen für einen Schritt: eine Latenzgrenze
@@ -659,13 +659,13 @@ Aufrufe der Schritte.
 | `-c` | Pfad zur Konfiguration |
 | `-output` | Berichtsformat auf stdout: `text` (Standard) oder `json` für Skripte und CI |
 | `-json-file` | Pfad einer neuen Datei: der JSON-Bericht (dasselbe Objekt wie bei `-output json`) wird hineingeschrieben, stdout bleibt, wie `-output` es sagt. Eine vorhandene Datei oder ein fehlendes Verzeichnis ist Exit 1 vor dem Start. Ein Lauf ohne Bericht hinterlässt keine Datei. Ein fehlgeschlagenes Schreiben ist Exit 1 |
-| `-histograms-file` | (noch nicht veröffentlicht) Pfad einer neuen Datei: nach dem Lauf werden die Latenz-Histogramme jeder Zeile und der Iterationen jedes Szenarios ohne Aufwärmen hineingeschrieben — das, woraus die Perzentile des Berichts berechnet sind. Überschreibt `app.histograms_file`. Eine vorhandene Datei oder ein fehlendes Verzeichnis ist Exit 1 vor dem Start; ein mit Strg+C gestoppter Lauf (Exit 3) schreibt sie auch; ein Lauf ohne Bericht hinterlässt keine Datei. Mit einer Bruchpunkt-Suche oder `-dry-run` ist es Exit 1. Format und Zusammenführen: [Bericht](report.md#histogramme-speichern-und-zusammenführen) |
+| `-histograms-file` | Pfad einer neuen Datei: nach dem Lauf werden die Latenz-Histogramme jeder Zeile und der Iterationen jedes Szenarios ohne Aufwärmen hineingeschrieben — das, woraus die Perzentile des Berichts berechnet sind. Überschreibt `app.histograms_file`. Eine vorhandene Datei oder ein fehlendes Verzeichnis ist Exit 1 vor dem Start; ein mit Strg+C gestoppter Lauf (Exit 3) schreibt sie auch; ein Lauf ohne Bericht hinterlässt keine Datei. Mit einer Bruchpunkt-Suche oder `-dry-run` ist es Exit 1. Format und Zusammenführen: [Bericht](report.md#histogramme-speichern-und-zusammenführen) |
 | `-label` | Ein Label `key=value` für den Pass des Berichts; mehrfach angebbar. Es gewinnt gegen denselben Schlüssel in `labels` der Konfiguration. Ein doppelt angegebener Schlüssel oder einer, der die Regeln für Schlüssel und Wert verletzt, ist Exit 1 vor dem Start |
 | `-metrics-listen` | `host:port`: `/metrics` auf dieser Adresse ausliefern, solange die Last läuft; gewinnt gegen `export.prometheus.listen` und schaltet den Export von selbst ein, Details [unten](#prometheus-metriken). Port `0` nimmt einen freien. **`:9464` öffnet den Port auf allen Interfaces ohne Passwort**; ein sicheres Beispiel ist `127.0.0.1:9464`. Nicht zusammen mit `-dry-run` und `load.breakpoint`. |
 | `-connect-timeout` | Wie lange auf einen Dienst gewartet wird, der die Verbindung angenommen hat, aber schweigt. Standard `10s`. Auf eine abgelehnte Verbindung und eine falsche Adresse wird nicht gewartet |
 | `-max-in-flight` | Grenze für Anfragen, die auf eine Antwort warten. Standard `5000` |
 | `-plain` | Ohne Live-Bildschirm: eine Fortschrittszeile pro Sekunde auf stderr, wie ohne Terminal, und ohne den Dialog beim ersten Start. Der Bericht und die Exit-Codes sind dieselben |
-| `-lang` | (nicht veröffentlicht) Die Sprache des Textberichts für diesen Lauf: `en`, `ru`, `de`, `zh-CN`. Ohne das Flag die Sprache aus den Einstellungen des Live-Bildschirms, sonst `en`. `en` wird in ASCII ausgegeben, die anderen in UTF-8. JSON, Exit-Codes und stderr-Zeilen werden nicht übersetzt; diese Referenz nennt Berichtszeilen auf Englisch. Jeder andere Wert endet mit Exit-Code 1 |
+| `-lang` | Die Sprache des Textberichts für diesen Lauf: `en`, `ru`, `de`, `zh-CN`. Ohne das Flag die Sprache aus den Einstellungen des Live-Bildschirms, sonst `en`. `en` wird in ASCII ausgegeben, die anderen in UTF-8. JSON, Exit-Codes und stderr-Zeilen werden nicht übersetzt; diese Referenz nennt Berichtszeilen auf Englisch. Jeder andere Wert endet mit Exit-Code 1 |
 | `-dry-run` | Die Konfiguration ohne Last prüfen: verbinden, die Methoden prüfen, pro Aufruf eine Anfrage senden und die Anfrage, den Status und die Antwort ausgeben. Keine Statistik, kein Bericht. Einzelheiten im Abschnitt „Prüfen vor der Last“ unten. Nicht zusammen mit `-fake`, `-output`, `-json-file`, `-label`, `-plain` (Exit-Code 1). |
 | `-yes` | Startet einen Lauf mit `app.mode: real` ohne die Frage. Ein solcher Lauf gibt seinen Plan auf stderr aus (Ziel, geplante Spitze, geplante Dauer mit dem Anlauf darin; bei einer Suche der Anlauf und der Bereich) und fragt auf einem Terminal (stdin und stderr beide) vor dem ersten Aufruf, die Verbindung eingeschlossen, `Start? [y/N]`: nur `y` oder `yes` startet; alles andere und das Ende der Eingabe ist Exit 1 ohne gesendete Anfrage, ebenso Strg+C bei der Frage. Ohne Terminal braucht ein `real`-Lauf `-yes` (ohne es Exit 1). `-dry-run` fragt nie; `-fake` fragt wie ein echtes Ziel. Mit `-yes` wird die Planzeile trotzdem ausgegeben. Mit `app.mode: local` ändert es nichts, er fragt nie. |
 | `-fake` | Statt des Dienstes aus der Konfiguration einen eingebauten Platzhalter belasten — um das Werkzeug ohne Dienst anzusehen. Der Bericht ist als `fake target` markiert |
@@ -963,19 +963,19 @@ unten den Typ „percentile?" hat.
 | `settings.ramp_us` | int | `load.ramp` wie konfiguriert, in ganzen Mikrosekunden; 0 ohne Anlauf. Suche: der Anlauf vor der ersten Stufe; in `breakpoint.runs[0].report.settings.ramp_us` derselbe, bei den übrigen Läufen 0 |
 | `settings.stop_on_errors` | string? | `load.stop_on_errors` wie geschrieben: `"5%"`, `"100%"` bleibt `"100%"`; `null` — weggelassen. |
 | `settings.compression` | string? | `app.compression` wie konfiguriert: `"gzip"`, `null` — weggelassen |
-| `settings.idle_timeout_us` | int? | (nicht veröffentlicht) `app.idle_timeout` in ganzen Mikrosekunden; `null` — weggelassen, also die 30 Minuten von grpc-go |
-| `metadata_refresh` | object? | (nicht veröffentlicht) Was das erneute Lesen der `${file:PATH}`-Dateien getan hat, gezählt ab der Verbindung; `null` ohne `app.metadata_refresh`. Eine Suche hat es einmal auf oberster Ebene, ihre Läufe in `breakpoint.runs` `null` |
-| `metadata_refresh.interval_us` | int | (nicht veröffentlicht) `app.metadata_refresh` in ganzen Mikrosekunden |
-| `metadata_refresh.reads` | int | (nicht veröffentlicht) Lesevorgänge nach dem Start; der erste beim Laden zählt nicht |
-| `metadata_refresh.changed` | int | (nicht veröffentlicht) Erfolgreiche Lesevorgänge mit einem anderen Wert |
-| `metadata_refresh.failures` | int | (nicht veröffentlicht) Fehlgeschlagene Lesevorgänge; der letzte gute Wert blieb in Gebrauch |
-| `metadata_refresh.failing_at_end` | bool | (nicht veröffentlicht) `true`, wenn der letzte Lesevorgang fehlschlug |
-| `metadata_refresh.last_error` | string? | (nicht veröffentlicht) Der Text des letzten fehlgeschlagenen Lesevorgangs: Header, Datei und Grund, nie der Wert. `null`, bis einer fehlschlug; bleibt nach der Erholung |
-| `closes` | object? | (nicht veröffentlicht) Wie die Verbindungen einer Suche geschlossen wurden: eine Zählung für die ganze Suche. `null` ohne Sender (`-fake`). Ein Lauf hat dieselben Zahlen in `connections`; die Läufe in `breakpoint.runs` tragen keine |
-| `closes.closed_idle_ours` | int? | (nicht veröffentlicht) Verbindungen ohne Aufruf darauf, von unserem `app.idle_timeout` geschlossen; `null` — der Sender zählt nicht |
-| `closes.closed_idle_peer` | int? | (nicht veröffentlicht) Verbindungen ohne Aufruf darauf, von der Gegenseite oder dem Netz geschlossen; `null` — der Sender zählt nicht |
-| `closes.closed_busy` | int? | (nicht veröffentlicht) Verbindungen, die mit Aufrufen darauf geschlossen wurden; `null` — der Sender zählt nicht |
-| `closes.peer_idle_min_us` | int? | (nicht veröffentlicht) Die kürzeste Leerlaufzeit ohne Aufrufe, nach der die Gegenseite eine Verbindung schloss, in ganzen Mikrosekunden; `null`, bis es so ein Schließen gab |
+| `settings.idle_timeout_us` | int? | `app.idle_timeout` in ganzen Mikrosekunden; `null` — weggelassen, also die 30 Minuten von grpc-go |
+| `metadata_refresh` | object? | Was das erneute Lesen der `${file:PATH}`-Dateien getan hat, gezählt ab der Verbindung; `null` ohne `app.metadata_refresh`. Eine Suche hat es einmal auf oberster Ebene, ihre Läufe in `breakpoint.runs` `null` |
+| `metadata_refresh.interval_us` | int | `app.metadata_refresh` in ganzen Mikrosekunden |
+| `metadata_refresh.reads` | int | Lesevorgänge nach dem Start; der erste beim Laden zählt nicht |
+| `metadata_refresh.changed` | int | Erfolgreiche Lesevorgänge mit einem anderen Wert |
+| `metadata_refresh.failures` | int | Fehlgeschlagene Lesevorgänge; der letzte gute Wert blieb in Gebrauch |
+| `metadata_refresh.failing_at_end` | bool | `true`, wenn der letzte Lesevorgang fehlschlug |
+| `metadata_refresh.last_error` | string? | Der Text des letzten fehlgeschlagenen Lesevorgangs: Header, Datei und Grund, nie der Wert. `null`, bis einer fehlschlug; bleibt nach der Erholung |
+| `closes` | object? | Wie die Verbindungen einer Suche geschlossen wurden: eine Zählung für die ganze Suche. `null` ohne Sender (`-fake`). Ein Lauf hat dieselben Zahlen in `connections`; die Läufe in `breakpoint.runs` tragen keine |
+| `closes.closed_idle_ours` | int? | Verbindungen ohne Aufruf darauf, von unserem `app.idle_timeout` geschlossen; `null` — der Sender zählt nicht |
+| `closes.closed_idle_peer` | int? | Verbindungen ohne Aufruf darauf, von der Gegenseite oder dem Netz geschlossen; `null` — der Sender zählt nicht |
+| `closes.closed_busy` | int? | Verbindungen, die mit Aufrufen darauf geschlossen wurden; `null` — der Sender zählt nicht |
+| `closes.peer_idle_min_us` | int? | Die kürzeste Leerlaufzeit ohne Aufrufe, nach der die Gegenseite eine Verbindung schloss, in ganzen Mikrosekunden; `null`, bis es so ein Schließen gab |
 | `passport` | object? | Die Maschine und die Konfiguration, mit denen der Lauf gemacht wurde, um Läufe zu unterscheiden. Eine Suche hat ihn einmal auf oberster Ebene, ihre Läufe in `breakpoint.runs` nicht |
 | `passport.config_sha256` | string | SHA-256 der Bytes der Konfigurationsdatei, wie gelesen, 64 Hexziffern |
 | `passport.os`, `passport.arch` | string | `GOOS` und `GOARCH` des Generators, etwa `linux` und `amd64` |
@@ -1015,10 +1015,10 @@ unten den Typ „percentile?" hat.
 | `connections.per_connection[].p99` | percentile? | p99 der Aufrufe der Verbindung; `null` ohne einen Aufruf mit Latenz |
 | `connections.per_connection[].first_limit`, `connections.per_connection[].last_limit` | int? | Das Stream-Limit der Verbindung beim ersten und letzten Handshake; `null` — nicht angekündigt |
 | `connections.per_connection[].limit_changes` | int | Handshakes der Verbindung, die ein anderes Limit als das vorige ankündigten |
-| `connections.closed_idle_ours` | int? | (nicht veröffentlicht) Verbindungen ohne Aufruf darauf, von unserem `app.idle_timeout` geschlossen; `null` — der Sender zählt nicht |
-| `connections.closed_idle_peer` | int? | (nicht veröffentlicht) Verbindungen ohne Aufruf darauf, von der Gegenseite oder dem Netz geschlossen; `null` — der Sender zählt nicht |
-| `connections.closed_busy` | int? | (nicht veröffentlicht) Verbindungen, die mit Aufrufen darauf geschlossen wurden; `null` — der Sender zählt nicht |
-| `connections.peer_idle_min_us` | int? | (nicht veröffentlicht) Die kürzeste Leerlaufzeit ohne Aufrufe, nach der die Gegenseite eine Verbindung schloss, in ganzen Mikrosekunden; `null`, bis es so ein Schließen gab |
+| `connections.closed_idle_ours` | int? | Verbindungen ohne Aufruf darauf, von unserem `app.idle_timeout` geschlossen; `null` — der Sender zählt nicht |
+| `connections.closed_idle_peer` | int? | Verbindungen ohne Aufruf darauf, von der Gegenseite oder dem Netz geschlossen; `null` — der Sender zählt nicht |
+| `connections.closed_busy` | int? | Verbindungen, die mit Aufrufen darauf geschlossen wurden; `null` — der Sender zählt nicht |
+| `connections.peer_idle_min_us` | int? | Die kürzeste Leerlaufzeit ohne Aufrufe, nach der die Gegenseite eine Verbindung schloss, in ganzen Mikrosekunden; `null`, bis es so ein Schließen gab |
 | `client_waits` | object | Aufrufe, die auf Client-Seite über der Schwelle warteten, nach Ursache ([den Bericht lesen](../en/report.md#reading-the-report)) |
 | `client_waits.generator_calls`, `client_waits.stream_calls`, `client_waits.connection_calls` | int | Alle solchen Aufrufe, gesendet oder nicht. Ein gesendeter Aufruf kann für mehrere Ursachen zählen |
 | `client_waits.generator_tail_calls`, `client_waits.stream_tail_calls`, `client_waits.connection_tail_calls` | int | Nur im p99-Ende und unter den ungesendeten: Diese bestimmen `tail_wait_cause` |
@@ -1057,9 +1057,9 @@ Die übrigen sind einfache Zähler.
 | Feld | Typ | Bedeutung |
 |---|---|---|
 | `methods[].method` | string | Der Schlüssel der Zeile. Eine Methode, die im Lauf einmal vorkommt, ist der volle Methodenname; eine im Lauf wiederholte Methode ist `<Methode> (<Szenario>, Schritt <n>)`, `n` ab 1 gezählt. Der erste einfache Aufruf einer Methode wird als nackte Methode geschrieben, die folgenden als `<Methode> (call <k>)`, `k` ab 1 unter den einfachen Aufrufen |
-| `methods[].grpc_method` | string | (nicht veröffentlicht) Der volle Name der gRPC-Methode, die die Zeile aufgerufen hat. Stimmt mit `methods[].method` überein, solange die Methode nicht wiederholt ist |
-| `methods[].scenario` | string? | (nicht veröffentlicht) Das Szenario der Zeile; `null` bei einem einfachen Aufruf |
-| `methods[].step` | int? | (nicht veröffentlicht) Die Nummer des Schritts im Szenario, ab 1; `null` bei einem einfachen Aufruf |
+| `methods[].grpc_method` | string | Der volle Name der gRPC-Methode, die die Zeile aufgerufen hat. Stimmt mit `methods[].method` überein, solange die Methode nicht wiederholt ist |
+| `methods[].scenario` | string? | Das Szenario der Zeile; `null` bei einem einfachen Aufruf |
+| `methods[].step` | int? | Die Nummer des Schritts im Szenario, ab 1; `null` bei einem einfachen Aufruf |
 | `methods[].invalid_reason` | string? | Die Methode hat nichts über Last gemessen: `request_error`, `client_error`, `bad_response`, `mixed`; `null` — sie hat |
 | `methods[].sent`, `methods[].failed`, `methods[].aborted`, `methods[].not_sent`, `methods[].not_sent_generator`, `methods[].not_sent_stream`, `methods[].not_sent_connection`, `methods[].warmup_sent`, `methods[].warmup_failed`, `methods[].warmup_not_sent` | int | Der Anteil der Methode an den gleichnamigen Feldern des Laufs |
 | `methods[].rps` | float? | `sent/s`: gesendete Aufrufe geteilt durch die Sendezeit dieser Methode; `null` — keine Aufrufe |
@@ -1113,7 +1113,7 @@ Die übrigen sind einfache Zähler.
 | `methods[].templates.last_seq` | int | Wie viele Anfragen des Aufrufs im Prozess an den Sender übergeben wurden, Anlauf und Aufwärmen eingeschlossen: die Nummer der letzten. In einer Suche zählt es die ganze Suche. |
 | `methods[].seconds` | []object | Die Zeitleiste pro Sekunde, siehe unten |
 | `methods[].windows` | []object | Der gemessene Teil des Laufs in höchstens 60 Fenstern, siehe unten; `[]`, wenn der Lauf keine hat (ein Schritt der Bruchpunkt-Suche, nichts gemessen oder die Methode liegt außerhalb der acht schnellsten geplanten — siehe `windows_omitted`). |
-| `windows_omitted` | []string | (nicht veröffentlicht) Die Methoden, denen das Speicherlimit die Fenster nahm: ein Lauf fenstert nur die acht Methoden mit der höchsten geplanten Rate; leer, wenn nichts geschnitten wurde |
+| `windows_omitted` | []string | Die Methoden, denen das Speicherlimit die Fenster nahm: ein Lauf fenstert nur die acht Methoden mit der höchsten geplanten Rate; leer, wenn nichts geschnitten wurde |
 
 ### Sekunde: `methods[].seconds[]`
 
@@ -1191,11 +1191,11 @@ obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoin
 | `breakpoint.errors_limit` | string | Die Fehlergrenze der Suche als Prozent: standardmäßig `"1%"`. Eine Stufe brach darüber; `100%` — Fehler brechen keine Stufe |
 | `breakpoint.why` | string? | Ursache des Laufs, der die Suche beendet hat, aus einer geschlossenen Liste: `errors`, `p99_limit`, `p99_vs_base`, `connection`, `no_recovery`, `generator`, `in_flight_cap`, `stream_limit`, `stream_wait`, `client_errors`, `clock_step`, `request_errors`; `null` — keine Ursache. `client_errors`: die Grenze wurde nur durch Fehler auf der Seite des Clients überschritten, die eigenen Fehler des Ziels liegen innerhalb davon; das Ergebnis ist `run_limit` |
 | `breakpoint.stop_reason` | string? | Wer die Suche beendet hat: `dataset_exhausted` (eine Datei mit `dataset_reuse: false` war aufgebraucht), `seq_overflow` (ein `{{seq}}` passte nicht in sein Feld; nur in Builds, die neuer sind als das letzte Release), `requested` (vom Nutzer gestoppt); `null` — die Suche endete von selbst |
-| `breakpoint.scenario` | string? | (nicht veröffentlicht) Name des gesuchten Szenarios; `null` — die Suche läuft über einen Aufruf |
-| `breakpoint.rate_unit` | string | (nicht veröffentlicht) Was die Raten der Suche zählen: `iterations` — Iterationen eines Szenarios pro Sekunde, `calls` — Aufrufe pro Sekunde |
-| `breakpoint.broke_step` | object? | (nicht veröffentlicht) Der Schritt, der im Lauf, der die Suche beendet hat, als erster brach; `null` — ein Aufruf oder kein Schritt benannt. `why` nennt die Ursache der ganzen Suche und `broke_step` den Schritt, der als erster an seinen eigenen Knick oder an Fehler stieß, daher können sie verschiedene Schritte nennen: bei `why: "errors"` und `broke_step.step: 1` konnte Schritt 1 am Knick brechen (sein p99 3,4-mal hoch, keine Fehler), während Schritt 3 der mit 7 % Fehlern ist |
-| `breakpoint.broke_step.step` | int | (nicht veröffentlicht) Platz des Schritts im Szenario, ab 1: der Kopf ist 1 |
-| `breakpoint.broke_step.method` | string | (nicht veröffentlicht) Methode der Zeile des Schritts, wie in `methods[].method` des Berichts des Laufs |
+| `breakpoint.scenario` | string? | Name des gesuchten Szenarios; `null` — die Suche läuft über einen Aufruf |
+| `breakpoint.rate_unit` | string | Was die Raten der Suche zählen: `iterations` — Iterationen eines Szenarios pro Sekunde, `calls` — Aufrufe pro Sekunde |
+| `breakpoint.broke_step` | object? | Der Schritt, der im Lauf, der die Suche beendet hat, als erster brach; `null` — ein Aufruf oder kein Schritt benannt. `why` nennt die Ursache der ganzen Suche und `broke_step` den Schritt, der als erster an seinen eigenen Knick oder an Fehler stieß, daher können sie verschiedene Schritte nennen: bei `why: "errors"` und `broke_step.step: 1` konnte Schritt 1 am Knick brechen (sein p99 3,4-mal hoch, keine Fehler), während Schritt 3 der mit 7 % Fehlern ist |
+| `breakpoint.broke_step.step` | int | Platz des Schritts im Szenario, ab 1: der Kopf ist 1 |
+| `breakpoint.broke_step.method` | string | Methode der Zeile des Schritts, wie in `methods[].method` des Berichts des Laufs |
 | `breakpoint.notes` | []string | Hinweise der Suche, Text für Menschen in ASCII; nicht auswerten |
 | `breakpoint.runs` | []object | Alle Läufe der Reihe nach |
 | `breakpoint.runs[].kind` | string | `step`, `repeat` oder `probe` |
@@ -1204,9 +1204,9 @@ obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoin
 | `breakpoint.runs[].broken` | bool | `true` — der Lauf hat das Ziel gebrochen |
 | `breakpoint.runs[].recovered` | bool? | Bei einem `probe`: das Ziel ist innerhalb des 1,5-Fachen des p99 der Basis zurück; bei `step` und `repeat` `null` |
 | `breakpoint.runs[].why` | string? | Ursache des Laufs, dieselbe geschlossene Liste wie bei `breakpoint.why`; `null` — keine Ursache |
-| `breakpoint.runs[].broke_step` | object? | (nicht veröffentlicht) Der Schritt, der in diesem Lauf als erster brach; `null` — ein Aufruf oder kein Schritt benannt |
-| `breakpoint.runs[].broke_step.step` | int | (nicht veröffentlicht) Platz des Schritts im Szenario, ab 1: der Kopf ist 1 |
-| `breakpoint.runs[].broke_step.method` | string | (nicht veröffentlicht) Methode der Zeile des Schritts |
+| `breakpoint.runs[].broke_step` | object? | Der Schritt, der in diesem Lauf als erster brach; `null` — ein Aufruf oder kein Schritt benannt |
+| `breakpoint.runs[].broke_step.step` | int | Platz des Schritts im Szenario, ab 1: der Kopf ist 1 |
+| `breakpoint.runs[].broke_step.method` | string | Methode der Zeile des Schritts |
 | `breakpoint.runs[].report` | object | Vollständiger Bericht dieses Laufs, dasselbe Objekt wie das JSON eines gewöhnlichen Laufs (Felder oben) |
 
 ## Berichte vergleichen: `leettest compare`

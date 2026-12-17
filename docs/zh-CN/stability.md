@@ -37,11 +37,11 @@
   `not_sent_stream`、`not_sent_connection`、`warmup_sent`、`warmup_failed`、`warmup_not_sent`、
   `cap_hit`、`start_lag`、`schedule`、`connections`、`client_waits`、`generator_cpu`、`traffic`、
   `methods`、`scenarios`、`unchecked`、`thresholds`、`notes`；
-  （尚未发布）`windows_omitted`、`metadata_refresh`。
+  `windows_omitted`、`metadata_refresh`。
 - 断点搜索（`mode: "breakpoint"`）：`schema_version`、`mode`、`leettest_version`、`target`、
   `name`、`methods_source`、`method`、`started_at`、`settings`、`passport`、`breakpoint`、
   `invalid_reasons`、`thresholds`；
-  （尚未发布）`metadata_refresh`、`closes`。
+  `metadata_refresh`、`closes`。
 
 嵌套字段、类型和含义见 [JSON 字段](../en/reference.md#json-fields)（英文）。模式的规则（单位、用 `null`
 代替 `0`、遇到未知字段怎么办）见 [JSON：用于脚本和 CI](../en/report.md#json-for-scripts-and-ci)（英文）。

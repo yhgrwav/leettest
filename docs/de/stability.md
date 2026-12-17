@@ -41,12 +41,12 @@ Major-Version. Felder der obersten Ebene:
   `settings`, `passport`, `sent`, `failed`, `aborted`, `not_sent`, `not_sent_generator`,
   `not_sent_stream`, `not_sent_connection`, `warmup_sent`, `warmup_failed`, `warmup_not_sent`,
   `cap_hit`, `start_lag`, `schedule`, `connections`, `client_waits`, `generator_cpu`, `traffic`,
-  `methods`, `scenarios`, `unchecked`, `thresholds`, `notes`;
-  (nicht veröffentlicht) `windows_omitted`, `metadata_refresh`.
+  `methods`, `scenarios`, `unchecked`, `thresholds`, `notes`,
+  `windows_omitted`, `metadata_refresh`.
 - Suche nach dem Bruchpunkt (`mode: "breakpoint"`): `schema_version`, `mode`, `leettest_version`,
   `target`, `name`, `methods_source`, `method`, `started_at`, `settings`, `passport`, `breakpoint`,
-  `invalid_reasons`, `thresholds`;
-  (nicht veröffentlicht) `metadata_refresh`, `closes`.
+  `invalid_reasons`, `thresholds`,
+  `metadata_refresh`, `closes`.
 
 Verschachtelte Felder, ihre Typen und ihre Bedeutung stehen in den [JSON-Feldern](../en/reference.md#json-fields)
 (englisch). Die Regeln des Schemas (Einheiten, `null` statt `0`, was mit unbekannten Feldern zu tun
