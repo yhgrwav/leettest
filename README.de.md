@@ -83,6 +83,8 @@ curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/e
 Unter Windows verwenden Sie `curl.exe` und `./leettest.exe`. Der Lauf dauert 20 Sekunden, danach
 wird der Bericht ausgegeben.
 
+![Ein LeetTest-Lauf: die Live-Ansicht und der Bericht](assets/demo.gif)
+
 ## Konfiguration
 
 Ein Beispiel mit den meisten Einstellungen. Pflicht sind nur `app.target` und in jedem Aufruf

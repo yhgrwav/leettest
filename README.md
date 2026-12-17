@@ -82,6 +82,8 @@ curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/e
 
 В Windows используйте `curl.exe` и `./leettest.exe`. Прогон идёт 20 секунд, затем печатается отчёт.
 
+![Запуск LeetTest: экран прогона и отчёт](assets/demo.gif)
+
 ## Конфиг
 
 Пример с большинством настроек. Обязательны только `app.target` и в каждом вызове `method`, `rps`
