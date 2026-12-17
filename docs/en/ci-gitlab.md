@@ -5,33 +5,24 @@
 
 [← Back to docs](README.md)
 
-This page shows how a GitLab pipeline goes red when the service stops holding its
-pass limits. The full exit-code and JSON contract lives on the [CI](ci.md) page;
-here is only what differs in GitLab.
+How to fail a pipeline when the service does not hold its limits. Exit codes and the JSON are in
+[CI](ci.md); this page covers only what differs in GitLab.
 
 ## The image
 
-The CI job takes LeetTest from the container image: it is built from this
-repository and carries the CLI together with the reference stand
-([Docker](docker.md)). No published image exists yet, so push your build to a
-registry your runner can reach and name it in `image`:
+The job takes LeetTest from an image ([Docker](docker.md)). There is no published image yet: build
+it, push it to a registry your runner can reach and name it in `image`:
 
 ```sh
 docker buildx build --platform linux/amd64 -t registry.example.com/team/leettest:1.0.0 \
   --build-context repo=. --push examples/
 ```
 
-A shared Docker Hub image is not available yet; until then the registry above is
-yours.
-
 ## The job
 
-Copy [`examples/gitlab-ci.yml`](../../examples/gitlab-ci.yml) into your project's
-`.gitlab-ci.yml` (or pull it in with `include`) and keep the load config next to
-it. The job does the same four things as any CI: install LeetTest (the image),
-start the service, run the load, save the JSON report. In the example the job
-starts the reference stand itself so it is self-contained; against your own
-service, drop the stand line and point `app.target` at it.
+Copy [`examples/gitlab-ci.yml`](../../examples/gitlab-ci.yml) into `.gitlab-ci.yml` (or pull it in
+with `include`) and put the load config next to it. In the example the job starts the stand itself.
+For your own service, drop the stand line and point `app.target` at the service.
 
 ```yaml
 leettest:
@@ -57,19 +48,13 @@ leettest:
 
 ## Verdict and report
 
-- `leettest`'s exit code is the verdict: a non-zero code fails the shell script,
-  and with it the job. The `exit 1` inside each `case` branch turns the code into
-  one readable message.
-- The limits come from `pass` in the config: a run without them returns `0`
-  however the service answered — that is not a capacity proof.
-- `artifacts.when: always` uploads `report.json` even when the job went red on a
-  missed limit: that report is what the service's developers read. A run that
-  never started (exit code `1`) leaves no file.
+- A non-zero `leettest` code fails the job. `case` prints a readable message instead of a bare code.
+- Without `pass` in the config the run returns `0` however the service answered.
+- `artifacts.when: always` keeps `report.json` even when the job fails on a limit. If the run never
+  started (code `1`), there is no file.
 
 ## Where the runner matters
 
-The load leaves from the runner, so everything between the runner and the service
-enters the latency, and a runner short on CPU cannot hold the schedule: the report
-says `generator_late` and the exit code is `2`. Run the job next to the service
-(the same network, or a service container) and see
-[where to run](reference.md#where-to-run).
+The load comes from the runner, so everything between it and the service ends up in the latency.
+If the runner is short on CPU, the report says `generator_late` with code `2`. Run the job next to
+the service (the same network or a service container), see [where to run](reference.md#where-to-run).

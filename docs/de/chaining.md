@@ -7,32 +7,24 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/chaining.md).
 
-> **Status: funktioniert ab v0.9 (`scenario`, `steps` und `extract`, siehe
-> [Referenz](reference.md#szenario-schritte-nach-dem-aufruf)).** Die Pools, die hier früher
-> beschrieben waren, sind dadurch ersetzt: Schritte nach dem Aufruf plus ein Antwortfeld im nächsten
-> Schritt.
+Funktioniert ab v0.9: `scenario`, `steps` und `extract`, siehe
+[Referenz](reference.md#szenario-schritte-nach-dem-aufruf).
 
-Die Hälfte der Methoden eines echten Dienstes lässt sich nicht mit statischen Daten aufrufen. Um
-Überweisungen zu belasten, braucht man existierende Wallets: `Transfer` verlangt `from` und `to`,
-und die gibt es nur aus Antworten von `CreateWallet`.
+Viele Methoden lassen sich nicht mit statischen Daten aufrufen. `Transfer` etwa braucht `from` und
+`to`, und die gibt es nur aus einer Antwort von `CreateWallet`.
 
-Der übliche Ausweg ist, Testdaten vorab vorzubereiten. Wo sich Daten vorbereiten lassen, ist das
-der richtige Weg, und dafür gibt es die Einspeisung aus einer Datei: einen
-[Datensatz](reference.md#bei-jedem-aufruf-eine-andere-anfrage-dataset) als CSV oder JSON, eine Zeile
-pro Anfrage. Doch nicht alles lässt sich vorbereiten: Einmal-Tokens,
-Sitzungen, Last auf den Erstellungsvorgang selbst. Und tausend Überweisungen zwischen denselben
-zwei Wallets sind keine Last auf Überweisungen, sondern auf eine Datenbankzeile und ihre Sperre.
+Oft lassen sich Daten vorab vorbereiten, dafür gibt es den
+[Datensatz](reference.md#bei-jedem-aufruf-eine-andere-anfrage-dataset). Aber nicht immer:
+Einmal-Tokens, Sitzungen, Last auf das Erstellen selbst. Und tausend Überweisungen zwischen denselben
+zwei Wallets belasten eine Datenbankzeile und ihre Sperre, nicht Überweisungen.
 
-Der zweite Ausweg ist ein Skript, das ein Wallet erstellt und gleich davon überweist. Dann misst
-man die Folge „Erstellen plus Überweisen“ und nicht eine einzelne Überweisung; den Beitrag jedes
-Schritts zur Latenz bekommt man aus der Gesamtzahl nicht heraus, wenn das Skript die Schritte nicht
-getrennt misst.
+Man könnte ein Skript schreiben, das ein Wallet anlegt und sofort überweist. Dann misst man aber
+„Anlegen plus Überweisen“ zusammen und sieht die einzelnen Schritte nicht.
 
-Wir lösen das mit einem Szenario. Ein Aufruf und die Schritte nach ihm sind eine Iteration: Sie läuft
-der Reihe nach, und jeder Schritt bleibt eine eigene Zeile im Bericht mit eigenen Perzentilen. Ein
-Aufruf oder Schritt benennt Felder seiner Antwort (`extract`), und der nächste Schritt setzt sie als
-`{{extract.<name>}}` in seine Anfrage ein. Die Werte leben in einer Iteration: Jede Iteration hat ihr
-eigenes Wallet.
+Dafür hat LeetTest Szenarien. Ein Aufruf und die Schritte danach bilden eine Iteration, die Schritte
+laufen der Reihe nach, und jeder hat eine eigene Zeile im Bericht. Ein Aufruf oder Schritt holt Felder
+aus seiner Antwort (`extract`), und der nächste Schritt setzt sie als `{{extract.<name>}}` ein. Die
+Werte leben innerhalb einer Iteration, jede hat ihr eigenes Wallet.
 
 ```yaml
 load:
@@ -53,26 +45,19 @@ load:
             amount: 100
 ```
 
-Fremde `.proto` muss man dafür nicht anfassen: Der Pfad zum Feld wird beim Start anhand der
-Reflection-Daten (oder aus `app.proto` / `app.protoset`) geprüft — ein fehlendes Feld ist ein klarer
-Fehler mit dem Pfad vor dem Lauf, keine Müllantworten mitten in der Last. Gegen das Schema wird auch
-geprüft, dass der Wert zum Feld des nächsten Schritts passt: Eine Zahl von `int64` nach `int32` geht
-nicht durch, und nichts wird stillschweigend abgeschnitten.
+Der Feldpfad wird beim Start gegen das Schema geprüft (Reflection, `app.proto` oder `app.protoset`).
+Ein fehlendes Feld ist ein Fehler vor dem Lauf. Geprüft wird auch, dass der Wert zum Feld des nächsten
+Schritts passt: `int64` nach `int32` geht nicht, stillschweigend abgeschnitten wird nichts.
 
-Was geschieht, wenn die Antwort den nötigen Wert nicht enthält. Stillschweigend einen leeren zu
-senden ist die schlechteste Variante: Der Lauf entspräche nicht mehr dem gesetzten Plan, und das wäre
-nicht zu sehen. Darum ist so eine Antwort eine `bad response`: Die Antwort kam, aber der Client kann
-sie nicht verwenden. Die Iteration endet damit, der Schritt gilt als „hier gescheitert“, die folgenden
-Schritte sind nicht erreicht, und der Code bleibt das `OK`, das das Ziel geschickt hat. Antwortet so
-jeder Aufruf einer Methode, ist der Lauf ungültig, und der Bericht sagt, dass die Werte in den
-Antworten fehlen.
+Fehlt der Wert in der Antwort, sendet LeetTest keinen leeren. So eine Antwort gilt als
+`bad response`: Die Iteration endet, spätere Schritte laufen nicht, und der Code bleibt das `OK`, das
+der Dienst geschickt hat. Antwortet so jeder Aufruf einer Methode, ist der Lauf ungültig.
 
-Das ist nicht dasselbe wie ein gemeinsamer Pool von Werten zwischen verschiedenen Aufrufen: Die Werte
-gehen nicht von einer Iteration in die andere über und sammeln sich nicht an. Für gemeinsame,
-vorbereitete Daten gibt es den Datensatz.
+Werte gehen nicht von einer Iteration in die nächste über und sammeln sich nicht an. Für gemeinsame
+Daten gibt es den Datensatz.
 
-Einzelheiten — Feldtypen, Text des Werts, Regeln der Ersetzung — stehen in der
-[Referenz](reference.md#extract-ein-wert-aus-einer-früheren-antwort). Ein fertiges Beispiel für den
+Feldtypen und Regeln der Ersetzung stehen in der
+[Referenz](reference.md#extract-ein-wert-aus-einer-früheren-antwort). Ein Beispiel für den
 Referenz-Stand ist [`examples/ru/scenario-extract.yaml`](../../examples/ru/scenario-extract.yaml) (die
 Kommentare sind russisch; die englische Fassung ist
 [`examples/scenario-extract.yaml`](../../examples/scenario-extract.yaml)).

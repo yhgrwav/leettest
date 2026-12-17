@@ -5,16 +5,12 @@
 > Translated from [docs/ru/stability.md](../ru/stability.md) at 9127e4f, 2026-11-29. If they
 > differ, the Russian one is right.
 
-**In force from v1.0.0; before that, see «Upgrading» in the [release notes](https://github.com/yhgrwav/leettest/releases).** Before 1.0 a minor version (`0.7`, `0.8`) may break what worked
-before, and every such break is named under «Upgrading».
+In force from v1.0.0. Before 1.0 minor versions could break compatibility; every break is listed
+under «Upgrading» in the [release notes](https://github.com/yhgrwav/leettest/releases).
 
-A version is written `major.minor.patch`. From v1.0.0 a script, config or dashboard that works on
-`1.0` keeps working on every `1.y`. What exactly is covered is below; the values are taken from the
-code and the reference as they are now.
-
-The page has two parts: what changes only in a new major version (`2.0`) and what may change in a
-minor one. The text of the human report is not part of the promise: scripts read the JSON and the
-exit code.
+A script, config or dashboard that works on `1.0` keeps working on every `1.y`. Below is what changes
+only in `2.0` and what may change in a minor version. The text report is not covered; scripts read
+the JSON and the exit code.
 
 ## Does not change before `2.0`
 
@@ -53,9 +49,9 @@ version. The top-level fields:
 The nested fields, their types and meaning are in [JSON fields](reference.md#json-fields). The
 schema's rules (units, `null` instead of `0`, what to do with unknown fields) are in
 [JSON for scripts and CI](report.md#json-for-scripts-and-ci). `notes` and `unchecked[].error` are
-text for people: their wording changes freely, do not parse them. The values of fields that name a
-cause or a state (`outcome`, `invalid_reasons`, `stop_reason`, `unchecked[].reason`, the codes in
-`failure_codes`) may grow: a script must not fail on a value it does not know.
+text for people; it may change, so do not parse it. Enums (`outcome`, `invalid_reasons`,
+`stop_reason`, `unchecked[].reason`, the codes in `failure_codes`) may gain values, and a script must
+not fail on them.
 
 ### The 11 call category names
 
@@ -89,14 +85,14 @@ and `_count`. What each series counts, its labels and type are in
 - The text of the human report.
 - The stand and the CI tooling.
 - Stricter config validation: it rejects only what was already wrong or undefined.
-- A fix of a wrong number: a number that lied is a bug, not a change of the promise.
-- The Go packages under `pkg/*`: their API is not part of the promise. What is stable is the `leettest` program, its config, JSON, exit codes and metrics; code that imports `pkg/*` pins a version.
+- Fixes of wrong numbers: that is a bug fix, not a broken promise.
+- The Go packages under `pkg/*`. The promise covers the `leettest` program: its config, JSON, exit
+  codes and metrics. If you import `pkg/*`, pin a version.
 
 ## Deprecation
 
-A deprecated flag, key or field is announced under «Upgrading» in the release notes, prints one
-warning on stderr when used, keeps working for the rest of the major version and goes in the next
-one. Nothing is deprecated now.
+A deprecated flag, key or field is announced under «Upgrading», prints a warning on stderr and keeps
+working until the end of the major version. Nothing is deprecated now.
 
 ## Where to look next
 

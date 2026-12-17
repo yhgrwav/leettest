@@ -7,17 +7,14 @@
 > Translated from [docs/ru/README.md](../ru/README.md) at ca14bf8, 2026-11-30. If they differ, the
 > Russian one is right.
 
-LeetTest answers the question people bring to a load test: **at what load does the service stop
-coping, and where is the bottleneck.** The report shows the requested load next to the achieved
-load and names the waits on the client side, so the numbers can be judged for how much is the
-service and how much is the generator. Beyond that: several methods in one run, each at its own
-RPS; a simple CLI with no `.proto`, codegen or scripts. The project's priorities, in order:
-measurement correctness, usability, speed. What works today is in the table below, what comes next
-is in the [roadmap](roadmap.md).
+LeetTest shows at what load the service stops coping and where the bottleneck is. The report puts
+the requested load next to the achieved one and shows client-side waits separately, so you can see
+which latency is the service's and which is the generator's. What comes next is in the
+[roadmap](roadmap.md).
 
 | Question | |
 |---|---|
-| How do I install LeetTest and verify the archive’s SHA-256 checksum? | [Install](guide/first-run.md#install) |
+| How do I install LeetTest? | [Install](guide/first-run.md#install) |
 | How do I make a first run? | [First run](guide/first-run.md) |
 | How do I set the address, TLS, headers and a token? | [Connection](guide/connection.md) |
 | How do I set the methods, the load and the duration? | [Load](guide/load.md) |
@@ -48,11 +45,10 @@ is in the [roadmap](roadmap.md).
 
 ## Contributing
 
-Issues and discussions are welcome. Pull requests are accepted after signing the [CLA](../../CLA.md)
-— one line as a comment in the PR, checked automatically. How to start — in
-[CONTRIBUTING.md](../../CONTRIBUTING.md): a path for people and a path with an AI agent (for an
-agent that changes code, [AGENTS.md](../../AGENTS.md)). The CLA is a license, not a transfer of
-rights: the copyright stays with you.
+Issues and discussions are open. We accept pull requests after you sign the [CLA](../../CLA.md):
+one line as a PR comment, and a bot checks it. The CLA is a license, not a transfer of rights; you
+keep the copyright. Where to start is in [CONTRIBUTING.md](../../CONTRIBUTING.md), for AI agents in
+[AGENTS.md](../../AGENTS.md).
 
 ## Support the project
 

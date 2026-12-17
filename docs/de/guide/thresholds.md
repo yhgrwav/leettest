@@ -7,9 +7,9 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/thresholds.md).
 
-Die Kriterien, wann ein Lauf besteht, auch für CI. Ohne `pass`-Grenzen gibt ein Lauf, der sein Ende
-erreicht, `0` zurück, wie der Dienst auch antwortete. `pass` unter dem Aufruf setzt Grenzen, und der
-Lauf gibt selbst ein Urteil: ob jede Grenze gehalten wurde oder nicht.
+Wie man aus einem Lauf eine Prüfung macht, etwa für CI. Ohne `pass` gibt ein beendeter Lauf `0`
+zurück, egal wie der Dienst antwortete. Mit `pass` unter einem Aufruf prüft der Lauf jede Grenze und
+fällt ein Urteil.
 
 ## Die minimale Konfiguration
 
@@ -35,9 +35,9 @@ load:
 leettest -c leettest.yaml
 ```
 
-Am Ende des Berichts erscheint ein Block `Thresholds:` — das schlechteste der Urteile und eine Zeile
-je Grenze. Für einen gesunden Dienst (ein Beispiel aus dem
-[Bericht](../../en/report.md#pass-limits-a-run-as-a-check) (englisch)):
+Der Bericht endet mit einem Block `Thresholds:`: das schlechteste Urteil und eine Zeile je Grenze. Für
+einen gesunden Dienst ([Beispiel aus dem Bericht](../../en/report.md#pass-limits-a-run-as-a-check),
+englisch):
 
 ```text
 Thresholds: passed
@@ -45,23 +45,20 @@ Thresholds: passed
   wallet.v1.WalletService/GetBalance  errors  <= 1%     pass  0.0% (0 of 44000)
 ```
 
-Die Schlüssel: `p50`, `p90`, `p95`, `p99`, `p999` und `errors`. Eine Latenzgrenze braucht `errors`
-daneben: ein Dienst, der sofort mit einem Fehlschlag antwortet, würde sonst die Latenzgrenze bestehen.
-`errors: 100%` hebt die Fehlerprüfung auf — dann sind auch die Latenzgrenzen nichts wert. `p999`
-braucht 1000 gemessene Anfragen. Eine Latenzgrenze ist kürzer als das Timeout des Aufrufs. Die Grenze
-der Suche nach dem Bruchpunkt ist `breakpoint.pass.held_rps`: die Suche muss mindestens dieses Tempo
-halten.
+Schlüssel: `p50`, `p90`, `p95`, `p99`, `p999` und `errors`. Eine Latenzgrenze geht nicht ohne
+`errors`, sonst würde ein Dienst, der sofort mit einem Fehler antwortet, sie bestehen. `errors: 100%`
+schaltet die Fehlerprüfung ab, und dann sind Latenzgrenzen nutzlos. `p999` braucht 1000 gemessene
+Anfragen. Eine Latenzgrenze muss unter dem Timeout liegen. Die Suche nach dem Bruchpunkt hat eine
+eigene Grenze, `breakpoint.pass.held_rps`: das Mindesttempo, das die Suche halten muss.
 
-## Was im Bericht erscheint
+## Was der Bericht zeigt
 
-- Ein Urteil je Grenze: `pass`, `fail` oder `unknown`; das schlechteste wird gedruckt.
-- Exit-Code: alle Grenzen `pass` — `0`; ein beendeter Lauf verfehlte eine Grenze — `4`; eine Grenze
-  lässt sich nicht entscheiden — `2`. Ein Verfehlen steht über einer unentschiedenen Grenze: bei
-  `fail` und `unknown` zusammen ist der Code `4`.
-- Eine Grenze lässt sich nicht entscheiden, wenn der Zahl nicht zu trauen ist oder sie fehlt: zu
-  wenige Beobachtungen, der Generator war zu spät, Anfragen warteten auf einen freien Stream, am Ende
-  Anfragen ohne Antwort. Die Ursache kommt aus einer geschlossenen Liste, im Bericht und im JSON.
-- Im JSON — das Feld `thresholds`: ein Objekt je Grenze, mit Urteil, Ursache und gemessenem Wert.
+- Ein Urteil je Grenze: `pass`, `fail` oder `unknown`. Oben steht das schlechteste.
+- Exit-Code: alles `pass` — `0`, ein `fail` — `4`, `unknown` ohne `fail` — `2`.
+- `unknown` gibt es, wenn der Zahl nicht zu trauen ist oder sie fehlt: zu wenige Beobachtungen, der
+  Generator war zu spät, Anfragen warteten auf einen freien Stream, am Ende stehen Anfragen ohne
+  Antwort. Die Ursache steht im Bericht und im JSON.
+- Im JSON hat das Feld `thresholds` ein Objekt je Grenze, mit Urteil, Ursache und Wert.
 
 Alle Schlüssel, Urteile und Ursachen stehen in der
 [Referenz](../../en/reference.md#pass-limits) (englisch); ein Beispiel mit allen Schlüsseln ist
@@ -69,15 +66,14 @@ Alle Schlüssel, Urteile und Ursachen stehen in der
 
 ## Häufige Fehler
 
-- **`0` ohne `pass` für „der Dienst ist gesund" gehalten.** Code `0` heißt „der Plan lief durch"; die
-  Gesundheit prüfen die Grenzen.
-- **Eine Latenzgrenze ohne `errors`.** Ein Konfigurationsfehler vor dem Start.
-- **`errors: 100%` neben Latenzgrenzen.** Die Fehlerprüfung ist aufgehoben, die Latenzgrenzen sind
-  nichts wert.
-- **Eine Zahl ohne `%` in `errors`.** Wird nicht geraten: ein Konfigurationsfehler.
-- **Ein leeres `pass: {}`.** Ebenfalls ein Fehler vor dem Start, kein Lauf ohne Prüfung.
-- **Code `2` wird durch Lockern der Grenze behandelt.** Die Zahlen in so einem Bericht handeln nicht
-  von der Last auf den Dienst; zu richten ist die Umgebung — [ungültiger Lauf](invalid.md).
+- **Code `0` ohne `pass` als „der Dienst ist gesund“ gelesen.** `0` heißt nur „der Plan lief durch“.
+- **Eine Latenzgrenze ohne `errors`.** Ein Konfigurationsfehler.
+- **`errors: 100%` zusammen mit Latenzgrenzen.** Fehler werden nicht geprüft, die Latenzgrenzen sind
+  nutzlos.
+- **`errors` ohne `%`.** Ein Konfigurationsfehler.
+- **Ein leeres `pass: {}`.** Ebenfalls ein Konfigurationsfehler.
+- **Wegen Code `2` wird die Grenze gelockert.** Das Problem ist nicht die Grenze, sondern die
+  Umgebung, siehe [ungültiger Lauf](invalid.md).
 
 ## Weiter
 

@@ -5,16 +5,13 @@
 
 [← Zurück zur Dokumentation](README.md)
 
-Diese Seite zeigt, wie eine GitLab-Pipeline rot wird, sobald der Dienst seine
-Grenzwerte nicht mehr hält. Der vollständige Vertrag über Exit-Codes und JSON steht
-auf der Seite [CI](ci.md); hier nur das, was in GitLab anders ist.
+Wie man eine Pipeline scheitern lässt, wenn der Dienst seine Grenzen nicht hält. Exit-Codes und JSON
+stehen in [CI](ci.md), hier nur das, was in GitLab anders ist.
 
 ## Das Image
 
-Der CI-Job holt LeetTest aus dem Container-Image: Es wird aus diesem Repository
-gebaut und enthält die CLI zusammen mit dem Referenz-Stand
-([Docker](docker.md)). Ein veröffentlichtes Image gibt es noch nicht, also schieben
-Sie Ihren Build in eine Registry, die Ihr Runner erreicht, und nennen Sie ihn bei
+Der Job holt LeetTest aus einem Image ([Docker](docker.md)). Ein veröffentlichtes Image gibt es noch
+nicht: Bauen Sie es, schieben Sie es in eine Registry, die Ihr Runner erreicht, und nennen Sie es bei
 `image`:
 
 ```sh
@@ -22,17 +19,12 @@ docker buildx build --platform linux/amd64 -t registry.example.com/team/leettest
   --build-context repo=. --push examples/
 ```
 
-Ein gemeinsames Docker-Hub-Image fehlt noch; bis dahin gehört die obige Registry Ihnen.
-
 ## Der Job
 
-Kopieren Sie [`examples/gitlab-ci.yml`](../../examples/gitlab-ci.yml) in die
-`.gitlab-ci.yml` Ihres Projekts (oder binden Sie es mit `include` ein) und legen Sie
-die Lastkonfiguration daneben. Der Job tut dieselben vier Dinge wie jeder CI:
-LeetTest installieren (das Image), den Dienst starten, die Last fahren, den
-JSON-Bericht sichern. Im Beispiel startet der Job den Referenz-Stand selbst, damit
-das Beispiel für sich steht; gegen Ihren eigenen Dienst lassen Sie die Stand-Zeile
-weg und richten `app.target` auf ihn aus.
+Kopieren Sie [`examples/gitlab-ci.yml`](../../examples/gitlab-ci.yml) in die `.gitlab-ci.yml` (oder
+binden Sie es mit `include` ein) und legen Sie die Lastkonfiguration daneben. Im Beispiel startet der
+Job den Stand selbst. Für Ihren eigenen Dienst lassen Sie die Stand-Zeile weg und richten
+`app.target` auf den Dienst.
 
 ```yaml
 leettest:
@@ -58,19 +50,14 @@ leettest:
 
 ## Urteil und Bericht
 
-- Der Exit-Code von `leettest` ist das Urteil: ein ungerader Code lässt das
-  Shell-Skript fallen, und mit ihm den Job. Das `exit 1` in jedem `case`-Zweig macht
-  aus dem Code eine lesbare Meldung.
-- Die Grenzen setzt `pass` in der Konfiguration: ein Lauf ohne sie gibt `0` zurück,
-  wie der Dienst auch antwortet — das ist kein Kapazitätsnachweis.
-- `artifacts.when: always` lädt `report.json` hoch, auch wenn der Job wegen einer
-  verfehlten Grenze rot war; diesen Bericht lesen die Entwickler des Dienstes. Ein
-  Lauf, der nie startete (Exit-Code `1`), hinterlässt keine Datei.
+- Ein Exit-Code ungleich null lässt den Job scheitern. `case` druckt eine lesbare Meldung statt eines
+  nackten Codes.
+- Ohne `pass` in der Konfiguration gibt der Lauf `0` zurück, egal wie der Dienst antwortete.
+- `artifacts.when: always` behält `report.json`, auch wenn der Job an einer Grenze scheitert. Startete
+  der Lauf nie (Code `1`), gibt es keine Datei.
 
 ## Wo der Runner zählt
 
-Die Last geht vom Runner weg, alles zwischen Runner und Dienst steckt in der Latenz,
-und ein Runner ohne CPU-Reserve hält den Zeitplan nicht: Der Bericht meldet
-`generator_late`, der Exit-Code ist `2`. Lassen Sie den Job neben dem Dienst laufen
-(dasselbe Netz oder ein Service-Container) und siehe
-[wo ausführen](reference.md#wo-man-es-ausführt).
+Die Last kommt vom Runner, also landet alles zwischen ihm und dem Dienst in der Latenz. Fehlt dem
+Runner CPU, meldet der Bericht `generator_late` mit Code `2`. Lassen Sie den Job neben dem Dienst
+laufen (dasselbe Netz oder ein Service-Container), siehe [wo ausführen](reference.md#wo-man-es-ausführt).

@@ -5,9 +5,8 @@
 > Translated from [docs/ru/guide/grafana.md](../../ru/guide/grafana.md) at ca14bf8, 2026-11-30.
 > If they differ, the Russian one is right.
 
-While the load runs, the run serves metrics in the Prometheus format at a given address: Prometheus
-scrapes them, Grafana draws them. There is no default address — it is given by the key
-`export.prometheus.listen` or the flag `-metrics-listen`.
+During a run LeetTest can serve metrics in the Prometheus format: Prometheus scrapes them, Grafana
+draws them. The address is set by the `export.prometheus.listen` key or the `-metrics-listen` flag.
 
 ## Minimal config
 
@@ -34,15 +33,13 @@ export:
 leettest -c leettest.yaml
 ```
 
-The run goes as usual; at `127.0.0.1:9464` the `/metrics` endpoint opens. From another terminal,
-while the load runs:
+The run goes as usual, and `/metrics` appears at `127.0.0.1:9464`. Check it from another terminal:
 
 ```sh
 curl http://127.0.0.1:9464/metrics
 ```
 
-In the response — text lines of metrics: the planned rate, requests by category, the latencies of
-successful requests. The main series:
+The main series:
 
 | Series | What it is |
 |---|---|
@@ -53,40 +50,39 @@ successful requests. The main series:
 | `leettest_start_lag_seconds` | How much later than the plan the requests started |
 | `leettest_not_sent_total` | Requests that did not leave the generator, by cause |
 
-The labels from the config's `labels:` and `-label` are added to every series. All series are in the
+Labels from `labels:` and `-label` are added to every series. All series are in the
 [reference](../reference.md#prometheus-metrics).
 
-## What will appear in the report
+## Good to know
 
-The report is the same as without the export. What to remember about the endpoint itself:
+The report is the same as without the export. About the metrics themselves:
 
-- The values are recomputed at most once a second. After the run ends the endpoint holds the final
-  values for another `linger` (15 s by default) so the last scrape sees them. This delays the exit of
-  every run; in CI set `linger: 0`.
-- `127.0.0.1:9464` is heard only by this machine. `:9464` opens the port on all interfaces without a
-  password, and the body carries the method names and your labels.
-- The histogram buckets are fixed, `histogram_quantile` interpolates inside a bucket. Take the number
-  for a conclusion from the report's p99: it is computed from a high-precision histogram and does not
-  depend on the buckets. Grafana shows the shape of the distribution. An example query:
+- Values are updated once a second. After the run they stay up for another `linger` (15 s by
+  default) so Prometheus can collect them. The program's exit is delayed by that time; in CI set
+  `linger: 0`.
+- `127.0.0.1:9464` is reachable only from this machine. `:9464` opens the port to everyone without a
+  password, and the metrics show method names and your labels.
+- `histogram_quantile` interpolates inside fixed buckets, so it is approximate. Take p99 from the
+  report for conclusions and use Grafana for the shape of the distribution. An example query:
 
 ```text
 histogram_quantile(0.99, sum by (le, method) (rate(leettest_latency_seconds_bucket[30s])))
 ```
 
-- A drop of the load together with a rise of `leettest_start_lag_seconds` is the generator's fault,
-  not the service's.
-- The export does not work together with `load.breakpoint` and `-dry-run`.
+- If the load drops while `leettest_start_lag_seconds` rises, the generator is to blame, not the
+  service.
+- The export does not work with `load.breakpoint` and `-dry-run`.
 
 ## Common mistakes
 
-- **`export.prometheus` without an address.** Neither `listen` nor `-metrics-listen` — a config
+- **`export.prometheus` without an address.** Neither `listen` nor `-metrics-listen` is a config
   error.
 - **The default `linger` in CI.** Every run waits an extra 15 s; set `linger: 0`.
-- **A Prometheus scrape interval longer than `linger`.** The last scrape may miss the window; set
-  `linger` to at least the scrape interval.
-- **A busy port.** The address is taken before the request to the service: an error before the start.
-- **A conclusion from the p99 of `histogram_quantile` on a fast service.** The lowest bucket may hold
-  a noticeable share of the requests; the number for a conclusion is the report's p99.
+- **A Prometheus scrape interval longer than `linger`.** The final values may be lost. `linger`
+  should be at least the scrape interval.
+- **The port is busy.** An error before the start.
+- **p99 from `histogram_quantile` on a fast service.** The lowest bucket may hold a large share of
+  requests, and the number will be off. Take p99 from the report.
 
 ## Next
 

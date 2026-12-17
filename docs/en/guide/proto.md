@@ -5,16 +5,13 @@
 > Translated from [docs/ru/guide/proto.md](../../ru/guide/proto.md) at ca14bf8, 2026-11-30.
 > If they differ, the Russian one is right.
 
-By default LeetTest takes the schema of the methods and messages from the service through gRPC
-server reflection (the service itself serves the list of its methods and messages). If reflection is
-off, a method with a `data` body will not start: the error says so plainly. The schema as a file —
-two keys: `app.proto` (`.proto` files) and `app.protoset` (a set of method descriptions in one file,
-built with `protoc`).
+By default LeetTest takes the schema from the service via gRPC server reflection. If reflection is
+off, a method with `data` will not start. Then you can give the schema as a file: `app.proto`
+(`.proto` files) or `app.protoset` (a descriptor set built with `protoc`).
 
 ## Minimal config
 
-`.proto` files; the paths are counted from the config file's directory, here they are for example —
-put your own:
+With `.proto` files (paths are relative to the config's directory, use your own):
 
 ```yaml
 app:
@@ -41,18 +38,17 @@ load:
 leettest -c leettest.yaml
 ```
 
-Every file must lie inside one of the `import_paths`; its imports are looked for there too. Not set —
-the config file's directory. The standard types (`google/protobuf/…`) need no path. The methods and
-request bodies are checked before the start against the schema from the files, as with reflection.
+Every file must lie inside one of the `import_paths`, where its imports are looked up too. The
+default is the config's directory. `google/protobuf/…` needs no path. Methods and request bodies are
+checked before the start, just as with reflection.
 
-A descriptor set instead of files is built by `protoc` (the paths are for example, put your own
-files):
+`protoc` builds a descriptor set:
 
 ```sh
 protoc -I proto --include_imports --descriptor_set_out=wallet.protoset proto/wallet/v1/wallet.proto
 ```
 
-The file `wallet.protoset` is a set of method descriptions with all the imports. A config with it:
+A config with it:
 
 ```yaml
 app:
@@ -77,20 +73,17 @@ load:
 
 - In the JSON `methods_source` names where the methods came from: `reflection`, `proto` or
   `protoset`.
-- Without reflection and without a schema as a file, a method without `data` works: an empty message
-  goes out. There is nothing to check it with, and a warning is printed about this — in stderr before
-  the run and as a line in the report.
+- Without reflection and without a schema, a method without `data` still works: an empty message goes
+  out. There is nothing to check it against, so you get a warning in stderr and a line in the report.
 
 ## Common mistakes
 
 - **Reflection is off, there is `data`, no schema as a file.** An error before the start. Give
   `app.proto` or `app.protoset`, or remove `data`.
-- **A `.proto` file outside `import_paths`.** A config error: every file must lie inside one of the
-  paths.
-- **The paths are counted from the current directory.** They are counted from the config file's
-  directory.
-- **The set is built without `--include_imports`.** The set must contain the files' imports; the flag
-  is required.
+- **A `.proto` file outside `import_paths`.** A config error.
+- **Paths relative to the current directory.** Paths are relative to the config's directory.
+- **The set is built without `--include_imports`.** Without imports the set is useless; the flag is
+  required.
 
 ## Next
 

@@ -7,16 +7,12 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/stability.md).
 
-**Gilt ab v1.0.0; davor siehe den Abschnitt „Upgrading“ in den [Release Notes](https://github.com/yhgrwav/leettest/releases).** Vor 1.0 kann eine Minor-Version (`0.7`, `0.8`) brechen, was vorher
-funktionierte, und jeder solche Bruch ist unter „Upgrading“ benannt.
+Gilt ab v1.0.0. Vor 1.0 konnten Minor-Versionen die Kompatibilität brechen, jeder Bruch steht unter
+„Upgrading“ in den [Release Notes](https://github.com/yhgrwav/leettest/releases).
 
-Die Version wird als `major.minor.patch` geschrieben. Ab v1.0.0 laufen ein Skript, eine Konfiguration
-oder ein Dashboard, die auf `1.0` laufen, auf jeder `1.y` weiter. Was genau dazugehört, steht unten:
-Die Werte sind dem Code und der Referenz entnommen, so wie sie jetzt sind.
-
-Unten stehen zwei Teile: was sich nur in einer neuen Major-Version (`2.0`) ändert und was in einer
-Minor-Version geändert werden darf. Der Text des Berichts für Menschen gehört nicht zum Versprechen:
-Skripte lesen das JSON und den Exit-Code.
+Ein Skript, eine Konfiguration oder ein Dashboard, die auf `1.0` laufen, laufen auf jeder `1.y`
+weiter. Unten steht, was sich nur in `2.0` ändert und was sich in einer Minor-Version ändern darf. Der
+Textbericht gehört nicht dazu, Skripte lesen das JSON und den Exit-Code.
 
 ## Ändert sich nicht bis `2.0`
 
@@ -55,10 +51,9 @@ Major-Version. Felder der obersten Ebene:
 Verschachtelte Felder, ihre Typen und ihre Bedeutung stehen in den [JSON-Feldern](../en/reference.md#json-fields)
 (englisch). Die Regeln des Schemas (Einheiten, `null` statt `0`, was mit unbekannten Feldern zu tun
 ist) stehen in [JSON für Skripte und CI](../en/report.md#json-for-scripts-and-ci) (englisch). `notes`
-und `unchecked[].error` sind Text für Menschen, ihre Formulierungen ändern sich frei, man muss sie
-nicht auswerten. Die Werte der Aufzählungsfelder (`outcome`, `invalid_reasons`, `stop_reason`,
-`unchecked[].reason`, die Codes in `failure_codes`) können wachsen: Ein Skript darf bei einem
-unbekannten Wert nicht abstürzen.
+und `unchecked[].error` sind Text für Menschen; er kann sich ändern, werten Sie ihn nicht aus. Zu den
+Aufzählungen (`outcome`, `invalid_reasons`, `stop_reason`, `unchecked[].reason`, die Codes in
+`failure_codes`) können Werte hinzukommen, ein Skript darf daran nicht scheitern.
 
 ### 11 Namen der Aufruf-Kategorien
 
@@ -94,15 +89,14 @@ Labels: `method`, `category`, `cause`, `le`. Histogramme haben die üblichen `_b
 - Den Teststand und die Werkzeuge für CI ändern.
 - Die Prüfung der Konfiguration verschärfen: Abgelehnt wird nur, was auch vorher falsch oder
   undefiniert war.
-- Eine falsche Zahl korrigieren: Eine Zahl, die log, ist ein Fehler, keine Änderung des Versprechens.
-- Die Go-Pakete unter `pkg/*` ändern: Ihre API gehört nicht zum Versprechen. Stabil sind das Programm `leettest`, seine Konfiguration, JSON, Exit-Codes und Metriken; Code, der `pkg/*` importiert, legt eine Version fest.
+- Falsche Zahlen korrigieren: Das ist eine Fehlerbehebung, kein gebrochenes Versprechen.
+- Die Go-Pakete unter `pkg/*` ändern. Das Versprechen gilt für das Programm `leettest`: seine
+  Konfiguration, JSON, Exit-Codes und Metriken. Wer `pkg/*` importiert, legt eine Version fest.
 
 ## Veralten
 
-Ein veraltetes Flag, ein veralteter Schlüssel oder ein veraltetes Feld werden unter „Upgrading“ der
-Release Notes angekündigt, geben bei Benutzung eine Warnung auf stderr aus, funktionieren bis zum
-Ende der Major-Version weiter und entfallen in der nächsten. Derzeit ist nichts als veraltet
-angekündigt.
+Ein veraltetes Flag, ein Schlüssel oder ein Feld wird unter „Upgrading“ angekündigt, gibt eine
+Warnung auf stderr aus und funktioniert bis zum Ende der Major-Version. Derzeit ist nichts veraltet.
 
 ## Wohin als Nächstes
 

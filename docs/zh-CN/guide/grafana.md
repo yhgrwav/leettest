@@ -5,8 +5,8 @@
 > 译自 [docs/ru/guide/grafana.md](../../ru/guide/grafana.md)，对应 ca14bf8，2026-11-30。如有出入，以俄文版为准。
 > **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/grafana.md)。
 
-加压期间，运行会在指定地址以 Prometheus 格式提供指标：Prometheus 抓取，Grafana 绘图。没有默认地址——
-由键 `export.prometheus.listen` 或标志 `-metrics-listen` 给出。
+运行期间 LeetTest 可以提供 Prometheus 格式的指标：Prometheus 抓取，Grafana 绘图。地址由键
+`export.prometheus.listen` 或标志 `-metrics-listen` 设置。
 
 ## 最小配置
 
@@ -33,13 +33,13 @@ export:
 leettest -c leettest.yaml
 ```
 
-运行照常进行；`127.0.0.1:9464` 上开放 `/metrics` 端点。加压期间，从另一个终端：
+运行照常进行，`127.0.0.1:9464` 上会出现 `/metrics`。从另一个终端检查：
 
 ```sh
 curl http://127.0.0.1:9464/metrics
 ```
 
-响应中是指标的文本行：计划速率、按类别的请求、成功请求的延迟。主要序列：
+主要序列：
 
 | 序列 | 含义 |
 |---|---|
@@ -50,35 +50,34 @@ curl http://127.0.0.1:9464/metrics
 | `leettest_start_lag_seconds` | 请求比计划晚开始了多少 |
 | `leettest_not_sent_total` | 没有离开压测机的请求，按原因 |
 
-配置中 `labels:` 和 `-label` 的标签会加到每个序列上。所有序列见
+`labels:` 和 `-label` 的标签会加到每个序列上。所有序列见
 [参考](../../en/reference.md#prometheus-metrics)（英文）。
 
-## 报告里会出现什么
+## 需要知道的
 
-报告与不导出时相同。关于端点本身要记住的：
+报告与不导出时相同。关于指标本身：
 
-- 数值最多每秒重算一次。运行结束后，端点还会保留最终值 `linger`（默认 15 秒），以便最后一次抓取能
-  看到。这会拖延每次运行的退出；在 CI 中请设置 `linger: 0`。
-- `127.0.0.1:9464` 只有本机能访问。`:9464` 会在所有接口上无密码开放端口，而内容里有方法名和你的标签。
-- 直方图的分桶是固定的，`histogram_quantile` 在桶内插值。下结论用的数字请取报告的 p99：它按高精度
-  直方图计算，不依赖分桶。Grafana 展示的是分布的形状。示例查询：
+- 数值每秒更新一次。运行结束后它们还会保留 `linger`（默认 15 秒），好让 Prometheus 来得及抓取。程序
+  的退出会因此推迟，在 CI 中请设置 `linger: 0`。
+- `127.0.0.1:9464` 只有本机能访问。`:9464` 会无密码地对外开放端口，而指标里有方法名和你的标签。
+- `histogram_quantile` 在固定的分桶内插值，结果是近似的。下结论请取报告的 p99，Grafana 用来看分布的
+  形状。示例查询：
 
 ```text
 histogram_quantile(0.99, sum by (le, method) (rate(leettest_latency_seconds_bucket[30s])))
 ```
 
-- 负载下跌伴随 `leettest_start_lag_seconds` 上升——是压测机的问题，不是服务的。
+- 如果负载下跌的同时 `leettest_start_lag_seconds` 上升，是压测机的问题，不是服务的。
 - 导出不能与 `load.breakpoint` 和 `-dry-run` 一起使用。
 
 ## 常见错误
 
 - **`export.prometheus` 没有地址。** 既没有 `listen` 也没有 `-metrics-listen`——配置错误。
-- **CI 中用默认 `linger`。** 每次运行多等 15 秒；请设置 `linger: 0`。
-- **Prometheus 抓取间隔长于 `linger`。** 最后一次抓取可能落在窗口之外；请把 `linger` 设为不小于抓取
-  间隔。
-- **端口被占用。** 地址在向服务发请求之前就被占用：启动前报错。
-- **在快速服务上用 `histogram_quantile` 的 p99 下结论。** 最低的分桶可能装着相当一部分请求；下结论用
-  的数字是报告的 p99。
+- **CI 中用默认 `linger`。** 每次运行多等 15 秒，请设置 `linger: 0`。
+- **Prometheus 抓取间隔长于 `linger`。** 最后的数值可能丢失。`linger` 不应小于抓取间隔。
+- **端口被占用。** 启动前报错。
+- **在快速服务上用 `histogram_quantile` 的 p99。** 最低的分桶可能装着很大一部分请求，数字会不准。请取
+  报告的 p99。
 
 ## 接下来
 

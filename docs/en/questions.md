@@ -5,8 +5,6 @@
 > Translated from [docs/ru/questions.md](../ru/questions.md) at feb2d1d, 2026-11-09. If they
 > differ, the Russian one is right.
 
-The questions the report answers today.
-
 | Question | What the report shows | Where |
 |---|---|---|
 | At what load does the service stop coping? | Breaking-point search: the step the target held, the step it broke on, and why — errors, p99, the connection, no return to the earlier p99 | [Breaking-point search](report.md#breaking-point-search) |
@@ -19,5 +17,5 @@ The questions the report answers today.
 | How does the service behave on different data? | `dataset`: its own request for every call, one JSON per file line | [Reference](reference.md#a-different-request-each-call-a-dataset) |
 | Can it run in CI? | One JSON object with a stable schema and exit codes; `pass` limits decide "holds / does not hold" with exit code `4` | [JSON for scripts and CI](report.md#json-for-scripts-and-ci) |
 
-LeetTest sees only the client side: it does not know the target's resources and does not guess
-them. What comes next is in the [roadmap](roadmap.md).
+LeetTest sees only the client side; it does not know or guess the service's resources. What comes
+next is in the [roadmap](roadmap.md).

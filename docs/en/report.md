@@ -5,9 +5,8 @@
 > Translated from [docs/ru/report.md](../ru/report.md) at 9c56202, 2026-12-01. If they differ, the
 > Russian one is right.
 
-This page gathers the sections that used to stand in the README: reading the report, limits, exit
-codes, JSON, the breaking-point search, comparing runs. Every field and flag is in the
-[reference](reference.md).
+Reading the report, limits, exit codes, JSON, the breaking-point search and comparing runs. Every
+field and flag is in the [reference](reference.md).
 
 ## Reading the report
 

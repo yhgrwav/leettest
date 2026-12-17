@@ -5,7 +5,7 @@
 
 [← 返回文档](README.md)
 
-镜像里带有 CLI 和参考台架。它从本仓库构建；尚未发布公共镜像，所以先构建一次：
+镜像里有 CLI 和测试台架。注册表里还没有现成镜像，请自己构建：
 
 ```sh
 git clone https://github.com/yhgrwav/leettest && cd leettest
@@ -13,7 +13,7 @@ docker buildx build --platform linux/amd64 -t leettest:local \
   --build-context repo=. --load examples/
 ```
 
-用主机上的配置压测，并把报告留在主机上：
+在主机上放配置和报告并运行：
 
 ```sh
 curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
@@ -22,22 +22,18 @@ docker run --rm -v "$PWD/stand.yaml:/work/load.yaml:ro" -v "$PWD/out:/work/out" 
   leettest:local -c load.yaml -fake -plain -json-file out/report.json
 ```
 
-`-fake` 加载内置的假目标，不需要别的进程；去掉它就打向配置里的 `app.target`。
-主机上的服务通过 `--add-host=host.docker.internal:host-gateway` 访问，或者加入
-另一个容器的网络：`--network container:<名称>`。
+`-fake` 加载内置的假目标。去掉它，负载会打向 `app.target`。主机上的服务可通过
+`--add-host=host.docker.internal:host-gateway` 访问，另一个容器可通过 `--network container:<名称>` 访问。
 
-标准输出是常规报告，错误输出是进度；`out/report.json` 落在主机上，属于你这个人，
-而不是 root。
+报告输出到 stdout，进度输出到 stderr。`out/report.json` 会出现在主机上，属于你，而不是 root。
 
-## 构建得到什么
+## 关于镜像
 
-- 镜像从仓库的克隆构建，没有发布好的镜像。`--load` 只把一种架构放进本地 Docker；
-  要在同一标签下同时得到 `linux/amd64` 和 `linux/arm64`，需要 `--push` 到你的镜像仓库
-  （命令见 `examples/Dockerfile` 开头）。
-- 不用 root：进程以 uid 10001 运行，挂载进来的主机目录 `/work/out` 仍可写。
-- 只有两个程序：最后一层没有 Go 工具链，也没有源码。
-- 入口点是 `leettest`；任何参数都写在镜像名之后。台架位于
-  `/usr/local/bin/stand` —— 启动它要覆盖 entrypoint：
+- `--load` 只构建一种架构。同一标签下同时包含 `linux/amd64` 和 `linux/arm64` 的镜像，只能用
+  `--push` 推送到你的镜像仓库来构建，命令在 `examples/Dockerfile` 开头。
+- 进程不以 root 运行，而是 uid 10001。
+- 里面只有两个二进制文件，没有 Go 和源码。
+- 入口点是 `leettest`，参数写在镜像名之后。要启动台架（`/usr/local/bin/stand`），请覆盖 entrypoint：
 
 ```sh
 docker run -d --name lt-stand --entrypoint /usr/local/bin/stand \
@@ -47,13 +43,11 @@ docker run --rm --network container:lt-stand \
 docker rm -f lt-stand
 ```
 
-退出码与任何一次运行相同：0 正常，1 没有报告（运行未进行或报告未写出），2 运行无效，
-3 计划未完成即停止，4 未守住阈值。
-在 CI 里这个代码就是结论 —— 见 [CI](ci.md)。
+退出码不变：0 一切正常，1 没有报告，2 运行无效，3 在计划结束前停止，4 未守住阈值。在 CI 中如何使用见 [CI](ci.md)。
 
 ## compose
 
-`examples/docker-compose.yml` 启动参考台架并对它跑一段简短负载，报告写入 `./out`：
+`examples/docker-compose.yml` 启动台架，施加一段简短负载，并把报告写入 `./out`：
 
 ```sh
 docker compose -f examples/docker-compose.yml up --build

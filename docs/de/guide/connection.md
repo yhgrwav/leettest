@@ -7,10 +7,8 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/connection.md).
 
-Wie LeetTest Ihren Dienst findet und sich bei ihm anmeldet: Adresse, Verschlüsselung, Header mit
-Token und das Schema der Methoden. Konfiguration, Zertifikate, Umgebungsvariablen und das Schema der
-Methoden werden vor dem Start geprüft: Bei einem Fehler ist der Exit-Code 1, und es geht keine
-einzige Anfrage an den Dienst.
+Adresse des Dienstes, Verschlüsselung, Header mit Token und das Schema der Methoden. All das wird vor
+dem Start geprüft: Bei einem Fehler ist der Exit-Code 1, und es wird nichts gesendet.
 
 ## Die minimale Konfiguration
 
@@ -36,12 +34,11 @@ load:
 
 - `target` — die Adresse des Dienstes: `ip` (Name oder IP) und `port`.
 - `tls` — nicht angegeben: Verschlüsselung ist an. `tls: false` — Verbindung ohne Verschlüsselung.
-- `ca` — eine PEM-Datei (Textformat für Zertifikate, beginnt mit der Zeile `-----BEGIN`) mit den
-  Zertifikaten, gegen die der Dienst statt der Systemzertifikate geprüft wird. Braucht TLS.
-- `cert` und `key` — das Client-Zertifikat und sein Schlüssel im PEM-Format, für einen Dienst mit
-  mTLS (gegenseitiges TLS: Der Dienst prüft auch das Zertifikat des Clients). Nur zusammen.
-- `server_name` — der Name, gegen den das Zertifikat des Dienstes geprüft wird, wenn es die Adresse
-  aus `target` nicht nennt.
+- `ca` — eine PEM-Datei mit den Zertifikaten, gegen die der Dienst statt der Systemzertifikate
+  geprüft wird.
+- `cert` und `key` — Client-Zertifikat und Schlüssel im PEM-Format, für mTLS. Nur zusammen.
+- `server_name` — der Name für die Prüfung des Zertifikats, wenn es die Adresse aus `target` nicht
+  enthält.
 - `metadata` — Header jeder Anfrage: `authorization`, `x-api-key` und andere.
 
 Jedes Feld steht in der [Referenz](../../en/reference.md#config) (englisch).
@@ -57,44 +54,39 @@ leettest -c leettest.yaml
 ```
 
 - Ist die Variable nicht gesetzt oder leer, kommt vor dem Start ein Fehler mit ihrem Namen. Sonst
-  ginge `Bearer ` ohne Token raus, und der Lauf zeigte 100 % Fehlschläge als Schuld des Dienstes.
-- Die Ersetzung funktioniert nur in `metadata`. Ein Flag für Header gibt es nicht, deshalb landet das
+  ginge ein leeres `Bearer ` raus, und Sie bekämen 100 % Fehlschläge.
+- Die Ersetzung funktioniert nur in `metadata`. Ein Flag für Header gibt es nicht, also landet das
   Token weder in `ps` noch in der Shell-Historie.
-- Die Werte der Header gelangen weder in den Bericht noch in die Ausgabe des Laufs noch in
-  Fehlermeldungen.
+- Header-Werte werden nirgends gedruckt: nicht im Bericht, nicht im Fortschritt, nicht in Fehlern.
 - Um `${` wörtlich zu schreiben, verdoppeln Sie das Dollarzeichen: `$${`.
 - Die Namen der Header werden in Kleinbuchstaben umgesetzt. Ein Konfigurationsfehler sind: ein
   Schlüssel mit `grpc-`, Pseudo-Header wie `:path`, ein Schlüssel mit `-bin`, `content-type`, `te`,
   `connection`, `keep-alive`, `proxy-connection`, `transfer-encoding`, `upgrade`, ein Wert außerhalb
   des druckbaren ASCII.
 
-## Was im Bericht erscheint
+## Gut zu wissen
 
-- Ein Flag, das die Prüfung des Zertifikats des Dienstes abschaltet, gibt es nicht. `ca` ersetzt die
-  Systemwurzeln, es kommt nicht zu ihnen hinzu. `server_name` ändert nur den Namen, mit dem das
-  Zertifikat abgeglichen wird; ein mit Passwort verschlüsselter Schlüssel wird nicht unterstützt —
+- Die Prüfung des Zertifikats des Dienstes lässt sich nicht abschalten. `ca` ersetzt die
+  Systemwurzeln, statt sie zu ergänzen. Ein passwortgeschützter Schlüssel wird nicht unterstützt,
   entschlüsseln Sie ihn vorher.
-- Der Dienst antwortete bei der Prüfung mit `Unauthenticated`, und Header sind gesetzt: Der Lauf
-  beginnt nicht, Fehler „target rejected credentials“. `PermissionDenied` stoppt den Lauf nicht: Das
-  Token ist angenommen, aber die Methoden werden als ungeprüft markiert. `Unauthenticated` ohne
-  Header stoppt ebenfalls nicht, der Hinweis lautet: „target requires credentials; app.metadata is
-  not set“.
-- Mehrere Verbindungen: Standardmäßig trifft die eine Verbindung einen Server, und hinter einem
-  L4-Balancer (Kubernetes ClusterIP, NLB) oder bei mehreren Adressen im DNS wird nur er belastet,
-  und der Bericht zeigt das nicht. `app.connections: N` öffnet N Verbindungen, und der Bericht druckt
-  den Block `Connections:`: Adresse, Anfragen, Anteil der Fehlschläge und p99 je Verbindung. Einzelheiten
-  — in der [Referenz](../../en/reference.md#access-to-the-service) (englisch).
+- Sind Header gesetzt und antwortet der Dienst bei der Prüfung mit `Unauthenticated`, startet der Lauf
+  nicht („target rejected credentials“). `PermissionDenied` stoppt den Lauf nicht: Das Token ist
+  angenommen, aber die Methoden werden als ungeprüft markiert. `Unauthenticated` ohne Header stoppt
+  ebenfalls nicht, im Bericht steht dann „target requires credentials; app.metadata is not set“.
+- Eine Verbindung landet auf einem Server. Hinter einem L4-Balancer brauchen Sie
+  [mehrere Verbindungen](connections.md), mehr in der
+  [Referenz](../../en/reference.md#access-to-the-service) (englisch).
 
 ## Das Schema der Methoden: Reflection oder .proto
 
-Standardmäßig holt LeetTest das Schema über gRPC Server Reflection vom Dienst (der Dienst gibt die
-Liste seiner Methoden und Nachrichten selbst heraus), ein `.proto` ist nicht nötig. Ist Reflection
-abgeschaltet, startet eine Methode mit `data` nicht: Der Fehler sagt das ausdrücklich. Zwei Auswege:
+Standardmäßig holt LeetTest das Schema per gRPC Server Reflection vom Dienst (der Dienst liefert
+seine Methoden und Nachrichten selbst), ein `.proto` ist nicht nötig. Ist Reflection aus, startet eine
+Methode mit `data` nicht. Möglichkeiten:
 
-- `data` entfernen: Es geht eine leere Nachricht raus, die Methode ist nicht geprüft, dazu wird eine
-  Warnung gedruckt;
-- das Schema als Datei geben (seit v0.3): `app.proto` (Dateien und `import_paths`, wo ihre Importe
-  gesucht werden) oder `app.protoset` (ein Satz von Deskriptoren, gebaut mit
+- `data` entfernen: Es geht eine leere Nachricht raus, die Methode wird nicht geprüft, es gibt eine
+  Warnung;
+- das Schema als Datei geben: `app.proto` (Dateien und `import_paths`, wo Importe gesucht werden)
+  oder `app.protoset` (ein Satz von Deskriptoren, gebaut mit
   `protoc --include_imports`) — [`examples/proto.yaml`](../../../examples/proto.yaml),
   [`examples/protoset.yaml`](../../../examples/protoset.yaml).
 
@@ -104,10 +96,10 @@ abgeschaltet, startet eine Methode mit `data` nicht: Der Fehler sagt das ausdrü
   oder entfernen Sie `tls: false`.
 - **Das Zertifikat des Dienstes nennt die Adresse nicht.** Der Fehler weist auf `server_name` hin.
 - **Der Dienst hat die Verbindung gleich nach dem Handshake geschlossen.** Er hat das
-  Client-Zertifikat nicht akzeptiert: Prüfen Sie `cert` und `key`.
-- **Die Zertifikatsdatei fehlt oder ist kein PEM, das Zertifikat passt nicht zum Schlüssel, das
-  Zertifikat ist abgelaufen.** Alle diese Fehler kommen vor der ersten Anfrage.
+  Client-Zertifikat abgelehnt; prüfen Sie `cert` und `key`.
+- **Das Zertifikat fehlt, ist kein PEM, passt nicht zum Schlüssel oder ist abgelaufen.** Ein Fehler
+  vor der ersten Anfrage.
 - **Die Adresse ist `localhost`, der Dienst hört aber nur auf `127.0.0.1`.** Der Name kann zu `::1`
   aufgelöst werden; geben Sie die IP an.
-- **Das Token steht als Wert in der Konfiguration.** Der Hash der Konfiguration im Bericht zeigt jede
-  Änderung der Datei, und das Token selbst landet im Repository: Schreiben Sie `${NAME}`.
+- **Das Token steht direkt in der Konfiguration.** So landet es im Repository. Schreiben Sie
+  `${NAME}`.

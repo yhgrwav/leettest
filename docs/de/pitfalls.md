@@ -7,11 +7,8 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/pitfalls.md).
 
-Eine Liste bekannter Messfehler und Unannehmlichkeiten beim Lasttest und dessen, was LeetTest damit
-tut. Welches Werkzeug welche Eigenheit hat, steht mit Quellen im
-[Vergleich](why.md#vergleich-mit-ghz-k6-und-jmeter); hier sind keine Werkzeuge genannt.
-
-Status: `fertig` — funktioniert; `geplant` — die Entscheidung steht, der Code kommt noch.
+Bekannte Messfehler beim Lasttest und was LeetTest dagegen tut. Welche Werkzeuge woran leiden, steht
+im [Vergleich](why.md#vergleich-mit-ghz-k6-und-jmeter).
 
 | Problem | Status |
 |---|---|
@@ -33,109 +30,94 @@ Status: `fertig` — funktioniert; `geplant` — die Entscheidung steht, der Cod
 
 ## Coordinated Omission
 
-Ein Fehler, bei dem ein Stillstand des Dienstes aus dem Bericht verschwindet. Ziel sind 1000 RPS,
-eine Anfrage pro Millisekunde. Der Dienst hängt eine Sekunde. In dieser Sekunde hätten 1000
-Anfragen rausgehen müssen.
+Ein Stillstand des Dienstes verschwindet aus dem Bericht. Beispiel: 1000 RPS, jede Millisekunde eine
+Anfrage. Der Dienst hängt eine Sekunde, in der 1000 Anfragen hätten rausgehen sollen.
 
-Zählt man die Latenz ab dem tatsächlichen Senden, gehen alle nach der Erholung raus, brauchen je
-5 ms, und der Bericht zeigt `p99 = 5ms`. Der einsekündige Stillstand ist im Bericht nicht zu sehen
-(das Beispiel ist errechnet, keine Messung; eine Messung auf dem Stand steht im
-[Vergleich mit ghz](compare-ghz.md)).
+Zählt man die Latenz ab dem tatsächlichen Senden, gehen alle nach dem Stillstand raus, dauern je 5 ms,
+und der Bericht zeigt `p99 = 5ms`. Die Sekunde Stillstand ist unsichtbar. Eine Messung am Stand steht
+im [Vergleich mit ghz](compare-ghz.md).
 
-Wir geben jeder Anfrage beim Planen ihren geplanten Zeitpunkt und zählen die Latenz ab diesem. Eine
-für `t=0` geplante Anfrage ging bei `t=1000ms` raus, die Antwort kam bei `t=1005ms` — Latenz
-`1005ms`. Der geplante Zeitpunkt und das Zählen ab ihm gehören zum Kern von LeetTest.
+LeetTest zählt die Latenz ab dem geplanten Zeitpunkt. Eine Anfrage, geplant für `t=0`, ging bei
+`t=1000ms` raus, die Antwort kam bei `t=1005ms` — Latenz `1005ms`.
 
 ## Eine Methode pro Lauf
 
-Produktion ist nicht eine Methode. Ein Dienst, der getrennt 800 RPS Lesen und 50 RPS Schreiben
-hält, kann an ihrer Summe kippen — gemeinsamer Verbindungspool, Sperren, Cache-Konkurrenz.
-Getrennte Läufe zeigen das nie. Bei uns eine Liste von Methoden mit eigener RPS — ein Lauf, ein
-Bericht.
+Im Betrieb werden viele Methoden gleichzeitig aufgerufen. Ein Dienst, der allein 800 RPS Lesen und
+50 RPS Schreiben hält, kann an ihrer Summe scheitern: gemeinsamer Verbindungspool, Sperren, Cache.
+Getrennte Läufe zeigen das nicht. In LeetTest ist es ein Lauf mit einer Liste von Methoden, jede mit
+eigener RPS.
 
 ## Closed Model
 
-„N virtuelle Nutzer, jeder wartet auf eine Antwort vor der nächsten Anfrage" wirkt natürlich, hat
-aber eine Eigenschaft: Wird der Dienst langsam, warten die Nutzer länger, und die tatsächliche Last
-sinkt von selbst. So passt das Modell zur Frage „wie viele Nutzer bedient der Dienst", aber nicht zur
-Frage „was passiert bei einer vorgegebenen Anfragerate".
+Im Schema „N Nutzer, jeder wartet vor der nächsten Anfrage auf die Antwort“ sinkt die Last von selbst,
+wenn der Dienst langsamer wird. Es beantwortet „wie viele Nutzer verkraftet der Dienst“, nicht „was
+passiert bei dieser RPS“.
 
-Wir arbeiten mit einem Open Model: Die Ziel-RPS ist ein Zeitplan, Anfragen gehen nach der Uhr raus,
-ob die vorigen zurück sind oder nicht.
+LeetTest arbeitet mit dem Open Model: Anfragen gehen nach Plan raus, ohne auf frühere zu warten.
 
 ## Timeouts und Verbindungsfehler
 
-Eine nach zwei Sekunden abgebrochene Anfrage sagt eines: Sie dauerte **mehr** als zwei Sekunden.
-Genau zwei zu erfassen unterschätzt das Ende; sie wegzuwerfen tut so, als hätte es sie nie
-gegeben. Wir setzen keine Zahl ein: Könnten abgebrochene Anfragen den Platz eines Perzentils
-einnehmen, druckt der Bericht eine untere Schranke, `p99 >2.0s`. Um das Ende zu sehen, den Timeout
-erhöhen.
+Über eine Anfrage, die ein Timeout bei zwei Sekunden abschnitt, weiß man eines: Sie dauerte **länger**
+als zwei Sekunden. Genau zwei einzutragen schönt das Ende, sie wegzuwerfen tut so, als hätte es sie
+nie gegeben. Deshalb druckt der Bericht eine Untergrenze, `p99 >2.0s`. Um das Ende zu sehen, erhöhen
+Sie das Timeout.
 
-Eine abgelehnte Verbindung kommt in Bruchteilen einer Millisekunde zurück. Als Messung erfasst,
-würde sie die Latenz nach unten ziehen — der Dienst liegt, und der Bericht zeigt eine
-Beschleunigung. Solche Anfragen zählen als Fehler, bleiben aber aus den Perzentilen.
+Ein abgelehnter Verbindungsaufbau kommt in Bruchteilen einer Millisekunde zurück. Als Messung gezählt,
+würde er die Latenz senken: Der Dienst liegt, und der Bericht zeigt eine Beschleunigung. Solche
+Anfragen zählen als Fehlschläge und bleiben aus den Perzentilen.
 
 ## Perzentile und Metriken
 
-Der Mittelwert zweier p99 ist kein p99 — sie dürfen nicht gemittelt werden. Addieren lassen sich
-nur Verteilungen, daher wird die Zusammenfassung über Methoden aus zusammengeführten Histogrammen
-berechnet, nicht aus fertigen Perzentilen.
+Der Mittelwert zweier p99 ist kein p99. Die Zusammenfassung über Methoden wird aus zusammengeführten
+Histogrammen berechnet.
 
-Separat — die Kosten der Metrikerfassung. Ein Mutex um ein gemeinsames Latenz-Slice macht den
-Generator bei hoher RPS zu seinem eigenen Engpass. Wir schreiben in HDR-Histogramme: ein
+Auch das Erfassen von Metriken kostet Zeit: Ein Mutex um ein gemeinsames Latenz-Array wird bei hoher
+RPS selbst zum Engpass. LeetTest schreibt in HDR-Histogramme: ein
 Schreibvorgang kostet etwa 7 ns, mit acht schreibenden Goroutinen auf einem Kern — 10–11 ns,
 ohne Allokationen (Benchmarks `BenchmarkLatenciesRecord` und `BenchmarkLatenciesRecordParallel`
 in `pkg/metrics`; Lauf auf Linux in Docker — [Messungen](../measurements.md)).
 
 ## Vorbereitung und Tippfehler
 
-Kein `.proto`, kein Codegen: Methodenbeschreibungen kommen per Reflection vom Dienst.
+Kein `.proto` und keine Codegenerierung, die Methoden kommen per Reflection vom Dienst.
 
-Die Konfiguration wird im strikten Modus gelesen. `rsp: 800` statt `rps: 800` ist ein Fehler mit
-Ortsangabe, kein stiller Lauf mit null Last und grünem Bericht. Auch `rps` gleich null ist ein
-Fehler: Ein leerer erfolgreicher Lauf sieht wie Erfolg aus, obwohl er nichts geprüft hat.
+Die Konfiguration wird streng geprüft. `rsp: 800` statt `rps: 800` ist ein Fehler mit Ortsangabe,
+kein stiller Lauf ohne Last mit grünem Bericht. Null bei `rps` ist ebenfalls ein Fehler.
 
 ## Aufwärmen
 
-Die ersten Sekunden eines Laufs sind immer langsam: leere Caches, Verbindungsaufbau, JIT-Aufwärmen.
-Sie verzerren die Perzentile des ganzen Laufs, daher hält `warmup` sie aus den Perzentilen heraus.
+Die ersten Sekunden sind immer langsamer: leere Caches, neue Verbindungen, JIT. `warmup` hält sie aus
+den Perzentilen heraus.
 
 ## Tod des Generators
 
-Die Kehrseite des Open Model: Steht das Ziel, stauen sich hängende Anfragen, und der Generator
-stirbt vor dem getesteten Dienst. Abhilfe ist eine explizite Obergrenze gleichzeitiger Anfragen.
-Die Last an der Grenze still zu senken ist nicht erlaubt: Ein „1000 RPS"-Lauf, der still zu
-„so viel es eben ging" wurde, verbirgt, dass die Last nicht die richtige war. Deshalb wird die Grenze vor dem
-Start geprüft: Sie fasst alles, was ein hängender Dienst bis zum Timeout festhalten kann, mit
-Reserve. Ein hängender Dienst läuft bis zum Ende des Laufs, und der Bericht stellt das Gemessene
-fest: `at 100 rps, 150 of 150 calls (100.0%) got no answer within 300ms, and the target answered
-nothing at all`. Ist die Grenze trotzdem erschöpft, hat der Generator die Plätze gehalten, nicht
-der Dienst: Der Lauf hält mit Bericht an und wird als ungültig markiert.
+Das Open Model hat eine Kehrseite: Steht der Dienst, stauen sich hängende Anfragen, und der Generator
+kann vor dem Dienst sterben. Eine Obergrenze gleichzeitiger Anfragen ist nötig. Die Last still zu
+senken ist aber nicht erlaubt, sonst wird aus „1000 RPS“ unbemerkt „so viel es eben ging“. Deshalb
+wird die Obergrenze vor dem Start geprüft: Sie fasst mit Reserve alles, was ein hängender Dienst bis
+zum Timeout anstaut. Ein Lauf gegen einen hängenden Dienst läuft bis zum Ende, und der Bericht
+schreibt: `at 100 rps, 150 of 150 calls (100.0%) got no answer within 300ms, and the target answered
+nothing at all`. Ist die Obergrenze trotzdem erschöpft, ist der Generator schuld: Der Lauf hält an
+und wird als ungültig markiert.
 
 ## Der Generator stößt an seine Grenze
 
-Schafft die Maschine die angeforderte RPS nicht, gehen Anfragen verspätet raus, die Latenz steigt
-— und der Bericht beschuldigt den Dienst, obwohl der Generator schuld ist. Die Verspätung des
-Generators messen wir bereits getrennt von der Antwortzeit des Dienstes und heben sie zu einem
-Urteil: Ein Lauf, in dem die Verspätung des Generators das p99-Ende bestimmt hat, wird für ungültig
-erklärt (`generator_late`, Exit-Code 2), und der Bericht nennt die Methoden und was zu ändern ist.
-Der Bericht nennt die Grenze, an die der Generator stieß (GOMAXPROCS,
-CPU-Quota, die CPU selbst oder der Zeitplan), oder sagt, dass er sie nicht nennen kann; der Lauf ist
-auch dann ungültig, wenn der Generator 1 % oder mehr der Aufrufe einer Methode nicht gesendet hat,
-selbst wenn die Ursache des Endes die Verbindung ist. Solange der Lauf geht, warnt eine Zeile auf
-stderr, dass der Generator hinter seinem Plan zurückbleibt. Einzelheiten stehen in der
+Schafft die Maschine die verlangte RPS nicht, gehen Anfragen verspätet raus, die Latenz steigt, und
+der Dienst sieht schuldig aus. LeetTest misst die Verspätung des Generators getrennt. Hat sie das
+p99-Ende bestimmt, ist der Lauf ungültig (`generator_late`, Code 2), und der Bericht nennt die
+Methoden, woran der Generator stieß (GOMAXPROCS, CPU-Quote, die CPU selbst oder der Zeitplan) und was
+zu ändern ist. Ungültig ist ein Lauf auch, wenn der Generator 1 % oder mehr der Anfragen einer Methode
+nicht gesendet hat. Während des Laufs warnt eine Zeile in stderr vor der Verspätung. Mehr in der
 [Referenz](reference.md#wo-man-es-ausführt).
 
 ## Fehler nach Kategorien
 
-Ein `RESOURCE_EXHAUSTED` vom Rate-Limiter des Ziels ist nicht dasselbe wie ein Timeout oder ein
-Absturz des Dienstes. Alles in „Fehler: 12%" zu werfen, verliert den Sinn. Der Bericht teilt die
-Aufrufe nach Kategorien auf, je Methode und je Sekunde: eine Ablehnung „überlastet" (`overload`)
-getrennt von einem Timeout (`timed_out`) und einem Fehler des Ziels (`failure`) —
-[Kategorien](../en/report.md#reading-the-report).
+`RESOURCE_EXHAUSTED` von einem Rate-Limiter ist nicht dasselbe wie ein Timeout oder ein Absturz, und
+„Fehler: 12 %“ erklärt nichts. Der Bericht teilt Aufrufe nach Kategorie, Methode und Sekunde auf:
+`overload` getrennt von `timed_out` und `failure`, siehe
+[Kategorien](../en/report.md#reading-the-report) (englisch).
 
 ## Sichtbarkeit
 
-Ein Lauf darf keine zehnminütige Blackbox sein. Während er läuft, sieht man aktuelle RPS, laufende
-Anfragen, Fehleranteil und Perzentile — genug, um einen offensichtlich sinnlosen Lauf in der
-zweiten Minute abzubrechen statt in der zehnten.
+Während des Laufs sehen Sie RPS, Anfragen in der Luft, Fehleranteil und Perzentile. Einen schlechten
+Lauf können Sie in der zweiten Minute stoppen, statt auf die zehnte zu warten.
