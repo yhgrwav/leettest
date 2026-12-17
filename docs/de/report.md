@@ -7,9 +7,8 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/report.md).
 
-Hier stehen die Abschnitte, die früher in der README standen: wie man den Bericht liest, Grenzen,
-Exit-Codes, JSON, die Suche nach dem Bruchpunkt, der Vergleich von Läufen. Jedes Feld und jedes
-Flag steht in der [Referenz](../en/reference.md) (englisch).
+Wie man den Bericht liest, Grenzen, Exit-Codes, JSON, die Suche nach dem Bruchpunkt und der Vergleich
+von Läufen. Jedes Feld und jedes Flag steht in der [Referenz](../en/reference.md) (englisch).
 
 ## Den Bericht lesen
 
