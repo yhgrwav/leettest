@@ -9,16 +9,17 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
 
-permissions:
-  actions: write
-  contents: write
-  pull-requests: write
-  statuses: write
+permissions: {}
 
 jobs:
   cla:
     name: CLA signature
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+      statuses: write
     if: >
       github.actor != 'dependabot[bot]' &&
       ((github.event_name == 'issue_comment' &&
