@@ -80,6 +80,8 @@ curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/e
 
 在 Windows 上使用 `curl.exe` 和 `./leettest.exe`。运行 20 秒后输出报告。
 
+![LeetTest 运行：实时界面与报告](assets/demo.gif)
+
 ## 配置
 
 包含大部分设置的示例。只有 `app.target` 以及每个调用中的 `method`、`rps` 和 `duration`

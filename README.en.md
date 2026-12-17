@@ -82,6 +82,8 @@ curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/e
 
 On Windows use `curl.exe` and `./leettest.exe`. The run takes 20 seconds, then the report is printed.
 
+![A LeetTest run: the live screen and the report](assets/demo.gif)
+
 ## Config
 
 An example with most settings. Only `app.target` and, in each call, `method`, `rps` and `duration`
