@@ -7,8 +7,6 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/questions.md).
 
-Die Fragen, die der Bericht schon jetzt beantwortet.
-
 | Frage | Was der Bericht zeigt | Wo |
 |---|---|---|
 | Bei welcher Last kommt der Dienst nicht mehr zurecht? | Suche nach dem Bruchpunkt: auf welcher Stufe das Ziel durchhielt, auf welcher es brach und warum — Fehler, p99, die Verbindung, keine Rückkehr zum früheren p99 | [Suche nach dem Bruchpunkt](../en/report.md#breaking-point-search) |
@@ -21,5 +19,5 @@ Die Fragen, die der Bericht schon jetzt beantwortet.
 | Wie verhält sich der Dienst bei unterschiedlichen Daten? | `dataset`: eine eigene Anfrage für jeden Aufruf, ein JSON je Zeile der Datei | [Referenz](reference.md#bei-jedem-aufruf-eine-andere-anfrage-dataset) |
 | Lässt es sich in CI ausführen? | Ein JSON-Objekt mit stabilem Schema und Exit-Codes; `pass`-Grenzen entscheiden „hält / hält nicht“ mit Exit-Code `4` | [JSON für Skripte und CI](../en/report.md#json-for-scripts-and-ci) |
 
-LeetTest sieht nur die Client-Seite: Wie viele Ressourcen das Ziel hat, weiß es nicht und errät es
-nicht. Was als Nächstes kommt, steht in der [Roadmap](roadmap.md).
+LeetTest sieht nur die Client-Seite, die Ressourcen des Dienstes kennt und errät es nicht. Was als
+Nächstes kommt, steht in der [Roadmap](roadmap.md).

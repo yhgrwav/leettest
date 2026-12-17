@@ -5,30 +5,47 @@
 > Translated from [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) at 3a4ad62, 2026-12-01.
 > If they differ, the Russian one is right.
 
-This is the path from installing to the first report: install LeetTest, write a config for two
-methods, run it and read the result. You need no service of your own: below is a test service that
-ships with LeetTest. Working through an AI agent — give it [docs/agent.md](../../agent.md) (the
-phrase for it is in the [README](../../../README.md#установка)): it will take the same steps itself.
+We will install LeetTest, describe load on two methods, run it and read the report. You need no
+service of your own: a test service ships with LeetTest. If you work through an AI agent, give it
+[docs/agent.md](../../agent.md) and it will take these steps itself.
 
 ## Where to run
 
-Run on Linux or macOS next to the service: in the same network, in the same cluster or on a CI
-runner. Everything between LeetTest and the service goes into the latency and looks like the
-service's time: for example, Docker Desktop's port forwarding adds latency compared to the direct
-Docker network (a run on our stand — [measurements](../../measurements.md); in other conditions the
-magnitude will differ).
+On Linux or macOS, next to the service: in the same network, cluster or CI runner. Everything
+between LeetTest and the service ends up in the latency. Docker Desktop port forwarding, for
+example, adds noticeably to it ([measurements](../../measurements.md)).
 
-Windows is fine for trying the tool. On our Windows 11 machine the clock step was about 0.5 ms
-(LeetTest measures it itself and prints it), and LeetTest may declare a run against a fast service
-invalid (`clock_step`, exit code 2): the clock step is comparable to the latency itself. For
-measurements take Linux. The rest on where to run is in the
+Windows is fine for trying, not for measuring: its clock step is about 0.5 ms, and a run against a
+fast service may end up invalid (`clock_step`, code 2). More in the
 [reference](../reference.md#where-to-run).
 
 ## Install
 
-**Linux and macOS** (amd64 and arm64). You need `curl`, `tar` and `sha256sum` (on macOS: `shasum`).
-Copy the whole block and paste it into the terminal — it downloads the latest release, checks its
-checksum against the release's `checksums.txt`, and installs the binary into `~/.local/bin`:
+**Linux and macOS:**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
+```
+
+The script downloads the latest release, verifies its checksum and puts `leettest` into
+`~/.local/bin`. For another directory, put `LEETTEST_INSTALL_DIR=~/bin` before `sh`.
+
+**Windows:** download the `.zip` from the [releases page](https://github.com/yhgrwav/leettest/releases/latest)
+and put `leettest.exe` into a directory on your `PATH`.
+
+**With Go 1.26+:**
+
+```sh
+go install github.com/yhgrwav/leettest/cmd/leettest@latest
+```
+
+Check: `leettest -version`.
+
+<details>
+<summary>Install without the script</summary>
+
+The same steps as `install.sh`, without running downloaded code. You need `curl`, `tar` and
+`sha256sum` (`shasum` on macOS). For a specific version, set `v=v0.8.0` in the first line.
 
 ```sh
 v=$(curl -fsSLI https://github.com/yhgrwav/leettest/releases/latest | tr -d '\r' | sed -n 's#.*/tag/##p')
@@ -45,58 +62,21 @@ rm -rf "$d"
 export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
 ```
 
-If that directory is not on your `PATH`, the last line adds it for this terminal; to keep it, add it
-to your shell profile. For another version change the first line to `v=v0.8.0`; for another directory
-set `LEETTEST_INSTALL_DIR` before pasting (`LEETTEST_INSTALL_DIR=~/bin`) — every line of the block
-that needs the path expands it.
+</details>
 
-There is also `install.sh`, which does exactly these steps. Run it only from a source you trust:
-its command executes what it downloads without checking the script itself, so when you can, use
-the block above:
+### Verify the signature
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
-```
-
-**Windows.** A `.zip` archive from the
-[releases page](https://github.com/yhgrwav/leettest/releases/latest): unpack `leettest.exe` into a
-directory on your `PATH`.
-
-**Any OS with Go 1.26 or newer** ([install Go](https://go.dev/doc/install); an older Go with
-`GOTOOLCHAIN=auto` downloads the right one itself):
-
-```sh
-go install github.com/yhgrwav/leettest/cmd/leettest@latest
-export PATH="$PATH:$(go env GOPATH)/bin"
-```
-
-Check, for any way:
-
-```sh
-leettest -version
-```
-
-### Verify the download
-
-Releases after v0.7.0 carry a `checksums.txt` signed by the release workflow without a key
-(`checksums.txt.sigstore.json`, [cosign](https://docs.sigstore.dev/cosign/installation/)) and an SBOM
-for every archive (`<archive>.sbom.json`, SPDX JSON; the checksums cover it too). Put `checksums.txt`,
-`checksums.txt.sigstore.json` and your archive from the
-[releases page](https://github.com/yhgrwav/leettest/releases/latest) in one folder and run, there,
-first the check that the signature belongs to the release workflow:
+`install.sh` checks the checksum but not the signature. Releases after v0.7.0 have a signed
+`checksums.txt` and SBOMs. Download the archive, `checksums.txt` and `checksums.txt.sigstore.json`
+from the [releases page](https://github.com/yhgrwav/leettest/releases/latest) into one folder and run
+there ([cosign](https://docs.sigstore.dev/cosign/installation/)):
 
 ```sh
 cosign verify-blob --bundle checksums.txt.sigstore.json --certificate-identity-regexp 'https://github.com/yhgrwav/leettest/.github/workflows/release.yml@refs/tags/v.*' --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
-```
-
-Then that the archive is the one in the list (on macOS: `shasum -a 256 -c --ignore-missing checksums.txt`):
-
-```sh
 sha256sum -c --ignore-missing checksums.txt
 ```
 
-`install.sh` checks the archive against `checksums.txt` but not the signature: these two commands are
-what show the file was built by the release workflow.
+On macOS the second command is `shasum -a 256 -c --ignore-missing checksums.txt`.
 
 ## Run
 
@@ -122,14 +102,13 @@ load:
 ```
 
 - `tls: false` — a service without encryption. Without this line TLS is on.
-- `method` — the full name: `package.Service/Method`. No `.proto` is needed: LeetTest takes the
-  schema from the service through gRPC server reflection (the service itself serves the list of its
-  methods and messages). If reflection is off on the service, see [connection](connection.md).
+- `method` — the full name: `package.Service/Method`. No `.proto` is needed; LeetTest takes the
+  schema from the service via gRPC server reflection. If reflection is off, see
+  [connection](connection.md).
 - `rps` — requests per second for this method, `duration` — how long to load it.
-- `warmup` — the first seconds go to the service but stay out of the statistics.
+- `warmup` — the warm-up, kept out of the statistics.
 
-To check the config without load: LeetTest connects, checks the methods, sends one request per
-method and shows the request and the reply. There is no report.
+To check the config without load (one request per method, shows the request and the reply):
 
 ```sh
 leettest -c leettest.yaml -dry-run
@@ -141,63 +120,54 @@ The run:
 leettest -c leettest.yaml
 ```
 
-Before the start LeetTest connects to the service and checks every method and request body. A
-mistake in the config, an unknown method, a mistake in the request body, an `Unauthenticated`
-refusal when headers are set — exit code 1 and not a single request to the service. A
-`PermissionDenied` answer does not stop the run, details are in
-[connection](connection.md#what-will-appear-in-the-report).
+Before the start LeetTest checks the methods and request bodies. If something is wrong, the exit
+code is 1 and nothing is sent. More on access in [connection](connection.md#good-to-know).
 
-In a terminal a live screen runs: requests per second, requests without an answer, errors and
-percentiles by the second, a tab per method, `?` for help. Stopping: the first `q` (or Ctrl+C) —
-no new requests go out, the sent ones wait for their timeout; the second cuts them off, the report
-is still printed; the third exits without a report. Without a terminal (CI, output to a file, ssh)
-there is a progress line once a second on stderr instead of the screen; `-plain` turns it on in a
-terminal too:
+A terminal shows a live screen: RPS, requests without an answer, errors and percentiles by the
+second, a tab per method, `?` for help. The first `q` (or Ctrl+C) stops new requests, the second
+cuts off the ones in flight, and you still get a report. The third exits without one. Without a
+terminal (CI, ssh, output to a file) a progress line goes to stderr once a second; `-plain` turns
+it on in a terminal:
 
 ```text
 32.0s  sent 25600  rps 800  in-flight 47  failed 51  not-sent 0  p99 43ms
 ```
 
-`in-flight` — requests sent and with no answer yet; `not-sent` — requests that were due to go out by
-the plan but did not (for example, they waited for a free connection).
+`in-flight` — sent, no answer yet. `not-sent` — due by the plan but not sent, for example while
+waiting for a free connection.
 
 The report goes to stdout, progress and errors to stderr. The first run in a terminal asks for a
-colour theme (once; `-plain` skips the question).
+colour theme.
 
 ## What the report contains
 
-At the end — a row per method: how many were sent, how many failed, `sent/s` and the percentiles
-p50, p90, p95, p99. The main points:
+At the end there is a row per method: sent, failed, `sent/s`, p50, p90, p95, p99. The main points:
 
-- The latency is counted from the request's **planned** moment. If the service or LeetTest itself
-  delayed the request, that delay is in the measured one. A request goes out on schedule without
-  waiting for the answers to the earlier ones.
-- `>2.0s` is not a number but "at least 2 seconds": some requests were cut off by the timeout, and
-  their real latency is higher. LeetTest does not put the timeout in place of an unknown value.
-- Errors are split into categories (`overload`, `failure`, `timed out` and others), and under the
-  report the gRPC codes stand on two lines: "sent by the target" — the status was sent by the
-  service or a proxy in front of it, "set by the client" — the status was set by LeetTest, there
-  was no answer.
-- Exit code `0` does not mean "the service is healthy": it means the plan ran. For the run itself to
-  give a "passed / failed" verdict, set [limits](../report.md#pass-limits-a-run-as-a-check).
+- Latency is counted from the **planned** moment. If the service or LeetTest itself delayed a
+  request, that is part of the latency.
+- `>2.0s` means "at least 2 seconds": some requests were cut off by the timeout, and their real
+  latency is higher.
+- Errors are split into categories (`overload`, `failure`, `timed out` and others). The gRPC codes
+  under the report come in two lines: "sent by the target" means the service or a proxy sent the
+  status, "set by the client" means there was no answer and LeetTest set the status.
+- Code `0` means "the plan ran", not "the service is healthy". For a verdict, set
+  [limits](../report.md#pass-limits-a-run-as-a-check).
 
-Every number and category is in the section [Reading the report](../report.md#reading-the-report).
+Details are in [Reading the report](../report.md#reading-the-report).
 
-Choose the report language in the terminal settings menu. For a run without the menu, use `--lang`.
+Pick the report language in the terminal menu or with `--lang`:
 
 ```sh
 bin/leettest -c examples/leettest.yaml -fake -plain --lang en
 ```
 
-The final report appears in English. Available values are `en`, `ru`, `de`, and `zh-CN`. The flag overrides the saved language.
+Available: `en`, `ru`, `de` and `zh-CN`. The flag overrides the saved setting.
 
 ## A trial run on the test service
 
-The test service is in the repository: a gRPC service whose behaviour you control. It answers
-`grpc.health.v1.Health/Check` and `wallet.v1.WalletService` and serves reflection, as a real one
-does. The right answer is known up front, so the report can be checked against what the service
-actually did. You need `git` and Go 1.26+; the test service and `leettest` from one clone match its
-configs by version.
+The repository has a test gRPC service you can control. It answers
+`grpc.health.v1.Health/Check` and `wallet.v1.WalletService` and serves reflection. You know what it
+did, so you can check the report against it. You need `git` and Go 1.26+.
 
 ```sh
 git clone --depth 1 https://github.com/yhgrwav/leettest && cd leettest
@@ -206,13 +176,12 @@ bin/stand -delay 20ms -hang-from 25s -life 3m > stand.log 2>&1 &
 sleep 1
 ```
 
-The service runs in the background (`sleep 1` is a second for it to start listening on the port) and
-stops by itself after 3 minutes (`-life 3m`: the warm-up, 40 seconds of the run and some slack). It
-answers in 20 ms, and 25 seconds after the first request it stops answering at all — that is how a
-service that fell over under load looks.
+The service runs in the background and stops by itself after 3 minutes (`-life 3m`). It answers in
+20 ms, and 25 seconds after the first request it goes silent, like a service that fell over under
+load.
 
 The config [`examples/tour.yaml`](../../../examples/tour.yaml) uses every field that can be checked
-on a local service:
+locally:
 
 ```yaml
 name: tour
@@ -246,31 +215,24 @@ load:
       dataset_seed: 42
 ```
 
-- `name` — what the run is called in the header and in the JSON report.
-- `metadata` — headers of every request. `${LEETTEST_TOKEN}` is taken from the environment: the token
-  gets neither into the config nor into the shell history; header values do not get into the report.
-  A variable that is not set is an error before the start, not a run with an empty token.
-- `max_response_size` — a reply over the limit counts as a `bad response`, not a success.
-- `timeout` — how long to wait for an answer (2 s by default).
-- `data` — the request body as plain YAML. A mistake in the body shows before the start.
+- `name` — the run's name in the report header and the JSON.
+- `metadata` — request headers. `${LEETTEST_TOKEN}` comes from the environment, so the token is not
+  in the config, the shell history or the report. An unset variable is an error before the start.
+- `max_response_size` — a reply over the limit counts as a `bad response`.
+- `timeout` — how long to wait for an answer, 2 s by default.
+- `data` — the request body in YAML.
 - `dataset` — a file of request bodies instead of `data`, one JSON per line
-  ([`examples/wallets.jsonl`](../../../examples/wallets.jsonl)): the first request goes out with the
-  first line, the second with the second, after the last — the first again. `dataset_order: random`
-  shuffles the file on each pass; the report prints the seed, and `dataset_seed` repeats the order.
-  Beside the method's row the report says how much of the file was used.
-- `connections` — how many connections carry the load (1 by default). Behind an L4 balancer one
-  connection loads one server; with two or more the report gets a `Connections:` block — a row per
-  connection.
-
-Several methods are several calls in `calls`, each with its own rate. One method may stand
-several times too: the report tells the calls apart by the keys `method (call 2)`, `method (call 3)`.
+  ([`examples/wallets.jsonl`](../../../examples/wallets.jsonl)). `dataset_order: random` shuffles the
+  lines, `dataset_seed` fixes the order.
+- `connections` — how many connections to open, 1 by default. With two or more the report gets a
+  `Connections:` block.
 
 ```sh
 export LEETTEST_TOKEN=demo
 bin/leettest -c examples/tour.yaml
 ```
 
-`demo` is the token for this tour. The run ends like this:
+The run ends like this:
 
 ```text
 run finished: 127.0.0.1:50051 in 40.5s
@@ -300,26 +262,21 @@ start lag, how late calls began against their schedule: p99 109us, max 225us.
 is a lower bound: the real tail lies above it. Raise the timeout to see it.
 ```
 
-(Linux, Docker, 9a08876.) What matters here:
+(Linux, Docker, 9a08876.) What to look at:
 
-- **Which run it is.** `name:` and `settings:` repeat the run's name and what it was started with,
-  `plan:` under a method is the rate and duration set for it: a report pasted into a ticket can be
-  compared with another.
-- **At what load the service stopped coping.** "at 300 rps … nothing after the call sent at 25.0s" —
-  the service went silent at second 25, exactly when it was told to. The moment is counted by when
-  the request was sent, not by the schedule: LeetTest's own lag is not passed off as the service's
-  silence.
-- **`>500ms`** — "at least 500 ms": some requests did not wait for an answer.
+- **`name:`, `settings:`, `plan:`** — what the run was started with. A report pasted into a ticket
+  can be compared with another.
+- **"at 300 rps … nothing after the call sent at 25.0s"** — the service went silent at second 25, as
+  it was told to. The moment is counted by sending time, so LeetTest's own lag is not mistaken for
+  the service's silence.
+- **`>500ms`** — "at least 500 ms": some requests got no answer.
 - **`start lag`** — how far LeetTest fell behind its schedule. If it is large, the bottleneck is the
-  machine LeetTest runs on, not the service; the report itself says when the latency tail is
-  explained by delays inside LeetTest, not in the service.
-- **`clock step`** — the precision of the machine's clock. On Linux it is in nanoseconds, and the
-  line is absent. On Windows (about 0.5 ms for us) the line appears, and if the step is coarser than
-  a quarter of the p50 the run is invalid: numbers below the clock step mean nothing.
+  machine running LeetTest. The report says so when this explains the latency tail.
+- **`clock step`** — clock precision. On Linux the line is absent. On Windows (about 0.5 ms for us)
+  it appears, and if the step is coarser than a quarter of p50, the run is invalid.
 
-The same config against the test service in another mode. Each block first stops the previous
-service (`kill %%` ends the last background command of this terminal), then starts a new one and the
-run; the `LEETTEST_TOKEN` token is already set.
+Next, the same config against other modes of the service. Each block stops the previous service
+(`kill %%`) and starts a new one.
 
 The service freezes for 2 seconds with a timeout of 500 ms:
 
@@ -330,9 +287,9 @@ sleep 1
 bin/leettest -c examples/tour.yaml
 ```
 
-p50 and p90 stay around 21 ms, and the requests that arrived during the pause did not get an answer:
-about 4% `got no answer within 500ms`, p99 is printed as `>500ms`. Percentiles are not averaged: a
-short freeze shows in the tail, not smeared over the mean.
+p50 and p90 stay around 21 ms, while requests that hit the pause got no answer: about 4%
+`got no answer within 500ms`, p99 is `>500ms`. A short freeze shows in the tail instead of
+disappearing in the average.
 
 Every tenth answer is a `RESOURCE_EXHAUSTED` error:
 
@@ -354,15 +311,12 @@ sleep 1
 bin/leettest -c examples/tour.yaml
 ```
 
-Over one connection the service can answer no more than 6–7 requests a second. The report says where
-they got stuck: `connections: 1; target stream limit 1` and `not sent N: waited for a stream N` —
-the requests waited for a free stream inside LeetTest and did not reach the service before their
-timeout. That is a limit of the connection, not a slow service.
+Over one connection the service answers at most 6–7 requests a second. The report shows
+`connections: 1; target stream limit 1` and `not sent N: waited for a stream N`: requests waited for
+a free stream and never went out. That is the connection's limit, not a slow service.
 
-With TLS: the test service with `-mtls` (mTLS is mutual TLS: the service checks not only its own
-certificate for the client but the client's certificate too) writes certificates into
-`test/stand/certs` at start and requires a client certificate;
-[`examples/tour-tls.yaml`](../../../examples/tour-tls.yaml) points at these files.
+With mTLS: the service with `-mtls` writes certificates into `test/stand/certs` and requires a client
+certificate; [`examples/tour-tls.yaml`](../../../examples/tour-tls.yaml) points at them.
 
 ```sh
 kill %% 2>/dev/null; sleep 1
@@ -371,8 +325,8 @@ sleep 1
 bin/leettest -c examples/tour-tls.yaml
 ```
 
-With no service at all: `-fake` loads a built-in stub instead of a service. The config comes from the
-clone, and the `target` in it is ignored. The report is marked `fake target`.
+With no service at all: `-fake` loads a built-in stub, and `target` from the config is not used. The
+report is marked `fake target`.
 
 ```sh
 bin/leettest -c examples/leettest.yaml -fake -fake-delay 30ms -fake-jitter 10ms
@@ -380,17 +334,16 @@ bin/leettest -c examples/leettest.yaml -fake -fake-delay 30ms -fake-jitter 10ms
 
 ## Common mistakes
 
-- **`0` taken for "the service is healthy".** Code `0` means "the plan ran". Health is checked by
-  the `pass` limits and by reading the report.
-- **A service without encryption, and no `tls: false`.** TLS is on by default, and a connection to a
-  service without encryption fails before the start with code 1.
-- **A method written incompletely.** It must be `package.Service/Method`; LeetTest finds a typo
-  before the first request.
-- **Reflection is off on the service.** A method with `data` will not start; the schema can be given
-  as a `.proto` file or a protoset (a set of method descriptions in one file) —
+- **Reading code `0` as "the service is healthy".** `0` means "the plan ran". Health is checked by
+  `pass` limits and the report itself.
+- **A service without TLS, and no `tls: false`.** TLS is on by default, so you get an error with
+  code 1.
+- **An incomplete method name.** It must be `package.Service/Method`; a typo is caught before the
+  start.
+- **Reflection is off.** A method with `data` will not start; give the schema as a file, see
   [connection](connection.md).
 - **Code 2 and "clock step" on Windows.** Run from Linux next to the service.
-- **A run through Docker Desktop's port forwarding.** The latencies will include that path.
+- **Docker Desktop port forwarding.** Its delay ends up in the measurement.
 
 ## Next
 

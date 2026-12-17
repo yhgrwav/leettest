@@ -7,16 +7,13 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/proto.md).
 
-Das Schema der Methoden und Nachrichten holt LeetTest standardmäßig über gRPC Server Reflection vom
-Dienst (der Dienst gibt die Liste seiner Methoden und Nachrichten selbst heraus). Ist Reflection
-abgeschaltet, startet eine Methode mit dem Body `data` nicht: der Fehler sagt das ausdrücklich. Das
-Schema als Datei — zwei Schlüssel: `app.proto` (`.proto`-Dateien) und `app.protoset` (ein Satz von
-Methodenbeschreibungen in einer Datei, gebaut mit `protoc`).
+Standardmäßig holt LeetTest das Schema per gRPC Server Reflection vom Dienst. Ist Reflection aus,
+startet eine Methode mit `data` nicht. Dann können Sie das Schema als Datei geben: `app.proto`
+(`.proto`-Dateien) oder `app.protoset` (ein mit `protoc` gebauter Deskriptor-Satz).
 
 ## Die minimale Konfiguration
 
-`.proto`-Dateien; die Pfade werden vom Verzeichnis der Konfigurationsdatei an gerechnet, hier stehen
-sie als Beispiel — setzen Sie Ihre eigenen:
+Mit `.proto`-Dateien (Pfade ab dem Verzeichnis der Konfiguration, setzen Sie Ihre eigenen ein):
 
 ```yaml
 app:
@@ -43,20 +40,17 @@ load:
 leettest -c leettest.yaml
 ```
 
-Jede Datei muss innerhalb eines der `import_paths` liegen; dort werden auch ihre Importe gesucht.
-Nicht angegeben — das Verzeichnis der Konfigurationsdatei. Die Standardtypen (`google/protobuf/…`)
-brauchen keinen Pfad. Die Methoden und Anfrage-Bodys werden vor dem Start gegen das Schema aus den
-Dateien geprüft, wie mit Reflection.
+Jede Datei muss innerhalb eines der `import_paths` liegen, dort werden auch ihre Importe gesucht.
+Standard ist das Verzeichnis der Konfiguration. `google/protobuf/…` braucht keinen Pfad. Methoden und
+Anfrage-Bodys werden vor dem Start geprüft, genau wie mit Reflection.
 
-Einen Satz von Deskriptoren statt Dateien baut `protoc` (die Pfade als Beispiel, setzen Sie Ihre
-eigenen Dateien):
+Einen Deskriptor-Satz baut `protoc`:
 
 ```sh
 protoc -I proto --include_imports --descriptor_set_out=wallet.protoset proto/wallet/v1/wallet.proto
 ```
 
-Die Datei `wallet.protoset` ist ein Satz von Methodenbeschreibungen mit allen Importen. Eine
-Konfiguration damit:
+Eine Konfiguration damit:
 
 ```yaml
 app:
@@ -80,20 +74,18 @@ load:
 ## Was im Bericht erscheint
 
 - Im JSON nennt `methods_source`, woher die Methoden stammen: `reflection`, `proto` oder `protoset`.
-- Ohne Reflection und ohne Schema als Datei funktioniert eine Methode ohne `data`: es geht eine leere
-  Nachricht raus. Es gibt nichts, womit man sie prüfen könnte, und dazu wird eine Warnung gedruckt —
-  in stderr vor dem Lauf und als Zeile im Bericht.
+- Ohne Reflection und ohne Schema funktioniert eine Methode ohne `data` trotzdem: Es geht eine leere
+  Nachricht raus. Prüfen lässt sie sich nicht, deshalb gibt es eine Warnung in stderr und eine Zeile
+  im Bericht.
 
 ## Häufige Fehler
 
 - **Reflection ist aus, es gibt `data`, kein Schema als Datei.** Ein Fehler vor dem Start. Geben Sie
   `app.proto` oder `app.protoset`, oder entfernen Sie `data`.
-- **Eine `.proto`-Datei außerhalb der `import_paths`.** Ein Konfigurationsfehler: jede Datei muss
-  innerhalb eines der Pfade liegen.
-- **Die Pfade werden vom aktuellen Verzeichnis an gerechnet.** Sie werden vom Verzeichnis der
-  Konfigurationsdatei an gerechnet.
-- **Der Satz ist ohne `--include_imports` gebaut.** Der Satz muss die Importe der Dateien enthalten;
-  das Flag ist Pflicht.
+- **Eine `.proto`-Datei außerhalb der `import_paths`.** Ein Konfigurationsfehler.
+- **Pfade ab dem aktuellen Verzeichnis.** Die Pfade zählen ab dem Verzeichnis der Konfiguration.
+- **Der Satz ist ohne `--include_imports` gebaut.** Ohne Importe taugt der Satz nicht, das Flag ist
+  Pflicht.
 
 ## Weiter
 

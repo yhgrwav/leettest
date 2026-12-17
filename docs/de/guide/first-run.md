@@ -7,31 +7,48 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../../en/guide/first-run.md).
 
-Hier steht der Weg von der Installation bis zum ersten Bericht: LeetTest installieren, eine
-Konfiguration für zwei Methoden schreiben, starten und das Ergebnis lesen. Ein eigener Dienst ist
-dafür nicht nötig: Unten steht ein Testdienst, der zu LeetTest gehört. Wenn Sie mit einem KI-Agenten
-arbeiten, geben Sie ihm [docs/agent.md](../../agent.md): Er macht dieselben Schritte selbst.
+Wir installieren LeetTest, beschreiben Last auf zwei Methoden, starten und lesen den Bericht. Ein
+eigener Dienst ist nicht nötig, ein Testdienst gehört zu LeetTest. Wenn Sie mit einem KI-Agenten
+arbeiten, geben Sie ihm [docs/agent.md](../../agent.md), dann macht er diese Schritte selbst.
 
 ## Wo man startet
 
-Starten Sie unter Linux oder macOS neben dem Dienst: im selben Netz, im selben Cluster oder auf dem
-CI-Runner. Alles, was zwischen LeetTest und dem Dienst liegt, geht in die Latenz ein und sieht aus
-wie die Zeit des Dienstes: Zum Beispiel fügt die Portweiterleitung von Docker Desktop im Vergleich
-zum direkten Docker-Netz Latenz hinzu (ein Lauf auf unserem Teststand — [Messungen](../../measurements.md);
-unter anderen Bedingungen fällt der Wert anders aus).
+Unter Linux oder macOS, neben dem Dienst: im selben Netz, Cluster oder auf dem CI-Runner. Alles
+zwischen LeetTest und dem Dienst landet in der Latenz. Die Portweiterleitung von Docker Desktop zum
+Beispiel erhöht sie spürbar ([Messungen](../../measurements.md)).
 
-Windows genügt zum Ausprobieren. Auf unserer Windows-11-Maschine war der Uhrenschritt etwa 0,5 ms
-(LeetTest misst ihn selbst und druckt ihn), und einen Lauf gegen einen schnellen Dienst kann
-LeetTest für ungültig erklären (`clock_step`, Exit-Code 2): Der Uhrenschritt ist mit der Latenz
-selbst vergleichbar. Für Messungen nehmen Sie Linux. Mehr zum Ort des Starts — in der
+Windows taugt zum Ausprobieren, nicht zum Messen: Der Uhrenschritt liegt dort bei etwa 0,5 ms, und ein
+Lauf gegen einen schnellen Dienst kann ungültig enden (`clock_step`, Code 2). Mehr in der
 [Referenz](../../en/reference.md#where-to-run) (englisch).
 
 ## Installation
 
-**Linux und macOS** (amd64 und arm64). Sie benötigen `curl`, `tar` und `sha256sum`
-(unter macOS `shasum`). Kopieren Sie den gesamten Block ins Terminal. Die Befehle laden die
-neueste Version herunter, vergleichen die SHA-256-Prüfsumme des Archivs mit dem Eintrag in
-`checksums.txt` und installieren LeetTest bei Übereinstimmung in `~/.local/bin`.
+**Linux und macOS:**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
+```
+
+Das Skript lädt das neueste Release, prüft die Prüfsumme und legt `leettest` nach `~/.local/bin`. Für
+ein anderes Verzeichnis setzen Sie `LEETTEST_INSTALL_DIR=~/bin` vor `sh`.
+
+**Windows:** Laden Sie das `.zip` von der [Release-Seite](https://github.com/yhgrwav/leettest/releases/latest)
+und legen Sie `leettest.exe` in ein Verzeichnis aus dem `PATH`.
+
+**Mit Go 1.26+:**
+
+```sh
+go install github.com/yhgrwav/leettest/cmd/leettest@latest
+```
+
+Prüfung: `leettest -version`.
+
+<details>
+<summary>Ohne Skript installieren</summary>
+
+Dieselben Schritte wie `install.sh`, ohne heruntergeladenen Code auszuführen. Nötig sind `curl`, `tar`
+und `sha256sum` (unter macOS `shasum`). Für eine bestimmte Version setzen Sie `v=v0.8.0` in die erste
+Zeile.
 
 ```sh
 v=$(curl -fsSLI https://github.com/yhgrwav/leettest/releases/latest | tr -d '\r' | sed -n 's#.*/tag/##p')
@@ -48,57 +65,21 @@ rm -rf "$d"
 export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
 ```
 
-Ist dieses Verzeichnis nicht im `PATH`, fügt die letzte Zeile es für dieses Terminal hinzu;
-zum Behalten übernehmen Sie sie in Ihr Shell-Profil. Für eine andere Version ersetzen Sie die
-erste Zeile durch `v=v0.8.0` statt den Tag zu lesen. Für ein anderes Verzeichnis setzen Sie
-`LEETTEST_INSTALL_DIR` vor dem Einfügen (`LEETTEST_INSTALL_DIR=~/bin`) — alle Zeilen des Blocks,
-die den Pfad brauchen, übernehmen ihn.
+</details>
 
-Alternativ können Sie `install.sh` verwenden. Der folgende Befehl führt das heruntergeladene
-Skript ungeprüft aus. Verwenden Sie ihn nur, wenn Sie der Quelle vertrauen.
+### Die Signatur prüfen
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
-```
-
-**Windows.** Das `.zip`-Archiv von der [Release-Seite](https://github.com/yhgrwav/leettest/releases/latest):
-Entpacken Sie `leettest.exe` in ein Verzeichnis aus dem `PATH`.
-
-**Jedes Betriebssystem mit Go 1.26 oder neuer** ([Go installieren](https://go.dev/doc/install); ein
-älteres Go mit `GOTOOLCHAIN=auto` lädt das nötige selbst herunter):
-
-```sh
-go install github.com/yhgrwav/leettest/cmd/leettest@latest
-export PATH="$PATH:$(go env GOPATH)/bin"
-```
-
-Die Prüfung für jeden Weg:
-
-```sh
-leettest -version
-```
-
-### Das Heruntergeladene prüfen
-
-Releases nach v0.7.0 tragen eine `checksums.txt`, vom Release-Workflow ohne Schlüssel signiert
-(`checksums.txt.sigstore.json`, [cosign](https://docs.sigstore.dev/cosign/installation/)), und ein
-SBOM für jedes Archiv (`<Archiv>.sbom.json`, SPDX JSON; die Prüfsummen decken es mit ab). Legen Sie
-`checksums.txt`, `checksums.txt.sigstore.json` und Ihr Archiv von der
-[Release-Seite](https://github.com/yhgrwav/leettest/releases/latest) in einen Ordner und führen Sie
-dort zuerst die Prüfung aus, dass die Signatur zum Release-Workflow gehört:
+`install.sh` prüft die Prüfsumme, aber nicht die Signatur. Releases nach v0.7.0 haben eine signierte
+`checksums.txt` und SBOMs. Laden Sie das Archiv, `checksums.txt` und `checksums.txt.sigstore.json` von
+der [Release-Seite](https://github.com/yhgrwav/leettest/releases/latest) in einen Ordner und führen Sie
+dort aus ([cosign](https://docs.sigstore.dev/cosign/installation/)):
 
 ```sh
 cosign verify-blob --bundle checksums.txt.sigstore.json --certificate-identity-regexp 'https://github.com/yhgrwav/leettest/.github/workflows/release.yml@refs/tags/v.*' --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
-```
-
-Dann, dass das Archiv das aus der Liste ist (unter macOS: `shasum -a 256 -c --ignore-missing checksums.txt`):
-
-```sh
 sha256sum -c --ignore-missing checksums.txt
 ```
 
-`install.sh` und der Block oben vergleichen das Archiv mit `checksums.txt`, prüfen aber nicht die
-Signatur: Diese zwei Befehle zeigen, dass die Datei vom Release-Workflow herausgegeben wurde.
+Unter macOS lautet der zweite Befehl `shasum -a 256 -c --ignore-missing checksums.txt`.
 
 ## Der Start
 
@@ -124,14 +105,12 @@ load:
 ```
 
 - `tls: false` — ein Dienst ohne Verschlüsselung. Ohne diese Zeile ist TLS an.
-- `method` — der volle Name: `paket.Dienst/Methode`. Ein `.proto` ist nicht nötig: Das Schema holt
-  LeetTest über gRPC Server Reflection vom Dienst (der Dienst gibt die Liste seiner Methoden und
-  Nachrichten selbst heraus). Ist Reflection am Dienst abgeschaltet, siehe [Verbindung](connection.md).
+- `method` — der volle Name: `paket.Dienst/Methode`. Ein `.proto` ist nicht nötig, das Schema holt
+  LeetTest per gRPC Server Reflection vom Dienst. Ist Reflection aus, siehe [Verbindung](connection.md).
 - `rps` — Anfragen pro Sekunde für diese Methode, `duration` — wie lange sie belastet wird.
-- `warmup` — die ersten Sekunden gehen an den Dienst, zählen aber nicht in die Statistik.
+- `warmup` — das Warm-up, es zählt nicht in die Statistik.
 
-Die Konfiguration ohne Last prüfen: LeetTest verbindet sich, prüft die Methoden, schickt je Methode
-eine Anfrage und zeigt Anfrage und Antwort. Einen Bericht gibt es nicht.
+Die Konfiguration ohne Last prüfen (eine Anfrage je Methode, zeigt Anfrage und Antwort):
 
 ```sh
 leettest -c leettest.yaml -dry-run
@@ -143,67 +122,55 @@ Der Start:
 leettest -c leettest.yaml
 ```
 
-Vor dem Start verbindet sich LeetTest mit dem Dienst und prüft jede Methode und jeden Body der
-Anfrage. Ein Fehler in der Konfiguration, eine unbekannte Methode, ein Fehler im Body der Anfrage,
-ein `Unauthenticated` bei gesetzten Headern — Exit-Code 1 und keine einzige Anfrage an den Dienst.
-Die Antwort `PermissionDenied` stoppt den Lauf nicht, Einzelheiten stehen in
-[Verbindung](connection.md#was-im-bericht-erscheint).
+Vor dem Start prüft LeetTest die Methoden und Anfrage-Bodys. Stimmt etwas nicht, ist der Exit-Code 1,
+und es wird nichts gesendet. Mehr zum Zugang in [Verbindung](connection.md#gut-zu-wissen).
 
-Im Terminal läuft ein Live-Bildschirm: Anfragen pro Sekunde, Anfragen ohne Antwort, Fehler und
-Perzentile nach Sekunden, ein Reiter je Methode, `?` — die Hilfe. Das Beenden: das erste `q` (oder
-Strg+C) — neue Anfragen gehen nicht mehr raus, die gesendeten warten auf ihr Timeout; das zweite —
-bricht sie ab, der Bericht wird trotzdem gedruckt; das dritte — Ausstieg ohne Bericht. Ohne Terminal
-(CI, Ausgabe in eine Datei, ssh) gibt es statt des Bildschirms eine Fortschrittszeile pro Sekunde
-auf stderr; `-plain` schaltet sie auch im Terminal ein:
+Im Terminal läuft ein Live-Bildschirm: RPS, Anfragen ohne Antwort, Fehler und Perzentile je Sekunde,
+ein Reiter je Methode, `?` für die Hilfe. Das erste `q` (oder Strg+C) stoppt neue Anfragen, das zweite
+bricht die laufenden ab, einen Bericht gibt es trotzdem. Das dritte beendet ohne Bericht. Ohne
+Terminal (CI, ssh, Ausgabe in eine Datei) kommt einmal pro Sekunde eine Fortschrittszeile auf stderr,
+im Terminal schaltet `-plain` sie ein:
 
 ```text
 32.0s  sent 25600  rps 800  in-flight 47  failed 51  not-sent 0  p99 43ms
 ```
 
-`in-flight` — Anfragen, die gesendet wurden und noch keine Antwort haben; `not-sent` — Anfragen, die
-nach Plan hätten rausgehen sollen, aber nicht rausgingen (zum Beispiel weil sie auf eine freie
-Verbindung warteten).
+`in-flight` — gesendet, noch keine Antwort. `not-sent` — laut Plan fällig, aber nicht gesendet, etwa
+weil sie auf eine freie Verbindung warteten.
 
-Der Bericht geht nach stdout, Fortschritt und Fehler nach stderr. Der erste Start im Terminal fragt
-nach dem Farbschema (einmal; `-plain` überspringt die Frage).
+Der Bericht geht nach stdout, Fortschritt und Fehler nach stderr. Beim ersten Start im Terminal fragt
+LeetTest nach dem Farbschema.
 
 ## Was im Bericht steht
 
-Am Ende steht eine Zeile je Methode: wie viel gesendet wurde, wie viele Fehlschläge, `sent/s` und
-die Perzentile p50, p90, p95, p99. Das Wichtigste:
+Am Ende steht eine Zeile je Methode: gesendet, Fehlschläge, `sent/s`, p50, p90, p95, p99. Das
+Wichtigste:
 
-- Die Latenz wird vom **geplanten** Zeitpunkt der Anfrage an gerechnet. Hat der Dienst oder
-  LeetTest selbst die Anfrage verzögert, geht diese Verzögerung in die gemessene ein. Die Anfrage
-  geht nach Plan raus, ohne auf die Antworten der vorigen zu warten.
-- `>2.0s` ist keine Zahl, sondern „nicht weniger als 2 Sekunden“: Ein Teil der Anfragen brach per
-  Timeout ab, und ihre echte Latenz liegt höher. LeetTest setzt das Timeout nicht anstelle des
-  unbekannten Wertes ein.
-- Die Fehler sind nach Kategorien aufgeteilt (`overload`, `failure`, `timed out` und andere), und
-  unter dem Bericht stehen die gRPC-Codes in zwei Zeilen: „sent by the target“ — den Status schickte
-  der Dienst oder ein Proxy davor, „set by the client“ — den Status setzte LeetTest, eine Antwort
-  gab es nicht.
-- Der Exit-Code `0` bedeutet nicht „der Dienst ist gesund“: Er bedeutet, dass der Plan durchgelaufen
-  ist. Damit der Lauf selbst ein Urteil „bestanden / nicht bestanden“ fällt, setzen Sie
+- Die Latenz zählt ab dem **geplanten** Zeitpunkt. Hat der Dienst oder LeetTest selbst eine Anfrage
+  verzögert, gehört das zur Latenz.
+- `>2.0s` heißt „mindestens 2 Sekunden“: Ein Teil der Anfragen brach per Timeout ab, ihre echte
+  Latenz ist höher.
+- Fehler sind nach Kategorien aufgeteilt (`overload`, `failure`, `timed out` und andere). Die
+  gRPC-Codes unter dem Bericht stehen in zwei Zeilen: „sent by the target“ — der Dienst oder ein Proxy
+  hat den Status geschickt, „set by the client“ — es kam keine Antwort, den Status setzte LeetTest.
+- Code `0` heißt „der Plan lief durch“, nicht „der Dienst ist gesund“. Für ein Urteil setzen Sie
   [Grenzen](../../en/report.md#pass-limits-a-run-as-a-check) (englisch).
 
-Jede Zahl und jede Kategorie steht im Abschnitt
-[Den Bericht lesen](../../en/report.md#reading-the-report) (englisch).
+Ausführlich in [Den Bericht lesen](../../en/report.md#reading-the-report) (englisch).
 
-Die Sprache des Abschlussberichts lässt sich in den Terminal-Einstellungen auswählen. Ohne Menü verwenden Sie `--lang`.
+Die Sprache des Berichts wählen Sie im Terminal-Menü oder mit `--lang`:
 
 ```sh
 bin/leettest -c examples/leettest.yaml -fake -plain --lang de
 ```
 
-Der Abschlussbericht erscheint auf Deutsch. Zulässig sind `en`, `ru`, `de` und `zh-CN`. Die Option hat Vorrang vor der gespeicherten Sprache.
+Verfügbar sind `en`, `ru`, `de` und `zh-CN`. Das Flag hat Vorrang vor der gespeicherten Einstellung.
 
 ## Ein Probelauf gegen den Testdienst
 
-Der Testdienst liegt im Repository: ein gRPC-Dienst mit steuerbarem Verhalten. Er antwortet auf
-`grpc.health.v1.Health/Check` und `wallet.v1.WalletService` und gibt Reflection heraus wie ein
-echter. Die richtige Antwort steht vorher fest, deshalb lässt sich der Bericht mit dem abgleichen,
-was der Dienst tatsächlich getan hat. Nötig sind `git` und Go 1.26+; Testdienst und `leettest` aus
-demselben Klon passen in der Version zu seinen Konfigurationen.
+Im Repository liegt ein Test-gRPC-Dienst, den Sie steuern können. Er antwortet auf
+`grpc.health.v1.Health/Check` und `wallet.v1.WalletService` und liefert Reflection. Sie wissen, was er
+getan hat, und können den Bericht damit abgleichen. Nötig sind `git` und Go 1.26+.
 
 ```sh
 git clone --depth 1 https://github.com/yhgrwav/leettest && cd leettest
@@ -212,13 +179,11 @@ bin/stand -delay 20ms -hang-from 25s -life 3m > stand.log 2>&1 &
 sleep 1
 ```
 
-Der Dienst läuft im Hintergrund (`sleep 1` — eine Sekunde, damit er auf dem Port zu lauschen
-beginnt) und hält nach 3 Minuten von selbst an (`-life 3m`: Warm-up, 40 Sekunden Lauf und Reserve).
-Er antwortet in 20 ms, und 25 Sekunden nach der ersten Anfrage hört er ganz auf zu antworten — so
-sieht ein Dienst aus, der unter der Last gefallen ist.
+Der Dienst läuft im Hintergrund und hält nach 3 Minuten von selbst an (`-life 3m`). Er antwortet in
+20 ms und verstummt 25 Sekunden nach der ersten Anfrage, wie ein Dienst, der unter Last umgefallen ist.
 
-Die Konfiguration [`examples/tour.yaml`](../../../examples/tour.yaml) verwendet alle Felder, die sich
-gegen einen lokalen Dienst prüfen lassen:
+Die Konfiguration [`examples/tour.yaml`](../../../examples/tour.yaml) nutzt alle Felder, die sich lokal
+prüfen lassen:
 
 ```yaml
 name: tour
@@ -252,32 +217,25 @@ load:
       dataset_seed: 42
 ```
 
-- `name` — wie der Lauf im Kopf und im JSON-Bericht heißt.
-- `metadata` — Header jeder Anfrage. `${LEETTEST_TOKEN}` wird aus der Umgebung genommen: Das Token
-  landet weder in der Konfiguration noch in der Shell-Historie; die Werte der Header gelangen nicht
-  in den Bericht. Ist die Variable nicht gesetzt — Fehler vor dem Start, kein Lauf mit leerem Token.
-- `max_response_size` — eine Antwort über dem Limit gilt als `bad response`, nicht als Erfolg.
-- `timeout` — wie lange auf die Antwort gewartet wird (Standard 2 s).
-- `data` — der Body der Anfrage als gewöhnliches YAML. Ein Fehler im Body zeigt sich vor dem Start.
-- `dataset` — eine Datei mit Bodys der Anfragen statt `data`, ein JSON je Zeile
-  ([`examples/wallets.jsonl`](../../../examples/wallets.jsonl)): Die erste Anfrage geht mit der
-  ersten Zeile raus, die zweite mit der zweiten, nach der letzten wieder mit der ersten.
-  `dataset_order: random` mischt die Datei bei jedem Durchgang; der Bericht druckt den Seed, und
-  `dataset_seed` wiederholt die Reihenfolge. Neben der Zeile der Methode sagt der Bericht, wie viel
-  von der Datei benutzt wurde.
-- `connections` — wie viele Verbindungen die Last tragen (Standard 1). Hinter einem L4-Balancer
-  belastet eine Verbindung einen Server; bei zwei und mehr erscheint im Bericht der Block
-  `Connections:` — eine Zeile je Verbindung.
-
-Mehrere Methoden — mehrere Aufrufe in `calls`, jeder mit eigenem Tempo. Eine Methode kann
-auch mehrfach vorkommen: der Bericht unterscheidet Aufrufe durch die Schlüssel `Methode (call 2)`, `Methode (call 3)`.
+- `name` — der Name des Laufs im Kopf des Berichts und im JSON.
+- `metadata` — Header der Anfragen. `${LEETTEST_TOKEN}` kommt aus der Umgebung, das Token steht also
+  weder in der Konfiguration noch in der Shell-Historie noch im Bericht. Eine nicht gesetzte Variable
+  ist ein Fehler vor dem Start.
+- `max_response_size` — eine Antwort über dem Limit gilt als `bad response`.
+- `timeout` — wie lange auf eine Antwort gewartet wird, Standard 2 s.
+- `data` — der Body der Anfrage in YAML.
+- `dataset` — eine Datei mit Anfrage-Bodys statt `data`, ein JSON je Zeile
+  ([`examples/wallets.jsonl`](../../../examples/wallets.jsonl)). `dataset_order: random` mischt die
+  Zeilen, `dataset_seed` legt die Reihenfolge fest.
+- `connections` — wie viele Verbindungen geöffnet werden, Standard 1. Ab zwei erscheint im Bericht der
+  Block `Connections:`.
 
 ```sh
 export LEETTEST_TOKEN=demo
 bin/leettest -c examples/tour.yaml
 ```
 
-`demo` ist das Token für diese Tour. Der Lauf endet so:
+Der Lauf endet so:
 
 ```text
 run finished: 127.0.0.1:50051 in 40.5s
@@ -307,26 +265,21 @@ start lag, how late calls began against their schedule: p99 109us, max 225us.
 is a lower bound: the real tail lies above it. Raise the timeout to see it.
 ```
 
-(Linux, Docker, 9a08876.) Das Wichtigste daran:
+(Linux, Docker, 9a08876.) Worauf man achtet:
 
-- **Was für ein Lauf das ist.** `name:` und `settings:` wiederholen den Namen des Laufs und womit er
-  gestartet wurde, `plan:` unter der Methode — das gesetzte Tempo und die Dauer: Ein Bericht, den
-  man in ein Ticket einfügt, lässt sich mit einem anderen vergleichen.
-- **Bei welcher Last der Dienst nicht mehr mithielt.** „at 300 rps … nothing after the call sent at
-  25.0s“ — der Dienst verstummte in der 25. Sekunde, genau wie ihm befohlen. Der Zeitpunkt wird nach
-  dem Senden der Anfrage gerechnet, nicht nach dem Plan: Die Verspätung von LeetTest wird nicht als
-  Stille des Dienstes ausgegeben.
-- **`>500ms`** — „nicht weniger als 500 ms“: Ein Teil der Anfragen wartete nicht auf die Antwort.
-- **`start lag`** — wie sehr LeetTest hinter dem Plan zurücklag. Ist er groß, ist der Engpass die
-  Maschine, auf der LeetTest läuft, nicht der Dienst; der Bericht sagt selbst, wann der Schwanz der
-  Latenz durch Verzögerungen in LeetTest erklärt wird, nicht im Dienst.
-- **`clock step`** — die Genauigkeit der Uhr der Maschine. Unter Linux liegt sie in Nanosekunden, und
-  die Zeile fehlt. Unter Windows (bei uns etwa 0,5 ms) erscheint die Zeile, und ist der Schritt
-  gröber als ein Viertel von p50, ist der Lauf ungültig: Zahlen unter dem Uhrenschritt bedeuten nichts.
+- **`name:`, `settings:`, `plan:`** — womit der Lauf gestartet wurde. Ein Bericht aus einem Ticket lässt
+  sich mit einem anderen vergleichen.
+- **„at 300 rps … nothing after the call sent at 25.0s“** — der Dienst verstummte in der 25. Sekunde,
+  wie vorgesehen. Gezählt wird nach dem Sendezeitpunkt, deshalb gilt die Verspätung von LeetTest nicht
+  als Schweigen des Dienstes.
+- **`>500ms`** — „mindestens 500 ms“: Ein Teil der Anfragen bekam keine Antwort.
+- **`start lag`** — wie weit LeetTest hinter seinem Plan lag. Ist er groß, ist die Maschine mit
+  LeetTest der Engpass. Der Bericht sagt es, wenn das den Schwanz der Latenz erklärt.
+- **`clock step`** — die Genauigkeit der Uhr. Unter Linux fehlt die Zeile. Unter Windows (bei uns etwa
+  0,5 ms) erscheint sie, und ist der Schritt gröber als ein Viertel von p50, ist der Lauf ungültig.
 
-Dieselbe Konfiguration gegen den Testdienst in einem anderen Modus. Jeder Block hält zuerst den
-vorigen Dienst an (`kill %%` beendet den letzten Hintergrundbefehl dieses Terminals), dann startet
-er den neuen und den Lauf; das Token `LEETTEST_TOKEN` ist schon gesetzt.
+Weiter geht es mit derselben Konfiguration gegen andere Modi des Dienstes. Jeder Block hält den
+vorigen Dienst an (`kill %%`) und startet einen neuen.
 
 Der Dienst friert bei einem Timeout von 500 ms für 2 Sekunden ein:
 
@@ -337,10 +290,9 @@ sleep 1
 bin/leettest -c examples/tour.yaml
 ```
 
-p50 und p90 bleiben bei etwa 21 ms, und die Anfragen, die in die Pause fielen, warteten nicht auf
-die Antwort: etwa 4 % `got no answer within 500ms`, p99 wird als `>500ms` gedruckt. Die Perzentile
-werden nicht gemittelt: Ein kurzes Einfrieren zeigt sich im Schwanz, es wird nicht über den
-Mittelwert verschmiert.
+p50 und p90 bleiben bei etwa 21 ms, Anfragen in der Pause bekamen keine Antwort: etwa 4 %
+`got no answer within 500ms`, p99 ist `>500ms`. Ein kurzes Einfrieren zeigt sich im Schwanz, statt im
+Durchschnitt zu verschwinden.
 
 Jede zehnte Antwort ist ein Fehler `RESOURCE_EXHAUSTED`:
 
@@ -362,15 +314,13 @@ sleep 1
 bin/leettest -c examples/tour.yaml
 ```
 
-Über eine Verbindung schafft der Dienst nicht mehr als 6–7 Anfragen pro Sekunde. Der Bericht sagt,
-wo sie hängen blieben: `connections: 1; target stream limit 1` und `not sent N: waited for a
-stream N` — die Anfragen warteten in LeetTest auf einen freien Stream und gingen vor ihrem Timeout
-nicht zum Dienst. Das ist eine Grenze der Verbindung, kein langsamer Dienst.
+Über eine Verbindung beantwortet der Dienst höchstens 6–7 Anfragen pro Sekunde. Der Bericht zeigt
+`connections: 1; target stream limit 1` und `not sent N: waited for a stream N`: Die Anfragen
+warteten auf einen freien Stream und gingen nie raus. Das ist die Grenze der Verbindung, kein langsamer
+Dienst.
 
-Mit TLS: Der Testdienst mit `-mtls` (mTLS — gegenseitiges TLS: Der Dienst prüft nicht nur sein
-Zertifikat für den Client, sondern auch das Zertifikat des Clients) schreibt beim Start Zertifikate
-nach `test/stand/certs` und verlangt ein Client-Zertifikat;
-[`examples/tour-tls.yaml`](../../../examples/tour-tls.yaml) verweist auf diese Dateien.
+Mit mTLS: Der Dienst mit `-mtls` schreibt Zertifikate nach `test/stand/certs` und verlangt ein
+Client-Zertifikat, [`examples/tour-tls.yaml`](../../../examples/tour-tls.yaml) verweist darauf.
 
 ```sh
 kill %% 2>/dev/null; sleep 1
@@ -379,8 +329,8 @@ sleep 1
 bin/leettest -c examples/tour-tls.yaml
 ```
 
-Ganz ohne Dienst: `-fake` belastet eine eingebaute Attrappe statt des Dienstes. Die Konfiguration
-kommt aus dem Klon, und `target` darin wird ignoriert. Der Bericht ist mit `fake target` markiert.
+Ganz ohne Dienst: `-fake` belastet eine eingebaute Attrappe, `target` aus der Konfiguration wird nicht
+benutzt. Der Bericht ist mit `fake target` markiert.
 
 ```sh
 bin/leettest -c examples/leettest.yaml -fake -fake-delay 30ms -fake-jitter 10ms
@@ -388,17 +338,16 @@ bin/leettest -c examples/leettest.yaml -fake -fake-delay 30ms -fake-jitter 10ms
 
 ## Häufige Fehler
 
-- **`0` als „der Dienst ist gesund“ verstanden.** Der Code `0` heißt „der Plan ist durchgelaufen“.
-  Die Gesundheit prüfen die `pass`-Grenzen und das Lesen des Berichts.
-- **Ein Dienst ohne Verschlüsselung, aber kein `tls: false`.** TLS ist standardmäßig an, und die
-  Verbindung zu einem Dienst ohne Verschlüsselung scheitert vor dem Start mit Code 1.
-- **Die Methode ist nicht vollständig geschrieben.** Nötig ist `paket.Dienst/Methode`; einen
-  Tippfehler findet LeetTest vor der ersten Anfrage.
-- **Reflection am Dienst ist abgeschaltet.** Eine Methode mit `data` startet nicht; das Schema lässt
-  sich als `.proto`-Datei oder Protoset (ein Satz von Beschreibungen der Methoden in einer Datei)
-  geben — [Verbindung](connection.md).
+- **Code `0` als „der Dienst ist gesund“ gelesen.** `0` heißt „der Plan lief durch“. Die Gesundheit
+  prüfen `pass`-Grenzen und der Bericht selbst.
+- **Ein Dienst ohne TLS, aber kein `tls: false`.** TLS ist standardmäßig an, also gibt es einen Fehler
+  mit Code 1.
+- **Ein unvollständiger Methodenname.** Nötig ist `paket.Dienst/Methode`, ein Tippfehler fällt vor dem
+  Start auf.
+- **Reflection ist aus.** Eine Methode mit `data` startet nicht; geben Sie das Schema als Datei, siehe
+  [Verbindung](connection.md).
 - **Code 2 und „clock step“ unter Windows.** Starten Sie von Linux aus, neben dem Dienst.
-- **Start über die Portweiterleitung von Docker Desktop.** Die Latenz enthält dann diesen Weg.
+- **Portweiterleitung von Docker Desktop.** Ihre Verzögerung landet in der Messung.
 
 ## Weiter
 

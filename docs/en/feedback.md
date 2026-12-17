@@ -5,32 +5,25 @@
 > Translated from [docs/ru/feedback.md](../ru/feedback.md) at c64b80a, 2026-10-12. If they
 > differ, the Russian one is right.
 
-The project is early, and right now feedback is worth more than code: while the interface is
-still unsettled, a bad idea is cheap to change.
+Right now feedback is worth more than code: while the interface is not settled, a bad decision is
+easy to change.
 
 ## GitHub Issues
 
-The main channel is [the repository's issues](https://github.com/yhgrwav/leettest/issues).
-Anyone with a GitHub account can open one; it gets a number, stays visible to everyone, supports
-discussion and can be referenced from commits.
-
-Anything is fair game:
+Write in [issues](https://github.com/yhgrwav/leettest/issues). Anything goes:
 
 - **a bug** — what you ran, what you expected, what happened;
-- **a missing capability** — ideally with the problem you were trying to solve, not only the
-  solution you have in mind;
-- **confusing documentation or an unclear error message** — that is a defect, not a nitpick;
-- **a question** — if the answer was not here, the documentation has a gap.
+- **a missing capability** — describe the task, not only the solution;
+- **confusing docs or an error message** — that is a bug too;
+- **a question** — if the docs have no answer, they need one.
 
-A problem met while working through an AI agent has [its own form](https://github.com/yhgrwav/leettest/issues/new?template=agent_feedback.yml).
+For problems met while working through an AI agent there is [a separate form](https://github.com/yhgrwav/leettest/issues/new?template=agent_feedback.yml).
 
-Opening an issue takes no ceremony: the [CLA](../../CLA.md) is only needed for pull requests with
-code.
+Issues need no CLA, only pull requests do.
 
 ## Discussions
 
-For open-ended questions there is the Discussions tab of the same repository, when enabled. The
-format is looser than issues.
+Questions without a concrete task go to Discussions in the same repository.
 
 ## What does not exist yet
 

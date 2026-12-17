@@ -5,10 +5,8 @@
 > Translated from [docs/ru/guide/connection.md](../../ru/guide/connection.md) at feb2d1d, 2026-11-10.
 > If they differ, the Russian one is right.
 
-How LeetTest finds your service and gets into it: the address, encryption, headers with a token and
-the methods' schema. The config, the certificates, the environment variables and the methods' schema
-are checked before the start: on an error the exit code is 1 and the service gets not a single
-request.
+The service address, encryption, headers with a token and the methods' schema. All of it is checked
+before the start: on an error the exit code is 1 and nothing is sent.
 
 ## Minimal config
 
@@ -34,12 +32,10 @@ load:
 
 - `target` — the service's address: `ip` (a name or an IP) and `port`.
 - `tls` — not set: encryption is on. `tls: false` — a connection without encryption.
-- `ca` — a PEM file (the text format of certificates, starting with a `-----BEGIN` line) with the
-  certificates to verify the service against instead of the system ones. Needs TLS.
-- `cert` and `key` — the client certificate and its key in PEM, for a service with mTLS (mutual
-  TLS: the service checks the client's certificate too). Only together.
-- `server_name` — the name to verify the service's certificate against, if it does not name the
-  address from `target`.
+- `ca` — a PEM file with the certificates to verify the service against instead of the system ones.
+- `cert` and `key` — the client certificate and key in PEM, for mTLS. Only together.
+- `server_name` — the name to check the certificate against if it does not contain the address from
+  `target`.
 - `metadata` — headers of every request: `authorization`, `x-api-key` and others.
 
 Every field is in the [reference](../reference.md#config).
@@ -54,41 +50,36 @@ export PAYMENTS_KEY=key-value
 leettest -c leettest.yaml
 ```
 
-- A variable that is not set or is empty is an error before the start, naming it. Otherwise
-  `Bearer ` would go out with no token, and the run would show 100% failures as the service's fault.
-- Substitution works only in `metadata`. There is no flag for headers, so the token gets neither
-  into `ps` nor into the shell history.
-- Header values get neither into the report, nor into the run's progress output, nor into error
-  messages.
+- An unset or empty variable is an error before the start, naming it. Otherwise an empty `Bearer `
+  would go out and you would get 100% failures.
+- Substitution works only in `metadata`. There is no flag for headers, so the token stays out of
+  `ps` and the shell history.
+- Header values are never printed: not in the report, the progress or the errors.
 - To write `${` literally, double the dollar: `$${`.
 - Header names are lowercased. A config error: a key starting with `grpc-`, pseudo-headers such as
   `:path`, a key ending in `-bin`, `content-type`, `te`, `connection`, `keep-alive`,
   `proxy-connection`, `transfer-encoding`, `upgrade`, a value outside printable ASCII.
 
-## What will appear in the report
+## Good to know
 
-- There is no flag that turns off the check of the service's certificate. `ca` replaces the system
-  roots, it is not added to them. `server_name` changes only the name the certificate is checked
-  against; a key encrypted with a password is not supported — decrypt it beforehand.
-- The service answered `Unauthenticated` to the check and headers are set: the run will not start,
-  the error is "target rejected credentials". `PermissionDenied` does not stop the run: the token is
-  accepted, but the methods are marked unchecked. `Unauthenticated` with no headers does not stop it
-  either, the note says: "target requires credentials; app.metadata is not set".
-- Several connections: by default one connection lands on one server, and behind an L4 balancer
-  (Kubernetes ClusterIP, NLB) or with several addresses in DNS only that one is loaded, and the
-  report will not show it. `app.connections: N` opens N connections, and the report prints a
-  `Connections:` block: the address, requests, the share of failures and p99 for each. Details are in
-  the [reference](../reference.md#access-to-the-service).
+- The check of the service's certificate cannot be turned off. `ca` replaces the system roots
+  rather than adding to them. A password-protected key is not supported; decrypt it beforehand.
+- If headers are set and the service answers `Unauthenticated` to the check, the run does not start
+  ("target rejected credentials"). `PermissionDenied` does not stop the run: the token is accepted,
+  but the methods are marked unchecked. `Unauthenticated` without headers does not stop it either;
+  the report gets the note "target requires credentials; app.metadata is not set".
+- One connection lands on one server. Behind an L4 balancer you need
+  [several connections](connections.md), more in the
+  [reference](../reference.md#access-to-the-service).
 
 ## The methods' schema: reflection or .proto
 
-By default LeetTest takes the schema from the service through gRPC server reflection (the service
-itself serves the list of its methods and messages), and no `.proto` is needed. If reflection is
-off, a method with `data` will not start: the error says so plainly. Two ways out:
+By default LeetTest takes the schema from the service via gRPC server reflection (the service
+serves its own methods and messages), so no `.proto` is needed. If reflection is off, a method with
+`data` will not start. Options:
 
-- remove `data`: an empty message goes out, the method is not checked, a warning is printed;
-- give the schema as a file (since v0.3): `app.proto` (files and `import_paths`, where to look for
-  their imports) or `app.protoset` (a descriptor set built with `protoc --include_imports`) —
+- remove `data`: an empty message goes out, the method is not checked, you get a warning;
+- give the schema as a file: `app.proto` (files and `import_paths`, where to look up imports) or `app.protoset` (a descriptor set built with `protoc --include_imports`) —
   [`examples/proto.yaml`](../../../examples/proto.yaml),
   [`examples/protoset.yaml`](../../../examples/protoset.yaml).
 
@@ -97,11 +88,10 @@ off, a method with `data` will not start: the error says so plainly. Two ways ou
 - **TLS is on, but the service has no encryption** (or the other way round): an error before the
   start. Set or remove `tls: false`.
 - **The service's certificate does not name the address.** The error suggests `server_name`.
-- **The service closed the connection right after the handshake.** It did not accept the client
-  certificate: check `cert` and `key`.
-- **The certificate file is not found or is not PEM, the certificate does not match the key, the
-  certificate has expired.** All these errors arrive before the first request.
+- **The service closed the connection right after the handshake.** It rejected the client
+  certificate; check `cert` and `key`.
+- **The certificate is missing, not PEM, does not match the key or has expired.** An error before
+  the first request.
 - **The address is `localhost`, but the service listens only on `127.0.0.1`.** The name may resolve
   to `::1`; give the IP.
-- **The token is written as a value in the config.** The config's hash in the report will show any
-  edit of the file, and the token itself would end up in the repository: write `${NAME}`.
+- **The token written straight into the config.** It ends up in the repository. Write `${NAME}`.

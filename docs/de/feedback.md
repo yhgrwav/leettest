@@ -7,32 +7,25 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/feedback.md).
 
-Das Projekt ist jung, und Rückmeldung ist derzeit mehr wert als Code: Solange die Schnittstelle
-nicht feststeht, ist eine schlechte Idee billig zu ändern.
+Rückmeldung ist gerade mehr wert als Code: Solange die Schnittstelle nicht feststeht, lässt sich eine
+schlechte Entscheidung leicht ändern.
 
 ## GitHub Issues
 
-Der Hauptkanal sind die [Issues des Repositorys](https://github.com/yhgrwav/leettest/issues).
-Wer ein GitHub-Konto hat, kann eines eröffnen; es bekommt eine Nummer, ist für alle sichtbar,
-erlaubt Diskussion und lässt sich aus Commits referenzieren.
-
-Willkommen ist alles:
+Schreiben Sie in die [Issues](https://github.com/yhgrwav/leettest/issues). Alles ist willkommen:
 
 - **ein Fehler** — was ausgeführt wurde, was erwartet war, was passierte;
-- **eine fehlende Funktion** — am besten mit dem Problem, das gelöst werden sollte, nicht nur mit
-  der angedachten Lösung;
-- **unklare Dokumentation oder Fehlermeldung** — das ist ein Defekt, keine Kleinigkeit;
-- **eine Frage** — stand die Antwort nicht hier, hat die Dokumentation eine Lücke.
+- **eine fehlende Funktion** — beschreiben Sie die Aufgabe, nicht nur die Lösung;
+- **unklare Dokumentation oder Fehlermeldung** — das ist auch ein Fehler;
+- **eine Frage** — hat die Dokumentation keine Antwort, muss sie ergänzt werden.
 
-Ein Problem, das beim Arbeiten mit einem KI-Agenten auftrat, hat ein [eigenes Formular](https://github.com/yhgrwav/leettest/issues/new?template=agent_feedback.yml).
+Für Probleme bei der Arbeit mit einem KI-Agenten gibt es ein [eigenes Formular](https://github.com/yhgrwav/leettest/issues/new?template=agent_feedback.yml).
 
-Ein Issue zu eröffnen erfordert keine Formalitäten: Das [CLA](../../CLA.md) wird nur für Pull
-Requests mit Code gebraucht.
+Für ein Issue braucht es kein CLA, nur für Pull Requests.
 
 ## Diskussionen
 
-Für offene Fragen gibt es den Discussions-Bereich desselben Repositorys, sofern aktiviert. Das
-Format ist lockerer als bei Issues.
+Fragen ohne konkrete Aufgabe gehören in die Discussions desselben Repositorys.
 
 ## Was es noch nicht gibt
 

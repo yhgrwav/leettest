@@ -5,16 +5,11 @@
 > Translated from [docs/ru/limitations.md](../ru/limitations.md) at cda38dc, 2026-11-30. If they
 > differ, the Russian one is right.
 
-LeetTest sees only the client side: the machine and process that send the load (the generator,
-below) and what comes back. It does not know the target's resources and does not guess them. This
-page is the one place where the limits are collected: under which conditions the report's numbers
-are not about the target, and what the tool simply does not do yet. The details of each point are
-on the pages it links to.
+LeetTest sees only the client side: its own machine (the generator) and the replies. It does not
+know or guess the service's resources. This page collects when the report's numbers are not about
+the service and what LeetTest cannot do yet.
 
-## Where the numbers stop being about the target
-
-When the generator or the path to the target spoils a measurement, the report either says so itself
-or cannot. Here is which.
+## Where the numbers stop being about the service
 
 - **The generator's CPU.** The generator needs CPU to send calls on schedule. If it lacks it (few
   cores, `GOMAXPROCS`, the container's CPU quota), calls start later than planned and that time is

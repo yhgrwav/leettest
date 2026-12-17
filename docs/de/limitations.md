@@ -7,16 +7,11 @@
 > **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
 > die [englische](../en/limitations.md).
 
-LeetTest sieht nur die Clientseite: die Maschine und den Prozess, die die Last senden (im Folgenden
-der Generator), und das, was zurückkommt. Die Ressourcen des Ziels kennt und errät es nicht. Diese
-Seite ist der eine Ort, an dem die Grenzen gesammelt sind: unter welchen Bedingungen die Zahlen des
-Berichts nicht vom Ziel handeln und was das Werkzeug schlicht noch nicht kann. Einzelheiten zu jedem
-Punkt stehen auf den Seiten, auf die er verweist.
+LeetTest sieht nur die Clientseite: seine eigene Maschine (den Generator) und die Antworten. Die
+Ressourcen des Dienstes kennt und errät es nicht. Hier steht, wann die Zahlen des Berichts nicht vom
+Dienst handeln und was LeetTest noch nicht kann.
 
-## Wo die Zahlen nicht mehr vom Ziel handeln
-
-Wenn der Generator oder der Weg zum Ziel die Messung verfälscht, sagt der Bericht das entweder
-selbst oder kann es nicht. Hier steht, was genau.
+## Wo die Zahlen nicht mehr vom Dienst handeln
 
 - **Die CPU des Generators.** Der Generator braucht CPU, damit die Aufrufe nach Plan rausgehen.
   Reicht sie nicht (wenige Kerne, `GOMAXPROCS`, CPU-Quota des Containers), starten die Aufrufe
