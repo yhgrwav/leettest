@@ -60,13 +60,13 @@ LeetTest — консольная программа для нагрузочно
 **Linux и macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
 ```
 
 **Windows с установленным Go**
 
 ```powershell
-$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v0.9.0
+$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v1.0.0
 ```
 
 Бинарник появится в текущей папке. Проверка: `./leettest -version`.
@@ -76,7 +76,7 @@ $env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v0.9
 Пример запускается без сервиса, против встроенной заглушки:
 
 ```sh
-curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
+curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/examples/stand.yaml
 ./leettest -c stand.yaml -fake
 ```
 

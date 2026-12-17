@@ -60,13 +60,13 @@ Die Entwicklung können Sie mit einer [Spende](docs/support.md) unterstützen.
 **Linux und macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
 ```
 
 **Windows mit installiertem Go**
 
 ```powershell
-$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v0.9.0
+$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v1.0.0
 ```
 
 Die Binärdatei erscheint im aktuellen Ordner. Prüfen: `./leettest -version`.
@@ -76,7 +76,7 @@ Die Binärdatei erscheint im aktuellen Ordner. Prüfen: `./leettest -version`.
 Das Beispiel läuft ohne Dienst, gegen den eingebauten Stub:
 
 ```sh
-curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v0.9.0/examples/stand.yaml
+curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/examples/stand.yaml
 ./leettest -c stand.yaml -fake
 ```
 

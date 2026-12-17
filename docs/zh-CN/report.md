@@ -263,7 +263,7 @@ raise from, hold or lower settle`——后续各级和探测按最佳通过级�
 （带有已测量延迟的请求太少）不会设定这个基准；没有基准的探测视为已恢复，报告会在备注中说明
 （`no baseline: the first step measured too few calls for a p99, the knee was not checked`）。
 
-搜索也可以带一个场景（尚未发布）：带 `scenario` 和 `steps` 的调用是头部，`from`、`to` 和 `step` 计的是
+搜索也可以带一个场景：带 `scenario` 和 `steps` 的调用是头部，`from`、`to` 和 `step` 计的是
 每秒迭代数，而不是请求数。场景的每个步骤各自判定；报告会点名最先崩溃的步骤（JSON 中的 `broke_step`）。
 场景不允许配 `p99_limit`，步骤上的 `pass` 会和调用上的一样被拒绝：搜索的限值是
 `breakpoint.pass.held_rps`，以每秒迭代数计。
@@ -391,8 +391,8 @@ leettest compare -max-p99-rise 20% -output json before.json after.json
 
 ## 保存并合并直方图
 
-（未发布）报告的百分位不能相加：两台机器的 p99 不是它们合起来负载的 p99。要如实合并多次运行，请用
-`-histograms-file`（未发布）或 `app.histograms_file`（未发布）保存原始直方图：
+报告的百分位不能相加：两台机器的 p99 不是它们合起来负载的 p99。要如实合并多次运行，请用
+`-histograms-file`或 `app.histograms_file`保存原始直方图：
 
 ```sh
 leettest -c leettest.yaml -histograms-file a.lthist
