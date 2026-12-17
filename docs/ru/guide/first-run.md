@@ -2,28 +2,47 @@
 
 [← К документации](../README.md)
 
-Здесь — путь от установки до первого отчёта: поставить LeetTest, написать конфиг на два метода,
-запустить и прочитать результат. Свой сервис для этого не нужен: ниже есть тестовый сервис, который
-идёт вместе с LeetTest. Работаете через ИИ-агента — дайте ему [docs/agent.md](../../agent.md) (фраза для
-него — в [README](../../../README.md#установка)): он сделает те же шаги сам.
+Поставим LeetTest, опишем нагрузку на два метода, запустим и разберём отчёт. Своего сервиса не нужно:
+в комплекте есть тестовый. Если работаете через ИИ-агента, дайте ему [docs/agent.md](../../agent.md),
+он пройдёт эти шаги сам.
 
 ## Где запускать
 
-Запускайте на Linux или macOS рядом с сервисом: в той же сети, в том же кластере или на раннере CI.
-Всё, что лежит между LeetTest и сервисом, входит в задержку и выглядит как время сервиса: например,
-проброс портов Docker Desktop добавляет задержку против прямой сети Docker (прогон на нашем стенде —
-[замеры](../../measurements.md); в других условиях величина будет другой).
+На Linux или macOS, рядом с сервисом: в той же сети, кластере или на раннере CI. Всё, что лежит между
+LeetTest и сервисом, попадает в задержку. Например, проброс портов Docker Desktop заметно её
+увеличивает ([замеры](../../measurements.md)).
 
-Windows подходит, чтобы попробовать. На нашей машине с Windows 11 шаг часов был около 0,5 мс (LeetTest
-измеряет его сам и печатает), и прогон с быстрым сервисом LeetTest может объявить недействительным (`clock_step`, код выхода 2): шаг часов сравним с самой
-задержкой. Для замеров берите Linux. Остальное про место запуска — в
-[справочнике](../reference.md#где-запускать).
+На Windows можно попробовать, но не мерить: шаг часов там около 0,5 мс, и прогон быстрого сервиса
+может закончиться как недействительный (`clock_step`, код 2). Подробнее —
+в [справочнике](../reference.md#где-запускать).
 
 ## Установка
 
-**Linux и macOS** (amd64 и arm64). Нужны `curl`, `tar` и `sha256sum` (на macOS: `shasum`).
-Скопируйте блок целиком и вставьте в терминал: он скачает последний релиз, сверит контрольную
-сумму с `checksums.txt` релиза и поставит бинарь в `~/.local/bin`:
+**Linux и macOS:**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
+```
+
+Скрипт скачает последний релиз, сверит контрольную сумму и положит `leettest` в `~/.local/bin`.
+Другой каталог — `LEETTEST_INSTALL_DIR=~/bin` перед `sh`.
+
+**Windows:** скачайте `.zip` со [страницы релизов](https://github.com/yhgrwav/leettest/releases/latest)
+и положите `leettest.exe` в каталог из `PATH`.
+
+**Через Go 1.26+:**
+
+```sh
+go install github.com/yhgrwav/leettest/cmd/leettest@latest
+```
+
+Проверка: `leettest -version`.
+
+<details>
+<summary>Установить без скрипта</summary>
+
+То же, что делает `install.sh`, но без запуска скачанного кода. Нужны `curl`, `tar` и `sha256sum`
+(на macOS — `shasum`). Конкретная версия: `v=v0.8.0` в первой строке.
 
 ```sh
 v=$(curl -fsSLI https://github.com/yhgrwav/leettest/releases/latest | tr -d '\r' | sed -n 's#.*/tag/##p')
@@ -40,57 +59,21 @@ rm -rf "$d"
 export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
 ```
 
-Если этого каталога нет в `PATH`, последняя строка добавит его для этого терминала; чтобы
-сохранить — добавьте в профиль shell. Другая версия: в первой строке `v=v0.8.0` вместо чтения
-тега. Другой каталог: задайте `LEETTEST_INSTALL_DIR` перед вставкой
-(`LEETTEST_INSTALL_DIR=~/bin`) — все строки блока, где нужен путь, берут её.
+</details>
 
-Есть и `install.sh`, который делает ровно эти шаги. Запускайте его только с источника, которому
-доверяете: его команда исполняет то, что скачала, не проверяя сам скрипт, — когда можете,
-используйте блок выше:
+### Проверить подпись
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
-```
-
-**Windows.** Архив `.zip` со [страницы релизов](https://github.com/yhgrwav/leettest/releases/latest):
-распакуйте `leettest.exe` в каталог из `PATH`.
-
-**Любая ОС с Go 1.26 или новее** ([установка Go](https://go.dev/doc/install); более старый Go с
-`GOTOOLCHAIN=auto` скачает нужный сам):
-
-```sh
-go install github.com/yhgrwav/leettest/cmd/leettest@latest
-export PATH="$PATH:$(go env GOPATH)/bin"
-```
-
-Проверка для любого способа:
-
-```sh
-leettest -version
-```
-
-### Проверить скачанное
-
-Релизы после v0.7.0 несут `checksums.txt`, подписанный workflow'ом релиза без ключа
-(`checksums.txt.sigstore.json`, [cosign](https://docs.sigstore.dev/cosign/installation/)), и SBOM на
-каждый архив (`<архив>.sbom.json`, SPDX JSON; контрольные суммы покрывают и его). Положите
-`checksums.txt`, `checksums.txt.sigstore.json` и свой архив со
-[страницы релизов](https://github.com/yhgrwav/leettest/releases/latest) в одну папку и выполните в
-ней сначала проверку, что подпись принадлежит workflow'у релиза:
+`install.sh` сверяет контрольную сумму, но не подпись. Подпись `checksums.txt` и SBOM есть у релизов
+после v0.7.0. Скачайте со [страницы релизов](https://github.com/yhgrwav/leettest/releases/latest)
+архив, `checksums.txt` и `checksums.txt.sigstore.json` в одну папку и выполните там
+([cosign](https://docs.sigstore.dev/cosign/installation/)):
 
 ```sh
 cosign verify-blob --bundle checksums.txt.sigstore.json --certificate-identity-regexp 'https://github.com/yhgrwav/leettest/.github/workflows/release.yml@refs/tags/v.*' --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
-```
-
-Затем — что архив тот, что в списке (на macOS: `shasum -a 256 -c --ignore-missing checksums.txt`):
-
-```sh
 sha256sum -c --ignore-missing checksums.txt
 ```
 
-`install.sh` и блок выше сверяют архив с `checksums.txt`, но подпись не проверяют: эти две команды и
-показывают, что файл выпущен workflow'ом релиза.
+На macOS вторая команда — `shasum -a 256 -c --ignore-missing checksums.txt`.
 
 ## Запуск
 
