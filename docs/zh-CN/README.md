@@ -64,13 +64,13 @@ LeetTest 计划推出面向团队和组织的付费 Enterprise 版本。你可�
 **Linux 和 macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
+curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
 ```
 
 **已安装 Go 的 Windows**
 
 ```powershell
-$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@v1.0.0
+$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@latest
 ```
 
 二进制文件会出现在当前目录。检查：`./leettest -version`。
