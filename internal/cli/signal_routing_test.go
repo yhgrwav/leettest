@@ -268,6 +268,7 @@ type osSignalChild struct {
 	pid      int
 	out      *os.File
 	in       *os.File
+	cmd      *os.File
 	lines    chan string
 	lastDone string
 	killed   bool
@@ -291,6 +292,13 @@ func startOSSignalChild(t *testing.T, env ...string) *osSignalChild {
 		t.Fatalf("pipe: %v", ierr)
 	}
 
+	// fd 0 doubles as bubbletea's input, so a protocol line written there can be
+	// eaten by its reader (seen under load); commands go over fd 3 instead.
+	cmdR, cmdW, cerr := os.Pipe()
+	if cerr != nil {
+		t.Fatalf("pipe: %v", cerr)
+	}
+
 	attr := &syscall.ProcAttr{
 		Dir: ".",
 		// The child runs with a terminal of its own (see startTTYChildMain):
@@ -298,7 +306,7 @@ func startOSSignalChild(t *testing.T, env ...string) *osSignalChild {
 		// protocol — stdout back to the parent, commands from it. fd 2 goes to
 		// the terminal too, where a dying child's panic can be seen.
 		Env:   append(append(os.Environ(), "LEETTEST_SIGNAL_CHILD=1"), env...),
-		Files: []uintptr{inR.Fd(), w.Fd(), 2},
+		Files: []uintptr{inR.Fd(), w.Fd(), 2, cmdR.Fd()},
 		Sys:   &syscall.SysProcAttr{Setpgid: true},
 	}
 
@@ -309,8 +317,9 @@ func startOSSignalChild(t *testing.T, env ...string) *osSignalChild {
 
 	_ = w.Close()
 	_ = inR.Close()
+	_ = cmdR.Close()
 
-	c := &osSignalChild{t: t, pid: pid, out: r, in: inW, lines: make(chan string, 32)}
+	c := &osSignalChild{t: t, pid: pid, out: r, in: inW, cmd: cmdW, lines: make(chan string, 32)}
 
 	go func() {
 		defer close(c.lines)
@@ -329,6 +338,7 @@ func startOSSignalChild(t *testing.T, env ...string) *osSignalChild {
 		_, _ = syscall.Wait4(pid, nil, 0, nil)
 		_ = r.Close()
 		_ = inW.Close()
+		_ = cmdW.Close()
 	})
 
 	return c
@@ -583,15 +593,15 @@ func searchSignalChild(t *testing.T, ttyOpt tea.ProgramOption) {
 	}
 }
 
-// watchStdinLines reads the child's stdin (a pipe the parent holds open) and
-// yields its lines.
+// watchStdinLines reads the parent's commands from fd 3 (a pipe the parent
+// holds open) and yields their lines.
 func watchStdinLines() chan string {
 	out := make(chan string, 8)
 
 	go func() {
 		defer close(out)
 
-		sc := bufio.NewScanner(os.Stdin)
+		sc := bufio.NewScanner(os.NewFile(3, "commands"))
 		for sc.Scan() {
 			out <- sc.Text()
 		}
@@ -720,7 +730,9 @@ func TestNewSearchProgram_SIGINTKeepsTheStoppedResult(t *testing.T) {
 	// the result frame landed before it goes quiet. With Bubble Tea's handler
 	// back this line never arrives — quitAndDrain above shows why — and the
 	// check reddens there too.
-	child.tell("give-result")
+	if _, err := fmt.Fprintln(child.cmd, "give-result"); err != nil {
+		t.Fatalf("telling the child to give the result: %v", err)
+	}
 
 	if !child.await("result-shown", 10*time.Second) {
 		last := child.quitAndDrain(5 * time.Second)
