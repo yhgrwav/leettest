@@ -5,9 +5,9 @@
 > Translated from [docs/ru/guide/search.md](../../ru/guide/search.md) at ca14bf8, 2026-11-30.
 > If they differ, the Russian one is right.
 
-At what load the service stops coping. Instead of a fixed rate, the `load.breakpoint` section
-raises the load in steps and names the step the service held and the step it broke at. Exactly one
-call in the config, without `rps`, `duration` and `load.warmup`.
+How to find the load at which the service stops coping. The `load.breakpoint` section raises the
+rate in steps and tells you which step the service held and which one it broke at. The config has
+one call, without `rps`, `duration` and `load.warmup`.
 
 ## Minimal config
 
@@ -34,15 +34,14 @@ load:
 leettest -c leettest.yaml
 ```
 
-Before the first step stderr has the line `breakpoint: up to N steps, at most T`: how many steps and
-how long the search takes at worst. At the end — a report with the search's result.
+Before the start stderr shows `breakpoint: up to N steps, at most T` — how many steps and how long
+it takes at worst. At the end you get a report with the result.
 
-A step breaks when more than `errors_limit` of its requests failed (1% by default) or its p99
-crossed the line. p99 is the latency 1 request in 100 exceeded. Without `p99_limit` a step breaks at
-a p99 more than three times the best p99 of the held steps. A broken step is repeated after a pause:
-the service must come back to its old p99. A step counts as held only if the generator sent at least
-99.9% of the planned requests of the measured window: otherwise it is the run's limit, not the
-service's.
+A step is broken if failures exceed `errors_limit` (1% by default) or p99 is over the limit. Without
+`p99_limit` the limit is three times the best p99 among held steps. The search repeats a broken step
+after a pause: the service must come back to its old p99. A step counts as held only if the
+generator sent at least 99.9% of the planned requests. Otherwise the generator hit its limit, not
+the service.
 
 ## What will appear in the report
 
@@ -64,16 +63,15 @@ All keys, outcomes and causes are in the [report](../report.md#breaking-point-se
 
 - **`rps`, `duration` or `warmup` next to `breakpoint`.** A config error: the search sets the rate
   itself.
-- **The first step measures fewer than 100 requests.** The search is refused before the load: the
-  first step's p99 is the baseline for the next ones. Raise `from` or `hold`, lower `settle`; the
-  error names the numbers.
+- **Fewer than 100 measured requests on the first step.** An error before the start: the first
+  step's p99 is the baseline for the rest. Raise `from` or `hold` or lower `settle`; the error
+  suggests the numbers.
 - **`settle` is not under half of `hold`.** A config error before the start.
-- **The limit is crossed only by client errors.** A wrong request or an encoding error does not
-  prove the service broke: the search stops as `run_limit`, the held rate stays in the report.
-- **One connection behind an L4 balancer.** By default the search goes over one connection and
-  loads one server; several connections are set by `app.connections` —
-  [several connections](connections.md). There is no reconnect in the search: the service dropped
-  the connection — the step is broken.
+- **The limit is crossed only by client errors.** A wrong request does not mean the service broke:
+  the search stops with `run_limit`, and the held rate stays in the report.
+- **One connection behind an L4 balancer.** One connection loads one server; you need
+  [several connections](connections.md). The search does not reconnect: if the service drops the
+  connection, the step is broken.
 
 ## Next
 

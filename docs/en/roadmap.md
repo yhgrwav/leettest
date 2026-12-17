@@ -5,12 +5,9 @@
 > Translated from [docs/ru/roadmap.md](../ru/roadmap.md) at 9127e4f, 2026-11-29. If they differ, the Russian
 > one is right.
 
-> **Missing something? [Open an issue](https://github.com/yhgrwav/leettest/issues/new/choose)** —
-> describe the problem you are solving. Questions without a concrete task go to
-> [Discussions](https://github.com/yhgrwav/leettest/discussions). The order below changes with what
-> users ask for.
-
-These are plans, not promised dates. What works today is in the [README](README.md).
+Missing something? [Open an issue](https://github.com/yhgrwav/leettest/issues/new/choose) and
+describe the task. Questions go to [Discussions](https://github.com/yhgrwav/leettest/discussions).
+The order depends on what users ask for; there are no dates.
 
 ## Later
 
@@ -20,5 +17,5 @@ These are plans, not promised dates. What works today is in the [README](README.
 
 ## Paid version
 
-In the future a paid Enterprise version of LeetTest for teams and organizations is planned. More
-in [Will there be a paid version?](commercial.md).
+A paid Enterprise version for teams will come later, see
+[Will there be a paid version?](commercial.md).

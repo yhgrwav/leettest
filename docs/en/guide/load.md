@@ -5,9 +5,9 @@
 > Translated from [docs/ru/guide/load.md](../../ru/guide/load.md) at a5d9a47, 2026-12-01. If they
 > differ, the Russian one is right.
 
-Which methods to load, at what rate and for how long. The rate is set in requests per second: a
-request goes out on schedule without waiting for the answers to the earlier ones, and the latency
-is counted from the planned moment.
+Which methods to load, at what rate and for how long. The rate is set in requests per second.
+Requests go out on schedule and do not wait for earlier answers; latency is counted from the moment
+a request was planned for.
 
 ## Minimal config
 
@@ -38,70 +38,63 @@ load:
 leettest -c leettest.yaml
 ```
 
-- `method` — the full name: `package.Service/Method`. Several methods at different rates are
-  several calls. One method may stand several times too: each call has its own rate, and in the
-  report the first keeps the bare name, the next are `method (call 2)`, `method (call 3)`.
-- `rps` — a whole number of requests per second. `10.5` is rejected, not rounded silently.
+- `method` — the full name: `package.Service/Method`. The same method can be listed several times
+  at different rates. The report shows the first as `method`, the next as `method (call 2)`,
+  `method (call 3)`.
+- `rps` — a whole number of requests per second. `10.5` is an error, not rounded.
 - `duration` — how long to load the method: `30s`, `5m`, `1h`.
 - `timeout` — how long to wait for an answer. Not set — `2s`. Zero does not turn the timeout off, it
   is an error.
-- `warmup` — the first seconds go to the service but stay out of the statistics, because cold caches
-  spoil them. The warm-up is part of `duration` and must be shorter than every call. The report
-  shows it on a separate line, `warm-up N sent`.
-- `ramp` — the ramp-up: each method rises from zero to its `rps` linearly over this time, and then
-  its `duration` begins. The run lasts `ramp` + `duration` (`warmup`, if set, is part of
-  `duration`). The ramp's requests stay out of the statistics; the `pass` limits and the share of
-  errors are counted over the hold only. An example is
-  [`examples/ramp.yaml`](../../../examples/ramp.yaml).
+- `warmup` — requests reach the service but stay out of the statistics, so cold caches do not spoil
+  them. The warm-up is part of `duration` and must be shorter than every call. The report shows it
+  as `warm-up N sent`.
+- `ramp` — the method rises linearly from zero to its `rps`, then `duration` begins. The whole run
+  lasts `ramp` + `duration`. The ramp stays out of the statistics; `pass` limits and the error share
+  are counted without it. Example: [`examples/ramp.yaml`](../../../examples/ramp.yaml).
 - `data` — the request body as plain YAML in the shape of the message. No `data` — an empty message
   goes out.
 
-All requests of a method go out with the same body. For a write with an idempotency key this means
-that only the first request creates the record and the rest go down the repeat path: that is what
-is measured. A different request for each call is a `dataset` file (one JSON per line) or
-`templates: true` with `{{uuid}}` and `{{seq}}`; see the
+All requests of a method go out with the same body. If the method has an idempotency key, only the
+first request creates a record and you measure the repeats. To vary requests, use a `dataset` file
+(one JSON per line) or `templates: true` with `{{uuid}}` and `{{seq}}`, see the
 [reference](../reference.md#request-body).
 
 ## What will appear in the report
 
 - A row per method: `sent`, `failed`, `sent/s` and the percentiles. Under it `plan:` — the rate and
   the duration you set.
-- `sent/s` is the requests sent divided by the sending time: a service hanging at the end of the run
-  does not lower this number.
-- If fewer requests went out than in `plan:`, the report says why: `not sent` (requests that were
-  due to go out by the plan but did not) with the reason.
-- The `over time` block under a method's table shows how the rate, the share of failures, p50 and
-  p99 changed over time windows. With `ramp` the first rows are the ramp-up: a low `sent/s` there is
-  planned, not broken. Look for the row where p99 or the share of failures climbs before the rate
-  has reached its plateau.
-- When the service has hung, the line under the table names the second after which it did not
-  answer a single request.
+- `sent/s` is the requests sent divided by the sending time. A service hanging at the end does not
+  lower it.
+- If fewer requests went out than in `plan:`, a `not sent` line says how many and why.
+- The `over time` block shows rate, failure share, p50 and p99 per time window. With `ramp` the
+  first rows are the ramp-up, so a low `sent/s` there is expected. Look for the window where p99 or
+  failures climb before the rate reaches its plateau.
+- If the service hung, a line under the table names the second after which no answers came.
 
 How to read each part — [Reading the report](../report.md#reading-the-report).
 
 ## Before the start
 
-LeetTest checks the config before the first request: an unknown field, a wrong value, a method the
-service does not have, a mistake in the request body — exit code 1 and not a single request to the
-service. The cap on requests without an answer is checked too (in-flight: sent, no answer yet): a
-service that hangs piles up `rps × timeout` such requests, and the sum over the methods must not
-exceed `-max-in-flight` (5000 by default). The error names both ways out: which timeout would fit
-and which cap is needed.
+The config is checked before the first request. An unknown field, a wrong value, a method the
+service does not have, a mistake in the request body — exit code 1, nothing is sent.
+
+The cap on requests without an answer (in-flight) is checked too. A hung service piles up
+`rps × timeout` of them, and the sum over methods must fit in `-max-in-flight` (5000 by default). If
+it does not, the error suggests a timeout that fits and the cap that would be needed.
 
 ## Common mistakes
 
 - **`warmup` is longer than or equal to `duration`.** Not a single measured request would be left
   of the call: a config error.
-- **A "growth" of load is wanted, but `rps` is set at once.** Without `ramp` a method starts at its
-  full rate. For growth set `ramp`; to find out at what load the service stops coping — the
+- **A gradual rise is wanted, but `rps` is set at once.** Without `ramp` a method starts at full
+  rate. To find where the service breaks, use the
   [breaking-point search](../report.md#breaking-point-search).
 - **The timeout is too large for the cap.** An error before the start, see above.
-- **The timeout is too short.** Requests that had no time to answer are cut off by the timeout and
-  look like failures of the service; their percentile is printed as `>500ms` — "at least 500 ms".
-- **Every request is the same, but different ones are needed.** See above on `dataset` and
-  `templates`.
-- **A run over ssh without a terminal.** Add `-plain`: a progress line once a second instead of the
-  live screen.
+- **The timeout is too short.** Slow answers are cut off and look like service failures. Their
+  percentile is printed as `>500ms`, meaning "at least 500 ms".
+- **All requests are the same, but you need different ones.** See `dataset` and `templates` above.
+- **A run over ssh without a terminal.** Add `-plain` for a progress line once a second instead of
+  the live screen.
 
 ## Next
 
