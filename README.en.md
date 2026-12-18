@@ -39,8 +39,8 @@ there are many requests.
 - You want to run everything in a container, without installing anything. [Docker](docs/en/docker.md)
 
 **LeetTest Enterprise** is a planned paid edition for teams and organizations.
-To get notified about new LeetTest releases, select **Watch → Custom → Releases**
-on the [project page](https://github.com/yhgrwav/leettest). This covers all project releases.
+
+[**Notify me when the beta opens**](mailto:leettest.enterprise@gmail.com?subject=LeetTest%20Enterprise%20beta&body=Please%20notify%20me%20when%20the%20LeetTest%20Enterprise%20beta%20opens.%0D%0A%0D%0AOptional%0D%0ATeam%20size%3A%20%0D%0ACurrent%20tool%3A%20%0D%0AMain%20challenge%3A%20%0D%0AMonthly%20or%20annual%3A%20) · leettest.enterprise@gmail.com
 
 You can support development with a [donation](docs/support.md).
 
