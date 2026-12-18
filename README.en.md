@@ -14,6 +14,7 @@
 [![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16533/badge)](https://www.bestpractices.dev/projects/16533)
+[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](mailto:leettest.enterprise@gmail.com?subject=LeetTest%20Enterprise%20beta&body=Please%20notify%20me%20when%20the%20LeetTest%20Enterprise%20beta%20opens.%0D%0A%0D%0AOptional%0D%0ATeam%20size%3A%20%0D%0ACurrent%20tool%3A%20%0D%0AMain%20challenge%3A%20%0D%0AMonthly%20or%20annual%3A%20)
 [![Support](https://img.shields.io/badge/support-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
 
 </div>
