@@ -56,4 +56,6 @@ keep the copyright. Where to start is in [CONTRIBUTING.md](../../CONTRIBUTING.md
 
 ## License
 
-Apache License 2.0 — see [LICENSE](../../LICENSE).
+Apache 2.0 + Commons Clause 1.0 — see [LICENSE](../../LICENSE).
+
+Companies can use the CLI and core internally for free, including in CI and to test commercial products. [Using LeetTest](commercial.md).

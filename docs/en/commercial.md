@@ -1,20 +1,15 @@
-# Will there be a paid version?
+# Using LeetTest
 
-[← Back to docs](README.md)
+[← README](README.md)
 
-> Translated from [docs/ru/commercial.md](../ru/commercial.md) at 07ef432, 2026-09-19. If they
-> differ, the Russian one is right.
+A paid Enterprise edition is planned for teams and organizations.
 
-Yes, a paid Enterprise version for teams and organizations will come later.
+Companies can use the CLI and core internally for free, including in CI and to test commercial products.
 
-## What stays open
+[Apache 2.0 + Commons Clause 1.0](../../LICENSE)
 
-The core and the CLI stay open under the Apache License 2.0, with no artificial limits, commercial
-use included. Released versions stay under Apache 2.0 for good.
+The source is available. Without separate permission, the Commons Clause prohibits selling LeetTest or providing a paid product or service to third parties when its value comes entirely or substantially from LeetTest functionality. This can include hosting, consulting and support. Keep the Commons Clause with required license notices when redistributing.
 
-## Why a CLA
+Releases through v1.0.0 remain under Apache 2.0. The new terms apply to code published with this license.
 
-A pull request is accepted after you sign the [CLA](../../CLA.md). It is a license, not a transfer of
-rights: you keep the copyright, and the project may sublicense the code. Without it a paid version
-would be legally impossible, and fixing that later would need the consent of everyone who ever
-contributed.
+Contributors retain copyright and grant the project the right to relicense their work under the [CLA](../../CLA.md).

@@ -1,22 +1,15 @@
-# Wird es eine kostenpflichtige Version geben?
+# LeetTest nutzen
 
-[← Zur Übersicht](README.md)
+[← README](README.md)
 
-> Übersetzt aus [docs/ru/commercial.md](../ru/commercial.md) bei 07ef432, 2026-11-10. Bei Abweichungen gilt die
-> russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../en/commercial.md).
+Für Teams und Organisationen ist eine kostenpflichtige Enterprise-Version geplant.
 
-Ja, später kommt eine kostenpflichtige Enterprise-Version für Teams und Organisationen.
+Unternehmen können CLI und Kern intern kostenlos nutzen, auch in der CI und zum Testen kommerzieller Produkte.
 
-## Was offen bleibt
+[Apache 2.0 + Commons Clause 1.0](../../LICENSE)
 
-Kern und CLI bleiben offen unter der Apache License 2.0, ohne künstliche Einschränkungen, auch für
-kommerzielle Nutzung. Veröffentlichte Versionen bleiben für immer unter Apache 2.0.
+Der Quellcode ist einsehbar. Ohne gesonderte Erlaubnis untersagt die Commons Clause den Verkauf von LeetTest und entgeltliche Angebote an Dritte, deren Wert ganz oder wesentlich auf den Funktionen von LeetTest beruht. Das kann Hosting, Beratung und Support umfassen. Bei Weitergabe muss die Commons Clause den erforderlichen Lizenzhinweisen beigefügt werden.
 
-## Wozu das CLA
+Versionen bis einschließlich v1.0.0 bleiben unter Apache 2.0. Die neuen Bedingungen gelten für Code, der mit dieser Lizenz veröffentlicht wird.
 
-Ein Pull Request wird nach Unterzeichnung des [CLA](../../CLA.md) übernommen. Es ist eine Lizenz,
-keine Rechteübertragung: Das Urheberrecht bleibt bei Ihnen, und das Projekt darf den Code
-unterlizenzieren. Ohne das wäre eine kostenpflichtige Version rechtlich unmöglich, und später bräuchte
-es die Zustimmung aller, die je etwas beigetragen haben.
+Mitwirkende behalten ihre Urheberrechte und erlauben dem Projekt im [CLA](../../CLA.md) die Neulizenzierung.

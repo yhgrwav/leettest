@@ -12,8 +12,7 @@
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
 [![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](../../go.mod)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](../../LICENSE)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16533/badge)](https://www.bestpractices.dev/projects/16533)
+[![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20Commons%20Clause-blue.svg)](../../LICENSE)
 [![支持项目](https://img.shields.io/badge/支持项目-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](../support.md)
 
 </div>
@@ -630,4 +629,6 @@ Prometheus 把它和服务自身的指标放在一起抓取。没有默认地址
 
 ## 许可证
 
-Apache License 2.0——见 [LICENSE](../../LICENSE)。
+Apache 2.0 + Commons Clause 1.0——见 [LICENSE](../../LICENSE)。
+
+企业可以免费在内部使用 CLI 和核心库，包括在 CI 中测试商业产品。 [LeetTest 使用条款](commercial.md).
