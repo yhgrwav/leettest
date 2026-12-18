@@ -37,7 +37,11 @@ LeetTest 是用于 gRPC 服务负载测试的命令行工具。
 - 希望在运行期间而不只是结束时看到延迟和错误。[Grafana](docs/zh-CN/guide/grafana.md)
 - 希望在容器中运行一切，无需安装。[Docker](docs/zh-CN/docker.md)
 
-LeetTest 计划推出面向团队和组织的付费 Enterprise 版本。你可以通过[捐赠](docs/support.md)支持开发。
+**LeetTest Enterprise** 是计划面向团队和组织推出的付费版本。
+如需接收 LeetTest 新版本通知，请在[项目主页](https://github.com/yhgrwav/leettest)选择
+**Watch → Custom → Releases**。此订阅涵盖项目的所有版本发布。
+
+你可以通过[捐赠](docs/support.md)支持开发。
 
 ## 功能
 

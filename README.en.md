@@ -38,8 +38,11 @@ there are many requests.
 - You want to see latency and errors during the run, not only at the end. [Grafana](docs/en/guide/grafana.md)
 - You want to run everything in a container, without installing anything. [Docker](docs/en/docker.md)
 
-A paid Enterprise version of LeetTest for teams and organizations is planned. You can support
-development with a [donation](docs/support.md).
+**LeetTest Enterprise** is a planned paid edition for teams and organizations.
+To get notified about new LeetTest releases, select **Watch → Custom → Releases**
+on the [project page](https://github.com/yhgrwav/leettest). This covers all project releases.
+
+You can support development with a [donation](docs/support.md).
 
 ## Features
 
