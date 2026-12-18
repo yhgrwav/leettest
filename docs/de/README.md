@@ -12,8 +12,7 @@
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
 [![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](../../go.mod)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](../../LICENSE)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16533/badge)](https://www.bestpractices.dev/projects/16533)
+[![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20Commons%20Clause-blue.svg)](../../LICENSE)
 [![Unterstützen](https://img.shields.io/badge/unterstützen-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](../support.md)
 
 </div>
@@ -715,4 +714,6 @@ KI-Agenten, und für den Agenten [AGENTS.md](../../AGENTS.md). Das CLA ist eine 
 
 ## Lizenz
 
-Apache License 2.0 — siehe [LICENSE](../../LICENSE).
+Apache 2.0 + Commons Clause 1.0 — siehe [LICENSE](../../LICENSE).
+
+Unternehmen können CLI und Kern intern kostenlos nutzen, auch in der CI und zum Testen kommerzieller Produkte. [LeetTest nutzen](commercial.md).

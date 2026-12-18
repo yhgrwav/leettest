@@ -39,6 +39,7 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 RUN apk add --no-cache ca-certificates tzdata && \
     adduser -D -u 10001 leettest
 
+COPY --from=build /src/LICENSE /usr/share/doc/leettest/LICENSE
 COPY --from=build /out/leettest /usr/local/bin/leettest
 COPY --from=build /out/stand /usr/local/bin/stand
 

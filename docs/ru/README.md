@@ -52,4 +52,6 @@ Issues и обсуждения открыты. Pull request примем пос�
 
 ## Лицензия
 
-Apache License 2.0 — см. [LICENSE](../../LICENSE).
+Apache 2.0 + Commons Clause 1.0 — см. [LICENSE](../../LICENSE).
+
+CLI и ядро можно бесплатно использовать внутри компании, в том числе в CI и для проверки платных продуктов. [Условия использования LeetTest](commercial.md).

@@ -1,10 +1,10 @@
 // Copyright 2026 yhgrwav
 //
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
+// Licensed under the Apache License, Version 2.0, subject to the
+// Commons Clause License Condition v1.0. See LICENSE in this repository
+// for the full terms, including the restriction on selling the software.
+// You may not use this file except in compliance with those terms.
 //
-//     http://www.apache.org/licenses/LICENSE-2.0
 //
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,

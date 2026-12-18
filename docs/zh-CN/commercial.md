@@ -1,16 +1,15 @@
-# 会有付费版本吗？
+# LeetTest 使用条款
 
-[← 返回文档](README.md)
+[← README](README.md)
 
-> 译自 [docs/ru/commercial.md](../ru/commercial.md)，对应 07ef432，2026-11-10。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/commercial.md)。
+计划为团队和组织推出付费 Enterprise 版。
 
-是的，之后会推出面向团队和组织的付费 Enterprise 版。
+企业可以免费在内部使用 CLI 和核心库，包括在 CI 中测试商业产品。
 
-## 哪些保持开源
+[Apache 2.0 + Commons Clause 1.0](../../LICENSE)
 
-内核与 CLI 以 Apache License 2.0 保持开源，没有人为限制，包括商业使用。已发布的版本将永远适用 Apache 2.0。
+源代码可供查看。未经另行授权，Commons Clause 禁止销售 LeetTest，也禁止向第三方有偿提供其价值全部或主要来自 LeetTest 功能的产品或服务。这可能涵盖托管、咨询和支持。再分发时，请在规定的许可声明中保留 Commons Clause 条款。
 
-## 为什么需要 CLA
+v1.0.0 及更早的版本仍适用 Apache 2.0。新条款适用于随本许可证发布的代码。
 
-pull request 需要签署 [CLA](../../CLA.md) 后才合入。它是许可，而非权利转让：著作权仍归作者，项目可以再许可该代码。没有它，付费版本在法律上无法成立，事后就得征得每一位贡献者的同意。
+贡献者保留版权，并通过 [CLA](../../CLA.md) 授予项目重新许可的权利。

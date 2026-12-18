@@ -69,6 +69,7 @@ jobs:
       - name: Check licenses
         run: |
           go-licenses check ./... \
+            --ignore github.com/yhgrwav/leettest \
             --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC
 
   # The quickstart's config must keep working: run it against the reference
