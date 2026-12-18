@@ -13,7 +13,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
 [![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20Commons%20Clause-blue.svg)](LICENSE)
-[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](mailto:leettest.enterprise@gmail.com?subject=LeetTest%20Enterprise%20beta&body=%E8%AF%B7%E5%9C%A8%20LeetTest%20Enterprise%20%E5%BC%80%E5%A7%8B%E5%86%85%E6%B5%8B%E6%97%B6%E9%80%9A%E7%9F%A5%E6%88%91%E3%80%82%0D%0A%0D%0A%E4%BB%A5%E4%B8%8B%E4%B8%BA%E9%80%89%E5%A1%AB%E9%A1%B9%0D%0A%E5%9B%A2%E9%98%9F%E8%A7%84%E6%A8%A1%3A%20%0D%0A%E5%BD%93%E5%89%8D%E4%BD%BF%E7%94%A8%E7%9A%84%E5%B7%A5%E5%85%B7%3A%20%0D%0A%E4%B8%BB%E8%A6%81%E5%9B%B0%E9%9A%BE%3A%20%0D%0A%E6%8C%89%E6%9C%88%E6%88%96%E6%8C%89%E5%B9%B4%3A%20)
+[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](#leettest-enterprise)
 [![支持项目](https://img.shields.io/badge/支持项目-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
 
 </div>
@@ -37,9 +37,13 @@ LeetTest 是用于 gRPC 服务负载测试的命令行工具。
 - 希望在运行期间而不只是结束时看到延迟和错误。[Grafana](docs/zh-CN/guide/grafana.md)
 - 希望在容器中运行一切，无需安装。[Docker](docs/zh-CN/docker.md)
 
-**LeetTest Enterprise** 是计划面向团队和组织推出的付费版本。
+## LeetTest Enterprise
 
-[**内测开始时通知我**](mailto:leettest.enterprise@gmail.com?subject=LeetTest%20Enterprise%20beta&body=%E8%AF%B7%E5%9C%A8%20LeetTest%20Enterprise%20%E5%BC%80%E5%A7%8B%E5%86%85%E6%B5%8B%E6%97%B6%E9%80%9A%E7%9F%A5%E6%88%91%E3%80%82%0D%0A%0D%0A%E4%BB%A5%E4%B8%8B%E4%B8%BA%E9%80%89%E5%A1%AB%E9%A1%B9%0D%0A%E5%9B%A2%E9%98%9F%E8%A7%84%E6%A8%A1%3A%20%0D%0A%E5%BD%93%E5%89%8D%E4%BD%BF%E7%94%A8%E7%9A%84%E5%B7%A5%E5%85%B7%3A%20%0D%0A%E4%B8%BB%E8%A6%81%E5%9B%B0%E9%9A%BE%3A%20%0D%0A%E6%8C%89%E6%9C%88%E6%88%96%E6%8C%89%E5%B9%B4%3A%20) · leettest.enterprise@gmail.com
+我们正在为团队和组织开发付费版。如需在内测开始时收到通知，请给我们发邮件。
+
+[**在 Gmail 中打开预填邮件**](https://mail.google.com/mail/?view=cm&fs=1&to=leettest.enterprise%40gmail.com&su=LeetTest%20Enterprise%20beta&body=%E8%AF%B7%E5%9C%A8%20LeetTest%20Enterprise%20%E5%BC%80%E5%A7%8B%E5%86%85%E6%B5%8B%E6%97%B6%E9%80%9A%E7%9F%A5%E6%88%91%E3%80%82%0D%0A%0D%0A%E4%BB%A5%E4%B8%8B%E4%B8%BA%E9%80%89%E5%A1%AB%E9%A1%B9%0D%0A%E5%9B%A2%E9%98%9F%E8%A7%84%E6%A8%A1%3A%20%0D%0A%E5%BD%93%E5%89%8D%E4%BD%BF%E7%94%A8%E7%9A%84%E5%B7%A5%E5%85%B7%3A%20%0D%0A%E4%B8%BB%E8%A6%81%E5%9B%B0%E9%9A%BE%3A%20%0D%0A%E6%8C%89%E6%9C%88%E6%88%96%E6%8C%89%E5%B9%B4%3A%20)
+
+使用其他邮箱时，请发送邮件至 `leettest.enterprise@gmail.com`，主题为 `LeetTest Enterprise beta`。
 
 你可以通过[捐赠](docs/support.md)支持开发。
 
