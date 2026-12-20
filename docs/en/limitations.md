@@ -114,7 +114,20 @@ Run, command, and raw numbers — [measurements](../measurements.md#кривая
 - ~~**Call chaining.** A field from one method's reply cannot go into another's request.~~ It can,
   inside a scenario, one iteration at a time: see [call chaining](chaining.md).
   A pool of values shared by calls at different rates is not there.
-- **Token refresh** during a long run — planned, see the [roadmap](roadmap.md).
+- **Token refresh** during a long run: `app.metadata_refresh` re-reads `${file:PATH}` header
+  files at the configured interval. Fetching a token from an OAuth/IdP endpoint is not supported yet,
+  see the [roadmap](roadmap.md).
+- **No check of the reply content.** The status, size and decoding errors (when a reply is
+  decoded) are judged.
+- **Name resolved once.** With `app.connections` of 2 or more, a `target` of the form `host:port`
+  (not an IP address, no scheme) is resolved by the generator once at start, and the addresses
+  go to the connections in turn; a reconnect uses the same address. Pods added to DNS later
+  receive no load, and the report does not say so. With one connection grpc-go resolves the name
+  and everything goes to one backend. A `target` with a scheme (`dns:///host:443`) is not
+  resolved by the generator: every connection uses its own resolver, and all of them may land on
+  one backend.
+- **No gRPC retry policy.** It is disabled because it would change the load.
+  Transparent grpc-go retries are possible for attempts the target did not process.
 - **Keepalive** (pings on the connection) — not yet. The cure for idle is `app.idle_timeout`:
   the client closes an idle connection itself, before the proxy does, and opens a new one at the
   next call.
