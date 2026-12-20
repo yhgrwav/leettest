@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/load.md](../../ru/guide/load.md) at a5d9a47, 2026-12-01. If they
+> Translated from [docs/ru/guide/load.md](../../ru/guide/load.md) at f0cea0f, 2026-12-20. If they
 > differ, the Russian one is right.
 
 Which methods to load, at what rate and for how long. The rate is set in requests per second.

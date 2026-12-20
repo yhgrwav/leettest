@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/data.md](../../ru/guide/data.md) at ca14bf8, 2026-11-30.
+> Translated from [docs/ru/guide/data.md](../../ru/guide/data.md) at f0cea0f, 2026-12-20.
 > If they differ, the Russian one is right.
 
 By default all requests of a method go out with one `data` body. If the method has an idempotency
