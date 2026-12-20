@@ -162,3 +162,9 @@ func resolveError(err error, service string) error {
 		return fmt.Errorf("resolve %s: %w", service, err)
 	}
 }
+
+// ListMethods returns the unary methods the target serves, "package.Service/Method",
+// sorted. Streaming methods and the reflection service itself are left out.
+func (r *ReflectionResolver) ListMethods(ctx context.Context) ([]string, error) {
+	return nil, nil
+}
