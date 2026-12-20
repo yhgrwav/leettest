@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/invalid.md](../../ru/guide/invalid.md) at ca14bf8, 2026-11-30.
+> Translated from [docs/ru/guide/invalid.md](../../ru/guide/invalid.md) at f0cea0f, 2026-12-20.
 > If they differ, the Russian one is right.
 
 Sometimes LeetTest prints a report but warns that its numbers cannot be trusted: exit code `2`,

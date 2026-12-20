@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/connections.md](../../ru/guide/connections.md) at ca14bf8, 2026-11-30.
+> Translated from [docs/ru/guide/connections.md](../../ru/guide/connections.md) at f0cea0f, 2026-12-20.
 > If they differ, the Russian one is right.
 
 By default LeetTest opens one connection, and it lands on one server. Behind an L4 balancer

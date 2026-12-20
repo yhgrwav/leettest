@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/connection.md](../../ru/guide/connection.md) at feb2d1d, 2026-11-10.
+> Translated from [docs/ru/guide/connection.md](../../ru/guide/connection.md) at f0cea0f, 2026-12-20.
 > If they differ, the Russian one is right.
 
 The service address, encryption, headers with a token and the methods' schema. All of it is checked

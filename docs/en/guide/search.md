@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/search.md](../../ru/guide/search.md) at ca14bf8, 2026-11-30.
+> Translated from [docs/ru/guide/search.md](../../ru/guide/search.md) at f0cea0f, 2026-12-20.
 > If they differ, the Russian one is right.
 
 How to find the load at which the service stops coping. The `load.breakpoint` section raises the
