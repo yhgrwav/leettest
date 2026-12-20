@@ -97,7 +97,8 @@ pre {
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 0.85rem 1rem;
-  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 pre code {
