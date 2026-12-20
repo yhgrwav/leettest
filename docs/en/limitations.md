@@ -134,6 +134,7 @@ Run, command, and raw numbers — [measurements](../measurements.md#кривая
 - **Every call of a method goes out with the same body** unless a `dataset` is set. With a
   `dataset` the requests differ, but that does not mean the target saw as many distinct requests:
   the `data:` line of the report shows how many requests of the file were used.
+  Without a `dataset` the target may cache identical requests, and the latencies will look better than with varied requests.
 - **Binary headers** (`-bin`) are not supported.
 - **A password-protected private key** is not supported: decrypt it beforehand.
 
