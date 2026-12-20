@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/questions.md](../ru/questions.md) at feb2d1d, 2026-11-09. If they
+> Translated from [docs/ru/questions.md](../ru/questions.md) at f0cea0f, 2026-12-20. If they
 > differ, the Russian one is right.
 
 | Question | What the report shows | Where |
