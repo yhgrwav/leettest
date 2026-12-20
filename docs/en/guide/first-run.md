@@ -78,7 +78,7 @@ sha256sum -c --ignore-missing checksums.txt
 
 On macOS the second command is `shasum -a 256 -c --ignore-missing checksums.txt`.
 
-## Run it
+## Run
 
 Save this as `leettest.yaml`, with your service's address and methods:
 
