@@ -16,6 +16,7 @@ which latency is the service's and which is the generator's. What comes next is 
 |---|---|
 | How do I install LeetTest? | [Install](guide/first-run.md#install) |
 | How do I make a first run? | [First run](guide/first-run.md) |
+| How do I create a config without hand-editing? | [The init wizard](guide/init.md) |
 | How do I set the address, TLS, headers and a token? | [Connection](guide/connection.md) |
 | How do I set the methods, the load and the duration? | [Load](guide/load.md) |
 | At what load does the service stop coping? | [Breaking-point search](guide/search.md) |

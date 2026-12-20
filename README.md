@@ -26,6 +26,7 @@ Ordinary tests check that a service answers correctly. A load test checks how it
 there are many requests.
 
 - You wrote a pet project and don't know how many requests it will take or what breaks first. [First run](docs/en/guide/first-run.md)
+- You would rather not write a config by hand. [The `leettest init` wizard](docs/en/guide/init.md)
 - You optimized the code and want to check whether it got faster. [Comparing runs](docs/en/guide/compare.md)
 - A service at work faces a traffic peak, and you need to know its headroom. [Breaking-point search](docs/en/guide/search.md)
 - The service has latency and error-rate requirements, and you need to check that it meets them. [Thresholds](docs/en/guide/thresholds.md)
@@ -37,8 +38,6 @@ there are many requests.
 - The service requires TLS and a token, or has reflection turned off. [Connection](docs/en/guide/connection.md) · [Schema from .proto](docs/en/guide/proto.md)
 - You want to see latency and errors during the run, not only at the end. [Grafana](docs/en/guide/grafana.md)
 - You want to run everything in a container, without installing anything. [Docker](docs/en/docker.md)
-
-## LeetTest Enterprise
 
 We’re working on a paid edition for teams and organizations. Email us to get notified when the beta opens.
 

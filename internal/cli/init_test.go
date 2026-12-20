@@ -31,13 +31,13 @@ func initMethods(context.Context, string, bool) ([]string, error) {
 	return []string{"wallet.v1.WalletService/GetBalance", "wallet.v1.WalletService/Transfer"}, nil
 }
 
-func runInitScript(t *testing.T, script string, list func(context.Context, string, bool) ([]string, error)) (InitResult, string, string, error) {
+func runInitScript(t *testing.T, script string, list func(context.Context, string, bool) ([]string, error)) (res InitResult, out, path string, err error) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "leettest.yaml")
-	var out strings.Builder
-	res, err := RunInit(t.Context(), strings.NewReader(script), &out, InitOptions{Path: path, ListMethods: list})
+	path = filepath.Join(t.TempDir(), "leettest.yaml")
+	var sb strings.Builder
+	res, err = RunInit(t.Context(), strings.NewReader(script), &sb, InitOptions{Path: path, ListMethods: list})
 
-	return res, out.String(), path, err
+	return res, sb.String(), path, err
 }
 
 const enters = "\n\n\n\n\n\n\n\n\n\n"
