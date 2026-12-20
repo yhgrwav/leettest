@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вопросы и ответы — LeetTest</title>
+  <meta name="description" content="Ответы на частые вопросы: что входит в Free, как устроена лицензия, что даёт Enterprise, как оплатить, где хранятся данные.">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="/">LeetTest</a>
+      <nav>
+        <a href="/method">Метод</a>
+        <a href="/accuracy">Точность</a>
+        <a href="/enterprise">Enterprise</a>
+        <a href="/pricing">Цены</a>
+        <a href="/security">Безопасность</a>
+        <a href="/support">Поддержка</a>
+        <a href="/faq" aria-current="page">FAQ</a>
+        <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/README.md">Документация</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Вопросы и ответы</h1>
+
+    <details id="free" open>
+      <summary>Что входит в бесплатную версию?</summary>
+      <p>Консольная программа и ядро без ограничений на запросы, методы, сравнения прогонов и CI: нагрузка с заданным темпом, перцентили, разбор ошибок, поиск точки отказа, пределы для CI, TLS и mTLS, отчёт в терминале или JSON. Платное нужно там, где нужна инфраструктура: несколько генераторов и общая история.</p>
+    </details>
+    <details>
+      <summary>Можно ли использовать Free на работе и в CI?</summary>
+      <p>Да. CLI и ядро можно бесплатно использовать внутри компании, в том числе в CI и для проверки платных продуктов. Лицензия — Apache 2.0 с Commons Clause: она запрещает без отдельного разрешения продавать LeetTest или предлагать за плату продукт или услугу, чья ценность в основном построена на его функциях. <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/commercial.md">Условия использования</a>.</p>
+    </details>
+    <details>
+      <summary>Что такое Enterprise?</summary>
+      <p>Платная версия для команд: несколько генераторов нагрузки в одном прогоне, общая история прогонов, установка в вашем контуре. Сейчас закрытая бета. <a href="/enterprise">Подробнее</a>.</p>
+    </details>
+    <details>
+      <summary>Сколько это стоит?</summary>
+      <p>Team и Business, помесячно или за год. Пока идёт бета, скидка 40%. <a href="/pricing">Цены</a>.</p>
+    </details>
+    <details>
+      <summary>Как оплатить?</summary>
+      <p>Оплата через сайт пока не подключена. Напишите на <a href="mailto:leettest.enterprise@gmail.com?subject=LeetTest%20Enterprise%20beta">leettest.enterprise@gmail.com</a>, и мы согласуем условия письмом. Продавец — индивидуальный предприниматель (ИП) в Латвии.</p>
+    </details>
+    <details>
+      <summary>Где хранятся мои данные?</summary>
+      <p>У вас. Enterprise ставится в вашем контуре, а бесплатная программа не отправляет данные никуда. <a href="/security">Безопасность</a>.</p>
+    </details>
+    <details>
+      <summary>Как быстро вы отвечаете?</summary>
+      <p>Клиентам Enterprise отвечаем в течение 24 часов в любой день недели, без выходных. Срок исправления ошибок не обещаем, обещаем срок ответа. <a href="/support">Поддержка</a>.</p>
+    </details>
+    <details>
+      <summary>Что отчёт не говорит о моём сервисе?</summary>
+      <p>Какой ресурс сервиса стал узким местом. Генератор видит только сторону клиента. Он показывает, при какой нагрузке сервис перестал укладываться в ваши пределы. <a href="/method">Как мы считаем</a>.</p>
+    </details>
+    <details>
+      <summary>Работает ли на Windows?</summary>
+      <p>Запускается, но точное расписание отправки доступно только на Linux, и на Windows прогон против быстрого сервиса может быть объявлен недействительным. Меряйте с Linux рядом с целью.</p>
+    </details>
+    <details>
+      <summary>Что не поддерживается?</summary>
+      <p>Стриминговые методы (они отклоняются при загрузке), проверка содержимого ответов, keepalive-пинги, бинарные заголовки <code>-bin</code>. Полный список: <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/limitations.md">ограничения</a>.</p>
+    </details>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>LeetTest · Продавец: индивидуальный предприниматель (ИП), Латвия · <a href="mailto:leettest.enterprise@gmail.com">leettest.enterprise@gmail.com</a></p>
+      <p><a href="https://github.com/yhgrwav/leettest">GitHub</a> · <a href="https://github.com/yhgrwav/leettest/blob/main/LICENSE">Лицензия</a> · <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/commercial.md">Условия использования</a></p>
+    </div>
+  </footer>
+</body>
+</html>

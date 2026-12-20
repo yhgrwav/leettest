@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Безопасность LeetTest</title>
+  <meta name="description" content="Что LeetTest делает с вашими данными и секретами, что мы не собираем и как сообщить об уязвимости.">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="/">LeetTest</a>
+      <nav>
+        <a href="/method">Метод</a>
+        <a href="/accuracy">Точность</a>
+        <a href="/enterprise">Enterprise</a>
+        <a href="/pricing">Цены</a>
+        <a href="/security" aria-current="page">Безопасность</a>
+        <a href="/support">Поддержка</a>
+        <a href="/faq">FAQ</a>
+        <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/README.md">Документация</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Безопасность</h1>
+    <p class="lead">Коротко: ваши данные остаются у вас, мы ничего не собираем, секреты не попадают в отчёт.</p>
+
+    <h2>Данные</h2>
+    <ul>
+      <li><strong>Нет телеметрии.</strong> Бесплатная программа не отправляет данные никуда. Её единственный сетевой трафик — вызовы к сервису, который вы тестируете. Метрики для Prometheus включаете только вы, и они отдаются на адрес, который вы укажете.</li>
+      <li><strong>Нет регистрации и рекламы.</strong> Чтобы запустить Free, аккаунт не нужен.</li>
+      <li><strong>Enterprise ставится у вас.</strong> Отчёты и история прогонов остаются в вашем контуре.</li>
+      <li>Мы не просим у вас конфиги, адреса стендов, логи и секреты, чтобы помочь с вопросом. Присылайте только то, что хотите показать.</li>
+    </ul>
+
+    <h2>Секреты</h2>
+    <p>Значения из <code>${ENV}</code> и заголовков <code>metadata</code> не печатаются ни в отчёте, ни в экране прогона, ни в ошибках, ни в файлах. Если они всё же появились, это уязвимость, о ней нужно сообщить (ниже). Поддерживаются TLS и mTLS.</p>
+
+    <h2>Исходный код</h2>
+    <p>Код ядра и программы открыт (Apache 2.0 и Commons Clause), зависимости только с разрешающими лицензиями, их проверяет автоматическая проверка в CI. Проверить, что делает программа, можно самому.</p>
+
+    <h2>Как сообщить об уязвимости</h2>
+    <p>Сообщайте приватно: вкладка <a href="https://github.com/yhgrwav/leettest/security">Security</a> репозитория, «Report a vulnerability». Не открывайте публичный issue. Укажите версию (<code>leettest -version</code>), входные данные, которые вызывают проблему, без секретов, и что вы увидели.</p>
+    <p>Мы стараемся подтвердить получение в течение 7 дней и сообщить решение после этого. Исправление выходит в следующем релизе. Подробнее: <a href="https://github.com/yhgrwav/leettest/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+
+    <h2>Чего мы не обещаем</h2>
+    <ul>
+      <li>Независимый аудит безопасности не проводился.</li>
+    </ul>
+    <p class="muted">Мы пишем об этом прямо: продукт про честные цифры, и сайт тоже.</p>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>LeetTest · Продавец: индивидуальный предприниматель (ИП), Латвия · <a href="mailto:leettest.enterprise@gmail.com">leettest.enterprise@gmail.com</a></p>
+      <p><a href="https://github.com/yhgrwav/leettest">GitHub</a> · <a href="https://github.com/yhgrwav/leettest/blob/main/LICENSE">Лицензия</a> · <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/commercial.md">Условия использования</a></p>
+    </div>
+  </footer>
+</body>
+</html>

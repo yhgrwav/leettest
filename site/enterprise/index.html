@@ -3,41 +3,82 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LeetTest для команд</title>
-  <meta name="description" content="LeetTest Enterprise — платная версия для команд: несколько генераторов, общая история прогонов, установка в вашем контуре. Сейчас закрытая бета.">
+  <title>LeetTest Enterprise — нагрузочное тестирование gRPC для команд</title>
+  <meta name="description" content="LeetTest Enterprise: несколько генераторов нагрузки в одном прогоне, общая история прогонов, установка в вашем контуре. Сейчас закрытая бета со скидкой 40%.">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <header>
-    <a class="brand" href="/">LeetTest</a>
-    <nav>
-      <a href="https://github.com/yhgrwav/leettest">GitHub</a>
-      <a href="/enterprise">Для команд</a>
-    </nav>
+    <div class="wrap">
+      <a class="brand" href="/">LeetTest</a>
+      <nav>
+        <a href="/method">Метод</a>
+        <a href="/accuracy">Точность</a>
+        <a href="/enterprise" aria-current="page">Enterprise</a>
+        <a href="/pricing">Цены</a>
+        <a href="/security">Безопасность</a>
+        <a href="/support">Поддержка</a>
+        <a href="/faq">FAQ</a>
+        <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/README.md">Документация</a>
+      </nav>
+    </div>
   </header>
 
-  <main>
-    <h1>LeetTest для команд</h1>
-    <p class="lead">Бесплатный LeetTest ничем не урезан. Enterprise нужен, когда одного запуска с одной машины мало.</p>
+  <main class="wrap">
+    <h1>LeetTest Enterprise</h1>
+    <p class="lead">Для команд, которым одного генератора на одной машине мало и которым нужно, чтобы проверку после релиза мог повторить любой коллега.</p>
+    <div class="actions">
+      <a class="btn" href="mailto:leettest.enterprise@gmail.com?subject=LeetTest%20Enterprise%20beta">Записаться в бету</a>
+      <a class="btn alt" href="/pricing">Цены</a>
+    </div>
+    <p><span class="badge">закрытая бета</span> <span class="muted">Сейчас скидка 40% на все тарифы.</span></p>
 
-    <h2>Что в Enterprise</h2>
-    <ul>
-      <li>несколько генераторов нагрузки в одном прогоне;</li>
-      <li>общая история прогонов для всей команды;</li>
-      <li>установка в вашем контуре: данные остаются у вас.</li>
-    </ul>
+    <h2>Что получает команда</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Несколько генераторов</h3>
+        <p>Нагрузка идёт с нескольких машин в одном прогоне. Когда один генератор упирается в процессор, это ограничение снимается, а не прячется в числах.</p>
+      </div>
+      <div class="card">
+        <h3>Общая история</h3>
+        <p>Прогоны хранятся для всей команды. Новую сборку можно сравнить с предыдущей, а коллега откроет тот же отчёт без вашей помощи.</p>
+      </div>
+      <div class="card">
+        <h3>Установка у вас</h3>
+        <p>Enterprise разворачивается в вашем контуре. Отчёты и история остаются у вас.</p>
+      </div>
+    </div>
 
-    <h2>Что остаётся бесплатным</h2>
-    <p>Консольная программа и ядро открыты и бесплатны, в том числе внутри компании, в CI и для проверки платных продуктов. Мы не прячем возможности Free, чтобы продать Enterprise. <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/commercial.md">Условия использования</a>.</p>
+    <h2>Free и Enterprise</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th>Free</th><th>Enterprise</th></tr></thead>
+        <tbody>
+          <tr><td>Консольная программа и ядро</td><td>да, без ограничений</td><td>да</td></tr>
+          <tr><td>Использование внутри компании и в CI</td><td>да</td><td>да</td></tr>
+          <tr><td>Нагрузка с одной машины</td><td>да</td><td>да</td></tr>
+          <tr><td>Несколько генераторов в одном прогоне</td><td>нет</td><td>да</td></tr>
+          <tr><td>Общая история прогонов команды</td><td>нет</td><td>да</td></tr>
+          <tr><td>Установка в вашем контуре</td><td>не требуется</td><td>да</td></tr>
+          <tr><td>Поддержка с ответом за 24 часа, 7 дней в неделю</td><td>через issues на GitHub</td><td>да</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Мы не урезаем Free, чтобы продать Enterprise: платное нужно там, где нужна инфраструктура.</p>
 
-    <h2>Статус</h2>
-    <p>Сейчас закрытая бета. Чтобы узнать о её старте, напишите нам:</p>
-    <p><a href="mailto:leettest.enterprise@gmail.com?subject=LeetTest%20Enterprise%20beta">leettest.enterprise@gmail.com</a></p>
-    <p class="muted">Тема письма — <code>LeetTest Enterprise beta</code>. По желанию расскажите, какого размера команда, чем вы тестируете сейчас и что мешает.</p>
+    <h2>Как начать</h2>
+    <ol>
+      <li>Попробуйте Free на своём сервисе: <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/guide/first-run.md">первый прогон</a>.</li>
+      <li>Напишите нам: <a href="mailto:leettest.enterprise@gmail.com?subject=LeetTest%20Enterprise%20beta">leettest.enterprise@gmail.com</a>. По желанию расскажите, какого размера команда, чем вы тестируете сейчас и что мешает.</li>
+      <li>Мы согласуем с вами условия бета-доступа.</li>
+    </ol>
   </main>
 
   <footer>
-    <a href="/">LeetTest</a> · <a href="https://github.com/yhgrwav/leettest">GitHub</a>
+    <div class="wrap">
+      <p>LeetTest · Продавец: индивидуальный предприниматель (ИП), Латвия · <a href="mailto:leettest.enterprise@gmail.com">leettest.enterprise@gmail.com</a></p>
+      <p><a href="https://github.com/yhgrwav/leettest">GitHub</a> · <a href="https://github.com/yhgrwav/leettest/blob/main/LICENSE">Лицензия</a> · <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/commercial.md">Условия использования</a></p>
+    </div>
   </footer>
 </body>
 </html>

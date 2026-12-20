@@ -3,8 +3,10 @@
 Статический сайт: чистые HTML и CSS, без сборки, зависимостей, аналитики и трекеров.
 
 - `index.html` — главная;
-- `enterprise/index.html` — страница «Для команд» (адрес `/enterprise`);
+- `enterprise/`, `pricing/`, `method/`, `accuracy/`, `security/`, `support/`, `faq/` — страницы с адресами `/enterprise`, `/pricing` и так далее;
 - `style.css` — стили, светлая и тёмная тема по настройке системы.
+
+Цены, скидка беты и условия поддержки — решения владельца: меняются прямо в `pricing/index.html`, `support/index.html` и `faq/index.html`.
 
 Посмотреть локально: `python3 -m http.server -d site 8000`, затем открыть `http://localhost:8000`.
 

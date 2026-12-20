@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Точность и замеры LeetTest</title>
+  <meta name="description" content="Сколько запросов в секунду держит генератор LeetTest на одном и на 12 ядрах и как повторить замер. Команды и сырой вывод лежат в репозитории.">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="/">LeetTest</a>
+      <nav>
+        <a href="/method">Метод</a>
+        <a href="/accuracy" aria-current="page">Точность</a>
+        <a href="/enterprise">Enterprise</a>
+        <a href="/pricing">Цены</a>
+        <a href="/security">Безопасность</a>
+        <a href="/support">Поддержка</a>
+        <a href="/faq">FAQ</a>
+        <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/README.md">Документация</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Точность и замеры</h1>
+    <p class="lead">Мы не просим верить на слово. Каждый замер описан командой, которую можно запустить, а сырой вывод лежит в репозитории.</p>
+
+    <h2>Сколько запросов в секунду держит генератор</h2>
+    <p>Генератор, который сам не успевает, искажает результат. Поэтому мы измерили его предел. «Держит» значит: минимум два прогона из трёх доставили не менее 99,9% запланированных вызовов, и ни одна секунда не упала ниже 99% скорости. Числа считает эталонный стенд по приходам вызовов, а не сам генератор.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Ядер у генератора</th><th>Держит, запросов в секунду</th><th>Не держит</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>35 550</td><td>44 400</td></tr>
+          <tr><td>4</td><td>86 750</td><td>108 400</td></tr>
+          <tr><td>8</td><td>86 750</td><td>108 400</td></tr>
+          <tr><td>12</td><td>108 400</td><td>135 550</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small">Машина: AMD Ryzen 9 5900X (12 ядер, 24 логических), Windows 11, Docker Desktop (Linux-контейнеры), Go 1.27.1. Прогоны 30 ноября 2026. Стенд отвечает сразу, поэтому это предел генератора, а не сервиса. На вашей машине числа будут другими. Темп поднимался ступенями ×1,25, поэтому предел известен с точностью до ступени: между 4 и 8 ядрами рост в этой лестнице не виден.</p>
+
+    <h2>Как повторить</h2>
+<pre><code>go run ./test/compare-perf -rows 1 -runs 3 -duration 20s</code></pre>
+    <p>Нужны Docker и Go, команда запускается из корня репозитория. Полный прогон занимает до трёх часов. Условия, методика и сырой вывод: <a href="https://github.com/yhgrwav/leettest/blob/main/docs/measurements.md">docs/measurements.md</a>. Там же сравнение с другими инструментами при тех же условиях.</p>
+
+    <h2>Где замер не доказывает</h2>
+    <ul>
+      <li>Это один набор машин и один день. Это не гарантия для вашего железа.</li>
+      <li>Стенд отвечает мгновенно, поэтому цифра показывает предел генератора, а не то, сколько выдержит ваш сервис.</li>
+      <li>Любое число в отчёте нужно читать вместе с условиями прогона. Отчёт печатает их сам (паспорт прогона).</li>
+    </ul>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>LeetTest · Продавец: индивидуальный предприниматель (ИП), Латвия · <a href="mailto:leettest.enterprise@gmail.com">leettest.enterprise@gmail.com</a></p>
+      <p><a href="https://github.com/yhgrwav/leettest">GitHub</a> · <a href="https://github.com/yhgrwav/leettest/blob/main/LICENSE">Лицензия</a> · <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/commercial.md">Условия использования</a></p>
+    </div>
+  </footer>
+</body>
+</html>
