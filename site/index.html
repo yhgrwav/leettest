@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LeetTest — нагрузочный тест для gRPC, которому можно верить</title>
+  <meta name="description" content="LeetTest — консольная программа для нагрузочного тестирования gRPC-сервисов. Бесплатная, открытая, с честным отчётом.">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">LeetTest</a>
+    <nav>
+      <a href="https://github.com/yhgrwav/leettest">GitHub</a>
+      <a href="/enterprise">Для команд</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Нагрузочный тест для gRPC, которому можно верить</h1>
+    <p class="lead">LeetTest — консольная программа для нагрузочного тестирования gRPC-сервисов. Бесплатная, с открытым кодом.</p>
+
+    <h2>Что она делает</h2>
+    <ul>
+      <li>держит заданный темп в запросах в секунду, на несколько методов одновременно;</li>
+      <li>считает задержку от запланированного момента отправки, а не от фактического;</li>
+      <li>показывает перцентили p50–p99.9 и разбор ошибок по категориям и кодам gRPC;</li>
+      <li>ищет нагрузку, при которой сервис перестаёт укладываться в ваши пределы;</li>
+      <li>возвращает код выхода для CI, чтобы сборка падала, если сервис стал медленнее.</li>
+    </ul>
+    <p>Отчёт видит только сторону клиента и не определяет, какой ресурс сервиса стал узким местом. Подробнее об ограничениях — <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/limitations.md">в документации</a>.</p>
+
+    <h2>Установить</h2>
+    <p>Linux и macOS:</p>
+    <pre><code>curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh</code></pre>
+    <p>Windows с установленным Go:</p>
+    <pre><code>$env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@latest</code></pre>
+    <p>Бинарник появится в текущей папке. Проверка: <code>./leettest -version</code>.</p>
+
+    <h2>Попробовать</h2>
+    <p>Пример запускается без сервиса, против встроенной заглушки. Прогон идёт 20 секунд, затем печатается отчёт.</p>
+    <pre><code>curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/examples/stand.yaml
+./leettest -c stand.yaml -fake</code></pre>
+    <p>Дальше — <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/guide/first-run.md">первый прогон по своему сервису</a> и <a href="https://github.com/yhgrwav/leettest/blob/main/docs/ru/README.md">вся документация</a>.</p>
+
+    <h2>Для команд</h2>
+    <p>Мы готовим платную версию для команд и организаций. <a href="/enterprise">Подробнее</a>.</p>
+  </main>
+
+  <footer>
+    <a href="https://github.com/yhgrwav/leettest">GitHub</a> · Apache 2.0 + Commons Clause 1.0 ·
+    <a href="https://github.com/yhgrwav/leettest/blob/main/LICENSE">лицензия</a>
+  </footer>
+</body>
+</html>
