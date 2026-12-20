@@ -48,6 +48,14 @@ body:
       required: true
 
   - type: textarea
+    id: run_passport
+    attributes:
+      label: Паспорт прогона и отчёт
+      description: Вставьте начало отчёта (версия, ОС, CPU, GOMAXPROCS, квота) и полный текст отчёта или JSON. Удалите секреты.
+    validations:
+      required: true
+
+  - type: textarea
     id: steps
     attributes:
       label: Как воспроизвести
