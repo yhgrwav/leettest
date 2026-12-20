@@ -165,7 +165,7 @@ func resolveError(err error, service string) error {
 }
 
 // ListMethods returns the unary methods the target serves, "package.Service/Method",
-// sorted. Streaming methods and the reflection service itself are left out.
+// sorted. Streaming methods are left out, the reflection service with them.
 func (r *ReflectionResolver) ListMethods(ctx context.Context) ([]string, error) {
 	client := grpcreflect.NewClientAuto(ctx, r.conn)
 	defer client.Reset()
@@ -181,10 +181,6 @@ func (r *ReflectionResolver) ListMethods(ctx context.Context) ([]string, error) 
 
 	var methods []string
 	for _, service := range services {
-		if strings.HasPrefix(service, "grpc.reflection.") {
-			continue
-		}
-
 		sd, err := client.ResolveService(service)
 		if err != nil {
 			return nil, resolveError(err, service)

@@ -116,7 +116,7 @@ func TestInitQuestionMarkExplainsAndAsksAgain(t *testing.T) {
 
 // Ground: contract — a quit leaves nothing behind.
 func TestInitQuitAndEOFWriteNothing(t *testing.T) {
-	for _, script := range []string{"\n\nq\n", "\n"} {
+	for _, script := range []string{"\n\nq\n" + enters, "q\n" + enters, "\n"} {
 		res, _, path, err := runInitScript(t, script, initMethods)
 		if err != nil || !res.Quit {
 			t.Errorf("%q: res = %+v err = %v, want Quit", script, res, err)
