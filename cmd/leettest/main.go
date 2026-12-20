@@ -119,6 +119,16 @@ var parsedConfig = func() {}
 var viewInputOpts = func() []tea.ProgramOption { return nil }
 
 func main() {
+	// The offline lesson has no run to stop or report to drain; normal terminal
+	// interrupt handling can end it immediately, even while reading a choice.
+	if len(os.Args) > 1 && os.Args[1] == "onboarding" {
+		err := runOnboarding(os.Args[2:], os.Stdin, os.Stdout, os.Stderr, cli.StdinInteractive() && cli.Interactive())
+		if err != nil && !errors.Is(err, flag.ErrHelp) {
+			printError(os.Stderr, err)
+		}
+		os.Exit(exitCode(err))
+	}
+
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 
@@ -563,6 +573,11 @@ type runFlags struct {
 func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlags, bool, error) {
 	flags := flag.NewFlagSet("leettest", flag.ContinueOnError)
 	flags.SetOutput(stderr)
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "Usage of leettest:")
+		flags.PrintDefaults()
+		fmt.Fprintln(stderr, "\n  leettest onboarding    start an offline interactive lesson")
+	}
 
 	var (
 		configPath     = flags.String("c", "", "path to the config file")

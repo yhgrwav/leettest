@@ -80,6 +80,8 @@ The binary appears in the current folder. Check: `./leettest -version`.
 
 ## Try it
 
+To learn how to read reports, take the [interactive lesson](examples/onboarding.md) using sample data. Build the current source to run `leettest onboarding`.
+
 The example runs without a service, against the built-in fake target:
 
 ```sh

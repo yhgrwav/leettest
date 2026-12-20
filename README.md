@@ -80,6 +80,8 @@ $env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@late
 
 ## Попробовать
 
+Чтобы научиться читать отчёты, пройдите [интерактивный урок](examples/onboarding.md) на учебных данных. Соберите LeetTest из исходников и запустите `leettest onboarding`.
+
 Пример запускается без сервиса, против встроенной заглушки:
 
 ```sh
