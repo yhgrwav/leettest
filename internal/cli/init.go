@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net"
 	"os"
 	"strconv"
@@ -56,14 +55,12 @@ type initChoice struct{ value, label, note string }
 
 type initQuestion struct {
 	id, title, help, def string
-	step                 int
+	step, total          int
 	choices              []initChoice
 	check                func(string) error
 }
 
 var errInitQuit = errors.New("quit")
-
-const initSteps = 5
 
 // asker is the one thing the two drivers (a terminal and a line reader) differ in.
 type asker interface {
@@ -99,27 +96,28 @@ func RunInit(ctx context.Context, in io.Reader, out io.Writer, o InitOptions) (I
 
 func initFlow(ctx context.Context, a asker, o InitOptions) (InitResult, error) {
 	ans := map[string]string{}
+	pr := &initProgress{total: initSearchScreens}
 	put := func(q initQuestion) error {
-		v, err := a.ask(q)
+		v, err := pr.ask(a, q)
 		ans[q.id] = v
 
 		return err
 	}
 
 	a.say("I will ask a few short questions and write " + o.Path + ".\nNothing is sent to your service until you run it.")
-	if err := put(initQuestion{id: "address", step: 1, title: "Where is your gRPC service?", def: "127.0.0.1:50051",
+	if err := put(initQuestion{id: "address", title: "Where is your gRPC service?", def: "127.0.0.1:50051",
 		help: "Host and port the load is sent to. Same as in grpcurl.", check: checkAddress}); err != nil {
 		return InitResult{}, err
 	}
-	if err := put(initQuestion{id: "tls", step: 1, title: "TLS on this address?", def: "no",
+	if err := put(initQuestion{id: "tls", title: "TLS on this address?", def: "no",
 		help:    "Say yes if the service speaks TLS; a local service usually does not.",
 		choices: []initChoice{{value: "no", label: "no"}, {value: "yes", label: "yes"}}}); err != nil {
 		return InitResult{}, err
 	}
-	if err := askMethod(ctx, a, o, ans); err != nil {
+	if err := askMethod(ctx, a, pr, o, ans); err != nil {
 		return InitResult{}, err
 	}
-	if err := put(initQuestion{id: "goal", step: 3, title: "What do you want to learn?", def: "search",
+	if err := put(initQuestion{id: "goal", title: "What do you want to learn?", def: "search",
 		help: "A search raises the rate step by step until your limits break; a fixed load sends one steady rate and tells you if the limits hold.",
 		choices: []initChoice{
 			{"search", "Find the load where the service stops coping", "recommended: raises the rate step by step until your limits break"},
@@ -140,28 +138,29 @@ func initFlow(ctx context.Context, a asker, o InitOptions) (InitResult, error) {
 		{id: "factor", title: "Each step is the last one times", def: "1.25", check: checkFactor, help: "1.25 means each step sends 25% more than the last."},
 	}
 	if ans["goal"] == "fixed" {
+		pr.total-- // a fixed load asks two rate questions, a search three
 		rates = []initQuestion{
 			{id: "rps", title: "Calls per second", def: "100", check: checkPositiveInt, help: "The rate, held steady for the whole run."},
 			{id: "duration", title: "For how long", def: "1m", check: checkDuration, help: "How long the load lasts, for example 30s or 2m."},
 		}
 	}
 	for _, q := range append(limits, rates...) {
-		q.step = 4
 		if err := put(q); err != nil {
 			return InitResult{}, err
 		}
 	}
 
 	text := InitConfig(ans)
-	if _, err := config.Parse([]byte(text)); err != nil {
+	cfg, err := config.Parse([]byte(text))
+	if err != nil {
 		return InitResult{}, fmt.Errorf("the answers make a config that does not pass the check, nothing was written: %w", err)
 	}
-	if err := writeNew(o.Path, text); err != nil {
+	if err = writeNew(o.Path, text); err != nil {
 		return InitResult{}, fmt.Errorf("write %s: %w", o.Path, err)
 	}
 
-	a.say(fmt.Sprintf("Written: %s   (every line has a comment; open it to tune more)\nChecked: config is valid\n%s", o.Path, initEstimate(ans)))
-	err := put(initQuestion{id: "run", step: 5, title: "What now?", def: "run",
+	a.say(fmt.Sprintf("Written: %s   (every line has a comment; open it to tune more)\nChecked: config is valid\n%s", o.Path, initEstimate(cfg)))
+	err = put(initQuestion{id: "run", title: "What now?", def: "run",
 		help:    "Run starts the test now with the same live screen as always; the other choice only prints the command.",
 		choices: []initChoice{{value: "run", label: "Run it now"}, {value: "show", label: "Just show me the command"}}})
 	if err != nil {
@@ -187,8 +186,22 @@ func writeNew(path, text string) error {
 	return f.Close()
 }
 
-func askMethod(ctx context.Context, a asker, o InitOptions, ans map[string]string) error {
-	q := initQuestion{id: "method", step: 2, title: "Which method should get the load?",
+// initSearchScreens is how many screens a search asks when nothing else changes it:
+// address, TLS, method, goal, two limits, three rates, what now.
+const initSearchScreens = 10
+
+// initProgress numbers the screens as they are asked, so "step N of M" is true.
+type initProgress struct{ n, total int }
+
+func (p *initProgress) ask(a asker, q initQuestion) (string, error) {
+	p.n++
+	q.step, q.total = p.n, p.total
+
+	return a.ask(q)
+}
+
+func askMethod(ctx context.Context, a asker, pr *initProgress, o InitOptions, ans map[string]string) error {
+	q := initQuestion{id: "method", title: "Which method should get the load?",
 		help: "The one gRPC method that gets the load, as package.Service/Method.", check: checkMethod}
 
 	var methods []string
@@ -204,7 +217,7 @@ func askMethod(ctx context.Context, a asker, o InitOptions, ans map[string]strin
 
 	if err != nil {
 		a.say("Could not list methods (" + err.Error() + "). Type the name by hand.")
-		v, askErr := a.ask(q)
+		v, askErr := pr.ask(a, q)
 		ans["method"] = v
 
 		return askErr
@@ -216,13 +229,14 @@ func askMethod(ctx context.Context, a asker, o InitOptions, ans map[string]strin
 		q.choices = append(q.choices, initChoice{value: m, label: m})
 	}
 	q.choices = append(q.choices, initChoice{value: "", label: "type a name by hand…"})
-	v, err := a.ask(q)
+	v, err := pr.ask(a, q)
 	if err != nil {
 		return err
 	}
 	if v == "" {
 		q.choices, q.def = nil, ""
-		if v, err = a.ask(q); err != nil {
+		pr.total++ // the by-hand screen is one more
+		if v, err = pr.ask(a, q); err != nil {
 			return err
 		}
 	}
@@ -236,16 +250,32 @@ func checkAddress(s string) error {
 	if err != nil || host == "" {
 		return errors.New("write it as host:port, for example 127.0.0.1:50051")
 	}
-	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+	// Only plain host characters: the text goes into the yaml as it is.
+	if strings.Contains(host, ":") {
+		if net.ParseIP(host) == nil {
+			return errors.New("an IPv6 address goes in brackets, for example [::1]:50051")
+		}
+	} else if host[0] == '-' || strings.IndexFunc(host, notNameChar) >= 0 {
+		return errors.New("the host may hold only letters, digits, dots, dashes and underscores")
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || strings.Trim(port, "0123456789") != "" {
 		return errors.New("the port must be a number from 1 to 65535")
 	}
 
 	return nil
 }
 
+func notNameChar(r rune) bool {
+	return r != '.' && r != '-' && r != '_' && (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z')
+}
+
 func checkMethod(s string) error {
-	if service, name, ok := strings.Cut(s, "/"); !ok || !strings.Contains(service, ".") || name == "" || strings.Contains(name, "/") {
+	service, name, ok := strings.Cut(s, "/")
+	if !ok || !strings.Contains(service, ".") || name == "" || strings.Contains(name, "/") {
 		return errors.New(`write it as package.Service/Method`)
+	}
+	if strings.IndexFunc(service+name, func(r rune) bool { return r == '-' || notNameChar(r) }) >= 0 {
+		return errors.New("a method name holds only letters, digits, dots and underscores")
 	}
 
 	return nil
@@ -286,23 +316,23 @@ func checkFactor(s string) error {
 
 // initEstimate says how long the written config will run; a search takes
 // settle + hold per step, plus the probes after a break, so it is "about".
-func initEstimate(a map[string]string) string {
-	if a["goal"] == "fixed" {
-		return fmt.Sprintf("Estimated time: %s at %s rps", a["duration"], a["rps"])
+func initEstimate(cfg *config.MasterConfig) string {
+	call := cfg.Load.Calls[0]
+	b := cfg.Load.Breakpoint
+	if b == nil {
+		return fmt.Sprintf("Estimated time: %s at %d rps", call.Duration, call.RPS)
 	}
-	from, _ := strconv.Atoi(a["from"])
-	to, _ := strconv.Atoi(a["to"])
-	factor, _ := strconv.ParseFloat(a["factor"], 64)
-	steps := 0
-	for rate := float64(from); rate <= float64(to) && steps < 1000; rate = math.Max(rate+1, math.Ceil(rate*factor)) {
-		steps++
+	// Worst is the longest the search can take: the same function the run prints its "at most" from.
+	worst, err := b.Plan(call.Timeout, 0).Worst()
+	if err != nil {
+		return ""
 	}
-	total := time.Duration(steps) * (initSettle + initHold)
 
-	return fmt.Sprintf("Estimated time: about %d min %02d s at most · load stays at or below %d rps",
-		int(total.Minutes()), int(total.Seconds())%60, to)
+	return fmt.Sprintf("Estimated time: about %d min at most · load stays at or below %d rps",
+		int((worst+time.Minute-1)/time.Minute), b.To)
 }
 
+// The core has no default for these two: config requires them, so init writes its own.
 const (
 	initSettle = 2 * time.Second
 	initHold   = 10 * time.Second
@@ -335,7 +365,7 @@ func InitConfig(a map[string]string) string {
 	if a["goal"] == "fixed" {
 		line("      rps: "+a["rps"], "calls per second, held steady")
 		line("      duration: "+a["duration"], "how long the load lasts")
-		line("      timeout: 2s", "a call slower than this counts as failed")
+		line("      timeout: "+config.DefaultTimeout.String(), "a call slower than this counts as failed")
 		line("      pass:", "exit code 4 when a limit below is missed")
 		line("        p99: "+a["p99"], "the slowest 1% of calls must not take longer than this")
 		line("        errors: "+a["errors"], "no more calls than this share may fail")
@@ -343,13 +373,13 @@ func InitConfig(a map[string]string) string {
 		return b.String()
 	}
 
-	line("      timeout: 2s", "a call slower than this counts as failed")
+	line("      timeout: "+config.DefaultTimeout.String(), "a call slower than this counts as failed")
 	line("  breakpoint:", "raise the rate step by step until a limit breaks")
 	line("    from: "+a["from"], "the first step, calls per second")
 	line("    to: "+a["to"], "no step goes above this")
 	line("    factor: "+a["factor"], "each step is the last one times this")
 	line("    settle: "+initSettle.String(), "the start of a step, kept out of its verdict")
-	line("    hold: 10s", "the length of a step")
+	line("    hold: "+initHold.String(), "the length of a step")
 	line("    p99_limit: "+a["p99"], "a step breaks when the slowest 1% of calls take longer")
 	line("    errors_limit: "+a["errors"], "a step breaks when more calls than this share fail")
 
@@ -385,7 +415,7 @@ func (l *lineAsker) say(text string) { fmt.Fprintln(l.out, text) }
 func (l *lineAsker) ask(q initQuestion) (string, error) {
 	if q.step != l.last && q.step != 0 {
 		l.last = q.step
-		fmt.Fprintf(l.out, "\nLeetTest · new test   step %d of %d\n", q.step, initSteps)
+		fmt.Fprintf(l.out, "\nLeetTest · new test   step %d of %d\n", q.step, q.total)
 	}
 	for {
 		fmt.Fprintln(l.out, q.title)
@@ -405,6 +435,10 @@ func (l *lineAsker) ask(q initQuestion) (string, error) {
 
 		switch s {
 		case "q":
+			if q.step > 1 && !l.confirmQuit() {
+				continue
+			}
+
 			return "", errInitQuit
 		case "?":
 			fmt.Fprintln(l.out, q.help)
@@ -423,6 +457,18 @@ func (l *lineAsker) ask(q initQuestion) (string, error) {
 
 		return v, nil
 	}
+}
+
+// confirmQuit asks before the answers given so far are thrown away; no answer is a no.
+func (l *lineAsker) confirmQuit() bool {
+	fmt.Fprint(l.out, "Quit without writing? y/N > ")
+	if !l.in.Scan() {
+		fmt.Fprintln(l.out)
+
+		return true
+	}
+
+	return strings.EqualFold(strings.TrimSpace(l.in.Text()), "y")
 }
 
 func (q initQuestion) shownDefault() string {
@@ -469,6 +515,8 @@ type initPrompt struct {
 	result     string
 	help, quit bool
 	done       bool
+	// confirm: q was pressed after answers were given; y quits, any other key goes back.
+	confirm bool
 }
 
 func newInitPrompt(q initQuestion, st styles) *initPrompt {
@@ -495,6 +543,15 @@ func (p *initPrompt) finish(v string) (tea.Model, tea.Cmd) {
 func (p *initPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	k, ok := msg.(tea.KeyMsg)
 	if !ok {
+		return p, nil
+	}
+	if p.confirm {
+		p.confirm = false
+		p.quit = k.Type == tea.KeyRunes && strings.EqualFold(string(k.Runes), "y") || k.Type == tea.KeyCtrlC
+		if p.quit {
+			return p, tea.Quit
+		}
+
 		return p, nil
 	}
 	switch k.Type { //nolint:exhaustive // the other keys are typed text or ignored
@@ -542,7 +599,11 @@ func (p *initPrompt) typed(s string) {
 	if len(p.q.choices) > 0 {
 		switch n, err := strconv.Atoi(s); {
 		case s == "q":
-			p.quit = true
+			if p.q.step > 1 {
+				p.confirm = true
+			} else {
+				p.quit = true
+			}
 		case s == "?":
 			p.help = true
 		case err == nil && n >= 1 && n <= len(p.q.choices):
@@ -561,7 +622,7 @@ func (p *initPrompt) typed(s string) {
 
 func (p *initPrompt) View() string {
 	var b strings.Builder
-	b.WriteString(initHeader(p.q.step, &p.st))
+	b.WriteString(initHeader(p.q.step, p.q.total, &p.st))
 	b.WriteString(p.st.value.Render(p.q.title) + "\n")
 	hint := "Enter accept   ? what is this   Esc quit"
 	if len(p.q.choices) > 0 {
@@ -589,6 +650,9 @@ func (p *initPrompt) View() string {
 	if p.err != "" {
 		b.WriteString("\n" + p.st.warn.Render("Not accepted: "+p.err) + "\n")
 	}
+	if p.confirm {
+		hint = "Quit without writing? y/N"
+	}
 	b.WriteString("\n" + p.st.helpText.Render(hint) + "\n")
 
 	if p.done || p.quit {
@@ -598,8 +662,8 @@ func (p *initPrompt) View() string {
 	return b.String()
 }
 
-func initHeader(step int, st *styles) string {
-	left, right := " LeetTest · new test", fmt.Sprintf("step %d of %d", step, initSteps)
+func initHeader(step, total int, st *styles) string {
+	left, right := " LeetTest · new test", fmt.Sprintf("step %d of %d", step, total)
 	gap := strings.Repeat(" ", max(1, 73-len([]rune(left))-len(right)))
 
 	return st.title.Render(left+gap+right) + "\n" + st.faint.Render(" "+strings.Repeat("─", 71)) + "\n"
