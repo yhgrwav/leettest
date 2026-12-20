@@ -1,13 +1,13 @@
 # <img src="../../assets/icon.png" width="24" alt="" align="top"> Reference
 
 [Русский](../ru/reference.md) · [English](reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
-[← Home](README.md)
+[← Back to home](../../README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at 772218e, 2026-12-08. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at 8f3bbf4, 2026-12-20. If they differ, the
 > Russian one is right.
 
-Every config field, every flag, and what the tool checks before the start. How to read the report
-is in the [report page](report.md#reading-the-report).
+Every config field, every flag, and what the tool checks before the start. How to read the report —
+in [reading the report](report.md#reading-the-report).
 
 ## Config
 
@@ -28,87 +28,88 @@ load:
       timeout: 2s
 ```
 
-The config, a dataset, a report for `compare` and the settings file are UTF-8; a leading byte-order mark, which Windows Notepad writes, is accepted. A UTF-16 file is refused with `file is UTF-16; save it as UTF-8`.
+The config, the dataset, the report for `compare` and the settings file are in UTF-8; a byte-order mark
+at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 file is refused:
+`file is UTF-16; save it as UTF-8`.
 
 | Field | What it does |
 |---|---|
-| `name` | Optional. What to call the run in the header. Left out — the service name if every method belongs to one service, otherwise the config file name |
-| `labels` | Optional. Pairs `key: "value"` the report's passport prints, for telling runs apart (`env: staging`, `commit: abc123`). A key is 1 to 64 characters of `A-Za-z0-9_.-`; a value is a YAML string of up to 256 bytes, so quote a number (`"1.10"`). `-label` adds a pair or replaces the config's |
-| `app.target` | The service address, both keys required: `app.target.ip` and `app.target.port` |
-| `app.target.ip` | The service address: an IP or a name (`127.0.0.1`, `localhost`). Empty or left out — `got empty IP`, exit 1. A name is resolved when connecting |
-| `app.target.port` | The service port, a whole number from 1 to 65535. Left out or out of range — `got invalid port: 0` (or the value shown), exit 1 |
-| `app.tls` | TLS. Left out — on. `false` — an unencrypted connection |
-| `app.ca` | A PEM file of certificates to verify the service with instead of the system ones. Needs TLS |
-| `app.cert`, `app.key` | A client certificate and its key in PEM, for a service with mTLS. Only together, needs TLS |
-| `app.server_name` | The name to check the service's certificate against when it does not name the address in `target`. Needs TLS |
-| `app.metadata` | Headers of every call: `authorization`, `x-api-key` and so on. `${NAME}` is taken from an environment variable, `${file:PATH}` from a file |
-| `app.metadata_refresh` | How often to read the files named by `${file:PATH}` again during the run: `5m`, `30s`, at least `1s`. Left out — every file is read once, at the start. Needs a header that reads a file. The report prints a `metadata refresh:` line under `settings:` |
-| `app.max_response_size` | The largest reply a call accepts: `16MiB`, `512KB`. The unit is required (`MB` = 10⁶ bytes, `MiB` = 2²⁰), below 2 GiB. Left out — 4 MiB, as in gRPC. A larger reply is a `bad response`. A call in flight may buffer up to twice the limit: by default up to 8 MiB each |
-| `app.connections` | How many connections to open to the target, a whole number from 1 to 256. Left out — 1. Calls take the connections in turn, and the report prints a `Connections:` block, a row per connection |
-| `app.compression` | Compress request bodies: `gzip`. Left out — none. The report prints `bytes: <raw> -> <wire> per call` under the method |
-| `app.idle_timeout` | How long a connection may have no call on it before the client closes it: `50s`, `1m30s`, at least `1s` and at least `-connect-timeout`. Left out — 30 minutes, grpc-go's default. The next call opens the connection again. Set it below the idle limit of the proxy or balancer in front of the target. The value is printed in the `settings:` line. More under "Connection idle" below |
-| `app.histograms_file` | The same as `-histograms-file`, the path relative to the config file; the flag wins. The key with no value is exit 1 |
-| `app.mode` | `local` or `real`, written exactly so (`Real` is an error, so is a key with no value). Left out — `local`. `real` marks a run against a system that serves users and needs `load.ramp` (a ramp from 0 to `rps`) before it sends a call, otherwise exit 1; with `load.breakpoint` it asks for the ramp the same way: it runs from 0 to `breakpoint.from` before the search's first step, and without it the search does not start (exit 1). The report prints the mode under `name`, for `local` too. There is no flag for it, but a `real` run asks before the first call (see `-yes`). It also needs `load.stop_on_errors`, except for a search. |
-| `app.proto.files` | The `.proto` files whose services to load, for a service without reflection. Paths are relative to the config file's directory. Each file must lie under one of `import_paths` |
-| `app.proto.import_paths` | Where to look for the files and their imports, as `protoc -I`. Paths are relative to the config file's directory. Left out — that directory. The well-known types (`google/protobuf/…`) need no path |
-| `app.protoset` | A descriptor set file instead of `.proto` files, built with `protoc --include_imports --descriptor_set_out=FILE`. The path is relative to the config file's directory. Not together with `app.proto`; neither of them — methods come from reflection |
-| `load.warmup` | The first N seconds stay out of the percentiles and of `sent`: cold caches spoil them. Warm-up calls do reach the target; the report prints them on a line `warm-up N sent (M failed), excluded from stats` — `sent` plus that line is every call the generator attempted. The target got all of them except those counted as unreachable or client error; `cut off` and timed-out ones may not have fully reached it: a target that does not open its HTTP/2 window (flow control) gets the headers only, and its counters may not see the call. Counts toward `duration`, shorter than any call |
-| `load.ramp` | Raise every call from 0 to its `rps`, linearly, over this long before its `duration` starts: the run lasts `ramp` + `duration`, and `duration` keeps its meaning (time at `rps`). Left out or `0s` — none. The ramp's calls stay out of the percentiles and of `sent`, like the warm-up's, which starts when the ramp ends; the report prints both on one line, `ramp and warm-up N sent, excluded from stats`. The limits in `pass` and the error share count the hold only: a target that fails during the ramp and recovers passes, and only that line shows it. The ramp begins with one call at moment 0. With `load.breakpoint` the ramp runs from 0 to `breakpoint.from` once, before the first step, and sits in that step's excluded window together with the `settle`; the later steps and the repeat of the first step go straight to their rate, with no ramp. |
-| `load.stop_on_errors` | A percent such as `5%` or `0.5%`, up to three digits after the point, at most `100%` and above zero (`0%` is an error). The run stops when the share of failed calls of one method over the last 5 whole seconds is strictly above the limit and at least two calls failed; each method is judged on its own, and the stop line names it. Failed is any category but `success` and `aborted`; calls that never went out do not count. The window is by the second a call finished in and is checked once a second; the current second is not in it, and the ramp and the warm-up are. A hanging target is seen no sooner than the first call that ended in a timeout, about `timeout` plus the 5 s window. The stop is soft, like Ctrl-C: exit 3, `incomplete`; it outranks `pass`, which then reads `unknown/incomplete`, while `pass` and `stop_on_errors` are independent of each other. `100%` is off: the report prints `stop_on_errors: off (100%)`, the key validates and stops nothing. Left out — nothing is watched at all. Required by `app.mode: real` (except a search); together with `load.breakpoint` it is an error, the search has its own `breakpoint.errors_limit`. |
+| `name` | Optional. How to name the run in the header. If not set — the service's name when all methods belong to one, otherwise the config file's name |
+| `labels` | Optional. Pairs `key: "value"` that the report's passport prints to tell runs apart (`env: staging`, `commit: abc123`). A key is 1 to 64 characters `A-Za-z0-9_.-`; a value is a YAML string up to 256 bytes, put a number in quotes (`"1.10"`). `-label` adds a pair or replaces a pair from the config |
+| `app.target` | The service's address; both keys are required: `app.target.ip` and `app.target.port` |
+| `app.target.ip` | The service's address: an IP or a name (`127.0.0.1`, `localhost`). Empty or not set — `got empty IP`, exit 1. A name is resolved on connection |
+| `app.target.port` | The service's port, a whole number from 1 to 65535. Not set or out of range — `got invalid port: 0` (or the value shown), exit 1 |
+| `app.tls` | TLS. Not set — on. `false` — a connection without encryption |
+| `app.ca` | A PEM file with the certificates to verify the service against instead of the system ones. Needs TLS |
+| `app.cert`, `app.key` | The client certificate and its key in PEM, for a service with mTLS. Only together; needs TLS |
+| `app.server_name` | The name to verify the service's certificate against, if it does not name the address from `target`. Needs TLS |
+| `app.metadata` | The headers of every call: `authorization`, `x-api-key` and the like. `${NAME}` is taken from an environment variable, `${file:PATH}` — from a file |
+| `app.metadata_refresh` | How often during the run to re-read the files from `${file:PATH}`: `5m`, `30s`, at least `1s`. Not set — each file is read once, at the start. Needs a header that reads a file. The report prints a `metadata refresh:` line under `settings:` |
+| `app.max_response_size` | The largest reply a call accepts: `16MiB`, `512KB`. The unit is required (`MB` = 10⁶ bytes, `MiB` = 2²⁰), less than 2 GiB. Not set — 4 MiB, as in gRPC. A larger reply — `bad response`. A call in flight holds up to two limits in memory: by default up to 8 MiB each |
+| `app.connections` | How many connections to open to the target, a whole number from 1 to 256. Not set — 1. Calls go over the connections in turn; the report prints a `Connections:` block — a line per connection |
+| `app.compression` | Compress request bodies: `gzip`. Not set — no compression. The report prints `bytes: <raw> -> <wire> per call` under a method |
+| `app.idle_timeout` | After how long without a single call on a connection the client closes it: `50s`, `1m30s`, at least `1s` and at least `-connect-timeout`. Not set — 30 minutes, the grpc-go default. The next call opens the connection again. Set it below the idle limit of the proxy or balancer in front of the target. The value is printed in the `settings:` line. More — "Connection idle" below |
+| `app.histograms_file` | The same as `-histograms-file`, a path relative to the config file; the flag wins. A key without a value — exit 1 |
+| `app.mode` | `local` or `real`, written exactly so (`Real` is an error, as is a key without a value). Not set — `local`. `real` marks a run against a system people use, and before the first call it requires `load.ramp` (a ramp from 0 to `rps`), otherwise exit 1; with `load.breakpoint` a ramp is needed too: it goes from 0 to `breakpoint.from` before the first search step, and without it the search does not start (exit 1). The report prints the mode under `name`, for `local` too. There is no flag for it, but a `real` run asks before the first call (see `-yes`). It also requires `load.stop_on_errors`, except for a search |
+| `app.proto.files` | The `.proto` files to take services from, for a service without reflection. The paths are relative to the config file's directory. Each file must lie inside one of the `import_paths` |
+| `app.proto.import_paths` | Where to look for the files and their imports, like `protoc -I`. Paths are relative to the config file's directory. Not set — that directory. Standard types (`google/protobuf/…`) need no path |
+| `app.protoset` | A descriptor set file instead of `.proto` files, built with `protoc --include_imports --descriptor_set_out=FILE`. The path is relative to the config file's directory. Not together with `app.proto`; if neither is set, the methods are taken through reflection |
+| `load.warmup` | The first N seconds stay out of the percentiles and out of `sent`: cold caches spoil them. Warm-up calls go to the target; the report prints them on a line `warm-up N sent (M failed), excluded from stats` — `sent` plus that equals all calls the generator tried to send. The target got all of them except those counted as unreachable and client error; `cut off` and timed-out calls may not have reached it completely: a target that does not open the HTTP/2 window (flow control) receives only the headers, and its counters may not see the call. It is part of `duration` and shorter than any call |
+| `load.ramp` | Raise each call linearly from 0 to its `rps` over this time, before its `duration` begins: the run lasts `ramp` + `duration`, and `duration` means the same as before (the time at `rps`). Not set or `0s` — no ramp. Ramp calls stay out of the percentiles and out of `sent`, like the warm-up, which begins when the ramp ends; the report prints both on one line `ramp and warm-up N sent, excluded from stats`. The `pass` limits and the failure share are counted only over the hold: a target that failed during the ramp and then recovered will pass, and this is visible only on that line. The ramp starts with one call at moment 0. With `load.breakpoint` the ramp goes from 0 to `breakpoint.from` once, before the first step, and is part of its excluded window together with `settle`; later steps and the repeat of the first step start right away at their rate, without a ramp |
+| `load.stop_on_errors` | A percentage like `5%` or `0.5%`, up to three decimal places, at most `100%`, but more than zero (`0%` is an error). The run stops when the share of failed calls of one method over the last 5 whole seconds is strictly greater than the limit and there are at least two failed calls; methods are counted each on its own, and the method is named in the stop line. A failed call is any category except `success` and `aborted`; calls that were not sent are not counted. The window is counted by the second in which a call ended and is checked once a second; the current second is not in it; the ramp and the warm-up are included. A hung target becomes visible no earlier than the first call that ended by timeout, and about `timeout` + a 5 s window later. The stop is soft, like Ctrl-C: exit 3, `incomplete`; it outranks `pass`, which then becomes `unknown/incomplete`, and `pass` and `stop_on_errors` do not depend on each other. `100%` — off: the report prints `stop_on_errors: off (100%)`, the key passes the check and stops nothing. Not set — no watching at all. Required for `app.mode: real` (except for a search); with `load.breakpoint` it is an error, since the search has its own `breakpoint.errors_limit` |
 | `load.calls[].method` | The full method name: `package.Service/Method` |
 | `load.calls[].rps` | Requests per second for this method |
 | `load.calls[].duration` | How long to load it: `30s`, `5m`, `1h` |
-| `load.calls[].timeout` | How long to wait for a reply. Left out — `2s`. Zero does not turn it off, it is an error. Below 1 h: `59m59s` is accepted, `1h` is an error, because the histogram keeps no latency of an hour or more |
-| `load.calls[].data` | The request body, see [below](#request-body). Left out — an empty message |
-| `load.calls[].dataset` | A file of request bodies instead of `data`, see [below](#a-different-request-each-call-a-dataset). Not together with `data` |
-| `load.calls[].dataset_order` | `file` (left out) or `random`: the order of the dataset's requests. Needs `dataset` |
-| `load.calls[].dataset_seed` | A whole number from 0 to 9007199254740991 that fixes a random order. Needs `dataset_order: random`. Left out — one is drawn and the report prints it |
-| `load.calls[].dataset_reuse` | `true` (left out) or `false`: with `false` no record goes out twice, in the whole process. Needs `dataset` |
-| `load.calls[].templates` | `true` or `false` (left out — `false`; a key with no value is an error): turns on the `{{uuid}}` and `{{seq}}` placeholders in `data`, see [below](#a-request-that-changes-templates). Needs at least one placeholder, in its `data` or in the `data` of a step with `templates: true`; not together with `dataset`. |
-| `load.calls[].scenario` | The scenario's name: the call itself becomes step 1, the `steps` follow it. Needs `steps`, and the other way round. Not empty, printed in the report as written; it must not equal a method. See [below](#scenario-steps-after-a-call) |
-| `load.calls[].steps` | A non-empty list of the steps after the call. Any key of a step other than the nine below is not supported yet and is an error |
-| `load.calls[].extract` | A map `name: path`: values of this call's reply that the steps after it read as `{{extract.<name>}}`, see [below](#extract-a-value-from-an-earlier-reply). Only on a call with `steps`; a name is `[A-Za-z_][A-Za-z0-9_]*`, unique in the scenario and read by some later step. Not null, not empty |
-| `load.calls[].steps[].method` | The step's method, the full name; required. It is checked before the load, like a call's method |
-| `load.calls[].steps[].timeout` | How long to wait for the step's reply, as `load.calls[].timeout`; left out — `2s`, not the call's timeout |
-| `load.calls[].steps[].data` | The step's request body, written as `load.calls[].data` (see [below](#request-body)) and checked before the load against the step's own method; a wrong field is a config error, as for a call. Left out — an empty message. `{{…}}` in it is text only with `templates: false` or in a call without `templates: true`; see the next row. Needs reflection, or `app.proto` / `app.protoset`, as a call's `data` does |
-| `load.calls[].steps[].templates` | `true` or `false` (a key with no value, or anything but `true`/`false`, is an error): `true` turns on `{{uuid}}` and `{{seq}}` in the step's `data`, see [below](#templates-in-a-step). Needs `templates: true` on the call and a placeholder of its own in the step's `data`. Left out: the body is plain, and braces in `data` under a call with `templates: true` are an error — write `templates: true` on the step, or `templates: false` to send the braces as text |
-| `load.calls[].steps[].dataset` | A file of request bodies for the step instead of its `data`, see [below](#dataset-in-a-step). Read and checked like a call's, against the step's own method. Not together with the step's `data` or `templates: true` |
-| `load.calls[].steps[].dataset_order` | `file` (left out) or `random`: the order of the step's records. Needs the step's `dataset` |
-| `load.calls[].steps[].dataset_seed` | The seed of a random order, a whole number from 0 to 9007199254740991, as `load.calls[].dataset_seed`. Needs `dataset_order: random` on the step |
-| `load.calls[].steps[].extract` | As `load.calls[].extract`, for the step's own reply: a later step reads the names as `{{extract.<name>}}`, see [below](#extract-a-value-from-an-earlier-reply). A name is taken once in a scenario, by the call or by one step |
-| `load.calls[].steps[].pass` | The limits of the step's own row, with the keys of `load.calls[].pass` (see [below](#pass-limits)); the call's own `pass` judges the first step and is not inherited. A latency limit is below the step's timeout, `p999` needs the call's `rps` and `duration` |
-| `load.calls[].pass` | The limits a run must meet to pass: `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, see [below](#pass-limits). Left out — no limits |
-| `load.breakpoint.from` | The first step's rate of a breaking-point search, calls a second. A whole number from 1; a fractional one is a config error (`rps must be a whole number of requests: 100.5`). Required: left out or below 1 — `invalid breakpoint: breakpoint.from: breaking-point plan: from 0, want at least 1 rps`, exit 1. The first step must measure at least 100 calls, `from` × (`hold` − `settle`), otherwise it is refused before any load with `invalid breakpoint: the first step measures 8 calls, a p99 needs 100: raise from, hold or lower settle`. With `app.mode: real` the ramp runs from 0 to `from` |
-| `load.breakpoint.to` | No step goes above this rate. A whole number, at least `from` (equal to `from` — one step). Required: left out or below `from` — `invalid breakpoint: breakpoint.to: breaking-point plan: to 50 is below from 100`, exit 1. If the search reaches the last step and it holds, the outcome is `held_all` |
-| `load.breakpoint.factor` | Each next step is the last × `factor`, rounded to a whole number and at least the last + 1. A number over 1 (`1.25`). Left out with no `step` — `1.25`. Not together with `step`. Errors: `factor 1, want over 1` and `factor and step both set; set one`, exit 1 |
-| `load.breakpoint.step` | Each next step is the last + `step` calls a second, instead of `factor`. A whole number over 0 (`0` counts as left out). Left out — the steps grow by `factor`. Not together with `factor`. Below 0 — `step -5, want over 0`, exit 1 |
-| `load.breakpoint.settle` | The start of each step this long stays out of its verdict, like a warm-up. A duration with a unit (`2s`): a number with no unit is a config error. Strictly under half the `hold`, otherwise `settle 5s, want under half the hold 10s`, exit 1. Left out — `0s`, a step is measured from its first second |
-| `load.breakpoint.hold` | The length of one step. A duration with a unit (`10s`), above zero. Required: left out — `no hold`, exit 1. How many steps and how long the search takes at worst, stderr prints before the first step: `breakpoint: up to N steps, at most T` |
-| `load.breakpoint.p99_limit` | A step breaks when its p99 is certainly above this limit. A duration with a unit (`200ms`), above zero; below zero — `invalid breakpoint: breakpoint.p99_limit -1s, want positive or left out`, exit 1. Left out (or `0s`) — a step breaks at the knee: a p99 over 3× the best p99 of the steps that held |
-| `load.breakpoint.errors_limit` | A percent such as `1%` or `0.5%`, up to three digits after the point, at most `100%`. A search step breaks when more than this share of its calls failed; exactly that much holds. Left out — `1%` |
-| `load.breakpoint.pass` | A breaking-point search's limit: `held_rps`, see [below](#pass-limits). Left out — no limit |
-| `export.prometheus.listen` | The `host:port` the run serves `/metrics` on while the load goes, see [below](#prometheus-metrics); port `0` takes a free one, and the address taken is printed on stderr. No default: the address comes from this key or `-metrics-listen`, and `export.prometheus` with neither is an error. An example is `127.0.0.1:9464`. **`:9464` opens the port on all interfaces with no password**, and the body holds method names and your `labels`. A key without a value is an error. Not together with `load.breakpoint` and `-dry-run`. |
-| `export.prometheus.linger` | How long after the run ends the endpoint keeps serving the final values, so that the last scrape sees them. Left out — `15s`; `0` — no hold. **`15s` delays the exit of every run, so set `0` in CI.** A key without a value is an error. Only together with `export.prometheus.listen` or `-metrics-listen`. |
+| `load.calls[].timeout` | How long to wait for a reply. Not set — `2s`. Zero does not disable it, it is an error. Shorter than an hour: `59m59s` is accepted, `1h` is an error, because the histogram does not hold latency of an hour or more |
+| `load.calls[].data` | The request body, see [below](#request-body). Not set — an empty message |
+| `load.calls[].dataset` | A file with request bodies instead of `data`, see [below](#a-different-request-each-call-a-dataset). Not allowed together with `data` |
+| `load.calls[].dataset_order` | `file` (not set) or `random`: the order of requests from the file. Needs `dataset` |
+| `load.calls[].dataset_seed` | A whole number from 0 to 9007199254740991, fixes the random order. Needs `dataset_order: random`. Not set — chosen by itself and printed in the report |
+| `load.calls[].dataset_reuse` | `true` (not set) or `false`: with `false` no record goes out twice over the whole process. Needs `dataset` |
+| `load.calls[].templates` | `true` or `false` (not set — `false`; a key without a value is an error): turns on the substitutions `{{uuid}}` and `{{seq}}` in `data`, see [below](#a-request-that-changes-templates). Needs at least one placeholder — in its `data` or in the `data` of a step with `templates: true`; not together with `dataset` |
+| `load.calls[].scenario` | The scenario's name: the call itself becomes step 1, followed by `steps`. Needs `steps`, and the other way round. The name is not empty, printed in the report as is; it must not match the method. See [below](#scenario-steps-after-a-call) |
+| `load.calls[].steps` | A non-empty list of steps after the call. Any step key except the nine below is not supported yet — an error |
+| `load.calls[].extract` | A dictionary `name: path`: values from this call's reply, which the steps after it read as `{{extract.<name>}}`, see [below](#extract-a-value-from-an-earlier-reply). Only for a call with `steps`; the name is `[A-Za-z_][A-Za-z0-9_]*`, unique in the scenario and read by some next step. Not null and not empty |
+| `load.calls[].steps[].method` | The step's method, the full name; required. Checked before the load, like the call's method |
+| `load.calls[].steps[].timeout` | How long to wait for the step's reply, like `load.calls[].timeout`; not set — `2s`, not the call's timeout |
+| `load.calls[].steps[].data` | The step's request body, written like `load.calls[].data` (see [below](#request-body)) and checked before the load against the step's own method; a wrong field is a config error, as for a call. Not set — an empty message. `{{…}}` in it is text only when `templates: false` or the call has no `templates: true`; see the next line. Needs reflection, or `app.proto` / `app.protoset`, as for the call's `data` |
+| `load.calls[].steps[].templates` | `true` or `false` (a key without a value, and anything other than `true`/`false` — an error): `true` turns on `{{uuid}}` and `{{seq}}` in the step's `data`, see [below](#templates-in-a-step). Needs `templates: true` on the call and its own placeholder in the step's `data`. Not set: the body is plain, and braces in the `data` of a call with `templates: true` are an error — write `templates: true` on the step or `templates: false`, so that the braces go out as text |
+| `load.calls[].steps[].dataset` | A file with request bodies for the step instead of its `data`, see [below](#dataset-in-a-step). Read and checked as for a call, against the step's own method. Not allowed together with the step's `data` and with `templates: true` |
+| `load.calls[].steps[].dataset_order` | `file` (not set) or `random`: the order of the step's records. Needs the step's `dataset` |
+| `load.calls[].steps[].dataset_seed` | The seed of the random order, a whole number from 0 to 9007199254740991, like `load.calls[].dataset_seed`. Needs `dataset_order: random` on the step |
+| `load.calls[].steps[].extract` | Like `load.calls[].extract`, for the reply of the step itself: the next step reads the names as `{{extract.<name>}}`, see [below](#extract-a-value-from-an-earlier-reply). A name is taken in the scenario once: by the call or by one step |
+| `load.calls[].steps[].pass` | The limits of the step's own row, with the keys of `load.calls[].pass` (see [below](#pass-limits)); the call's own `pass` judges the first step and is not inherited by the steps. A latency limit must be below the step's timeout; `p999` takes `rps` and `duration` of the call |
+| `load.calls[].pass` | The limits the run passes or fails: `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, see [below](#pass-limits). Not set — no limits |
+| `load.breakpoint.from` | The rate of the breaking-point search's first step, calls per second. A whole number from 1; a fraction is a config error (`rps must be a whole number of requests: 100.5`). Required: without it or below 1 — `invalid breakpoint: breakpoint.from: breaking-point plan: from 0, want at least 1 rps`, exit 1. The first step must measure at least 100 calls, `from` × (`hold` − `settle`); otherwise a refusal before the load: `invalid breakpoint: the first step measures 8 calls, a p99 needs 100: raise from, hold or lower settle`. With `app.mode: real` the ramp goes from 0 to `from` |
+| `load.breakpoint.to` | No steps above this rate. A whole number, not less than `from` (equal to `from` — one step). Required: without it or below `from` — `invalid breakpoint: breakpoint.to: breaking-point plan: to 50 is below from 100`, exit 1. If the search reached the last step and it held, the result is `held_all` |
+| `load.breakpoint.factor` | Each next step is the previous one × `factor`, rounded to a whole number and at least the previous plus 1. A number greater than 1 (`1.25`). Not set and no `step` — `1.25`. Not together with `step`. Errors: `factor 1, want over 1` and `factor and step both set; set one`, exit 1 |
+| `load.breakpoint.step` | Each next step is the previous one + `step` calls per second, instead of `factor`. A whole number greater than 0 (`0` — as if not set). Not set — steps grow by `factor`. Not together with `factor`. Less than 0 — `step -5, want over 0`, exit 1 |
+| `load.breakpoint.settle` | The start of each step of this length does not enter its verdict, like a warm-up. A duration with a unit (`2s`): a number without a unit is a config error. Strictly less than half of `hold`: otherwise `settle 5s, want under half the hold 10s`, exit 1. Not set — `0s`, the step is measured from the first second |
+| `load.breakpoint.hold` | The length of one step. A duration with a unit (`10s`), greater than zero. Required: without it `no hold`, exit 1. How many steps and how long the search takes at worst, stderr prints before the first step: `breakpoint: up to N steps, at most T` |
+| `load.breakpoint.p99_limit` | A step breaks if its p99 is clearly above this limit. A duration with a unit (`200ms`), greater than zero; less than zero — `invalid breakpoint: breakpoint.p99_limit -1s, want positive or left out`, exit 1. Not set (or `0s`) — the step breaks at the knee: its p99 is more than three times the best p99 of the held steps |
+| `load.breakpoint.errors_limit` | A percentage like `1%` or `0.5%`, up to three decimal places, at most `100%`. A search step breaks if more than this share of calls failed; exactly that much is held. Not set — `1%` |
+| `load.breakpoint.pass` | The limit of the breaking-point search: `held_rps`, see [below](#pass-limits). Not set — no limit |
+| `export.prometheus.listen` | `host:port` on which the run serves `/metrics` while the load runs, see [below](#prometheus-metrics); port `0` takes a free one, and the chosen address is printed to stderr. Not set by default: the address comes from this key or `-metrics-listen`, and `export.prometheus` with neither is an error. An example — `127.0.0.1:9464`. **`:9464` opens the port on all interfaces without a password**, and the body holds method names and your `labels`. A key without a value — an error. Not together with `load.breakpoint` and `-dry-run` |
+| `export.prometheus.linger` | How long after the run ends the endpoint serves the final values, so that the last scrape sees them. Not set — `15s`; `0` — do not hold. **`15s` delays the exit of every run; set `0` in CI.** A key without a value — an error. Only together with `export.prometheus.listen` or `-metrics-listen` |
 
-The config is read strictly: a typo in a field name is an error with the line number, a wrong
-value is an error with the call's number and method, not a run with an empty load. `rps` is a
-whole number: `10.5` is refused, not silently rounded to ten. `warmup` must be shorter than every
-call, or not a single measured request would be left of that call.
+The config is read strictly: a typo in a field name is an error with the line number; a wrong value is
+an error with the call's number and its method, not a run with an empty load. `rps` is a whole number:
+`10.5` is refused, not silently rounded to ten. `warmup` must be shorter than every call, otherwise not
+a single measured request would be left of the call.
 
-**Timeout and the in-flight cap.** If the service hangs, each method holds `rps × timeout`
-requests in flight until the timeout fires, plus a margin: one request at the window's edge and
-`rps × 100 ms` for the generator freeing a slot a little after the deadline. The sum over methods
-must not exceed `-max-in-flight` (5000 by default). This is checked before the start, and the
-error names both ways out: which timeout would fit and which cap is needed. So a hung service does
-not hit the cap: the run reaches its end, and the report says how many calls got no reply within
-the timeout and after which sent call the target answered no more. If the cap does run out, slots
-were held past their deadline by more than 100 ms — that is the generator (not enough CPU) or the
-sender, and the report declares the run invalid. Next to it the report prints how many slots were
-held past their deadline at that moment.
+**Timeout and the cap on requests in flight.** If the service hangs, each method holds in flight
+`rps × timeout` requests until the timeout fires, plus a margin: one request at the window's edge and
+`rps × 100 ms` for the generator freeing a slot a little after the deadline. The sum over the methods
+must not exceed `-max-in-flight` (5000 by default). This is checked before the start; the error names both
+ways out: which timeout would fit and which cap is needed. So a hung service does not hit the cap: the run
+reaches the end, and the report says how many calls got no answer within the timeout and after which sent
+call the target stopped answering. If the cap still runs out, slots were held longer than the deadline by
+more than 100 ms — that is the generator (short of CPU) or the sender, and the report declares the run
+invalid. Next to it is printed how many slots were held past their deadline at the moment of the cap.
 
 ## Pass limits
 
-`pass` under a call says at what values the run counts as passed:
+`pass` under a call says at which values the run counts as passed:
 
 ```yaml
     - method: wallet.v1.WalletService/GetBalance
@@ -119,61 +120,58 @@ held past their deadline at that moment.
         errors: 1%
 ```
 
-Every key is in [`examples/pass.yaml`](../../examples/pass.yaml), a search's limit in
+All keys are in [`examples/pass.yaml`](../../examples/pass.yaml); the search's limit is in
 [`examples/breakpoint.yaml`](../../examples/breakpoint.yaml).
 
 | Key | Limit |
 |---|---|
-| `p50`, `p90`, `p95`, `p99`, `p999` | The latency is at most the limit: a duration with a unit (`200ms`), whole microseconds, above zero, below the call's `timeout` and below an hour. Needs `errors` next to it: a target that rejects calls at once would otherwise pass a latency limit. `p999` needs 1000 measured calls: `rps` × (`duration` − `warmup`) |
-| `errors` | The share of failed calls is at most the limit: a percent with `%` (`1%`, `0.5%`), up to three digits after the point, at most `100%`. A number without `%` is not guessed. `errors: 100%` switches the failure check off, and then the latency limits are worth nothing |
-| `breakpoint.pass.held_rps` | The search must hold at least this many calls a second. A whole number, one of the steps of the search's plan. A call's `pass` together with `load.breakpoint` is refused |
+| `p50`, `p90`, `p95`, `p99`, `p999` | Latency not above the limit: a duration with a unit (`200ms`), a whole number of microseconds, greater than zero, shorter than the call's `timeout` and shorter than an hour. `errors` must be next to it: a target that instantly answers with a failure would otherwise pass the latency limit. `p999` needs 1000 measured calls: `rps` × (`duration` − `warmup`) |
+| `errors` | The share of failed calls not above the limit: a percentage with a `%` sign (`1%`, `0.5%`), up to three decimal places, at most `100%`. A number without `%` is not guessed. `errors: 100%` switches off the failure check, and then the latency limits are worth nothing |
+| `breakpoint.pass.held_rps` | The search must hold at least this many calls per second. A whole number, one of the steps of the search plan. `pass` under a call together with `load.breakpoint` is not allowed |
 
-A config with a wrong `pass` is an error before the start (exit code 1), not a run without the
-check. An empty `pass: {}` is an error too.
+A config with a wrong `pass` is an error before the start (exit code 1), not a run without checks.
+An empty `pass: {}` is also an error.
 
-In a scenario `pass` also stands under a step, and the call's own judges the
-head: the rules are in [Scenario](#scenario-steps-after-a-call) (`pass` in a scenario).
+In a scenario `pass` also stands under a step, and the call's `pass` judges the head: the rules are in the
+[Scenario](#scenario-steps-after-a-call) section.
 
-**Each limit gets a verdict**: `pass`, `fail` or `unknown`. The report prints a `Thresholds:` block
-with the worst of them and a row per limit; the JSON has the `thresholds` field.
+**A verdict for each limit**: `pass`, `fail` or `unknown`. The report prints a `Thresholds:` block with the
+worst of them and a row per limit; the JSON has the `thresholds` field.
 
-| Result | Exit code |
+| Outcome | Exit code |
 |---|---|
-| Every limit is `pass` | `0` |
-| A finished run missed a limit (`fail`) | `4`, `outcome` stays `complete` |
-| No `fail`, but a limit cannot be decided (`unknown`) | `2`, `invalid_reasons` has `thresholds_undecided` |
+| All limits `pass` | `0` |
+| A finished run missed at least one limit (`fail`) | `4`, `outcome` stays `complete` |
+| No `fail`, but a limit cannot be decided (`unknown`) | `2`, `thresholds_undecided` in `invalid_reasons` |
 | The run is invalid or stopped | `2` or `3`, as without limits: limits do not change them |
 
-A miss outranks an undecided limit: with a `fail` and an `unknown` together the code is `4`.
+A miss outranks an undecided limit: with `fail` and `unknown` together the code is `4`.
 
-A limit is `unknown` when the number cannot be trusted or is missing; the reason is from a closed
-list: `incomplete` (the run was stopped), `invalid` (the run is invalid), `few_observations` (the
-percentile was not measured), `run_limit` (the search hit the run's own limit), `generator` (the
-generator was late), `stream` (calls waited for a free stream), `client_errors` (the client's own
-failures decide it, not the target's), `nothing_sent` (not a single call was sent), `censored` (the
-tail holds calls with no answer within the timeout: the value is only a lower bound, not above the
-limit).
+A limit is not decided (`unknown`) when the number cannot be trusted or is missing; the cause is from a
+closed list: `incomplete` (the run was stopped), `invalid` (the run is invalid), `few_observations` (the
+percentile was not measured), `run_limit` (the search hit its own limit of the run), `generator` (the
+generator was late), `stream` (calls waited for a free stream), `client_errors` (client failures decide it,
+not the target), `nothing_sent` (not a single call was sent), `censored` (the tail holds calls with no answer
+within the timeout; the value is only a lower bound, not above the limit).
 
-- Latency is compared in nanoseconds, at the lowest value of the percentile's histogram bucket: the
-  report and the JSON (`value.ns`) carry the bucket's top, at most 0.1 % higher. A limit fails
-  only when that lowest value is over it, so calls exactly at the limit pass, though the printed
-  value may be a little above it (100.008 ms against `p99: 100ms`: `pass`). A script that compares
-  `value.ns` with the limit itself can disagree with the verdict at that edge. `value.us` (cut at
-  the microsecond) may equal `limit_us` beside a `fail`. A lower bound over the limit is a `fail`:
-  the real value is larger still. Both bucket edges are held within 0.1 % by the test
-  `TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent` in `pkg/metrics`: bucket edges up to one
-  hour, worst error 0.0977 % — [measurements](../measurements.md).
-- The share counts every failed call and every call not sent for lack of a connection, over all
-  counted. For a `fail` only the failures the target decided count: requests the client rejected,
-  client errors and bad responses say nothing of the target.
-- A limit's row never contradicts its verdict: if the value rounded to three significant figures
-  would land on the wrong side of the printed limit, the exact one is printed. Beside a FAIL it
-  is the first of three that is over the limit: the three figures, the value at whole microseconds
-  (the nearest; a lower bound rounded down), the value to the nanosecond (`100.4us` against
-  `100us`). A share beside a
-  FAIL is rounded to the nearest, never up: the first of 1, 2, 3 digits after the point that is
-  over the limit (`1.004%` against `1%`); if three are not enough, `> ` and the limit as written
-  is printed (`> 1%`).
+- Latency is compared in nanoseconds by the lowest value of the histogram bucket the percentile fell into:
+  the report and the JSON (`value.ns`) carry the top of the bucket, no more than 0.1% higher. The limit is
+  broken only when that lowest value is above it, so calls exactly at the limit pass, although the printed
+  value may be a bit above (100.008 ms against `p99: 100ms` — `pass`). A script that compares `value.ns` with
+  the limit itself may disagree with the verdict at this edge. `value.us` (cut to the microsecond) next to a
+  `fail` may equal `limit_us`. A lower bound above the limit is `fail`: the real value is even larger. The
+  test `TestPercentileOnEveryBucketEdgeIsWithinATenthOfAPercent` in `pkg/metrics` holds both 0.1% bounds: bucket
+  edges up to an hour, the worst error 0.0977% — [measurements](../measurements.md).
+- The share counts all failed calls and the calls not sent because of the lack of a connection, out of all
+  counted calls. For `fail` only failures that the target decided are taken: requests rejected by the client,
+  client errors and bad responses say nothing about the target.
+- The limit line does not contradict the verdict: if the value rounded to three significant digits would land
+  on the other side of the printed limit, the exact one is printed. Next to FAIL it is the first of three that
+  is above the limit: three significant digits, the value in whole microseconds (to the nearest; a lower bound
+  rounds down), the value to the nanosecond (`100.4us` at a `100us` limit). A share next to FAIL is rounded to
+  the nearest, not up: the first of 1, 2, 3 digits after the point is taken at which the number is above the
+  limit (`1.004%` at a `1%` limit); if three digits are not enough, `> ` is printed with the limit as written
+  (`> 1%`).
 
 ## Access to the service
 
@@ -191,100 +189,88 @@ app:
     x-api-key: ${PAYMENTS_KEY}
 ```
 
-**Secrets.** `${NAME}` is filled from an environment variable, inside a value too:
-`Bearer ${TOKEN}`. A variable that is not set or set empty is an error before the start, naming
-it. Otherwise `Bearer ` would go out without a token, and the run would show 100% failures as the
-target's fault. To write `${` literally, double the dollar: `$${`. A single `$` stays as written.
-Substitution works only in `app.metadata`: in `data`, `target` and every other field `${NAME}`
-goes out as written. There is no flag for headers, so the token never lands in `ps` or in the
-shell history. The tool prints header values nowhere: not in the report, not during the run, not
-in errors.
+**Secrets.** `${NAME}` is substituted from an environment variable, including inside a value:
+`Bearer ${TOKEN}`. A variable that is not set or set empty is an error before the start, naming it. Otherwise
+a `Bearer ` with no token would go out, and the run would show 100% failures as the target's fault. To write
+`${` literally, double the dollar: `$${`. A single `$` stays as it is. Substitution works only in
+`app.metadata`: in `data`, `target` and the other fields `${NAME}` goes out as written. There is no flag for
+headers, so the token gets into neither `ps` nor the shell history. The tool prints header values nowhere: not
+in the report, not during the run, not in errors.
 
-**A token from a file.** `${file:PATH}` is replaced by the content of a file, inside a value too:
-`Bearer ${file:token.txt}`. PATH is everything up to the first `}`, as written, with no `${NAME}`
-and no `~`; a relative path is taken from the config file's directory. Exactly one line break at
-the end of the file is cut, spaces are kept. An empty file, a line break inside, a byte outside
-printable ASCII, a file over 64 KiB, a directory and a file that cannot be read are errors; the
-message names the header and the file, never the value. `user-agent` cannot come from a file. The
-file's permissions are not checked. `-fake` reads no files, and a dry run prints
-`${file:PATH}` where the value was.
+**A token from a file.** `${file:PATH}` is replaced with the file's content, including inside a value:
+`Bearer ${file:token.txt}`. PATH is everything up to the first `}`, as written, without `${NAME}` and without
+`~`; a relative path is taken from the config's directory. Exactly one line break at the end of the file is
+cut, spaces stay. An empty file, a line break inside, a byte outside printable ASCII, a file larger than
+64 KiB, a directory, and a file that cannot be read are errors; the message names the header and the file,
+never the value. `user-agent` cannot come from a file. The file's permissions are not checked. `-fake` does
+not read files, and the dry run prints `${file:PATH}` where the value would be.
 
-With `app.metadata_refresh` the files are read again at that interval during the run, and a
-new value goes out with the calls made after the read; a call in flight and a stream opened before it keep the
-old one. A read that fails is not applied: the last good
-value stays in use, the run goes on, and the exit code does not change. The stderr gets one
-line at the first failed read; the report counts them all: `metadata refresh: every 5m0s, 12
-reads, 3 changed, 0 failed`, and with failures `…; the last good value stayed in use; last error:
-…`. The counters run from the connection, reflection included. A token that went stale shows
-itself as `Unauthenticated` from the target: for a long run set `load.stop_on_errors`. Write the
-token atomically (rename), as Kubernetes and gcloud do: a file rewritten in place can be read half
-written, half a token is still printable ASCII, and the target answers `Unauthenticated`, which the
-report shows.
+With `app.metadata_refresh` the files are re-read at this interval during the run, and the new value goes
+with the calls made after the read; a call in flight and a stream opened before it keep the old value. A
+failed read is not applied: the last good value stays in use, the run goes on, and the exit code does not
+change. One line on stderr at the first failure; the report counts them all:
+`metadata refresh: every 5m0s, 12 reads, 3 changed, 0 failed`, and on failures
+`…; the last good value stayed in use; last error: …`. The counters run from the connection; reflection is
+on. An expired token shows as `Unauthenticated` from the target: for a long run set
+`load.stop_on_errors`. Write the token atomically (rename), as k8s and gcloud do: a file rewritten in place
+can be read half-done; half a token is printable ASCII, the target answers `Unauthenticated`, and that is
+visible in the report.
 
-**Headers.** Names are lowercased, as HTTP/2 carries them anyway. A config error before the
-start: a key starting with `grpc-` (reserved by gRPC), pseudo-headers such as `:path`, a key
-ending in `-bin` (binary headers are not supported yet), `content-type` and `te` (the transport
-writes them itself), `connection`, `keep-alive`, `proxy-connection`, `transfer-encoding`,
-`upgrade` (not allowed in HTTP/2), a value outside printable ASCII. `user-agent` is allowed: the
-target sees one header, your value followed by ` grpc-go/<version>`. The same
-headers and certificate go into the method check before the start. If the target answered it
-with `Unauthenticated` while headers are set, the run does not start: "target rejected
-credentials". `PermissionDenied` does not stop the run: the token was accepted and may work for
-calls while not letting it into reflection; the methods are marked unchecked. `Unauthenticated`
-without headers does not stop it either, and a note says: "target requires credentials;
-app.metadata is not set".
+**Headers.** Names are lowercased, as HTTP/2 carries them. A config error before the start: a key starting
+with `grpc-` (gRPC reserves it), pseudo-headers such as `:path`, a key ending in `-bin` (binary headers are
+not supported yet), `content-type` and `te` (the transport writes them itself), `connection`, `keep-alive`,
+`proxy-connection`, `transfer-encoding`, `upgrade` (HTTP/2 has none of them), a value outside printable ASCII.
+`user-agent` is allowed: the target sees one header, your value followed by ` grpc-go/<version>`. The same
+headers and certificate go into the method check before the start. If the target answered `Unauthenticated`
+there and headers are set, the run will not start: "target rejected credentials". `PermissionDenied` does not
+stop the run: the token was accepted and may work for calls while not admitting to reflection; the methods are
+marked unchecked. `Unauthenticated` without headers does not stop it either, and a note says: "target requires
+credentials; app.metadata is not set".
 
-**Certificates.** `ca` replaces the system roots rather than adding to them. Checking the
-target's certificate cannot be turned off by anything. `server_name` changes only the name the
-certificate is checked against and that goes into SNI; `:authority` stays the address from
-`target`. A password-protected key is not supported: decrypt it beforehand.
+**Certificates.** `ca` replaces the system roots rather than being added to them. Checking the target's
+certificate cannot be switched off by anything. `server_name` changes only the name the certificate is checked
+against, which also goes into SNI; `:authority` stays the address from `target`. A password-protected key is not
+supported: decrypt it beforehand.
 
-**Connections.** By default the generator holds one connection to one address. If DNS returns
-several addresses or the target is behind an L4 balancer, only one backend is loaded, and the
-report will not show it. `app.connections: N` opens N connections. A name that DNS
-resolves to M addresses is resolved once before the start, and connection i goes to address i mod M:
-three connections over two addresses are two and one. An address that does not serve the target
-(`localhost` to `::1` while the server listens on `127.0.0.1` only) stops the start and is named in
-the error: use its IP. The report's block shows each connection's address, calls, share failed and
-p99, so a dead or slow backend behind a name is not averaged away. Calls are not retried.
-The service's service config is ignored: retries and the balancing policy from it are not
-applied. A production client that applies them will see other categories and p99.
+**Connections.** By default the generator holds one connection to one address. If DNS returns several addresses,
+or the target sits behind an L4 balancer, only one backend is loaded, and the report will not show it.
+`app.connections: N` opens N connections. A name that DNS expands into M addresses is resolved once before the
+start, and connection i goes to address i mod M: three connections over two addresses give two and one. An
+address that the target does not serve (`localhost` resolving to `::1` while the server listens only on
+`127.0.0.1`) stops the start and is named in the error: give its IP. The report's block shows per connection the
+address, calls, failure share and p99, so a dead or slow backend behind a name is not averaged away. There are
+no call retries. The service config from the service is ignored: the retries and the balancing policy from it
+are not applied. A production client that applies them will see other categories and p99.
 
-**Connection idle.** `app.idle_timeout` is how long a connection may have no
-call on it before the client closes it; the next call opens the connection again and waits for it.
-Left out — 30 minutes, grpc-go's default. The key is a duration (`50s`, `1m30s`), at least `1s`:
-`0s` and a negative one are errors (there is no off, leave the key out), and a bare number is an
-error too. It cannot be shorter than `-connect-timeout` (10s by default): the idle timer would cut
-the first connection; that is an error before the start, in `-dry-run` too. With `-fake` the key is
-accepted and does nothing. Set it below the idle limit of the proxy or balancer in front of the
-target: ALB, nginx and envoy each have their own, check the setting. Otherwise the proxy closes the
-connection silently and the client learns of it only at the next call. With `connections: N` each
-connection has its own timer and the calls go round, so a connection gets 1/N of the calls and its
-pauses are N times longer. With `connections: 1` and a name from DNS, leaving the idle state
-resolves the name again and may land on another address. The value is printed in the `settings:`
-line (`idle_timeout 50s`) and is in the JSON as `settings.idle_timeout_us`.
+**Connection idle.** `app.idle_timeout` — after how long without a single call on a connection the client closes
+it; the next call opens the connection again and waits for it. Not set — 30 minutes, the grpc-go default. The key is
+a duration (`50s`, `1m30s`), at least `1s`: `0s` and negative values are errors (you cannot turn it off; remove the
+key), and a bare number is also an error. It cannot be shorter than `-connect-timeout` (10s by default): otherwise the
+timer would cut the first connection; that is an error before the start, in `-dry-run` too. With `-fake` the key is
+accepted and changes nothing. Set it below the idle limit of the proxy or balancer in front of the target: ALB, nginx
+and envoy each have their own limit, check your setting. Otherwise the proxy closes the connection silently, and the
+client learns of it only at the next call. With `connections: N` each connection has its own timer, and calls go in
+turn: a connection gets 1/N of the calls, and its pauses are N times longer. With `connections: 1` and a name from DNS,
+leaving idle re-resolves the name and may land on another address. The value is printed in the `settings:` line
+(`idle_timeout 50s`) and is in the JSON as `settings.idle_timeout_us`.
 
-The report says how the connections were closed in two lines of `notes`: `closed with no call on
-it:` for those closed with no call on them, split into those closed by our `app.idle_timeout` and
-those closed by the other side or the network, and `closed while calls were on it:` for those
-closed with calls on them. A part with a zero is not printed, and when nothing was closed there is
-no line. With the key left out our closes are named `by the default idle timeout 30m0s`. A connection
-the other side closed before it sent a single byte (a refused connection, a failed handshake) is in
-no count, and one that was told to drain (a GOAWAY) while a call was on it counts as closed with
-calls on it, in whichever order the close and the end of the call came. For the closes by the
-other side the line names the shortest idle time after which it happened and advises a value
-below it: `set app.idle_timeout below 59s`. The advice is given only when a value below it would
-be accepted: the rounded idle time is above `1s` and above `-connect-timeout`, and our own
-`app.idle_timeout` is not already below it; otherwise there is no advice. The number is rounded
-down, so the advice never overstates the limit. The same counters are in the JSON: `connections.closed_*` for a
-run, the top-level `closes` for a search (one count for the whole search, none in its
-`breakpoint.runs`).
+The report says how connections were closed, with two lines in `notes`: `closed with no call on it:` — closed with no
+call on them at all, split into those closed by our `app.idle_timeout` and those closed by the other side or the network,
+and `closed while calls were on it:` — closed with calls on them. A part that is zero is not printed, and if there were no
+closes there is no line. If the key is not set, our closes are labelled `by the default idle timeout 30m0s`. A connection
+that the other side closed before the first byte it sent (a refused connection, a failed handshake) is not counted in any
+counter; a connection that was told to wind down (GOAWAY) while a call was on it is counted as closed with calls on it, in
+whatever order the close and the end of the call arrived. For a close by the other side the line names the shortest idle
+period after which it happened, and advises setting `app.idle_timeout` below that value: `set app.idle_timeout below 59s`.
+The advice is given only if a value below it is accepted: the rounded idle period is more than `1s` and more than
+`-connect-timeout`, and your own `app.idle_timeout` is not below it; otherwise there is no advice. The number is rounded
+down so that the advice does not overstate the limit. The same counters are in the JSON: `connections.closed_*` for a run,
+the top-level `closes` for a search (one count for the whole search; its runs in `breakpoint.runs` do not have them).
 
-**Errors before the start.** Everything that can be known before the run means exit code 1 and not
-a single call to the target: a file not found or not PEM, a certificate that does not match its
-key, the target's certificate expired or not naming the address (hint: `server_name`), the target
-closing the connection right after the handshake (it did not accept the client certificate), TLS
-on while the target has none, or the other way round.
+**Errors before the start.** Everything that can be known before a run — exit code 1 and not a single call to the target:
+a file not found or not PEM, a certificate that does not match the key, a target's certificate that has expired or does not
+name the address (the hint is `server_name`), the target closed the connection right after the handshake (it did not accept
+the client certificate), TLS on while the target has none, or the other way round.
 
 ## Request body
 
@@ -299,38 +285,34 @@ on while the target has none, or the other way round.
           since: "2026-01-01T00:00:00Z"       # google.protobuf.Timestamp
 ```
 
-`data` is plain YAML shaped like the message. The tool takes the schema from the service through
-server reflection; no `.proto` is needed. The body is built once before the start, and any error
-in it — an unknown field, a wrong type, a method that does not exist — shows at once, with the
-method and field names, before the first request. No `data` — an empty message goes out, and such
-a method needs no reflection.
+`data` is plain YAML in the shape of the message. The tool takes the schema from the service through server
+reflection; no `.proto` is needed. The body is built once before the start, and any error in it — an unknown
+field, a wrong type, a method that does not exist — is seen at once, with the method's and the field's name,
+before the first request. No `data` — an empty message goes out, and reflection is not needed for such a method.
 
-**One body per method.** Every call of a method goes out with the same `data`. For a write with an
-idempotency key this means the first call creates the record and every later one takes the repeat
-path: the target returns the answer it already stored. That path is what gets measured, not
-creating the record. A new key in every request is `templates: true` and `{{uuid}}` (see
-[below](#a-request-that-changes-templates)); a different set of fields each time is a
-[dataset](#a-different-request-each-call-a-dataset).
+**One body per method.** All calls of a method go out with the same `data`. For a write with an idempotency key this
+means the first call creates the record, and all the following ones take the retry path: the target returns the
+already stored reply. That path is what gets measured, not the creation of the record. You need a new key in every
+request — `templates: true` and `{{uuid}}` (see [below](#a-request-that-changes-templates)); you need a set of fields
+that differs each time — a [dataset](#a-different-request-each-call-a-dataset).
 
-Value rules are the standard JSON rules for protobuf (`protojson`):
+The value rules are the standard protobuf JSON rules (`protojson`):
 
-- a field name as in the `.proto` (`wallet_id`) or in its JSON form (`walletId`);
-- an enum by name; `Timestamp`, `Duration` as a string in their format;
-- `int64` and `uint64` arrive exactly, above 2^53 too (snowflake IDs, amounts in minor units): the
-  number never passes through a float;
-- a number with a leading zero (`0123`, `007`) is a config error: YAML would read it as octal.
-  Need the zero — write it as a string, `"0123"`;
-- **`bytes` as a base64 string.** `signature: abcd` is not the four bytes `abcd` but three other
-  bytes: `abcd` is itself valid base64, and there will be no error. The four bytes `abcd` are
-  written as `signature: YWJjZA==`.
+- a field name — as in the `.proto` (`wallet_id`) or in the JSON form (`walletId`);
+- an enum — by name; `Timestamp`, `Duration` — as a string in their format;
+- `int64` and `uint64` arrive exactly, including values above 2^53 (snowflake IDs, sums in minimal units): a number
+  never passes through a float;
+- a number with a leading zero (`0123`, `007`) is a config error: YAML would read it as octal. If you mean zero,
+  write it as a string, `"0123"`;
+- **`bytes` — a base64 string.** `signature: abcd` is not the four bytes `abcd` but three other bytes: `abcd` is by
+  itself valid base64, and there is no error. Four bytes `abcd` are written as `signature: YWJjZA==`.
 
-**Method check.** Every method in the config is checked against the service before the start: a
-typo in the name or a method the service does not have is an error before the first request, not
-a run in which every call fails with `Unimplemented`. If reflection is off on the service, a method
-with `data` will not start — the error says so plainly. A method without `data` works without
-reflection too: there is nothing to check it with, and a warning says so — before the run on
-stderr and once more as a line in the report. The warning says why the check was not possible:
-reflection is off, it refused, or it did not answer at all.
+**Checking the methods.** Each method in the config is checked against the service before the start: a typo in the
+name, or a method the service does not have, is an error before the first request, not a run where every call fails
+with `Unimplemented`. If reflection is off on the service, a method with `data` will not start — the error says so
+directly. A method without `data` works without reflection too: there is nothing to check it against, and a warning
+is printed about it — in stderr before the run and once more as a line in the report. The warning says why the check
+failed: reflection is off, it answered with a refusal, or it did not answer at all.
 
 ## A request that changes: templates
 
@@ -340,47 +322,44 @@ reflection is off, it refused, or it did not answer at all.
       duration: 1m
       templates: true
       data:
-        order_id: "{{seq}}"                # an int64 field: the number of the request
-        idempotency_key: "key-{{uuid}}"    # a string: a new uuid in each request
+        order_id: "{{seq}}"                # an int64 field: the request's number
+        idempotency_key: "key-{{uuid}}"    # a string: a new uuid in every request
         comment: "load-{{seq}}"
 ```
 
-`templates: true` turns on two placeholders in `data`: `{{uuid}}` is a random version-4 uuid, lower
-case, 36 characters; `{{seq}}` is the number of this call's request, from 1. Any other `{{...}}`
-(`{{nope}}`, `{{ uuid }}` with spaces) is a config error with the field's path. Without
-`templates: true` the braces go out as text. `templates: true` with no placeholder at all is an
-error too. The body is built for each request, after its moment in the schedule; the time to build
-it counts as start lag.
+`templates: true` turns on two placeholders in `data`: `{{uuid}}` — a random version-4 uuid, lowercase letters,
+36 characters; `{{seq}}` — the request number of this call, from 1. Any other `{{...}}` (`{{nope}}`, `{{ uuid }}` with
+spaces) is a config error with the path of the field. Without `templates: true` the braces go out as text.
+`templates: true` without a single placeholder is also an error. The body is built for each request, after its moment
+in the schedule; the build time goes into the start latency.
 
-- **Quote the placeholder.** `'{{seq}}'` is a string; unquoted, YAML reads `{{` as the start of a
+- **Write the placeholder in quotes.** `'{{seq}}'` is a string; without quotes YAML reads `{{` as the start of a
   mapping, and that is a YAML parse error.
-- **A string** takes placeholders anywhere in its text and at any depth (a nested message,
-  `repeated`, a `map` value). Two `{{uuid}}` in one body are two different values; `{{seq}}` is
-  the same everywhere in one request. A string that is only `"{{seq}}"` in a string field is text.
-- **A number** takes only a whole `"{{seq}}"` in quotes; `int64` arrives exactly. `{{uuid}}` in a
-  number is an error.
-- **Anything else is an error** with the method and the path `data.<field>`: `bool`, enum, `bytes`,
-  `float`/`double`, a message field, the well-known types (`google.protobuf.*`), a `map` key.
-- **`seq` starts at 1 in every run** and in `-dry-run` (it sends request number 1). It counts the
-  requests handed to the sender, the ramp and the warm-up included; in a search the count goes on
-  through every step. For a key that is unique across runs use `{{uuid}}`, not `{{seq}}`.
-- **A 32-bit field** (`int32`, `sint32`, `sfixed32` up to 2147483647; `uint32`, `fixed32` up to
-  4294967295) never wraps silently: a plan that hands out more requests than the field holds is
-  refused before the first request (exit 1; the message names the method, the limit and the number
-  of requests). If the number still reaches the limit (a search step), the request is not built and
-  the run ends softly, like Ctrl-C (exit 3, `stop_reason: seq_overflow`), and the report is
-  printed. Put `{{seq}}` into a 64-bit number or a string.
-- **`-fake`** counts the numbers and builds no body (an empty message, no error); the syntax of
-  the placeholders is checked there too.
+- **A string** accepts placeholders anywhere in the text and at any depth (a nested message, `repeated`, a `map`
+  value). Two `{{uuid}}` in one body are two different values; `{{seq}}` is the same number throughout the request.
+  A string consisting only of `"{{seq}}"` in a string field is text.
+- **A number** accepts only a whole `"{{seq}}"` in quotes; `int64` arrives exactly. `{{uuid}}` in a number is an error.
+- **Anything else is an error**, with the method and the path `data.<field>`: `bool`, enum, `bytes`, `float`/`double`,
+  a message field, well-known types (`google.protobuf.*`), a `map` key.
+- **`seq` starts from 1 in every run**, and in `-dry-run` (it sends request number 1). It counts the requests handed to
+  the sender, the ramp and the warm-up included; in a search the count runs through all the steps. A key unique across
+  runs gets `{{uuid}}`, not `{{seq}}`.
+- **A 32-bit field** (`int32`, `sint32`, `sfixed32` — up to 2147483647; `uint32`, `fixed32` — up to 4294967295) does not
+  wrap silently: a plan that hands out more requests than the field holds is refused before the first request (exit 1,
+  with the method, the limit and the number of requests in the message). If the number still reaches the limit (a search
+  step), the request is not built, and the run ends softly, like Ctrl-C (exit 3, `stop_reason: seq_overflow`), and the
+  report is printed. Put `{{seq}}` into a 64-bit number or a string.
+- **`-fake`** counts the numbers and does not build the body (an empty message, no error); the placeholder syntax is
+  checked there too.
 
-Under the method's row the report says `data: templated, seq uuid (last seq 7, ramp and warm-up counted)`.
-In JSON this is `methods[].templates`, an **object** `{"placeholders": ["seq", "uuid"], "last_seq": 7}`
-and not a list; `null` — the call has no templates.
+Under the method's row the report writes `data: templated, seq uuid (last seq 7, ramp and warm-up counted)`. In the JSON
+this is `methods[].templates` — an **object** `{"placeholders": ["seq", "uuid"], "last_seq": 7}`, not a list; `null` —
+the call has no templates.
 
 ### Templates in a step
 
-A step of a scenario takes the placeholders with its own `templates: true`;
-the call needs `templates: true` too, because the counter lives on the call.
+A scenario step turns on placeholders with its own `templates: true`; the call also needs `templates: true`, because the
+counter lives on the call.
 
 ```yaml
     - method: orders.v1.OrderService/Create
@@ -398,31 +377,27 @@ the call needs `templates: true` too, because the counter lives on the call.
             payment_key: "{{uuid}}"
 ```
 
-- **One `{{seq}}` for the whole iteration.** The call and every step of one iteration carry the
-  same number: "order 5 created, order 5 paid". The counter moves once per iteration sent, not per
-  step. `{{uuid}}` is new each time a body is built, so two steps do not share one.
-- **The same rules as for a call:** an unknown `{{…}}` or braces in a key are an error with the
-  path `load.calls[i].steps[k].data…`; a field the placeholder does not fit is an error before the
-  run, naming the step's method and its place; `templates: true` on a step with no placeholder of
-  its own is an error.
-- **A call may be templated for the sake of its steps:** `templates: true` on the call counts the
-  placeholders of its steps, so a call without any of its own is valid then.
-- **Braces in a step that leaves `templates` out**, under a call with `templates: true`, are an
-  error: they were most likely meant as a template. `templates: false` sends them as text. Under a
-  call without `templates: true` braces in a step are text.
-- **A 32-bit field in a step** is held to its limit too. The limit of the call is the narrowest
-  over its own `data` and its steps; the refusal before the run and the line of a run the limit
-  stopped name the step with the narrowest field (`steps[k]`). In JSON `seq_overflow.method` is
-  still the call's method.
-- **The body of a step is built in the worker** after the step before it ended; the time it takes
-  counts as the step's start lag. `-dry-run` sends one iteration of a scenario: the call, then its
-  steps in order (see «Checking before the load»).
+- **One `{{seq}}` for the whole iteration.** The call and each step of one iteration carry one number: "order 5 created,
+  order 5 paid". The counter moves once per sent iteration, not per step. `{{uuid}}` is new each time a body is built, so
+  two steps do not share one.
+- **The rules are the same as for the call:** an unknown `{{…}}` or braces in a key is an error with the path
+  `load.calls[i].steps[k].data…`; a field where a placeholder does not fit is an error before the run, with the step's
+  method and its place; `templates: true` on a step without its own placeholder is an error.
+- **A call may be a template for the sake of its steps:** `templates: true` on the call counts the placeholders of its
+  steps, so a call without its own is then allowed.
+- **Braces in a step without the `templates` key** of a call with `templates: true` is an error: most likely they were meant
+  as a template. `templates: false` sends them as text. For a call without `templates: true` the braces in a step are text.
+- **A 32-bit field in a step** is held within its limit in the same way. The call's limit is the narrowest across its `data`
+  and steps; the refusal before the run and the line about a run stopped by the limit name the step with the narrowest field
+  (`steps[k]`). In the JSON `seq_overflow.method` is still the call's method.
+- **A step's body is built in the worker** after the end of the previous step; the build time goes into the step's start
+  latency. `-dry-run` sends one iteration of the scenario: the call and its steps in order (see "Check before the load" below).
 
 ### Extract: a value from an earlier reply
 
-A step can send what an earlier reply of its own iteration held: "create a
-wallet, then transfer from it". The call or a step names the fields of its reply with `extract`;
-a later step writes them into `data` as `{{extract.<name>}}`.
+A step can send what an earlier reply of its own iteration held: "create a wallet, then transfer from it".
+A call or step names the fields of its reply with the `extract` key, and the next step writes them into its
+`data` as `{{extract.<name>}}`.
 
 ```yaml
     - method: wallet.v1.WalletService/GetBalance
@@ -443,46 +418,39 @@ a later step writes them into `data` as `{{extract.<name>}}`.
             amount: "{{extract.funds}}"
 ```
 
-A runnable one is [`examples/scenario-extract.yaml`](../../examples/scenario-extract.yaml) against
-the reference stand.
+A working example on the reference stand — [`examples/ru/scenario-extract.yaml`](../../examples/ru/scenario-extract.yaml).
 
-- **The path** is field names joined by dots over the reply of the method (`balance.amount` is a
-  field of a message), each name by its JSON name and then by its proto name, as `data` keys are
-  looked up. It is checked before the load against the method's schema, so a typo is a config error
-  naming the path, not a bad reply in the middle of the load. Needs reflection, or `app.proto` /
-  `app.protoset`.
-- **What a path may lead to:** a string, a bool, any integer, a `float`, a `double` or an enum.
-  Refused: a repeated field, a map, a message (name one of its fields) and `bytes`, and a path that
-  goes through a repeated or a map field. A path may go through a message.
-- **The value is text:** a string as it is, an integer in decimal, a bool as `true`/`false`, an enum
-  by the name of its value (a number the schema does not have, in decimal), a `float` or a `double`
-  with the fewest digits that read back as the same number.
-- **Where it goes.** A string field takes `{{extract.<name>}}` among other text and placeholders. A
-  number field takes only a whole `"{{extract.<name>}}"`, and only from an integer that always fits
-  it: the same sign and no wider (`uint32` into `int64` fits; `int64` into `int32`, `uint64` into
-  `int64`, a signed into an unsigned and any float do not). So no value is ever cut or wrapped, and
-  a combination that could be is refused before the load. A bool, enum, float or bytes field takes
-  no placeholder, as before.
-- **The step needs `templates: true`** (and so does the call), as for `{{seq}}`; an
-  `{{extract.<name>}}` in a step without it is text, and the name read by nobody is an error, which
-  catches the mistake. A step reads only names an earlier step (or the call) extracts: its own name,
-  a later one or an unknown one is an error.
-- **Values live in one iteration.** They are not shared between iterations, and the iteration that
-  sent the reply is the one that uses it. A call without `steps` has nothing to read its extract.
-- **A reply without the value.** If a field of the path is not in the reply, or the reply does not
-  decode, the step is a `bad response`: the reply came and the client cannot use it. The iteration
-  stops there, so the step is "failed here" in the scenario block, and the later steps are not
-  reached. The code stays the `OK` the target sent (under "sent by the target" in the codes line;
-  `from_target: true` in JSON), the text of the error is `extract <name>: <path> not in the
-  response`. The proto3 rule applies: a field that holds zero is not on the wire and counts as
-  missing, except a `proto3 optional` field that was set (`0` is a value then). If the same field
-  comes twice, the last one is taken. When every call of a method misses, the run is invalid and
-  the report says the extract found nothing.
-- **Cost.** A step that extracts keeps its reply and decodes it in the worker; a call without
-  `extract` pays nothing. The decode and the build of the next body count as that step's start lag,
-  as with any template.
-- `methods[].templates.placeholders` stays `seq` and `uuid`: extract names are not listed, and a
-  call templated only for them shows an empty list.
+- **The path** — field names separated by dots, into the method's reply (`balance.amount` is a message field);
+  each name is matched by its JSON name, then by its proto name, the same way `data` keys are matched. It is
+  checked before the load against the method's schema, so a typo is a config error with the path, not a bad reply
+  in the middle of the load. Needs reflection or `app.proto` / `app.protoset`.
+- **Where the path may lead:** a string, a bool, any integer, `float`, `double` or an enum. Not allowed: a repeated
+  field, a map, a message (name one of its fields instead) and `bytes`, and also a path through a repeated field or
+  a map. A path may go through a message.
+- **The value is text:** a string as it is, an integer in decimal, a bool as `true`/`false`, an enum by the name of
+  its value (a number that is not in the schema — in decimal), `float` and `double` with the fewest digits that read
+  back to the same number.
+- **Where it is substituted.** A string field takes `{{extract.<name>}}` among other text and placeholders. A numeric
+  field takes only a whole `"{{extract.<name>}}"`, and only from an integer that always fits: the same sign and no
+  wider (`uint32` into `int64` fits; `int64` into `int32`, `uint64` into `int64`, a signed into an unsigned, and any
+  float — do not). So a value is never cut or wrapped, and a combination where that is possible is refused before the
+  load. A bool, enum, float or bytes field does not take a placeholder, as before.
+- **A step needs `templates: true`** (and the call too), as for `{{seq}}`; `{{extract.<name>}}` in a step without it is
+  text, and a name nobody reads is an error, which is what catches this mistake. A step reads only names that an earlier
+  step (or the call) extracted: its own name, a later one and an unknown one are errors.
+- **Values live within one iteration.** They are not shared between iterations, and only the iteration that got the
+  reply uses it. A call without `steps` has nobody to read its extract.
+- **A reply without the value.** If the field of the path is missing from the reply, or the reply does not decode, the
+  step is `bad response`: the reply came, but the client cannot use it. The iteration ends there: the step "failed here"
+  in the scenario block, the later steps are not reached. The code stays the `OK` the target sent (in the codes line —
+  "sent by the target", in the JSON — `from_target: true`); the error text is `extract <name>: <path> not in the response`.
+  The proto3 rule holds: a field that holds zero is not sent over the wire and counts as missing, except a `proto3 optional`
+  field that is set (then `0` is the value). If one field arrived twice, the last one is taken. If every call of a method
+  answered this way, the run is invalid, and the report says that extract found nothing.
+- **The cost.** A step with extract keeps its reply and parses it in the worker; a call without `extract` pays nothing.
+  The parsing and the building of the next body go into that step's start latency, as with any template.
+- `methods[].templates.placeholders` stays `seq` and `uuid`: the extract names are not listed, and a call that is a
+  template only for their sake shows an empty list.
 
 ### Dataset in a step
 
@@ -500,18 +468,17 @@ A step takes its body from a file, as a call does.
           dataset_seed: 42
 ```
 
-- **The same file rules as for a call:** one JSON per line, a relative path from the config's
-  directory, every line checked before the load against the step's own method; an error names
-  `load.calls[i].steps[k].dataset: transfers.jsonl:3` and never prints the line.
-- **The step has its own position in its file**, apart from the call's. It moves once per iteration
-  sent, not once per step reached: iteration 5 takes the fifth record even if iteration 4 failed
-  before the step.
-- **Not together with the step's `data` or with `templates: true`** on it. The records of a file are
-  not templated: under a call with `templates: true`, a record with `{{` is an error naming the
-  line; write `templates: false` on the step to send the braces as text.
-- **`dataset_reuse: false` is not supported in a step yet**, and neither are `rps` and `duration`.
-- **In the report** the step's method row carries the dataset line and `methods[].dataset`.
-  `used` counts the iterations handed out with the step, not the steps that were reached.
+- **The same file rules as for a call:** one JSON per line, a relative path is taken from the config's directory, and
+  each line is checked before the load against the step's own method; an error names `load.calls[i].steps[k].dataset:
+  transfers.jsonl:3` and does not print the line.
+- **A step has its own position in the file**, separate from the call's position. It moves once per sent iteration, not
+  per reached step: iteration 5 takes the fifth record, even if iteration 4 failed before the step.
+- **Together with the step's `data` or `templates: true` on it, it is not allowed.** File records are not substituted: for
+  a call with `templates: true` a record with `{{` is an error with its line number; write `templates: false` on the step
+  so that the braces go out as text.
+- **`dataset_reuse: false` in a step is not supported yet**, as are `rps` and `duration`.
+- **In the report** the step's method row carries a dataset line and `methods[].dataset`. `used` counts the iterations
+  handed out together with the step, not the steps reached.
 
 ## A different request each call: a dataset
 
@@ -527,32 +494,29 @@ A step takes its body from a file, as a call does.
 {"wallet_id": "w-2", "currency": "EUR"}
 ```
 
-`dataset` is a file of request bodies, one JSON per line, in the form `data` takes. A relative
-path is read from the config file's directory. Request one goes out with line one, request two
-with line two, and after the last line it starts over. Blank lines are skipped. The file is read
-and every line is checked against the method's message before the start, with `data`'s rules and
-reflection; an error names the line, `wallets.jsonl:3`, and never prints what the line holds. A
-file with no requests is an error.
+`dataset` is a file with request bodies, one JSON per line, in the same form as `data`. A relative path is counted from
+the config file's directory. The first request goes out with the first line, the second with the second, and after the
+last line it starts again from the first. Empty lines are skipped. The file is read, and each line is checked against the
+method's message before the start — by the `data` rules and through reflection; an error names the line, `wallets.jsonl:3`,
+and never prints what is written in it. A file with no requests is an error.
 
 Under the method's row the report says how much of the file was used:
-`data: 3 of 3 requests from wallets.jsonl, each used up to 5 times`. That is how often a request
-was handed to the sender, not what the target saw: a request that stands twice in the file goes
-out twice, and a call that never reached the target is counted too. In a breaking-point search
-every step goes on where the one before ended, and the line counts the whole search.
+`data: 3 of 3 requests from wallets.jsonl, each used up to 5 times`. This is how many times a request was handed to the
+sender, not what the target saw: a request that stands twice in the file goes out twice, and a call that did not reach the
+target is counted too. In the breaking-point search each step continues from where the previous one ended, and the line
+counts the whole search.
 
-`dataset_order: random` hands the requests out in a random order: every pass through the file is
-a new shuffle in which each request goes out once, so the numbers above stay as they are. The
-line then ends with `, random order, seed 42`. To repeat a run, put that number in
-`dataset_seed` (a whole number from 0 to 9007199254740991): the same seed, file and number of
-requests give the same order. Left out, a seed is drawn at the start, one per call.
+`dataset_order: random` hands out requests in random order: each pass over the file is a new permutation in which every
+request goes out once, so the figures above stay the same. The line then ends with the words `, random order, seed 42`.
+To repeat a run, write that number into `dataset_seed` (a whole number from 0 to 9007199254740991): the same seed, file and
+number of requests give the same order. If it is not set, the seed is chosen at the start, and each call has its own.
 
-`dataset_reuse: false` sends each record at most once, per call, in the whole process: warm-up,
-every step of a search and every connection draw from one count (two calls on one file are two
-counts). The line then reads `data: 3 of 3 requests from wallets.jsonl, each at most once`. A run
-the file cannot cover is refused before anything is sent, with both numbers. A search that needs
-a record the file no longer has stops like a Ctrl+C (exit code 3): the run in progress is not
-judged and the report says which file ran out and at which rate. One process only: records are
-not split between machines, and a stop leaves records unsent.
+`dataset_reuse: false` sends each record at most once, per call and for the whole process: the warm-up, each step of the search
+and each connection take records from one count (two calls with one file are two counts). The line then reads
+`data: 3 of 3 requests from wallets.jsonl, each at most once`. A run that the file does not cover is refused before sending,
+with both numbers. A search that needs a record when the file has no more of them stops as on Ctrl+C (exit code 3): the running
+step is not judged, and the report names the file and the rate. Only one process: records are not shared between machines, and
+a stop leaves records unsent.
 
 ## Scenario: steps after a call
 
@@ -570,129 +534,113 @@ load:
         - method: pay.v1.Wallet/History
 ```
 
-The unit of the schedule is an iteration, not a call: `rps` is iterations a second. An iteration
-sends the call (step 1), then the steps in order; a step goes out when the one before it ends. If
-a step fails, does not go out or is aborted, the iteration has no later steps. A step's message is
-its `data`, the same every iteration, or the empty message of its method when it has none: a target
-that needs fields then answers `request_error`, and the run turns invalid by the `request_error`
-rule. The steps' methods are checked before the load like the calls' methods, and a step's `data`
-against its own method: a typo in a step's method or field is a config error.
+The unit of the schedule is the iteration, not the call: `rps` is iterations per second. An iteration sends the call (step 1),
+then the steps in order; a step goes after the end of the previous one. If a step failed, was not sent, or was interrupted, there
+are no further steps in that iteration. A step's message is its `data`, the same in every iteration; without `data` it is the
+empty message of its method: a target that needs fields will answer `request_error`, and under the `request_error` rule the run
+becomes invalid. The methods of the steps are checked before the load, as the methods of the calls are, and a step's `data` is
+checked against its own method: a typo in a step's method or field is a config error.
 
-The in-flight need is counted over the sum of the step timeouts (`rps` × Σ step timeouts); when it
-is above `-max-in-flight` the run does not start, and the only advice is `-max-in-flight <N>`.
+The waiting in flight is counted as the sum of the step timeouts (`rps` × Σ step timeouts); if it is above `-max-in-flight`, the run
+does not start, and the one suggestion is `-max-in-flight <N>`.
 
-**`pass` in a scenario** is a limit per row, not per iteration. The call's `pass`
-judges the head, step 1, and the steps do not inherit it; `steps[].pass` judges the row of its
-step. The keys and checks are the call's (see [Pass limits](#pass-limits)), with two substitutions
-for a step: a latency limit is below the step's own `timeout`, and `p999` takes the call's `rps` and
-`duration`. The limits are checked in the config's order: the head, its steps, the next call; the
-`method` of a limit in the report and in JSON is the key of the row it judged (see below). A step's
-`errors` share is counted over the calls that reached the step: iterations that failed earlier are
-in the scenario block, not in the step's share. A step no call reached has nothing to judge:
-`unknown`, `nothing_sent`, exit code `2`. A limit on the whole iteration is not supported yet.
+**`pass` in a scenario** is a limit per row, not per iteration. The call's `pass` judges the head, step 1; the steps do not inherit it;
+`steps[].pass` judges the row of its own step. The keys and checks are as for a call (see [Pass limits](#pass-limits)), with two
+changes for a step: a latency limit must be below the step's own `timeout`, and `p999` takes `rps` and `duration` of the call. The
+limits are checked in the config's order: the head, its steps, the next call; the `method` of a limit in the report and in the JSON is
+the key of the row it judged (see below). The `errors` share of a step is counted over the calls that reached that step: iterations that
+failed earlier lie in the scenario block, not in the step's share. For a step that no call reached there is nothing to judge: `unknown`,
+`nothing_sent`, exit code `2`. A limit on the whole iteration is not supported yet.
 
-A breaking-point search can take a scenario (`load.breakpoint` with the scenario's call, see
-[the search](report.md#breaking-point-search)); then `breakpoint.p99_limit` and `pass` under the
-call or its steps are refused, the limit of a search is `breakpoint.pass.held_rps`. The live screen
-and the Prometheus metrics do not show a scenario; it is seen in the report only.
+The breaking-point search can take a scenario (`load.breakpoint` with a scenario call, see [search](report.md#breaking-point-search));
+then `breakpoint.p99_limit` and a `pass` on the call or its steps are refused, and the search's limit is `breakpoint.pass.held_rps`. The
+live screen and the Prometheus metrics do not show a scenario; it is visible only in the report.
 
-A method that appears more than once in the run (in several steps, or in a step and in a plain
-call) gets rows with the key `<method> (<scenario>, step <n>)`, `n` from 1, the head is step 1.
-A plain call may repeat too: the first stays the bare method, the next get the key
-`<method> (call <k>)`, `k` counted from 1 among the plain calls of the method. Swapping two plain
-calls changes which one is bare: a comparison with an older run pairs the rows differently. The key is in the method table, in the scenario block, in
-`methods[].method`, `scenarios[].steps[].method`, `stop.method` and in the `method` label of the
-Prometheus metrics; the gRPC method's path is in `methods[].grpc_method`. Known limit: a long key
-shifts the table's columns; the column width does not change for it.
+A method that occurs in the run more than once (in several steps, in a step and in an ordinary call) gets rows with the key
+`<method> (<scenario>, step <n>)`, `n` from 1; the head is step 1. An ordinary call can also repeat: the first stays just the method,
+the following ones get the key `<method> (call <k>)`, `k` — the number among the ordinary calls of the method, from 1. Swapping two
+ordinary calls changes which of them is the bare one: a comparison with the earlier run pairs the rows differently. The key appears in
+the method table, in the scenario block, in `methods[].method`, `scenarios[].steps[].method`, `stop.method` and in the `method` label of
+the Prometheus metrics; the gRPC method path is in `methods[].grpc_method`. A known limit: a long key shifts the table's columns, but it
+does not change the width of a column.
 
-The text report has a scenario block after the method table: the iterations and their outcomes,
-the iteration's latency (from the schedule's tick to the end of the last step; no p99 while there
-are fewer observations than the minimum) and a row per step: how many iterations reached the step,
-failed there, were aborted there, were not sent there and did not reach it. A step's latency is
-counted from the end of the previous step. The steps' methods stay ordinary rows of the method
-table, with no plan of their own. In the totals `sent` counts the steps' calls and `scheduled`
-counts iterations; "at N rps scheduled" in the lag warning is the iteration rate too, while the
-window counts the steps' calls.
+In the text report, after the method table comes the scenario block: the iterations and their outcomes, the latency of an iteration (from the
+schedule tick to the end of the last step; the p99 is not printed while the observations are fewer than the minimum), and a line for each
+step: how many iterations reached the step, how many failed on it, were interrupted, were not sent and did not arrive. The latency of a step
+is counted from the end of the previous step. The steps' methods stay ordinary rows of the method table, but without their own plan. In the
+totals `sent` counts the calls of the steps, and `scheduled` counts the iterations; "at N rps scheduled" in the warning about lag is also the
+rate of iterations, while the window counts the calls of the steps.
 
 ## Flags
 
 | Flag | What it does |
 |---|---|
-| `-c` | Path to the config |
-| `-output` | Report format on stdout: `text` (the default) or `json` for scripts and CI |
-| `-json-file` | Path of a new file: the JSON report (the same object `-output json` prints) is written to it, and stdout stays as `-output` says. An existing file or a missing directory is exit 1 before the start. A run with no report leaves no file. A failed write is exit 1 |
-| `-histograms-file` | Path of a new file: after the run, the latency histograms of every row and of every scenario's iterations, warm-up excluded — what the report's percentiles are computed from — are written to it. Overrides `app.histograms_file`. An existing file or a missing directory is exit 1 before the start; a run stopped by Ctrl-C (exit 3) writes it too; a run with no report leaves no file. With a breakpoint search or `-dry-run` it is exit 1. Format and merging: [report](report.md#save-and-merge-histograms) |
-| `-label` | A `key=value` label for the report's passport; repeat it for several. Wins over the same key in the config's `labels`. A key given twice, or one that breaks the key and value rules, is exit 1 before the start |
-| `-metrics-listen` | `host:port`: serve `/metrics` on this address while the load goes; wins over `export.prometheus.listen` and turns the export on by itself, details [below](#prometheus-metrics). Port `0` takes a free one. **`:9464` opens the port on all interfaces with no password**; a safe example is `127.0.0.1:9464`. Not together with `-dry-run` and `load.breakpoint`. |
-| `-connect-timeout` | How long to wait for a service that accepted the connection but stays silent. Default `10s`. A refused connection and a wrong address are not waited for |
-| `-max-in-flight` | Cap on requests waiting for a reply. Default `5000` |
-| `-plain` | No live screen: a progress line once a second on stderr, as without a terminal, and no first-run dialog. The report and exit codes are the same |
-| `-lang` | The language of the text report for this run: `en`, `ru`, `de`, `zh-CN`. Without the flag, the language from the live screen's settings, else `en`. `en` is printed in ASCII, the others in UTF-8. JSON, exit codes and stderr lines are not translated; this reference names report lines in English. Any other value exits 1 |
-| `-dry-run` | Check the config without a load: connect, check the methods, send one request per call and print the request, the status and the reply. No statistics, no report. Details in «Checking before the load» below. Not together with `-fake`, `-output`, `-json-file`, `-label`, `-plain` (exit 1). |
-| `-yes` | Starts a run with `app.mode: real` without the question. Such a run prints its plan on stderr (target, planned peak, planned duration with the ramp inside; for a search the ramp and the range) and, on a terminal (stdin and stderr both), asks `Start? [y/N]` before the first call, the connection included: only `y` or `yes` starts it; anything else or the end of input is exit 1 with nothing sent, and so is Ctrl-C at the question. Off a terminal a real run needs `-yes` (exit 1 without it). `-dry-run` never asks; `-fake` asks like a real target. With `-yes` the plan line is still printed. Changes nothing with `app.mode: local`, which never asks. |
+| `-c` | The path to the config |
+| `-output` | The report's format on stdout: `text` (the default) or `json` for scripts and CI |
+| `-json-file` | The path to a new file: the JSON report (the same object as `-output json`) is written to it, and stdout stays as `-output` sets it. An existing file or a missing directory — code 1 before the start. A run without a report leaves no file. A failed write — code 1 |
+| `-histograms-file` | The path to a new file: after the run the latency histograms of each row and of each scenario's iterations are written to it, without the warm-up — what the report's percentiles are computed from. Overrides `app.histograms_file`. An existing file or a missing directory — code 1 before the start; it is written also on a Ctrl-C stop (code 3); a run without a report leaves no file. With the breaking-point search and with `-dry-run` — code 1. The format and merging are in the [report](report.md#save-and-merge-histograms) |
+| `-label` | A `key=value` label for the report's passport; repeat it for several. Overrides the same key from the config's `labels`. A key given twice, or one that breaks the rules for a key or value — code 1 before the start |
+| `-metrics-listen` | `host:port`: serve `/metrics` on this address while the load runs; overrides `export.prometheus.listen` and switches the export on by itself, details — [below](#prometheus-metrics). Port `0` takes a free one. **`:9464` opens the port on all interfaces without a password**; a safe example — `127.0.0.1:9464`. Not together with `-dry-run` and `load.breakpoint` |
+| `-connect-timeout` | How long to wait for a service that accepted the connection but stays silent. `10s` by default. A refused connection and a wrong address do not wait |
+| `-max-in-flight` | The cap on requests waiting for a reply. `5000` by default |
+| `-plain` | No live screen: a progress line once a second in stderr, as without a terminal, and no first-run dialog. The report and the exit codes are the same |
+| `-lang` | The language of the text report for this run: `en`, `ru`, `de`, `zh-CN`. Without the flag — the language from the live screen's settings, otherwise `en`. `en` is printed in ASCII, the others in UTF-8. The JSON, the exit codes and the stderr lines are not translated; the report's lines in this reference are named in English. Another value — code 1 |
+| `-dry-run` | Check the config without load: connect, check the methods, send one request per call and print the request, the status and the reply. No statistics and no report. Details — in the section "Check before the load" below. Not together with `-fake`, `-output`, `-json-file`, `-label`, `-plain` (code 1) |
+| `-yes` | Starts a run with `app.mode: real` without asking. Such a run prints its plan to stderr (the target, the planned peak, the planned duration with the ramp inside; for a search, the ramp and the range) and on the terminal (stdin and stderr are both used) before the first call, the connection included, it asks `Start? [y/N]`: only `y` or `yes` starts it; anything else and end of input — exit 1, nothing sent, and the same for Ctrl-C at the question. Without a terminal a `real` run needs `-yes` (without it exit 1). `-dry-run` does not ask; `-fake` asks, as a real target does. With `-yes` the plan line is still printed. With `app.mode: local` it changes nothing: that mode never asks |
 | `-fake` | Load a built-in stub instead of the service from the config — to look at the tool without a service. The report is marked `fake target` |
-| `-fake-delay`, `-fake-jitter`, `-fake-fail-ratio` | The stub's behavior. Only together with `-fake` |
+| `-fake-delay`, `-fake-jitter`, `-fake-fail-ratio` | The stub's behaviour. Only together with `-fake` |
 | `-version` | Print the version and exit. A build from source prints the commit |
 
 ## Prometheus metrics
 
-A run with `export.prometheus.listen` or `-metrics-listen` serves `/metrics` (text
-format 0.0.4) on that address while the load goes; there are no other paths. The address is taken
-before the service is asked, so a busy port is an error before the start. The values are
-recomputed at most once a second; after the run ends they are computed once more, the final ones,
-and the endpoint holds them for `linger`. An example is
-[`examples/export.yaml`](../../examples/export.yaml).
+A run with `export.prometheus.listen` or `-metrics-listen` serves `/metrics` (text format 0.0.4) on the given address while the
+load runs; there are no other paths. The address is taken before the first request to the service, so a busy port is an error
+before the start. The values are recomputed no more than once a second; after the run ends it is computed once more, the final
+values, and the endpoint holds them for `linger`. An example — [`examples/ru/export.yaml`](../../examples/ru/export.yaml).
 
 | Series | Type | Labels | What it is |
 |---|---|---|---|
-| `leettest_planned_rps` | gauge | `method` | The method's planned rate at this moment, calls per second; `0` after the plan ends |
-| `leettest_calls_total` | counter | `method`, `category` | Measured calls in all 11 categories of the report. Warm-up is not in it. A call counts when it completes |
-| `leettest_latency_seconds` | histogram | `method`, `le` | Latency of successful calls only, from the scheduled moment. Warm-up is not in it |
-| `leettest_censored_total` | counter | `method`, `category` | `timed_out` and `aborted`: no answer, the latency is only a lower bound, and they are not in the histogram. The same calls are also in `leettest_calls_total` |
-| `leettest_excluded_total` | counter | `method`, `category` | `unreachable`, `cut_off`, `client_error`, `unclassified`: no usable latency, and they are not in the histogram. The same calls are also in `leettest_calls_total` |
-| `leettest_not_sent_total` | counter | `method`, `cause` | Calls that never left the generator, by the client-side cause: `generator`, `connection`, `stream` |
-| `leettest_in_flight` | gauge | — | Calls in flight now, all methods |
-| `leettest_start_lag_seconds` | histogram | `le` | How late calls began against their schedule, all methods together. Warm-up is not in it, calls that never went out are. A call counts when it completes |
-| `leettest_warmup_sent_total` | counter | `method` | Sent during warm-up. These calls are in no other counter |
-| `leettest_warmup` | gauge | — | `1` while the run is in its warm-up, else `0` |
+| `leettest_planned_rps` | gauge | `method` | The method's planned rate at this moment, calls per second; `0` after the end of the plan |
+| `leettest_calls_total` | counter | `method`, `category` | Measured calls over all 11 report categories. The warm-up is not included. A call is counted when it ends |
+| `leettest_latency_seconds` | histogram | `method`, `le` | Latency of successful calls only, from the planned moment. The warm-up is not included |
+| `leettest_censored_total` | counter | `method`, `category` | `timed_out` and `aborted`: there is no reply, the latency is only a lower bound, they are not in the histogram. The same calls are also in `leettest_calls_total` |
+| `leettest_excluded_total` | counter | `method`, `category` | `unreachable`, `cut_off`, `client_error`, `unclassified`: there is no usable latency, they are not in the histogram. The same calls are also in `leettest_calls_total` |
+| `leettest_not_sent_total` | counter | `method`, `cause` | Calls that did not leave the generator, by a cause on the client side: `generator`, `connection`, `stream` |
+| `leettest_in_flight` | gauge | — | Calls in flight right now, over all methods |
+| `leettest_start_lag_seconds` | histogram | `le` | How much later than the plan the calls started, over all methods together. The warm-up is not included; calls that were not sent are included. A call is counted when it ends |
+| `leettest_warmup_sent_total` | counter | `method` | Sent during the warm-up. These calls are in no other counter |
+| `leettest_warmup` | gauge | — | `1` while the warm-up is running, otherwise `0` |
 
-The config's `labels` and `-label` are added to every series. A label name must be a Prometheus
-label name: `[a-zA-Z_][a-zA-Z0-9_]*`, not starting with `__` and not `method`, `category`,
-`cause` or `le`; otherwise it is an error before the start. The report also accepts keys with `.`
-and `-`; the export does not.
+The labels from the config's `labels` and from `-label` are added to every series. A label name must be a Prometheus label
+name: `[a-zA-Z_][a-zA-Z0-9_]*`, not starting with `__`, and not `method`, `category`, `cause` or `le`; otherwise an error before
+the start. Keys with `.` and `-` are allowed for the report, but they do not fit the export.
 
-**What to keep in mind.**
+**Keep in mind.**
 
-- There is no default address. `127.0.0.1:9464` is heard by this machine only; `:9464` is heard
-  on every interface, with no password: the body holds method names and your labels.
-- `linger` is `15s` by default and delays the exit of every run. In CI set `linger: 0`.
-- If Prometheus's `scrape_interval` is longer than `linger`, the last scrape may miss the
-  window. Set `linger` no smaller than the scrape interval.
-- Ctrl-C or SIGTERM during `linger` ends it. The exit code stays the run's own.
-- The histogram buckets are fixed: 1, 2.5 and 5 per decade, from 100 µs to 60 s, plus `+Inf`.
-  `histogram_quantile` interpolates inside a bucket and tells nothing apart below 100 µs: on a
-  stand with zero delay (Windows, loopback) 5.3% of the successful calls fell into the lowest
-  bucket; on Linux the figure will differ, but on a fast target a noticeable share can land
-  there. Take the numbers for a conclusion from the report's p99, which is computed from HDR and
-  does not depend on the buckets; Grafana shows the shape of the distribution. An example
-  query:
+- No address is set by default. `127.0.0.1:9464` is heard only by this machine; `:9464` is heard by all interfaces, and without a
+  password: the body holds method names and your labels.
+- `linger` defaults to `15s` and delays the exit of every run. In CI set `linger: 0`.
+- If the Prometheus `scrape_interval` is longer than `linger`, the last scrape may miss the window. Set `linger` at least to the
+  scrape interval.
+- Ctrl-C or SIGTERM during `linger` ends it. The exit code stays the code of the run itself.
+- The histogram buckets are fixed: 1, 2.5 and 5 per decade, from 100 µs to 60 s, plus `+Inf`. `histogram_quantile` interpolates inside
+  a bucket and distinguishes nothing below 100 µs: on a stand with zero latency (Windows, loopback) 5.3% of successful calls fell into
+  the lowest bucket; on Linux the figure will differ, but on a fast target a noticeable share may land there. Take the numbers for
+  conclusions from the report's p99, which is computed from HDR and does not depend on buckets; Grafana shows the shape of the
+  distribution. An example query:
   `histogram_quantile(0.99, sum by (le, method) (rate(leettest_latency_seconds_bucket[30s])))`.
-- `leettest_start_lag_seconds` shows, on the same axis as `leettest_planned_rps`, when the
-  generator ran late: a dip in the load together with a rise of this series is the generator's
-  fault, not the target's. It is one series per run, with no `method` label, all methods in it.
-  It holds the same calls as the report's start-lag p99 (`start_lag.p99`): no warm-up, calls that never went out
-  included. A call enters the series when it completes (an unsent one, at its own deadline), so
-  a spike is shifted by the length of the call. Take the number for a conclusion from the
-  report's p99: `histogram_quantile` is an estimate inside a bucket.
+- `leettest_start_lag_seconds` shows, on the same axis as `leettest_planned_rps`, when the generator was late: a drop in the load together
+  with a rise of this series is the generator's fault, not the target's. The series is one per run, without a `method` label, and holds
+  all methods. The same calls as the report's start-lag p99 (`start_lag.p99`): no warm-up, unsent calls are included. A call enters the
+  series when it ends (an unsent one at its deadline), so a spike is shifted by the length of the call. Take the number for conclusions
+  from the report's p99: `histogram_quantile` is an estimate inside a bucket.
 
-## Checking before the load
+## Check before the load
 
-`leettest -c x.yaml -dry-run` connects and checks the methods as a run does, then
-sends one request per entry of `load.calls`, one after another in the config's order, and prints
-for each the request as it went out, the status and the reply as JSON. No load, no statistics, no
-report: in a second it shows whether the config reaches the service with this data and this
-authorization, before a load that would fill a report with one failure repeated a hundred thousand
-times.
+`leettest -c x.yaml -dry-run` connects and checks the methods the same way a run does, then sends one request for each entry of
+`load.calls`, one after another, in the config's order, and prints for each the request in the form in which it went out, the status and
+the reply as JSON. There are no load, no statistics and no report: in a second you see whether the config reaches the service with these
+data and this authorization, before a load that would fill the report with the same error a hundred thousand times.
 
 ```
 dry run: 2 calls, one request each, nothing measured
@@ -705,545 +653,494 @@ dry run: 2 calls, one request each, nothing measured
 metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
 ```
 
-- **The first line of a call:** the category's name as in the report, the code, who set it
-  (`sent by the target` or `set by the client`; none for a success), and the time from send to
-  reply. A call that got no status (`unreachable`, `cut_off`) has no time.
-- **`request:` and `response:`** are the bytes decoded with the method's schema, in the field names
-  of the `.proto`, on one line. The request is what went on the wire, so a field at its default
-  is absent. A failed call has `message:` (the status message, only when not empty) instead of
-  `response:`. A reply that does not decode prints `response: N bytes, not decoded: <the error>`,
-  and the call keeps its category. A method that reflection did not know goes out as an empty
-  message, with a warning on stderr as in a run, and prints `request: {}`.
-- **A body or message over 4096 bytes** is cut there and ends `… (N bytes in all)`, N being the
-  length after the secrets are hidden. Control characters of a message are written as `\xNN`.
-- **Data.** A call with a `dataset` sends its first record in file order, whatever `dataset_order`,
-  `dataset_seed` and `dataset_reuse` say, and the block says `record 1 of N`.
-- **A scenario** is one iteration: the call, then its steps in order, with the values the steps
-  take from earlier replies (`extract`). Each step has its own block: `1/2 scenario pay, step 2 of
-  3, wallet.Wallet/Check: success, OK, 1.20ms`; the number `k/N` is the number of the `load.calls`
-  entry, one for all its steps. The first step that is not `success` (or whose reply lacks the value
-  needed) stops the iteration, and the steps after it print as `… step 3 of 3, <method>: not
-  reached`. Data are taken as for a plain call: record 1 and `seq` 1. Ctrl+C during a scenario
-  prints none of its blocks, and it counts as a call not done.
-- **Metadata** is one line after the blocks: keys in lower case as they go out, sorted, values as the
-  config wrote them, so `${ENV}` stays unexpanded. None — no line.
-- **Secrets.** The value of every `${NAME}` that the metadata substituted is replaced by `${NAME}`
-  in `message:` and in `response:`: a service that echoes the header back does not put the secret
-  on the screen or into the CI log, and a reply that carries it reads `{"tenant":"${TENANT}"}`,
-  not `acme`. Not caught: a secret inside a `bytes` field, as base64. A secret written in the
-  YAML itself is printed as written, in the metadata line too: to keep one off the screen, take it
-  from the environment with `${ENV}`.
-- **Checks as a run's.** What a run refuses before the network, a dry run refuses with the same
-  text and exit code 1: a dataset too short for the plan, a call over the in-flight cap.
-  `-max-in-flight` applies, as do `-c` and `-connect-timeout`. `-fake`, `-fake-delay`,
-  `-fake-jitter`, `-fake-fail-ratio`, `-output`, `-json-file`, `-label` and `-plain` change nothing
-  in a dry run and are refused: `-<name> with -dry-run: …`.
-- **What the config says about the load** — `rps`, `duration`, `load.ramp`, `load.warmup`, `pass`,
-  `load.breakpoint` — is accepted and not used: a `load.breakpoint` config gets its one request per
-  call and no search. Each call's request has its `timeout`.
-- **Exit code.** `0` when every call is `success`. `1` otherwise, with `dry run: 1 of 2 calls did
-  not succeed` on stderr, and also for what stops a run before its start (config, files, an
-  unreachable service). Ctrl+C or SIGTERM cancels the call in flight: the blocks already
-  printed stay, nothing more is sent, `dry run: stopped after K of N calls` on stderr, exit `1`.
-  A CI step reads `1` as "don't start the load".
+- **The first line of a call:** the category's name, as in the report, the code, who set it (`sent by the target` or `set by the
+  client`; for success nothing) and the time from sending to the reply. For a call that got no status (`unreachable`, `cut_off`) there is
+  no time.
+- **`request:` and `response:`** — the bytes decoded by the method's schema, in the `.proto` field names, on one line. The request is what
+  went over the network, so a field holding its default value is absent from it. For a failed call, instead of `response:` there is a
+  `message:` line (the status text, only if it is not empty). A reply that does not decode is printed as `response: N bytes, not decoded:
+  <error>`, and the call's category stays. A method that reflection does not know goes out as an empty message, with a warning in stderr as
+  in a run, and prints `request: {}`.
+- **A body or message longer than 4096 bytes** is cut at that point and ends with `… (N bytes in all)`, where N is the length after the
+  secrets are hidden. Control characters of the message are written as `\xNN`.
+- **Data.** A call with `dataset` sends the first record of the file, whatever `dataset_order`, `dataset_seed` and `dataset_reuse` say; the
+  block writes `record 1 of N`.
+- **A scenario** is one iteration: the call, then its steps in order, with the values the steps take from earlier replies (`extract`). Each
+  step has its own block: `1/2 scenario pay, step 2 of 3, wallet.Wallet/Check: success, OK, 1.20ms`; the number `k/N` is the number of the
+  `load.calls` entry, one for all the steps. The first step that is not `success` (or whose reply lacks the needed value) stops the iteration,
+  and the steps after it are printed as `… step 3 of 3, <method>: not reached`. The data are taken as for an ordinary call: record 1 and `seq`
+  1. Ctrl+C during a scenario does not print its blocks, and it counts as an unfinished call.
+- **The metadata** — one line after the blocks: the keys in lowercase, as they go out, in alphabetical order, the values as written in the
+  config, so `${ENV}` stays unexpanded. No metadata — no line.
+- **Secrets.** The value of each `${NAME}` substituted into the metadata is replaced with `${NAME}` in `message:` and in `response:`: a service
+  that echoes a header will not put the secret on the screen or in the CI log, and a reply with it reads `{"tenant":"${TENANT}"}`, not `acme`.
+  A secret inside a `bytes` field in base64 is not caught. A secret written in the YAML itself is printed as written, and in the metadata line
+  too: to keep it off the screen, take it from the environment through `${ENV}`.
+- **Checks as in a run.** What a run refuses before the network, the dry run refuses with the same text and code 1: a file shorter than the plan
+  needs, a call over the cap on requests in flight. `-max-in-flight` applies, as do `-c` and `-connect-timeout`. `-fake`, `-fake-delay`,
+  `-fake-jitter`, `-fake-fail-ratio`, `-output`, `-json-file`, `-label` and `-plain` change nothing in a dry run and are refused:
+  `-<name> with -dry-run: …`.
+- **What the config says about the load** — `rps`, `duration`, `load.ramp`, `load.warmup`, `pass`, `load.breakpoint` — is accepted and not
+  used: a config with `load.breakpoint` gets one request per call and no search at all. Each call's request is subject to its `timeout`.
+- **Exit code.** `0` when every call is `success`. Otherwise `1`, and in stderr `dry run: 1 of 2 calls did not succeed`; the same `1` for
+  everything that stops the run before the start (the config, the files, an unavailable service). Ctrl+C or SIGTERM cancels the call in flight:
+  the printed blocks stay, nothing more is sent, and stderr says `dry run: stopped after K of N calls`, code `1`. A CI step reads `1` as "do not
+  start the load".
 
 ## Stopping
 
 `q` in the full-screen view, Ctrl+C without it:
 
-- the first press — no new requests go out, requests in flight run to their timeout and land in
-  the report as usual;
-- the second — requests in flight are cut off and counted separately (`aborted`): not a service
-  failure but a lower bound of the time; the report is printed;
+- the first press — no new requests go out; requests in flight finish up to their timeout and enter the report as usual;
+- the second — requests in flight are cut off and counted separately as cut off (`aborted`): not a failure of the service, but a lower bound
+  on the time; the report is printed;
 - the third — exit at once, without a report.
 
-In the full-screen view the top line walks through these steps.
+In the full-screen view the top line follows these steps.
 
-SIGTERM (`docker stop`, Kubernetes, a cancelled CI job) cuts off the requests in flight at once
-and prints the report, skipping the gentle stop: the orchestrator kills the process a few seconds
-later, and the report must make it out. If a cut-off is already under way, SIGTERM does not
+SIGTERM (`docker stop`, Kubernetes, a CI job cancel) cuts the requests in flight at once and prints the report, skipping the soft stop: the
+orchestrator kills the process after a few seconds, and the report has to get out in time. If a cut-off is already under way, SIGTERM does not
 interrupt it.
 
-A stopped run is marked incomplete in the report (exit 3): its numbers are honest but cover less
-than was planned.
+A stopped run is marked in the report as incomplete (code 3): its numbers are honest, but they cover less than was planned.
 
 ## Where to run
 
-On Linux next to the target: in the same network, the same cluster, a CI runner. Everything between
-the generator and the target goes into the latency and looks like the target's time: Docker Desktop
-port forwarding adds latency compared to the Docker network (a run on our stand — [measurements](../measurements.md)).
+On Linux next to the target: in the same network, in the same cluster, on a CI runner. Everything between the generator and the target goes into
+the latency and looks like the target's time: Docker Desktop port forwarding adds delay against the Docker network (the run on our stand —
+[measurements](../measurements.md)).
 
-- The exact call schedule is Linux-only. In a container with a CPU quota under two cores, rare start
-  lags up to the quota period (usually 100 ms) are possible; the report shows them.
-- Behind an L4 balancer one backend is loaded: one connection, one backend. See
-  [reading the report](report.md#reading-the-report).
-- On Windows the clock steps about 0.5 ms, and a run against a fast service will be declared invalid
-  (`clock_step`, exit code 2).
-- If the generator's own lag decided the p99 tail, the run is invalid (`generator_late`, exit code
-  2): the report names the methods, the tail counts (`tail: N generator / N stream / N connection
-  calls`) and the limit the generator hit
-  (`generator_limit`: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule` or `unknown`) and the one thing to
-  change, then says to lower the rate or split it over several machines. The limit is named only
-  from a generator CPU measured for a whole second; otherwise it is `unknown`. It is judged on methods with at least 100
-  observations; with fewer, p99 is the maximum, and the run stays valid with the note and
-  `tail_wait_cause: generator`. The run is also invalid when the generator never sent 1% or more
-  of some method's calls, whatever the tail's cause says: such calls are latency the generator
-  owes, and they are not the target's. Otherwise a tail decided by streams or connections does
-  not make a run invalid. A
-  breaking-point search is not affected: its steps keep their own `generator` cause.
-- The generator's lag is warned of while the run goes on. Once a second the last
-  five whole seconds of the run are looked at, warm-up included, by the second a call was done in.
-  When more than 1% of the calls started later than the wait floor (1 ms or more, more on a coarse clock: max(1 ms, 4 × the clock step); the
-  p99 rule: at least 100 starts, and 2 of 100, 3 of 200, 11 of 1000), or the generator left a call
-  unsent at all, one line goes to stderr, once per run, in text and JSON mode alike: `warning: the
-  generator is behind its schedule: 2140 of 60000 calls in the last 5 s (warm-up) started more than
-  1.00ms late, at 12000 rps scheduled. If this holds, the latency measures this machine, not the
-  target, and the run may end invalid (generator_late).` The live screen shows the line and repeats
-  it on stderr after it closes. It is a hint, not a verdict: the report still decides whether the
-  run is valid. A breaking-point search does not print it.
+- The exact call schedule is Linux-only. In a container with a CPU quota under two cores, rare start delays up to the quota period (usually
+  100 ms) are possible; the report shows them.
+- Behind an L4 balancer one backend is loaded: one connection — one backend. See [reading the report](report.md#reading-the-report).
+- On Windows the clock steps about 0.5 ms, and a run against a fast service is declared invalid (`clock_step`, exit code 2).
+- If the lag of the generator itself decided the p99 tail, the run is invalid (`generator_late`, exit code 2): the report names the methods,
+  the tail counts (`tail: N generator / N stream / N connection calls`), the limit the generator hit (`generator_limit`: `gomaxprocs`,
+  `cpu_quota`, `cpu`, `schedule` or `unknown`), and the one thing to change, and then advises lowering the rate or splitting it over machines.
+  The limit is named only from the generator's CPU measured over a whole second; otherwise `unknown`. It is judged for methods with ≥ 100
+  observations; with fewer, the p99 is the maximum, and the run stays with a note and `tail_wait_cause: generator`. The run is also invalid when
+  the generator did not send 1% or more of the calls of any method, whatever the tail's cause says: such calls are latency the generator owes,
+  and that is not the target's fault. Otherwise a tail decided by streams or connections does not make the run invalid. The breaking-point search
+  is not affected: its steps have their own `generator` cause.
+- The lag of the generator is warned about while the run goes. Once a second the last five whole seconds of the run are examined, the warm-up
+  included, by the second in which a call ended. If more than 1% of the calls started later than the waiting threshold (from 1 ms; more on coarse
+  clocks: max(1 ms, 4 × the clock step)) — the p99 rule: not fewer than 100 starts and 2 of 100, 3 of 200, 11 of 1000 — or the generator left even
+  one call unsent, one line goes to stderr, once per run, the same in text mode and in JSON:
+  `warning: the generator is behind its schedule: 2140 of 60000 calls in the last 5 s (warm-up) started more than 1.00ms late, at 12000 rps scheduled.
+  If this holds, the latency measures this machine, not the target, and the run may end invalid (generator_late).` The live screen shows the line
+  and repeats it in stderr after closing. This is a hint, not a verdict: whether the run is valid is decided by the report. The breaking-point
+  search does not print it.
 
-## Response size, traffic and warm-up in the report
+## Reply size, traffic and the warm-up in the report
 
-- Under a method's row, `response: N B per call`: the mean reply body of the measured successful
-  calls, after decompression, whole bytes. An empty reply is `0 B`, a size; a method with no
-  success has no line.
-- In the run's header block, `traffic: sent X, received Y (message bodies only, without HTTP/2,
-  headers and TLS)`, in bit/s, kbit/s, Mbit/s or Gbit/s (steps of 10^3, 3 significant digits).
-  Sent counts the request bodies of every measured call that went out, by their wire size;
-  received counts the replies of successful calls by their size before decompression. Both are
-  per second of the measured sending window, and a lower bound of what crossed the network. Sent
-  takes the last attempt of a call: a transparent retry after `REFUSED_STREAM` may have put a first
-  body on the wire, so it is a lower bound too.
-- Under a method's row of a run with a warm-up, `warm-up: N calls, p50 …, p99 …, response …`: the
-  warm-up measured apart from the run, in its own histogram, by the same rule as the measured
-  latency (from the scheduled moment, timed-out and aborted calls as lower bounds, `>`). `N calls`
-  is the observations behind the percentiles (successes plus those lower bounds), not the
-  `warm-up N sent` of the run's line, which counts every call sent. Under 100 observations p99 is
-  told as `too few observations (N of 100)`.
+- Under a method's row, `response: N B per call`: the average size of the reply body of the measured successful calls, after decompression, in whole
+  bytes. An empty reply — `0 B`, that is a size; a method with no successes has no line.
+- In the run header, `traffic: sent X, received Y (message bodies only, without HTTP/2, headers and TLS)`, in bit/s, kbit/s, Mbit/s or Gbit/s (step 10^3,
+  three significant digits). Sent — the request bodies of all measured calls that went to the target, by the size on the wire; received — the reply
+  bodies of successful calls, by the size before decompression. Both numbers are per second of the sending window, and both are lower bounds of what
+  went over the network. Sent takes the last attempt of a call: a transparent retry after `REFUSED_STREAM` may have put the first body on the wire, so
+  this is a lower bound too.
+- Under a method's row, in a run with a warm-up: `warm-up: N calls, p50 …, p99 …, response …`: the warm-up, measured separately, in its own histogram,
+  by the same rule as the measured latency (from the planned moment; calls cut off by the timeout and interrupted ones are lower bounds, `>`). `N calls`
+  is the number of observations behind the percentiles (successes plus those lower bounds), not the `warm-up N sent` of the run line, which counts every
+  sent call. With fewer than 100 observations the p99 is printed as `too few observations (N of 100)`.
 
 ## The schedule line
 
-When the generator did not wait to each call's moment exactly, the header has one more line, under
-`machine:` (under `labels:` when there are labels):
+If the generator did not hit each call's moment exactly, one more line appears in the report's header, under `machine:` (under `labels:`, if there are labels):
 
 ```
 schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser, GOMAXPROCS below 2): calls may start late, and latencies include that delay (p99 without client-side waits does not). Start lag in this run: p99 1.30ms, max 2.10ms.
 ```
 
-- The reasons stand in this order, each only if it holds: the host cannot sleep to a microsecond
-  (`no microsecond sleep on <os>`), the clock steps by 1 µs or more, `GOMAXPROCS` is below 2. Without
-  a passport the host reads `this host`.
-- Only Linux has a microsecond sleep. On macOS and Windows the first reason always holds, and on
-  macOS this comes from the code (the sleep is built for Linux only), not from a measurement.
-- `clock_step` here is not the `clock_step` of `invalid_reasons`. Here it means the step is 1 µs or
-  more, and it does not make the run invalid: a Windows run with a step of 0.5 ms and a p50 of 25 ms
-  has `invalid_reasons: []` and `not_exact_reasons: ["no_precise_sleep", "clock_step"]`. In
-  `invalid_reasons` it means the step is over a quarter of a method's p50, or grew by a quarter or
-  more during the run; at a p50 of 1 ms the name is in both lists.
-- The calls' latencies are measured from the scheduled moment, so a late start is inside them. The
-  p99 without client-side waits takes the whole start lag off, and does not carry it.
-- The last sentence is the run's own start lag, the numbers of the start lag note; a run with no
-  start lag has no such sentence.
+- The causes come in this order, each only if present: the host cannot sleep with microsecond precision (`no microsecond sleep on <os>`), the clock step is 1 µs or more, `GOMAXPROCS` is below 2. Without a passport the host is named `this host`.
+- A microsecond sleep exists only on Linux. On macOS and Windows the first cause is always present; on macOS it follows from the code (the sleep is built only for Linux), not from a measurement.
+- `clock_step` here is not the same as `clock_step` in `invalid_reasons`. Here it is a step of 1 µs and more, and it does not make the run invalid: a run on Windows with a 0.5 ms step and a p50 of 25 ms gives `invalid_reasons: []` and `not_exact_reasons: ["no_precise_sleep", "clock_step"]`. In `invalid_reasons` it is a step larger than a quarter of a method's p50, or a step that grew during the run by a quarter or more; with a p50 of 1 ms the name is in both lists.
+- The call's latency is counted from the planned moment, so a late start is already in it. The p99 without client-side waits subtracts the start lag entirely and does not contain it.
+- The last sentence is the run's own start lag, the same numbers as in the note about start lag; without start lag this sentence is absent.
 - An exact schedule prints nothing.
-- A breaking-point search prints one line for the whole search: the reasons of all its steps, each
-  step having a clock of its own. A reason that did not hold in every step says so, for instance
-  `clock step 1us or coarser in 2 of 5 steps`. The line has no start lag sentence.
-- The same facts are in the JSON as `schedule` (below). `leettest compare` names a difference of
-  schedules as `differs: schedule: exact -> not exact (clock_step)`, and `none` for a report that
-  was written before the field.
+- The breaking-point search prints one line for the whole search: the causes of all its steps, each step with its own clock. A cause that was not present in every step says so, for example `clock step 1us or coarser in 2 of 5 steps`. There is no start-lag sentence in this line.
+- The same is in the JSON as `schedule` (below). `leettest compare` names the difference in schedules like this: `differs: schedule: exact -> not exact (clock_step)`, and for a report written before the field existed — `none`.
 
 ## JSON fields
 
-The contract's rules — schema version, units, `null` rather than `0`, unknown fields — are in the
-[JSON for scripts and CI](report.md#json-for-scripts-and-ci). Here is every field of `schema_version` 1. A type with
-`?` may be `null`. Warm-up counters are in no other counter; `sent` and all its shares are
-measured calls only. The first column is the field's full path.
+The contract rules — the schema version, units, `null` instead of `0`, unknown fields — are in the [section on JSON for scripts](report.md#json-for-scripts-and-ci). Here is every field of `schema_version` 1. A type with `?` may be `null`. The warm-up counters are not part of any other counter; `sent` and all its shares count only measured calls. The first column is the full path of the field.
 
-**Percentile** — an object; `null` — not a single observation. `<percentile>` is any field typed
-"percentile?" below.
+**A percentile** is an object; `null` means there is not a single observation. `<percentile>` is any field with the type "percentile?" below.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `<percentile>.us` | int | The value, whole microseconds |
-| `<percentile>.ns` | int | The histogram's value in whole nanoseconds, which the text report prints at three significant figures; `us` is the same value truncated to microseconds; `pass:` judges by the lowest value of the same histogram bucket, at most 0.1 % below `ns` (see [Pass limits](#pass-limits)), `leettest compare` by `ns`; beside a `fail` `us` can equal `limit_us` |
-| `<percentile>.lower_bound` | bool | `true` — a lower bound, not a value ([reading the report](report.md#reading-the-report)) |
+| `<percentile>.ns` | int | The histogram value in whole nanoseconds, which the text report prints with three significant digits; `us` is the same value cut to microseconds; `pass:` judges by the lowest value of the same histogram bucket, not more than 0.1% below `ns` (see [pass limits](#pass-limits)), and `leettest compare` judges by `ns`; next to `fail`, `us` may equal `limit_us` |
+| `<percentile>.lower_bound` | bool | `true` — this is a lower bound, not a value ([reading the report](report.md#reading-the-report)) |
 
 ### Run
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | int | Schema version, now `1` |
-| `mode` | string | `run` for a plain run, `breakpoint` for a breaking-point search |
-| `leettest_version` | string | The tool's version; a build from source gives the commit |
-| `target` | string | The target address from the config, `fake target` with `-fake` |
-| `name` | string | The run's name: the config's `name`, else the service name, else the config file name; always a string |
+| `schema_version` | int | The schema version, now `1` |
+| `mode` | string | `run` for an ordinary run, `breakpoint` for the breaking-point search |
+| `leettest_version` | string | The tool's version; a build from source — the commit |
+| `target` | string | The target's address from the config; `fake target` with `-fake` |
+| `name` | string | The run's name: `name` from the config, otherwise the service's name, otherwise the config file's name; always a string |
 | `methods_source` | string? | Where the methods came from: `reflection`, `proto` (the `app.proto` files) or `protoset`; `null` with `-fake` |
-| `outcome` | string | `complete`, `invalid`, `incomplete` — matches exit code `0`, `2`, `3`; a finished run that missed a `pass` limit is `complete` with code `4`; with `-json-file` and a failed write the code is `1` and `outcome` stays the run's |
-| `invalid_reasons` | []string | Why the run is invalid: `in_flight_cap`, `nothing_measured`, `clock_step`, `generator_late` (the generator fell behind, since v0.7; see "Where to run"), `thresholds_undecided` (a `pass` limit cannot be decided, and not because the run was stopped or already invalid). Empty — valid |
-| `tail_wait_cause` | string? | The client-side wait that set the tail: `generator`, `stream`, `connection`; `null` — no verdict |
-| `generator_limit` | string? | Which limit of its own the generator hit, in a `generator_late` run: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — the run is not `generator_late` |
-| `clock_step_ns` | int | The host clock step, ns: every latency and wait is ± it |
-| `stop_reason` | string? | `error_spike` when `load.stop_on_errors` stopped the run; otherwise `null`. |
-| `stop` | object? | Where and on which numbers `load.stop_on_errors` stopped the run; `null` when it did not. |
-| `stop.method` | string | The method whose share of failed calls passed the limit, written exactly as in `methods[].method`, leading `/` included. |
-| `stop.failed` | int | Its failed calls over the last 5 seconds. |
-| `stop.total` | int | Its calls over the same seconds (failed and successful). |
+| `outcome` | string | `complete`, `invalid`, `incomplete` — matches the exit codes `0`, `2`, `3`; a finished run that missed a `pass` limit is `complete` with code `4`; with `-json-file` and a failed write the code is `1`, and `outcome` stays the run's |
+| `invalid_reasons` | []string | Why the run is invalid: `in_flight_cap`, `nothing_measured`, `clock_step`, `generator_late` (the generator fell behind the schedule, since v0.7; see "Where to run"), `thresholds_undecided` (a `pass` limit cannot be decided, not because of a stop or an invalid run). Empty — valid |
+| `tail_wait_cause` | string? | The client-side wait that set the tail: `generator`, `stream`, `connection`; `null` — there is no verdict |
+| `generator_limit` | string? | Which of its own limits the generator hit, in a `generator_late` run: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — the run is not `generator_late` |
+| `clock_step_ns` | int | The host clock's step, in ns: every latency and wait is ± this |
+| `stop_reason` | string? | `error_spike` if `load.stop_on_errors` stopped the run; otherwise `null`. |
+| `stop` | object? | Where and on which numbers `load.stop_on_errors` stopped the run; `null` if it did not stop it. |
+| `stop.method` | string | The method whose share of failed calls exceeded the limit, written exactly as in `methods[].method`, with the leading `/`. |
+| `stop.failed` | int | Its failed calls in the last 5 seconds. |
+| `stop.total` | int | Its calls in the same seconds (failed and successful). |
 | `stop.limit` | string | The limit as written in the config: `"5%"`. |
-| `stop.at_us` | int | The time from the start of the run to the stop, in whole microseconds. |
-| `stop.in_flight` | int | The calls in flight at that moment (begun, not finished): on a hanging target, what the window cannot show. |
-| `stop.planned_rps` | float? | The rate the plan of that method offered at the moment of the stop, calls per second, rounded to 3 places; the stop line prints it to whole calls: `the plan offered 1700 rps at that moment`. `null` when the stop came at or after the end of the method's plan, and the line says `the plan had ended`. The moment of the stop is the moment of judging, not of sending: the failed calls may have left earlier, by up to the call's timeout, so the rate they left at is the one the `ramp by second` block shows. |
-| `seq_overflow` | object? | Where a `{{seq}}` did not fit its field and the run stopped; `null` when that did not happen. `stop_reason` is then `seq_overflow` and the run ends softly (exit 3). |
-| `seq_overflow.method` | string | The method whose field overflowed, written as in `methods[].method`, leading `/` included. It is the call's method also when the narrow field is in one of its steps: the text report names the step, the JSON does not. |
-| `seq_overflow.limit` | int | The largest `seq` the method's narrowest field holds. |
-| `started_at` | string | Start of the schedule, RFC 3339 UTC, warm-up included. Every `_us` and `_s` counts from it |
-| `duration_us` | int | How long the run went, warm-up included |
-| `planned_us` | int | How long it was meant to go, the ramp included |
-| `warmup_us` | int | The window the statistics leave out: the ramp and the warm-up. Without a ramp, the warm-up length; for the warm-up alone take `warmup_us` − `settings.ramp_us` |
-| `settings` | object | What the run was started with, as configured, not as measured |
-| `settings.mode` | string | The `app.mode` of the config: `"local"` or `"real"`. Not the top-level `mode`, which is the kind of report. |
-| `settings.max_in_flight` | int; search: `int?` | The in-flight cap: the `-max-in-flight` value, else the default. A search: `null` without the flag (each run takes the smallest cap it can run with); in its runs, that run's cap |
-| `settings.connections` | int | `app.connections` as configured, 1 by default; `connections.open` is what opened |
-| `settings.warmup_us` | int | The warm-up as configured. A search: the settle |
-| `settings.ramp_us` | int | `load.ramp` as configured, in whole microseconds; 0 without one. A search: the ramp before the first step; `breakpoint.runs[0].report.settings.ramp_us` is the same, the other runs have 0 |
-| `settings.stop_on_errors` | string? | `load.stop_on_errors` as written: `"5%"`, `"100%"` stays `"100%"`; `null` — left out. |
-| `settings.compression` | string? | `app.compression` as configured: `"gzip"`, `null` — left out |
-| `settings.idle_timeout_us` | int? | `app.idle_timeout` in whole microseconds; `null` — left out, which is grpc-go's 30 minutes |
-| `metadata_refresh` | object? | What the re-reading of the `${file:PATH}` files did, counted from the connection; `null` without `app.metadata_refresh`. A search has it once at the top level, its runs in `breakpoint.runs` carry `null` |
+| `stop.at_us` | int | How much time passed from the start of the run to the stop, in whole microseconds. |
+| `stop.in_flight` | int | Calls in flight at that moment (started and not finished): for a hung target this is what the window does not show. |
+| `stop.planned_rps` | float? | The rate the plan of this method offered at the moment of the stop, calls per second, rounded to 3 digits; the stop line prints it to whole calls: `the plan offered 1700 rps at that moment`. `null` when the stop fell on the end of the method's plan or later; the line then says `the plan had ended`. The moment of the stop is the moment of judgement, not of sending: the failed calls could have gone out earlier, by the length of the call's timeout; the rate at which they went out is shown by the `ramp by second` block. |
+| `seq_overflow` | object? | Where `{{seq}}` did not fit a field and the run stopped; `null` if it did not happen. `stop_reason` is then `seq_overflow`, and the run ends softly (exit 3). |
+| `seq_overflow.method` | string | The method whose field overflowed, as in `methods[].method`, with the leading `/`. It is the call's method even when the narrow field is in one of its steps: the text report names the step, the JSON does not. |
+| `seq_overflow.limit` | int | The largest `seq` that fits the narrowest field of the method. |
+| `started_at` | string | The start of the schedule, RFC 3339 UTC, the warm-up included. All `_us` and `_s` are counted from it |
+| `duration_us` | int | How long the run went, the warm-up included |
+| `planned_us` | int | How long it should have gone, the ramp included |
+| `warmup_us` | int | The window the statistics do not count: the ramp and the warm-up. Without the ramp — the length of the warm-up; for the warm-up alone take `warmup_us` − `settings.ramp_us` |
+| `settings` | object | What the run was started with, as set, not as measured |
+| `settings.mode` | string | The config's `app.mode`: `"local"` or `"real"`. Not the top-level `mode`, which is the kind of report. |
+| `settings.max_in_flight` | int; search: `int?` | The cap on requests in flight: the value of `-max-in-flight`, otherwise the default. Search: `null` without the flag (each run takes the smallest cap it runs with); in its runs — that run's cap |
+| `settings.connections` | int | `app.connections` as set, 1 by default; `connections.open` — how many were opened |
+| `settings.warmup_us` | int | The warm-up as set. Search: the time of `settle` |
+| `settings.ramp_us` | int | `load.ramp` as set, in whole microseconds; 0 without it. Search: the ramp before the first step; in `breakpoint.runs[0].report.settings.ramp_us` it is the same, and the other runs have 0 |
+| `settings.stop_on_errors` | string? | `load.stop_on_errors` as written: `"5%"`, `"100%"` stays `"100%"`; `null` — not set. |
+| `settings.compression` | string? | `app.compression` as set: `"gzip"`, `null` — not set |
+| `settings.idle_timeout_us` | int? | `app.idle_timeout` in whole microseconds; `null` — not set, that is 30 minutes of grpc-go |
+| `metadata_refresh` | object? | What the re-reading of the `${file:PATH}` files did, counted from the connection; `null` without `app.metadata_refresh`. A search has one, at the top level; in its `breakpoint.runs` it is `null` |
 | `metadata_refresh.interval_us` | int | `app.metadata_refresh` in whole microseconds |
-| `metadata_refresh.reads` | int | Reads after the start; the first one, at the load, is not counted |
+| `metadata_refresh.reads` | int | Reads after the start; the first one, at load, is not counted |
 | `metadata_refresh.changed` | int | Successful reads that gave a different value |
-| `metadata_refresh.failures` | int | Reads that failed; the last good value stayed in use |
-| `metadata_refresh.failing_at_end` | bool | `true` when the last read failed |
-| `metadata_refresh.last_error` | string? | The text of the last failed read: the header, the file and the reason, never the value. `null` until a read failed; stays after a recovery |
-| `closes` | object? | How the connections of a search were closed: one count for the whole search. `null` without a sender (`-fake`). A run has the same numbers in `connections`; the runs in `breakpoint.runs` carry none |
-| `closes.closed_idle_ours` | int? | Connections with no call on them closed by our `app.idle_timeout`; `null` — the sender does not count |
-| `closes.closed_idle_peer` | int? | Connections with no call on them closed by the other side or the network; `null` — the sender does not count |
-| `closes.closed_busy` | int? | Connections closed with calls on them; `null` — the sender does not count |
-| `closes.peer_idle_min_us` | int? | The shortest idle time without calls after which the other side closed a connection, in whole microseconds; `null` until there was such a close |
-| `passport` | object? | The machine and the config the run was made with, for telling runs apart. A search has it once at the top level, its runs in `breakpoint.runs` do not |
-| `passport.config_sha256` | string | SHA-256 of the config file's bytes as read, 64 hex digits |
-| `passport.os`, `passport.arch` | string | `GOOS` and `GOARCH` of the generator, such as `linux` and `amd64` |
-| `passport.num_cpu` | int | Logical CPUs the generator's process sees |
+| `metadata_refresh.failures` | int | Failed reads; the last good value stayed in use |
+| `metadata_refresh.failing_at_end` | bool | `true` if the last read failed |
+| `metadata_refresh.last_error` | string? | The text of the last failed read: the header, the file and the cause; never the value. `null` while there were no failures; it stays after recovery |
+| `closes` | object? | How the search's connections were closed: one count for the whole search. `null` without a sender (`-fake`). A run has the same numbers in `connections`; its `breakpoint.runs` do not have them |
+| `closes.closed_idle_ours` | int? | Connections without a call on them, closed by our `app.idle_timeout`; `null` — the sender does not count it |
+| `closes.closed_idle_peer` | int? | Connections without a call on them, closed by the other side or the network; `null` — the sender does not count it |
+| `closes.closed_busy` | int? | Connections closed with calls on them; `null` — the sender does not count it |
+| `closes.peer_idle_min_us` | int? | The shortest idle period without calls after which the other side closed a connection, in whole microseconds; `null` until such a close happened |
+| `passport` | object? | The machine and the config the run was made with, to tell runs apart. A search has one, at the top level; its `breakpoint.runs` do not have it |
+| `passport.config_sha256` | string | The SHA-256 of the config file's bytes, as read, 64 hexadecimal digits |
+| `passport.os`, `passport.arch` | string | The generator's `GOOS` and `GOARCH`, for example `linux` and `amd64` |
+| `passport.num_cpu` | int | The logical processors the generator process sees |
 | `passport.gomaxprocs` | int | `GOMAXPROCS` at the start |
-| `passport.cpu_quota` | float? | The cgroup CPU quota in CPUs as set (`4`, `0.5`), not capped by `gomaxprocs`; `null` — no quota, or not Linux |
+| `passport.cpu_quota` | float? | The CPU quota from the cgroup in processors, as set (`4`, `0.5`), not trimmed by `gomaxprocs`; `null` — there is no quota or it is not Linux |
 | `passport.go_version` | string | The Go version the binary was built with |
-| `passport.labels` | object | The labels, key to string; `{}` without any |
-| `sent` | int | Measured calls, except `not_sent`. `unreachable` and `aborted` are in it |
-| `failed` | int | Of `sent` — every call that did not succeed, except `aborted` |
-| `aborted` | int | Cut off by our own stop |
-| `not_sent` | int | The timeout ran out before sending: in neither `sent` nor `failed` |
-| `not_sent_generator`, `not_sent_stream`, `not_sent_connection` | int | `not_sent` by cause: the generator was late, no free stream, no ready connection. They add up to `not_sent` |
-| `warmup_sent`, `warmup_failed`, `warmup_not_sent` | int | The same for calls scheduled in the excluded window (the ramp and the warm-up) |
-| `cap_hit` | object? | The `-max-in-flight` cap was hit; `null` — it was not |
+| `passport.labels` | object | The labels, key is a string; `{}` if there are none |
+| `sent` | int | Measured calls, except `not_sent`. `unreachable` and `aborted` are included |
+| `failed` | int | Of `sent`, all unsuccessful ones, except `aborted` |
+| `aborted` | int | Cut off by our stop |
+| `not_sent` | int | The timeout expired before sending: not included in `sent` and `failed` |
+| `not_sent_generator`, `not_sent_stream`, `not_sent_connection` | int | `not_sent` by cause: the generator was late, there was no free stream, there was no ready connection. Together — `not_sent` |
+| `warmup_sent`, `warmup_failed`, `warmup_not_sent` | int | The same for calls planned in the excluded window (the ramp and the warm-up) |
+| `cap_hit` | object? | Hitting `-max-in-flight`; `null` — there was no hit |
 | `cap_hit.at_us` | int | When |
-| `cap_hit.unsent` | int | Calls the cap refused. Always `1`: the first refusal stops the run and makes it invalid |
-| `cap_hit.over_deadline` | int | Calls in flight at that moment holding their slot past their deadline |
-| `start_lag` | object | How late calls started against the schedule |
-| `start_lag.p99` | percentile? | p99 of the lag |
+| `cap_hit.unsent` | int | How many calls the cap did not let through. Always `1`: the first refusal of the cap stops the run and makes it invalid |
+| `cap_hit.over_deadline` | int | How many calls in flight at that moment held a slot past their deadline |
+| `start_lag` | object | The lateness of the calls' start against the schedule |
+| `start_lag.p99` | percentile? | The p99 of the lateness |
 | `start_lag.max` | percentile? | The maximum, always exact; `null` without calls |
-| `schedule` | object | Whether the generator waited to each call's moment exactly |
-| `schedule.exact` | bool | `true` — it did; the list below is empty |
-| `schedule.not_exact_reasons` | []string | Why not, in this order: `no_precise_sleep` (only Linux has a microsecond sleep), `clock_step` (the step is 1 µs or more; not the `clock_step` of `invalid_reasons`, and it does not make the run invalid), `gomaxprocs`; `[]` when exact, never `null` |
-| `connections` | object? | Connections; `null` when the sender does not report them |
-| `connections.open` | int | How many connections carried calls at once |
+| `schedule` | object | Whether the generator waited for each call's moment exactly |
+| `schedule.exact` | bool | `true` — it waited; the list below is empty |
+| `schedule.not_exact_reasons` | []string | Why not, in this order: `no_precise_sleep` (a microsecond sleep exists only on Linux), `clock_step` (a step of 1 µs or more; this is not the `clock_step` of `invalid_reasons`, it does not make the run invalid), `gomaxprocs`; `[]` when exact, never `null` |
+| `connections` | object? | The connections; `null` if the sender does not report them |
+| `connections.open` | int | How many connections carried calls at the same time |
 | `connections.reconnects` | int | Successful handshakes after the first |
-| `connections.first_limit`, `connections.last_limit` | int? | `MAX_CONCURRENT_STREAMS` at the first and last handshake; `null` — not announced (`0` — announced zero). Always `null` with several connections: each has its own limits |
-| `connections.limit_changes` | int | Handshakes that announced a limit different from the one before |
-| `connections.resolved` | []string? | The addresses the target stands for, in the resolver's order: all of them, even with fewer connections. An IP address stands for itself; `null` with one connection |
-| `connections.in_flight_limit` | int? | How many calls the target lets the run have in flight: the one connection's limit, or the sum of all the limits; `null` while any connection announced none |
-| `connections.per_connection` | []object? | One object per connection, in the report block's numbering; `null` with one connection |
+| `connections.first_limit`, `connections.last_limit` | int? | `MAX_CONCURRENT_STREAMS` at the first and the last handshake; `null` — the target did not announce it (`0` — it announced zero). With several connections always `null`: the limits are each their own |
+| `connections.limit_changes` | int | How many handshakes announced a limit different from the previous one |
+| `connections.resolved` | []string? | The addresses the target maps to, in the resolver's order: all of them, even if there are fewer connections. An IP address is itself; `null` with one connection |
+| `connections.in_flight_limit` | int? | How many calls the target allows in flight: the limit of the single connection or the sum of the limits of all; `null` until at least one connection announced a limit |
+| `connections.per_connection` | []object? | One object per connection, in the order of the report's block; `null` with one connection |
 | `connections.per_connection[].address` | string | The connection's address |
-| `connections.per_connection[].calls` | int | Calls assigned to the connection, sent or not, warm-up left out |
-| `connections.per_connection[].failed` | int | The connection's failures: the run's `failed` rule plus the calls that never went out because the connection was not ready |
-| `connections.per_connection[].stream_waited`, `connections.per_connection[].not_sent_stream` | int | The connection's calls that waited for a free stream: those that went out after waiting and those that expired waiting |
-| `connections.per_connection[].p99` | percentile? | p99 of the connection's calls; `null` without a call that has a latency |
-| `connections.per_connection[].first_limit`, `connections.per_connection[].last_limit` | int? | The connection's stream limit at its first and last handshake; `null` — not announced |
-| `connections.per_connection[].limit_changes` | int | Handshakes of the connection that announced a limit different from the one before |
-| `connections.closed_idle_ours` | int? | Connections with no call on them closed by our `app.idle_timeout`; `null` — the sender does not count |
-| `connections.closed_idle_peer` | int? | Connections with no call on them closed by the other side or the network; `null` — the sender does not count |
-| `connections.closed_busy` | int? | Connections closed with calls on them; `null` — the sender does not count |
-| `connections.peer_idle_min_us` | int? | The shortest idle time without calls after which the other side closed a connection, in whole microseconds; `null` until there was such a close |
-| `client_waits` | object | Calls that waited on the client side over the floor, by cause ([reading the report](report.md#reading-the-report)) |
-| `client_waits.generator_calls`, `client_waits.stream_calls`, `client_waits.connection_calls` | int | All such calls, sent or not. A sent call can count for several causes |
-| `client_waits.generator_tail_calls`, `client_waits.stream_tail_calls`, `client_waits.connection_tail_calls` | int | Only among the p99 tail and the unsent: these pick `tail_wait_cause` |
-| `generator_cpu` | object? | How much of the CPU available to LeetTest itself the run used, second by second; `null` when the process's CPU time could not be read. The report prints a line when some second is busy |
-| `generator_cpu.available_cores` | float | The CPU the process may use: `GOMAXPROCS`, or the cgroup quota when that is smaller |
-| `generator_cpu.share` | float | CPU time over wall time and `available_cores`, rounded to 2 decimals, over the planned seconds after the warm-up. Can pass 1: time in system calls runs outside the Ps |
-| `generator_cpu.busy_seconds` | int | How many of those seconds have a `share` of 0.90 or more (compared as rounded). `0` when they total under a second |
-| `generator_cpu.first_busy_s` | int? | The first such second, counted from the start of the run, warm-up included; `null` without one |
-| `generator_cpu.seconds` | []float | The share of each second from the start of the run, warm-up and the timeout tail included: as many entries as the longest `methods[].seconds`. `null` for a second no reading covers, and for a last second under half a second that is counted with the one before |
-| `traffic` | object? | Message bodies per second of the measured sending window; `null` without a window |
-| `traffic.sent_bits_per_second`, `traffic.received_bits_per_second` | float | Bits per second, unscaled: request bodies of the measured calls that went out by wire size, replies of successful calls by size before decompression. Without HTTP/2 frames, headers and TLS |
-| `methods` | []object | Methods, see below |
-| `scenarios` | []object | The run's scenarios, see below; an empty array `[]`, not `null`, in a run without scenarios |
+| `connections.per_connection[].calls` | int | Calls assigned to the connection, sent and not, without the warm-up |
+| `connections.per_connection[].failed` | int | The connection's failures: by the run's `failed` rule plus the calls not sent because the connection was not ready |
+| `connections.per_connection[].stream_waited`, `connections.per_connection[].not_sent_stream` | int | The connection's calls that waited for a free stream: sent after the wait, and those that did not get one |
+| `connections.per_connection[].p99` | percentile? | The p99 of the connection's calls; `null` without calls with a latency |
+| `connections.per_connection[].first_limit`, `connections.per_connection[].last_limit` | int? | The connection's stream limit at the first and the last handshake; `null` — not announced |
+| `connections.per_connection[].limit_changes` | int | How many of the connection's handshakes announced a limit different from the previous one |
+| `connections.closed_idle_ours` | int? | Connections without a call on them, closed by our `app.idle_timeout`; `null` — the sender does not count it |
+| `connections.closed_idle_peer` | int? | Connections without a call on them, closed by the other side or the network; `null` — the sender does not count it |
+| `connections.closed_busy` | int? | Connections closed with calls on them; `null` — the sender does not count it |
+| `connections.peer_idle_min_us` | int? | The shortest idle period without calls after which the other side closed a connection, in whole microseconds; `null` until such a close happened |
+| `client_waits` | object | Calls that waited on the client side longer than the threshold, by cause ([reading the report](report.md#reading-the-report)) |
+| `client_waits.generator_calls`, `client_waits.stream_calls`, `client_waits.connection_calls` | int | All such calls, sent and not. A sent call may count for several causes |
+| `client_waits.generator_tail_calls`, `client_waits.stream_tail_calls`, `client_waits.connection_tail_calls` | int | Only among the calls of the p99 tail and the unsent ones: this is what `tail_wait_cause` is chosen by |
+| `generator_cpu` | object? | How much of the CPU available to LeetTest itself the run took, by seconds; `null` if the process CPU time could not be read. The report prints a line when there is a busy second |
+| `generator_cpu.available_cores` | float | How much CPU the process may use: `GOMAXPROCS` or the cgroup quota, if it is less |
+| `generator_cpu.share` | float | CPU time divided by the wall-clock time and by `available_cores`, rounded to 2 digits, over the planned seconds after the warm-up. It can be more than 1: time in system calls runs outside P |
+| `generator_cpu.busy_seconds` | int | How many of these seconds have `share` of 0.90 or more (the rounded value is compared). `0` if there are fewer than a second in total |
+| `generator_cpu.first_busy_s` | int? | The first such second from the start of the run, the warm-up counted; `null` if there are none |
+| `generator_cpu.seconds` | []float | The share of each second from the start of the run, the warm-up and the timeout tail included: as many entries as the longest `methods[].seconds`. `null` — no measurement covers the second; also the last second if it is shorter than half a second, which is counted together with the previous one |
+| `traffic` | object? | The message bodies per second of the sending window; `null` without a window |
+| `traffic.sent_bits_per_second`, `traffic.received_bits_per_second` | float | Bits per second without scaling: the request bodies of the measured calls that went to the target, by size on the wire; the reply bodies of successful calls, by size before decompression. Without HTTP/2 frames, headers and TLS |
+| `methods` | []object | The methods, see below |
+| `scenarios` | []object | The run's scenarios, see below; a run without scenarios has an empty array `[]`, not `null` |
 | `unchecked` | []object | Methods that could not be checked through reflection |
 | `unchecked[].method` | string | The method |
 | `unchecked[].reason` | string | `reflection_off` or `reflection_failed` |
-| `unchecked[].error` | string | Text for people, changes with grpc-go |
-| `thresholds` | []object? | Verdicts on the `pass` limits, an object per limit, all with the same keys; the ones that do not belong to a limit are `null`. `null` — no limits set (not an empty list, which would read as "all passed"). A search writes it at the top level |
-| `thresholds[].method` | string? | The key of the row the limit judged, with its leading slash, the same as `methods[].method` of that row (`/pkg.Svc/Get (checkout, step 2)` for a repeated method of a scenario); `null` — a search's limit |
+| `unchecked[].error` | string | Text for a person, changes together with grpc-go |
+| `thresholds` | []object? | Verdicts for the `pass` limits, one object per limit; all objects have the same keys, and a key that does not apply is `null`. `null` — no limits set (not an empty list, which would read as "everything passed"). A search writes it at the top level |
+| `thresholds[].method` | string? | The key of the row the limit judged, with a leading slash, the same as `methods[].method` of that row (`/pkg.Svc/Get (checkout, step 2)` for a repeated scenario method); `null` — the search's limit |
 | `thresholds[].key` | string | `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, `held_rps` |
 | `thresholds[].verdict` | string | `pass`, `fail`, `unknown` |
 | `thresholds[].reason` | string? | Why `unknown`, from the list: `incomplete`, `invalid`, `few_observations`, `run_limit`, `generator`, `stream`, `client_errors`, `nothing_sent`, `censored`; `null` for `pass` and `fail` |
-| `thresholds[].limit_us` | int? | A latency limit, whole microseconds; `null` for the other keys |
-| `thresholds[].value` | percentile? | The measured percentile it was compared with; `null` — not measured, or the key is not about latency |
-| `thresholds[].limit_percent` | string? | An `errors` limit as written in the config, such as `"0.5%"`; `null` for the other keys |
-| `thresholds[].bad`, `thresholds[].bad_client`, `thresholds[].total` | int? | The `errors` share: failed calls (with those not sent for lack of a connection), of them the ones the target did not decide, all counted. `null` for the other keys and when not a single call was counted |
-| `thresholds[].limit_rps`, `thresholds[].held_rps` | int? | A search's limit and what it held; `null` for the other keys |
-| `notes` | []string | The report's notes, text for people in ASCII; do not parse |
+| `thresholds[].limit_us` | int? | The latency limit, whole microseconds; `null` for the other keys |
+| `thresholds[].value` | percentile? | The measured percentile compared against; `null` — not measured, or the key is not about latency |
+| `thresholds[].limit_percent` | string? | The `errors` limit as written in the config, for example `"0.5%"`; `null` for the other keys |
+| `thresholds[].bad`, `thresholds[].bad_client`, `thresholds[].total` | int? | The `errors` share: the unsuccessful calls (with the ones not sent because of the connection), of them those decided not by the target, all counted. `null` for the other keys and when no call was counted |
+| `thresholds[].limit_rps`, `thresholds[].held_rps` | int? | The search's limit and how much it held; `null` for the other keys |
+| `notes` | []string | The report's notes, text for a person in ASCII; do not parse |
 
 ### Method: `methods[]`
 
-`<category>` is each of the four categories that have an object with answer times in JSON:
+`<category>` — each of the four categories that have their own object with the reply time in the JSON:
 `request_error`, `overload`, `failure`, `bad_response` ([categories](report.md#reading-the-report)).
-The rest are plain counters.
+The others are plain counters.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `methods[].method` | string | The row's key. A method that appears once in the run is the full method name; a method repeated in the run is `<method> (<scenario>, step <n>)`, `n` counted from 1. The first plain call of a method is written as the bare method, the next as `<method> (call <k>)`, `k` from 1 among the plain calls |
-| `methods[].grpc_method` | string | The full name of the gRPC method the row called. Equals `methods[].method` while the method is not repeated |
-| `methods[].scenario` | string? | The scenario the row belongs to; `null` for a plain call |
-| `methods[].step` | int? | The step's number in the scenario, from 1; `null` for a plain call |
-| `methods[].invalid_reason` | string? | The method measured nothing about load: `request_error`, `client_error`, `bad_response`, `mixed`; `null` — it did |
-| `methods[].sent`, `methods[].failed`, `methods[].aborted`, `methods[].not_sent`, `methods[].not_sent_generator`, `methods[].not_sent_stream`, `methods[].not_sent_connection`, `methods[].warmup_sent`, `methods[].warmup_failed`, `methods[].warmup_not_sent` | int | The method's share of the run's fields of the same name |
-| `methods[].rps` | float? | `sent/s`: calls sent divided by the sending time of this method; `null` — no calls |
+| `methods[].method` | string | The row's key. A method that occurs once in the run — the method's full name; a method repeated in the run — `<method> (<scenario>, step <n>)`, where `n` is from 1. The first ordinary call of a method is written just as the method, the next as `<method> (call <k>)`, `k` from 1 among the ordinary calls |
+| `methods[].grpc_method` | string | The full gRPC method name the row called. Equals `methods[].method` until the method is repeated |
+| `methods[].scenario` | string? | The scenario the row belongs to; `null` — an ordinary call |
+| `methods[].step` | int? | The step's number in the scenario, from 1; `null` — an ordinary call |
+| `methods[].invalid_reason` | string? | The method measured nothing about the load: `request_error`, `client_error`, `bad_response`, `mixed`; `null` — it measured |
+| `methods[].sent`, `methods[].failed`, `methods[].aborted`, `methods[].not_sent`, `methods[].not_sent_generator`, `methods[].not_sent_stream`, `methods[].not_sent_connection`, `methods[].warmup_sent`, `methods[].warmup_failed`, `methods[].warmup_not_sent` | int | The method's share of the same-named run fields |
+| `methods[].rps` | float? | `sent/s`: the sent calls divided by the sending time of this method; `null` — no calls |
 | `methods[].timeout_us` | int | The method's timeout |
-| `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | Lowest and highest planned rate of the measured part of the plan, after the excluded window: a ramped call gives its `rps` twice |
-| `methods[].planned_duration_us` | int | How long the method was meant to go, as configured, the ramp included. `0` on a scenario's step method (and `0` in `planned_rps_low`/`planned_rps_high`): it has no plan of its own, the steps are named in `scenarios[].steps[].method` |
-| `methods[].request_bytes` | object? | The request body, mean over the measured calls that went out; `null` without compression |
+| `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | The lowest and the highest planned rate of the measured part of the plan, after the excluded window: a call with a ramp gives its `rps` twice |
+| `methods[].planned_duration_us` | int | How long the method should have gone, as set, the ramp included. `0` for a scenario's step method (and `0` in `planned_rps_low`/`planned_rps_high`): it has no plan of its own; the steps are named in `scenarios[].steps[].method` |
+| `methods[].request_bytes` | object? | The request body on average over the measured calls that went to the target; `null` without compression |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | Bytes before compression and on the wire (without the 5-byte frame) |
-| `methods[].response_bytes` | float? | The reply body, mean over the measured successful calls, after decompression; `0` for empty replies, `null` when none succeeded |
-| `methods[].warmup` | object? | The warm-up measured apart from the run; `null` when it left no observation |
-| `methods[].warmup.calls` | int | The observations behind the percentiles: successes and the timed-out or aborted calls as lower bounds; not the `warmup_sent` count |
-| `methods[].warmup.p50`, `methods[].warmup.p99` | percentile? | Latency from the scheduled moment, `lower_bound` as in `methods[].latency`; `p99` is `null` under 100 observations |
-| `methods[].warmup.response_bytes` | float? | The mean reply body of the warm-up's successes; `null` when none succeeded |
-| `methods[].latency` | object | Latency of successful calls, with timeouts and aborted calls as lower bounds. A `DEADLINE_EXCEEDED` the target sent before 90% of the call's timeout is its own answer: recorded as measured, not as a bound |
-| `methods[].latency.min`, `methods[].latency.p50`, `methods[].latency.p90`, `methods[].latency.p95`, `methods[].latency.max` | percentile? | Minimum, percentiles, maximum |
-| `methods[].latency.p99` | percentile? | p99; null while the method has fewer than 100 observations (`observations`), where p99 would be the max |
-| `methods[].latency.p999` | percentile? | p99.9 by the same rule; null while the method has fewer than 1000 observations (`observations`), where p99.9 would be the max |
-| `methods[].p99_without_client_waits` | percentile? | p99 of the same calls without client-side waits; may come out slightly low |
-| `methods[].observations` | int | Observations behind the `latency` percentiles |
+| `methods[].response_bytes` | float? | The reply body on average over the measured successful calls, after decompression; `0` for empty replies, `null` — there were no successes |
+| `methods[].warmup` | object? | The warm-up, measured apart from the run; `null` — no observations are left |
+| `methods[].warmup.calls` | int | The observations behind the percentiles: successes and those cut off by the timeout or interrupted, as lower bounds; not the `warmup_sent` count |
+| `methods[].warmup.p50`, `methods[].warmup.p99` | percentile? | The latency from the planned moment, `lower_bound` as in `methods[].latency`; `p99` — `null` with fewer than 100 observations |
+| `methods[].warmup.response_bytes` | float? | The reply body on average over the warm-up's successes; `null` — there were no successes |
+| `methods[].latency` | object | The latency of successful calls, with timeouts and cut-off calls as lower bounds. A `DEADLINE_EXCEEDED` that the service sent before 90% of the call's timeout is its own reply: recorded as measured, not as a bound |
+| `methods[].latency.min`, `methods[].latency.p50`, `methods[].latency.p90`, `methods[].latency.p95`, `methods[].latency.max` | percentile? | The minimum, the percentiles, the maximum |
+| `methods[].latency.p99` | percentile? | The p99; null while the method has fewer than 100 observations (`observations`): then the p99 would be the maximum |
+| `methods[].latency.p999` | percentile? | The p99.9 by the same rule; null while the method has fewer than 1000 observations (`observations`): then the p99.9 would be the maximum |
+| `methods[].p99_without_client_waits` | percentile? | The p99 of the same calls without client-side waits; it may come out a little low |
+| `methods[].observations` | int | The observations behind the percentiles of `latency` |
 | `methods[].censored` | int | Of them, only a lower bound is known |
-| `methods[].invalid_latencies` | int | Rejected as impossible (a negative latency) — a sign of a bug in the code, not in the target |
-| `methods[].timed_out` | int | Went out and ended as a timeout: no answer within the timeout, or a `DEADLINE_EXCEEDED` from the target. The report's «got no answer» note counts only the first kind |
-| `methods[].timed_out_after_wait` | int | Of `timed_out` — went out with less than half the timeout left |
-| `methods[].cut_off` | int | Went out and got no status |
-| `methods[].unreachable` | int | Never reached the target |
-| `methods[].unclassified` | int | The sender gave no category — a sender defect, not an observation of the target |
-| `methods[].outside_timeline` | int | Left off `seconds`: a moment of the call did not fit the timeline |
-| `methods[].<category>` | object | Answers of this category |
-| `methods[].<category>.count` | int | Calls in it |
-| `methods[].<category>.p50`, `methods[].<category>.p90`, `methods[].<category>.p95`, `methods[].<category>.p99`, `methods[].<category>.max` | percentile? | Its answer time |
+| `methods[].invalid_latencies` | int | Discarded as impossible (a negative latency) — a sign of a bug in the code, not in the target |
+| `methods[].timed_out` | int | Sent and ended by the timeout: there is no reply within the timeout, or a `DEADLINE_EXCEEDED` from the service. The report's note "got no answer" counts only the first |
+| `methods[].timed_out_after_wait` | int | Of `timed_out` — sent when less than half of the timeout was left |
+| `methods[].cut_off` | int | Sent and got no status |
+| `methods[].unreachable` | int | Did not reach the target |
+| `methods[].unclassified` | int | The sender gave no category — a defect of the sender, not an observation about the target |
+| `methods[].outside_timeline` | int | Not in `seconds`: the moment of the call did not land on the scale |
+| `methods[].<category>` | object | The replies of this category |
+| `methods[].<category>.count` | int | How many calls are in it |
+| `methods[].<category>.p50`, `methods[].<category>.p90`, `methods[].<category>.p95`, `methods[].<category>.p99`, `methods[].<category>.max` | percentile? | Its reply time |
 | `methods[].client_error` | int | The client refused to send |
-| `methods[].failure_codes` | []object | Failed calls by gRPC code |
-| `methods[].failure_codes[].code` | string | The canonical code name (`UNAVAILABLE`); the list may grow |
+| `methods[].failure_codes` | []object | The failed calls by gRPC codes |
+| `methods[].failure_codes[].code` | string | The canonical name of the code (`UNAVAILABLE`); the list may grow |
 | `methods[].failure_codes[].count` | int | How many |
-| `methods[].failure_codes[].from_target` | bool | `true` — the target sent the refusal: a status over the wire or REFUSED_STREAM, `false` — the client set the code |
-| `methods[].silent_from_s` | int? | The second from which the target answered none of the calls sent; `null` — no silence |
-| `methods[].silent_sent_rps` | int? | Calls sent in the second before it (in the first, if the silence starts there) |
-| `methods[].silent_planned_rps_low`, `methods[].silent_planned_rps_high` | int? | The planned rate of the stages in that second; `null` also when no stage ran in it |
-| `methods[].last_answer_at_us` | int? | When the last call the target answered went out; `null` — it never answered |
-| `methods[].dataset` | object? | The dataset file of the call or of the scenario step that sends this method; `null` — it has none. For a step, `used` and `used_max` count the iterations handed out with it, not the iterations that reached it (`scenarios[].steps[].reached`) |
-| `methods[].dataset.file` | string | The path as the config wrote it |
-| `methods[].dataset.sha256` | string | SHA-256 of the file as it lies on disk, a byte-order mark included, 64 hex digits |
+| `methods[].failure_codes[].from_target` | bool | `true` — the refusal came from the target: the status over the network or REFUSED_STREAM; `false` — the client set the code |
+| `methods[].silent_from_s` | int? | The second from which the target answered none of the calls sent; `null` — there is no silence |
+| `methods[].silent_sent_rps` | int? | How many calls went out in the second before it (the first one, if the silence began at the start) |
+| `methods[].silent_planned_rps_low`, `methods[].silent_planned_rps_high` | int? | The planned rate of the stages in the same second; `null` also when no stage was running in it |
+| `methods[].last_answer_at_us` | int? | When the last call that the target answered was sent; `null` — it never answered |
+| `methods[].dataset` | object? | The request file of the call or step of a scenario that this method sends; `null` — there is none. For a step, `used` and `used_max` count the iterations handed out together with it, not the ones that reached it (`scenarios[].steps[].reached`) |
+| `methods[].dataset.file` | string | The path, as written in the config |
+| `methods[].dataset.sha256` | string | The file's SHA-256 as it lies on disk, with the byte-order mark, 64 hexadecimal digits |
 | `methods[].dataset.records` | int | Requests in the file |
 | `methods[].dataset.used` | int | How many of them were handed to the sender at least once |
-| `methods[].dataset.used_max` | int | How many times the most used one was handed to the sender; in a search, counted from its first step to the end of this run |
-| `methods[].dataset.order` | string | `file` or `random`: the order the requests went out in |
-| `methods[].dataset.seed` | int? | The seed of a random order, 0 to 9007199254740991; `null` for file order |
+| `methods[].dataset.used_max` | int | How many times the most frequent one was handed to the sender; in a search — from its first step to the end of this run |
+| `methods[].dataset.order` | string | `file` or `random`: in which order the requests went out |
+| `methods[].dataset.seed` | int? | The random order's seed, from 0 to 9007199254740991; `null` for the file's order |
 | `methods[].dataset.reuse` | bool | `false` — the call sends each record at most once (`dataset_reuse: false`); otherwise `true` |
-| `methods[].templates` | object? | The call's templates (`templates: true`); `null` — it has none. An object, not a list. |
-| `methods[].templates.placeholders` | []string | The placeholders `data` uses, sorted: `seq`, `uuid`. |
-| `methods[].templates.last_seq` | int | How many of the call's requests were handed to the sender in the process, the ramp and the warm-up included: the number of the last. In a search it counts the whole search. |
-| `methods[].seconds` | []object | The per-second timeline, see below |
-| `methods[].windows` | []object | The measured part of the run in at most 60 windows, see below; `[]` when the run has none (a breakpoint-search step, nothing measured, or the method is outside the eight fastest planned ones — see `windows_omitted`). |
-| `windows_omitted` | []string | The methods the memory cap left without windows: a run windows its eight methods with the highest planned rate only; empty when nothing was cut |
+| `methods[].templates` | object? | The call's templates (`templates: true`); `null` — there are none. An object, not a list. |
+| `methods[].templates.placeholders` | []string | Which placeholders `data` uses, alphabetically: `seq`, `uuid`. |
+| `methods[].templates.last_seq` | int | How many requests of the call were handed to the sender over the process, the ramp and the warm-up included: the number of the last. In a search it counts the whole search. |
+| `methods[].seconds` | []object | The per-second scale, see below |
+| `methods[].windows` | []object | The measured part of the run in at most 60 windows, see below; `[]` when there are no windows (a breaking-point search step, nothing measured, or a method outside the eight fastest by plan — see `windows_omitted`). |
+| `windows_omitted` | []string | Methods that the memory limit gave no windows: the run has windows only for the eight methods with the highest planned rate; empty when there was nothing to cut |
 
 ### Second: `methods[].seconds[]`
 
-The timeline covers the whole run, warm-up included, up to the last second anything happened in.
-Unlike the totals it keeps every call. To reconcile: `Σ begun` + `outside_timeline` is every call
-of the method.
+The scale covers the whole run, the warm-up included, up to the last second in which something happened. Unlike the totals,
+every call is in it. Check: `Σ begun` + `outside_timeline` — all the calls of the method.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `methods[].seconds[].warmup` | bool | The second begins in the excluded window (the ramp and the warm-up). When the window ends mid-second (`warmup: 1.5s`), that second is `true` but holds both warm-up and measured calls: `Σ succeeded` over the `warmup: false` seconds falls short of the total by the measured part of that second |
-| `methods[].seconds[].begun` | int | Calls begun in this second |
-| `methods[].seconds[].succeeded`, `methods[].seconds[].overload`, `methods[].seconds[].failure`, `methods[].seconds[].client_error`, `methods[].seconds[].bad_response`, `methods[].seconds[].request_error`, `methods[].seconds[].timed_out`, `methods[].seconds[].unreachable`, `methods[].seconds[].cut_off`, `methods[].seconds[].aborted`, `methods[].seconds[].unclassified` | int | Calls that finished in this second, by category |
-| `methods[].seconds[].not_sent_generator`, `methods[].seconds[].not_sent_stream`, `methods[].seconds[].not_sent_connection` | int | Timeouts before sending that finished in this second, by cause |
+| `methods[].seconds[].warmup` | bool | The second starts in the excluded window (the ramp and the warm-up). If the window ends in the middle of a second (`warmup: 1.5s`), this second is marked `true`, but it holds both warm-up calls and measured ones: the `Σ succeeded` over seconds with `warmup: false` is less than the total by the measured part of that second |
+| `methods[].seconds[].begun` | int | Calls started in this second |
+| `methods[].seconds[].succeeded`, `methods[].seconds[].overload`, `methods[].seconds[].failure`, `methods[].seconds[].client_error`, `methods[].seconds[].bad_response`, `methods[].seconds[].request_error`, `methods[].seconds[].timed_out`, `methods[].seconds[].unreachable`, `methods[].seconds[].cut_off`, `methods[].seconds[].aborted`, `methods[].seconds[].unclassified` | int | Calls that ended in this second, by category |
+| `methods[].seconds[].not_sent_generator`, `methods[].seconds[].not_sent_stream`, `methods[].seconds[].not_sent_connection` | int | Timeouts before sending that ended in this second, by cause |
 | `methods[].seconds[].in_flight` | int | Calls in flight at the end of the second |
-| `methods[].seconds[].lag_calls`, `methods[].seconds[].lag_sum_us`, `methods[].seconds[].lag_max_us` | int | Over calls scheduled in this second: how many, sum and maximum of the start lag |
+| `methods[].seconds[].lag_calls`, `methods[].seconds[].lag_sum_us`, `methods[].seconds[].lag_max_us` | int | For the calls planned for this second: how many, the sum and the maximum of the start lag |
 | `methods[].seconds[].observed_calls` | int | Of them, the successful ones |
-| `methods[].seconds[].observed_lag_sum_us`, `methods[].seconds[].transport_wait_sum_us`, `methods[].seconds[].service_time_sum_us` | int | Over the successful ones: sum of start lag, of the wait before sending (connection and stream), of the time from sending to the answer. Together — their latencies |
-| `methods[].seconds[].planned_rps` | float | The rate the plan offered in this second: the mean over the part of the second the plan and the sending covered, rounded to 3 places; `0` where the plan was already over |
-| `methods[].seconds[].scheduled_sent` | int | Calls scheduled for this second that went out; calls that never left are not counted |
-| `methods[].seconds[].scheduled_failed` | int | Of them, the calls that failed, that is, finished in neither `succeeded` nor `aborted`. Counted by the scheduled second, unlike the category fields above, which count by the finishing second; calls still in flight at the end of the run are not in it, so it is a lower bound |
+| `methods[].seconds[].observed_lag_sum_us`, `methods[].seconds[].transport_wait_sum_us`, `methods[].seconds[].service_time_sum_us` | int | For the successful ones: the sum of the start lag, the wait before sending (connection and stream), the time from sending to the reply. Together — their latency |
+| `methods[].seconds[].planned_rps` | float | The rate the plan offered in this second: the average over the part of the second covered by the plan and the sending, rounded to 3 digits; `0` where the plan had already ended |
+| `methods[].seconds[].scheduled_sent` | int | Calls planned for this second that went out; the unsent ones are not counted |
+| `methods[].seconds[].scheduled_failed` | int | Of them, the calls that failed, that is, ended outside `succeeded` and `aborted`. Counted by the planned second, unlike the category fields above, which count by the second of the end; calls still in flight at the end of the run are not included, so this is a lower bound |
 
 ### Window: `methods[].windows[]`
 
-The windows cut the measured part of the run, counted from the end of the warm-up, into slices of
-`max(1 s, measured / 60)` rounded up. A call belongs to the window of its scheduled time, whenever
-it finished. For display only: no total, threshold or verdict reads them, and their p50 and p99
-have two significant digits, so they are not compared with the run's own by the last digit. The
-displayed `sent/s` is the rate cut short, never rounded up: a row claims no calls that did not go out.
+The windows cut the measured part of the run, from the end of the warm-up, into pieces of `max(1 s, measured part / 60)`,
+rounded up. A call belongs to the window of its planned time, however it ended. This is only for display: neither the total,
+nor a limit, nor a verdict reads them, and the p50 and p99 of the windows have two significant digits, so they are not compared
+with the totals by the last digit. The row's `sent/s` is a rate truncated to the printed digit, never rounded up: a row does not
+credit itself with calls that did not go out.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `methods[].windows[].start_us` | int | Start of the window in microseconds from the end of the warm-up. |
-| `methods[].windows[].width_us` | int | The span of the run the window covers: the planned width, less for the last window of a run that stopped early. |
-| `methods[].windows[].sent` | int | Calls scheduled in the window that went out, defined as the method's `sent`. |
-| `methods[].windows[].failed` | int | Of them, the failed ones, defined as the method's `failed`. |
-| `methods[].windows[].p50_us`, `methods[].windows[].p99_us` | int? | Percentiles of the window's latency in microseconds; `null` in a window with no observations. |
-| `methods[].windows[].p99_bound` | bool | The window's p99 is a lower bound: a call that did not finish reaches it. |
+| `methods[].windows[].start_us` | int | The start of the window in microseconds from the end of the warm-up. |
+| `methods[].windows[].width_us` | int | How much of the run the window covers: the planned width, smaller for the last window of a run that stopped earlier. |
+| `methods[].windows[].sent` | int | Calls planned in the window and sent, by the method's definition of `sent`. |
+| `methods[].windows[].failed` | int | Of them, the unsuccessful ones, by the method's definition of `failed`. |
+| `methods[].windows[].p50_us`, `methods[].windows[].p99_us` | int? | The window's latency percentiles in microseconds; `null` in a window without observations. |
+| `methods[].windows[].p99_bound` | bool | The window's p99 is a lower bound: a call that did not finish reaches up to it. |
 
 ### Scenario: `scenarios[]`
 
-One object per scenario. The unit of counting is an iteration: the call and the steps after it,
-sent by one tick of the schedule ([scenario](#scenario-steps-after-a-call)). The steps' methods are
-in `methods[]` as ordinary methods, so `leettest compare` compares them the same way.
+One object per scenario. The unit of counting is the iteration: the call and the steps after it, started by one tick of the
+schedule ([scenario](#scenario-steps-after-a-call)). The steps' methods are in `methods[]` as ordinary methods, so
+`leettest compare` compares them the same way.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `scenarios[].name` | string | The name from `load.calls[].scenario`, as written |
 | `scenarios[].iterations` | int | How many iterations ended; not the number of calls |
-| `scenarios[].categories` | object | The outcome of each iteration in one of the 11 categories ([categories](report.md#reading-the-report)); every key is always there, the sum is `iterations` |
+| `scenarios[].categories` | object | The outcome of each iteration by one of the 11 categories ([categories](report.md#reading-the-report)); all keys are always present, the sum equals `iterations` |
 | `scenarios[].categories.success`, `scenarios[].categories.request_error`, `scenarios[].categories.overload`, `scenarios[].categories.failure`, `scenarios[].categories.timed_out`, `scenarios[].categories.cut_off`, `scenarios[].categories.unreachable`, `scenarios[].categories.client_error`, `scenarios[].categories.bad_response`, `scenarios[].categories.aborted`, `scenarios[].categories.unclassified` | int | How many iterations ended with this outcome |
-| `scenarios[].latency` | object | The iteration's latency: from the schedule's tick to the end of the last step |
-| `scenarios[].latency.p50`, `scenarios[].latency.p99` | percentile? | Percentiles over `observations`; `lower_bound` as in `methods[].latency`: an iteration cut by a timeout or a stop lasted at least that long. An iteration whose later step never went out is a lower bound up to the moment that step gave up; a not-sent first step is not timed. An early `DEADLINE_EXCEEDED` from the target is its own answer, measured, as in `methods[].latency`. `p99` is `null` under 100 observations |
+| `scenarios[].latency` | object | The latency of an iteration: from the schedule tick to the end of the last step |
+| `scenarios[].latency.p50`, `scenarios[].latency.p99` | percentile? | The percentiles over `observations`; `lower_bound` — as for `methods[].latency`: an iteration that the timeout or a stop cut off lasted at least that long. An iteration whose late step was not sent is a lower bound up to the moment the step gave up; an unsent first step is not measured. An early `DEADLINE_EXCEEDED` from the target is its own reply, measured, as in `methods[].latency`. `p99` — `null` with fewer than 100 observations |
 | `scenarios[].observations` | int | Iterations that have a latency |
-| `scenarios[].censored` | int | Of them, known from below only |
+| `scenarios[].censored` | int | Of them, known only as a lower bound |
 | `scenarios[].steps` | []object | The steps in order, the first is the call itself |
-| `scenarios[].steps[].method` | string | The step's method, spelled as `methods[].method` |
+| `scenarios[].steps[].method` | string | The step's method, written as `methods[].method` |
 | `scenarios[].steps[].reached` | int | Iterations that reached the step |
-| `scenarios[].steps[].failed_here` | int | Of them, those that failed on this step |
-| `scenarios[].steps[].aborted_here` | int | Of them, those aborted on this step |
-| `scenarios[].steps[].not_sent_here` | int | Of them, those not sent on this step |
-| `scenarios[].steps[].not_reached` | int | Iterations that did not reach the step: `reached` + `not_reached` = `iterations`, and the next step's `reached` = `reached` minus the three counters before it |
+| `scenarios[].steps[].failed_here` | int | Of them, those that failed at this step |
+| `scenarios[].steps[].aborted_here` | int | Of them, those interrupted at this step |
+| `scenarios[].steps[].not_sent_here` | int | Of them, those not sent at this step |
+| `scenarios[].steps[].not_reached` | int | Iterations that did not reach the step: `reached` + `not_reached` = `iterations`, and the next step's `reached` = this `reached` minus the three previous counters |
 
 ### Breaking-point search: `mode: "breakpoint"`
 
-A search writes another object: `schema_version`, `leettest_version`, `target` and `started_at` are
-as in the run above, a plain run's other fields are not at the top level. Every run is in
-`breakpoint.runs` with its own full report ([the search](report.md#breaking-point-search)).
+The search writes another object: the fields `schema_version`, `leettest_version`, `target`, `started_at` are as in the run above,
+and there are no ordinary-run fields at the top level. Each run lies in `breakpoint.runs` with its full report
+([search](report.md#breaking-point-search)).
 
-| Field | Type | What it means |
+| Field | Type | Meaning |
 |---|---|---|
 | `method` | string | The method the search loaded |
 | `breakpoint` | object | The search's result |
-| `breakpoint.outcome` | string | Closed list: `broke`, `broke_at_first`, `held_all`, `run_limit`, `stopped`, `invalid` |
-| `breakpoint.held_rps` | int? | The highest rate the target held; `null` — none held |
-| `breakpoint.broke_rps` | int? | The lowest rate the target broke at or a run limit stopped the search at; `null` — it did not break |
-| `breakpoint.errors_limit` | string | The error limit the search used, as a percent: `"1%"` by default. A step broke over it; `100%` means errors do not break a step |
-| `breakpoint.why` | string? | The cause of the run that ended the search, from a closed list: `errors`, `p99_limit`, `p99_vs_base`, `connection`, `no_recovery`, `generator`, `in_flight_cap`, `stream_limit`, `stream_wait`, `client_errors`, `clock_step`, `request_errors`; `null` — no cause. `client_errors`: the limit is crossed only with failures on the client's side, the target's own are within it; the outcome is `run_limit` |
-| `breakpoint.stop_reason` | string? | Who ended the search: `dataset_exhausted` (a `dataset_reuse: false` file ran out), `seq_overflow` (a `{{seq}}` did not fit its field; only in builds newer than the last release), `requested` (stopped by the user); `null` — the search ended itself |
-| `breakpoint.scenario` | string? | The name of the searched scenario; `null` — the search is over one call |
-| `breakpoint.rate_unit` | string | What the rates of the search count: `iterations` — iterations of a scenario per second, `calls` — calls per second |
-| `breakpoint.broke_step` | object? | The step that broke first in the run that ended the search; `null` — a call, or no step is named. `why` names the cause of the whole search and `broke_step` the step that first hit its own knee or errors, so they can name different steps: with `why: "errors"` and `broke_step.step: 1`, step 1 may have broken at the knee (its p99 3.4× up, no errors) while step 3 is the one with 7% errors |
+| `breakpoint.outcome` | string | The closed list: `broke`, `broke_at_first`, `held_all`, `run_limit`, `stopped`, `invalid` |
+| `breakpoint.held_rps` | int? | The highest rate the target held; `null` — there was none that held |
+| `breakpoint.broke_rps` | int? | The lowest rate at which the target broke or the run hit its limit; `null` — it did not break |
+| `breakpoint.errors_limit` | string | The error limit the search ran with, as a percentage: `"1%"` by default. A step broke above it; `100%` — errors do not break a step |
+| `breakpoint.why` | string? | The cause of the run that ended the search, from the closed list: `errors`, `p99_limit`, `p99_vs_base`, `connection`, `no_recovery`, `generator`, `in_flight_cap`, `stream_limit`, `stream_wait`, `client_errors`, `clock_step`, `request_errors`; `null` — there is no cause. `client_errors`: the limit was crossed only by client-side errors, the target's own errors are within it; the result is `run_limit` |
+| `breakpoint.stop_reason` | string? | What ended the search: `dataset_exhausted` (the file ran out with `dataset_reuse: false`), `seq_overflow` (`{{seq}}` did not fit a field; only in builds newer than the last release), `requested` (the user stopped it); `null` — the search ended by itself |
+| `breakpoint.scenario` | string? | The name of the scenario that was searched; `null` — a search of a single call |
+| `breakpoint.rate_unit` | string | What the search's rates count: `iterations` — the scenario's iterations per second, `calls` — calls per second |
+| `breakpoint.broke_step` | object? | The step that broke first in the run that ended the search; `null` — no call or step is named. `why` names the cause of the whole search, and `broke_step` — the step that first hit its knee or its errors, so they may name different steps: with `why: "errors"` and `broke_step.step: 1`, step 1 could have broken on its knee (p99 rose 3.4 times, no errors), while the 7% errors were at step 3 |
 | `breakpoint.broke_step.step` | int | The step's place in the scenario, from 1: the head is 1 |
-| `breakpoint.broke_step.method` | string | The method of the step's row, as in `methods[].method` of the run's report |
-| `breakpoint.notes` | []string | The search's notes, text for people in ASCII; do not parse |
-| `breakpoint.runs` | []object | Every run in order |
+| `breakpoint.broke_step.method` | string | The method of the step's row, as in the run report's `methods[].method` |
+| `breakpoint.notes` | []string | The search's notes, text for a person in ASCII; do not parse |
+| `breakpoint.runs` | []object | All runs in order |
 | `breakpoint.runs[].kind` | string | `step`, `repeat` or `probe` |
 | `breakpoint.runs[].planned_rps` | int | The run's planned rate |
-| `breakpoint.runs[].sent_rps` | int | The rate the calls actually went out at: only what was sent counts as held |
+| `breakpoint.runs[].sent_rps` | int | The rate at which the calls actually went out: only what was sent counts |
 | `breakpoint.runs[].broken` | bool | `true` — the run broke the target |
-| `breakpoint.runs[].recovered` | bool? | For a `probe`: the target is back within 1.5× of the baseline p99; `null` for a `step` and a `repeat` |
-| `breakpoint.runs[].why` | string? | The run's cause, the same closed list as `breakpoint.why`; `null` — no cause |
-| `breakpoint.runs[].broke_step` | object? | The step that broke first in this run; `null` — a call, or no step is named |
+| `breakpoint.runs[].recovered` | bool? | For a `probe`: the target returned to a p99 within 1.5 of the original; for `step` and `repeat` — `null` |
+| `breakpoint.runs[].why` | string? | The run's cause, the same closed list as `breakpoint.why`; `null` — there is no cause |
+| `breakpoint.runs[].broke_step` | object? | The step that broke first in this run; `null` — no call or step is named |
 | `breakpoint.runs[].broke_step.step` | int | The step's place in the scenario, from 1: the head is 1 |
-| `breakpoint.runs[].broke_step.method` | string | The method of the step's row |
-| `breakpoint.runs[].report` | object | This run's full report, the same object as a plain run's JSON (fields above) |
+| `breakpoint.runs[].broke_step.method` | string | The step row's method |
+| `breakpoint.runs[].report` | object | The full report of this run, the same object as the ordinary run's JSON (the fields above) |
 
 ## Comparing reports: `leettest compare`
 
-`leettest compare [flags] before.json after.json` reads two `-json-file` reports of one kind — two
-searches or two runs — and prints what changed. Flags come before the files.
+`leettest compare [flags] before.json after.json` reads two `-json-file` reports of one kind — two searches or two runs — and prints what changed.
+The flags go before the files.
 
 | Flag | What it does |
 |---|---|
-| `-max-capacity-drop` | Two searches: the limit of the capacity (`held_rps`) fall, in percent of the "before" capacity, such as `10%`. Without it the capacity is printed but not judged |
-| `-max-p99-rise` | Two runs: the limit of each method's p99 rise, in percent of the "before" p99, such as `20%` |
-| `-max-errors-rise` | Two runs: the limit of the rise of the share of failed calls, in percentage points, such as `1%` |
-| `-output` | Report format on stdout: `text` (the default) or `json` for scripts and CI. Any other value is exit 1, no file is read |
+| `-max-capacity-drop` | Two searches: the limit of the fall of capacity (`held_rps`) in percent of the "before" capacity, for example `10%`. Without it the capacity is printed but not judged |
+| `-max-p99-rise` | Two runs: the limit of the rise of each method's p99 in percent of the "before" p99, for example `20%` |
+| `-max-errors-rise` | Two runs: the limit of the rise of the share of failed calls in percentage points, for example `1%` |
+| `-output` | The report's format on stdout: `text` (the default) or `json` for scripts and CI. Any other value — code 1, the files are not read |
 
-The exit codes are the same for both formats: `0` within the limits or none given, `1` a report that
-could not be read or flags that do not fit, `2` reports that cannot be compared or a limit that
-cannot be decided, `4` a limit missed (also beside a check that cannot be decided).
+The exit codes are the same for both formats: `0` — within the limits or there are no limits, `1` — a report was not read or the flags did not match,
+`2` — the reports are not comparable or the limit cannot be decided, `4` — a limit is broken (and next to a check that cannot be decided).
 
-The p99 rise is computed and judged by the printed `ns` — the top of the histogram bucket, as in the
-run report; the bucket's bottom, which is what fixed limits (`pass`, `p99_limit`) are compared
-against, is not substituted here. The true p99 difference lies in [after-low − before-high,
-after-high − before-low], where low and high are the bucket edges of each p99.
+The p99's rise is counted and judged by the printed `ns` — the top of the histogram bucket, as in the run's report; the bottom of the bucket, which fixed limits
+(`pass`, `p99_limit`) compare against, is not substituted here. The real difference of the p99s lies in [the bottom of "after" − the top of "before", the top of "after" − the bottom of "before"],
+where bottom and top are the edges of each p99's bucket.
 
-`compare` does not read a report's `scenarios` block: the steps' methods are compared as ordinary
-methods.
+The `scenarios` block of the `compare` report is not read: the steps' methods are compared as ordinary methods.
 
 ## Compare JSON
 
-`leettest compare -output json` writes one object and a newline to stdout, nothing else; on exit
-code 1 stdout is empty. Exit codes and stderr are those of text. The object holds the reports' own
-numbers and the verdicts; it has no percentage of change — a script computes it from the values.
-The cause of an `unknown` is a value from a closed list in `checks[].reason`, and `why` is the same
-words the text prints.
+`leettest compare -output json` writes one object and a line break to stdout, nothing more; on exit code 1 stdout is empty. The exit codes and stderr are the same as for text.
+The object holds the reports' own numbers and the verdicts; there is no change percentage in it — the script computes it itself from the values. The cause of `unknown` is a
+value from the closed list in `checks[].reason`, and `why` is the same words the text prints.
 
-Method names are written two ways. In `differences` and in the text a method has no leading `/`
-(`pkg.Svc/Do`). In `checks[].method` the name is as the report has it: a run report with the leading
-`/` (`/pkg.Svc/Do`), a search report without.
+Method names are written in two ways. In `differences` and in the text, a method without a leading `/` (`pkg.Svc/Do`). In `checks[].method` the name is as in the report: for a run, with a leading `/` (`/pkg.Svc/Do`); for a search, without it.
 
-A field that a check's key does not use is `null`: a `capacity` check has no `*_p99` and `*_errors`,
-a `p99` check has no others. A verdict exists only when the check has a limit.
+A field that a check does not have, given its kind, is `null`: for `capacity` the `*_p99` and `*_errors` are empty, for `p99` the others are empty. A verdict exists only when the check has a limit.
 
-| Field | Type | What it means |
+| Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | int | Schema version, now `1` |
+| `schema_version` | int | The schema version, now `1` |
 | `mode` | string | Always `"compare"` |
 | `compared_mode` | string | The kind of the compared reports: `"run"` or `"breakpoint"` |
-| `leettest_version` | string | The version of the LeetTest that compared (not of the reports) |
+| `leettest_version` | string | The version of LeetTest that compared (not of the reports) |
 | `base`, `new` | object | The "before" report and the "after" report |
-| `base.path`, `new.path` | string | The file path as given on the command line |
-| `base.name`, `new.name` | string | The report's name; empty stays `""` |
-| `base.started_at`, `new.started_at` | string | The start, as the report has it |
-| `base.leettest_version`, `new.leettest_version` | string | The version of the LeetTest that wrote the report |
-| `base.labels`, `new.labels` | map | The passport's labels; `{}` without a passport or labels |
-| `comparable` | bool | `true` — nothing makes the reports incomparable and, for runs, there is a method in common |
-| `differences` | []object | What makes the reports incomparable, in the order compared; `[]` if nothing |
-| `differences[].field` | string | The field's name as in the `differs:` line (`target`, `method`, `leettest_version`, `passport.config_sha256`, `schedule`, `methods`, `dataset <method>`). A missing passport is `passport` |
-| `differences[].base` | string | The "before" value; `none` — no dataset, no passport, or a report without `schedule` |
-| `differences[].new` | string | The "after" value; for `passport`, `present` on the side that has one |
-| `verdict` | string? | The worst verdict of the checks that have a limit: `fail`, else `unknown`, else `pass`; `null` — no limit given |
-| `checks` | []object | The checks in the text's order: a search has one (`capacity`), a run has, per method in common in the "before" order, `p99` then `errors`; `[]` if there is nothing to compare |
-| `checks[].method` | string | The check's method; names as above |
+| `base.path`, `new.path` | string | The path to the file, as given on the command line |
+| `base.name`, `new.name` | string | The report's name; an empty one stays `""` |
+| `base.started_at`, `new.started_at` | string | The start, as in the report |
+| `base.leettest_version`, `new.leettest_version` | string | The LeetTest version that wrote the report |
+| `base.labels`, `new.labels` | map | The passport's labels; `{}` without a passport or without labels |
+| `comparable` | bool | `true` — the reports do not differ in anything that makes them incomparable, and the runs have a common method |
+| `differences` | []object | What makes the reports incomparable, in the order of the comparison; `[]` if nothing |
+| `differences[].field` | string | The field's name, as in the `differs:` line (`target`, `method`, `leettest_version`, `passport.config_sha256`, `schedule`, `methods`, `dataset <method>`). No passport — `passport` |
+| `differences[].base` | string | The "before" value; `none` — the report has no dataset, passport or `schedule` |
+| `differences[].new` | string | The "after" value; for `passport` — `present` where the passport exists |
+| `verdict` | string? | The worst verdict of the checks that have a limit: `fail`, otherwise `unknown`, otherwise `pass`; `null` — no limit set |
+| `checks` | []object | The checks in the order of the text: a search has one (`capacity`); a run has, for each common method in the "before" order, first `p99`, then `errors`; `[]` if there is nothing to compare |
+| `checks[].method` | string | The check's method; the names — see above |
 | `checks[].key` | string | `capacity`, `p99` or `errors` |
 | `checks[].base_capacity`, `checks[].new_capacity` | object? | The search's capacity; `null` — not measured, or another kind of check |
 | `checks[].base_capacity.rps`, `checks[].new_capacity.rps` | int | The capacity in rps |
-| `checks[].base_capacity.bound`, `checks[].new_capacity.bound` | string | `exact` — the search broke, `rps` is the highest rate that held; `lower` — it ended before it broke, the capacity is at least `rps`; `upper` — it broke at the first step, the capacity is below `rps` |
+| `checks[].base_capacity.bound`, `checks[].new_capacity.bound` | string | `exact` — the search broke; `rps` — the highest rate held; `lower` — it ended before a break, the capacity is at least `rps`; `upper` — it broke on the first step, the capacity is below `rps` |
 | `checks[].base_outcome`, `checks[].new_outcome` | string? | The search's `breakpoint.outcome`; only for `capacity` |
-| `checks[].base_p99`, `checks[].new_p99` | object? | The method's p99 — the same object as `latency.p99` of the run report; `null` — too few observations, or another kind of check |
+| `checks[].base_p99`, `checks[].new_p99` | object? | The method's p99 — the same object as the run report's `latency.p99`; `null` — too few measurements, or another kind of check |
 | `checks[].base_p99.us`, `checks[].new_p99.us` | int | The p99 in whole microseconds |
-| `checks[].base_p99.ns`, `checks[].new_p99.ns` | int | The p99 in whole nanoseconds; the rise is computed from it. For a report written without `ns`: `us` × 1000 |
-| `checks[].base_p99.lower_bound`, `checks[].new_p99.lower_bound` | bool | `true` — the tail ran past the timeout, the true p99 is larger |
-| `checks[].base_errors`, `checks[].new_errors` | object? | The method's share of failed calls in parts; `null` — another kind of check |
-| `checks[].base_errors.bad`, `checks[].new_errors.bad` | int | Every failed call and every call lost to the connection |
-| `checks[].base_errors.bad_client`, `checks[].new_errors.bad_client` | int | The part of `bad` that says nothing of the target: rejected requests, client errors, our `bad_response` |
-| `checks[].base_errors.total`, `checks[].new_errors.total` | int | The calls sent and those lost to the connection; `0` stays `0` |
-| `checks[].limit_percent` | string? | The check's limit as the flag has it (`"20%"`); `null` — no limit given |
-| `checks[].verdict` | string? | `pass`, `fail` or `unknown`; `null` — no limit |
+| `checks[].base_p99.ns`, `checks[].new_p99.ns` | int | The p99 in whole nanoseconds; the rise is counted by it. For a report without `ns` — `us` × 1000 |
+| `checks[].base_p99.lower_bound`, `checks[].new_p99.lower_bound` | bool | `true` — the tail hit the timeout, the real p99 is larger |
+| `checks[].base_errors`, `checks[].new_errors` | object? | The method's share of failed calls, in parts; `null` — another kind of check |
+| `checks[].base_errors.bad`, `checks[].new_errors.bad` | int | All unsuccessful calls and those lost to the connection |
+| `checks[].base_errors.bad_client`, `checks[].new_errors.bad_client` | int | The part of `bad` that says nothing about the target: rejected requests, client errors, our `bad_response` |
+| `checks[].base_errors.total`, `checks[].new_errors.total` | int | The sent calls and those lost to the connection; `0` stays `0` |
+| `checks[].limit_percent` | string? | The check's limit, as written in the flag (`"20%"`); `null` — no limit set |
+| `checks[].verdict` | string? | `pass`, `fail` or `unknown`; `null` — there is no limit |
 | `checks[].reason` | string? | Only for `unknown`, a value from the list below; otherwise `null` |
-| `checks[].why` | string? | Only for `unknown`: the words the text prints after `unknown, `; do not parse |
+| `checks[].why` | string? | Only for `unknown`: the same words the text prints after `unknown, `; do not parse |
 
-The reasons of an `unknown` are a closed list; of the first six the first that applies wins:
+The causes of `unknown` are a closed list; of the first six, the first matching one wins:
 
-- `not_comparable` — the reports are not comparable, the numbers are not put side by side;
-- `method_invalid` — the method of one side is invalid;
-- `invalid` — the run of one side is invalid;
-- `incomplete` — the run of one side did not finish;
-- `generator` — the generator itself held one side back;
-- `stream` — the stream limit held one side back;
-- `few_observations` — too few observations for a p99;
-- `base_zero` — the base is zero (a p99 of 0 us or a capacity of 0 rps), there is no share of it;
-- `censored` — the p99 ran into the timeout and does not decide the limit;
-- `nothing_sent` — one side sent nothing;
+- `not_comparable` — the reports are not comparable, the numbers are not matched;
+- `method_invalid` — the method on one side is invalid;
+- `invalid` — the run on one side is invalid;
+- `incomplete` — the run on one side did not reach the end;
+- `generator` — the generator itself held one side;
+- `stream` — the stream cap held one side;
+- `few_observations` — too few measurements for the p99;
+- `base_zero` — the base is zero (p99 0 µs or capacity 0 rps), there is no fraction of it;
+- `censored` — the p99 hit the timeout and does not decide the limit;
+- `nothing_sent` — nothing was sent on one side;
 - `client_errors` — the client's own errors decide it;
-- `not_measured` — one side's capacity was not measured;
-- `broke_at_first` — the search broke at its first step, no fall can be seen;
-- `lower_bound` — the search ended before it broke, the capacity is a lower bound.
+- `not_measured` — the capacity of one side was not measured;
+- `broke_at_first` — the search broke on the first step, the fall is not visible;
+- `lower_bound` — the search ended before a break, the capacity is a lower bound.
