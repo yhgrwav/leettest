@@ -1,7 +1,7 @@
 # LeetTest in GitLab CI
 
-> Translated from [docs/ru/ci-gitlab.md](../ru/ci-gitlab.md) at 71c4a44,
-> 2026-12-15. If they differ, the Russian one is right.
+> Translated from [docs/ru/ci-gitlab.md](../ru/ci-gitlab.md) at f0cea0f,
+> 2026-12-20. If they differ, the Russian one is right.
 
 [← Back to docs](README.md)
 
