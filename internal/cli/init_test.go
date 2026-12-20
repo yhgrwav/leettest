@@ -19,8 +19,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -116,7 +119,7 @@ func TestInitQuestionMarkExplainsAndAsksAgain(t *testing.T) {
 
 // Ground: contract — a quit leaves nothing behind.
 func TestInitQuitAndEOFWriteNothing(t *testing.T) {
-	for _, script := range []string{"\n\nq\n" + enters, "q\n" + enters, "\n"} {
+	for _, script := range []string{"\n\nq\ny\n", "q\n", "\n"} {
 		res, _, path, err := runInitScript(t, script, initMethods)
 		if err != nil || !res.Quit {
 			t.Errorf("%q: res = %+v err = %v, want Quit", script, res, err)
@@ -289,5 +292,163 @@ func TestInitPromptTextKeys(t *testing.T) {
 	key(p, tea.KeyMsg{Type: tea.KeyEsc})
 	if !p.quit {
 		t.Error("Esc must quit")
+	}
+}
+
+var estimateMin = regexp.MustCompile(`about (\d+) min`)
+
+// Ground: contract — the estimate and the run times come from core, not from copies in init.
+func TestInitEstimateAndTimesComeFromCore(t *testing.T) {
+	_, out, path, err := runInitScript(t, enters, initMethods)
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	raw, _ := os.ReadFile(path)
+	cfg, err := config.Parse(raw)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	call := cfg.Load.Calls[0]
+	if call.Timeout != config.DefaultTimeout {
+		t.Errorf("timeout %v, want core's default %v", call.Timeout, config.DefaultTimeout)
+	}
+	worst, err := cfg.Load.Breakpoint.Plan(call.Timeout, 0).Worst()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := estimateMin.FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("no 'about N min' estimate:\n%s", out)
+	}
+	want := int((worst + time.Minute - 1) / time.Minute)
+	if got, _ := strconv.Atoi(m[1]); got != want {
+		t.Errorf("estimate %s min, core's longest search is %v = %d min", m[1], worst, want)
+	}
+}
+
+// Ground: boundary — what is typed must never reach the yaml unchecked.
+func TestInitRefusesInputThatWouldBreakTheYAML(t *testing.T) {
+	badAddr := []string{"host name:50051", "a#b:1", `"x":1`, "a'b:5", "127.0.0.1:50051 # x", "a:b:1", "h\nost:1", "-:1", "[::1:5", "host:0"}
+	for _, s := range badAddr {
+		if checkAddress(s) == nil {
+			t.Errorf("address %q accepted", s)
+		}
+	}
+	for _, s := range []string{"127.0.0.1:50051", "[::1]:50051", "my-host.example.com:443", "localhost:1"} {
+		if err := checkAddress(s); err != nil {
+			t.Errorf("address %q refused: %v", s, err)
+		}
+	}
+	badMethod := []string{"a.B/C # x", "a.B/C\nx: y", `a."B/C`, "a.B/C d", "a.B/C:", "a.B/C'", "a.B/{x}"}
+	for _, s := range badMethod {
+		if checkMethod(s) == nil {
+			t.Errorf("method %q accepted", s)
+		}
+	}
+	for _, s := range []string{"wallet.v1.WalletService/GetBalance", "a.B/C_1"} {
+		if err := checkMethod(s); err != nil {
+			t.Errorf("method %q refused: %v", s, err)
+		}
+	}
+
+	// through the whole flow: a bad answer, then the default, still gives a valid file
+	_, out, path, err := runInitScript(t, "a#b:1\nhost name:1\n\n\n\n\n\n\n\n\n\n\n\n", initMethods)
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	raw, _ := os.ReadFile(path)
+	if _, err := config.Parse(raw); err != nil || strings.Contains(string(raw), "a#b") {
+		t.Errorf("file not valid or holds the bad input: %v\n%s", err, raw)
+	}
+}
+
+var stepHeader = regexp.MustCompile(`step (\d+) of (\d+)`)
+
+func checkSteps(t *testing.T, name, out string, screens int) {
+	t.Helper()
+	all := stepHeader.FindAllStringSubmatch(out, -1)
+	if len(all) != screens {
+		t.Errorf("%s: %d headers, %d screens", name, len(all), screens)
+		return
+	}
+	for i, m := range all {
+		if n, _ := strconv.Atoi(m[1]); n != i+1 {
+			t.Errorf("%s: header %d says step %s", name, i+1, m[1])
+		}
+	}
+	if last := all[len(all)-1]; last[1] != last[2] {
+		t.Errorf("%s: the last screen says step %s of %s", name, last[1], last[2])
+	}
+}
+
+// Ground: contract — "step N of M" counts the screens that are really asked, fallback paths included.
+func TestInitStepCounterMatchesScreens(t *testing.T) {
+	fail := func(context.Context, string, bool) ([]string, error) { return nil, errors.New("connection refused") }
+
+	_, out, _, _ := runInitScript(t, enters, initMethods)
+	checkSteps(t, "search", out, 10)
+
+	// goal 2 = fixed: rps, duration instead of from, to, factor
+	_, out, _, _ = runInitScript(t, "\n\n\n2\n\n\n\n\n\n", initMethods)
+	checkSteps(t, "fixed", out, 9)
+
+	// reflection off: the method is a text screen in place of the list
+	_, out, _, _ = runInitScript(t, "\n\nx.Y/Z\n"+strings.Repeat("\n", 8), fail)
+	checkSteps(t, "reflection off", out, 10)
+
+	// "type a name by hand" from the list is one more screen (answer 3 = the by-hand line)
+	_, out, _, _ = runInitScript(t, "\n\n3\nx.Y/Z\n"+strings.Repeat("\n", 8), initMethods)
+	checkSteps(t, "by hand", out, 11)
+}
+
+// Ground: contract — q after something was entered asks before it throws the answers away.
+func TestInitQuitAsksOnceSomethingWasEntered(t *testing.T) {
+	// q, "n" keeps going; the rest are defaults
+	res, out, path, err := runInitScript(t, "\n\nq\nn\n"+enters, initMethods)
+	if err != nil || res.Quit {
+		t.Fatalf("res = %+v err = %v, want to go on after n", res, err)
+	}
+	if !strings.Contains(out, "Quit without writing? y/N") {
+		t.Errorf("no confirmation:\n%s", out)
+	}
+	if _, statErr := os.Stat(path); statErr != nil {
+		t.Errorf("file not written after n: %v", statErr)
+	}
+
+	res, _, path, err = runInitScript(t, "\n\nq\ny\n", initMethods)
+	if err != nil || !res.Quit {
+		t.Errorf("res = %+v err = %v, want Quit after y", res, err)
+	}
+	if _, statErr := os.Stat(path); statErr == nil {
+		t.Error("file written after q, y")
+	}
+
+	// nothing entered yet: q leaves at once
+	res, _, _, _ = runInitScript(t, "q\n", initMethods)
+	if !res.Quit {
+		t.Error("q on the first screen must quit without asking")
+	}
+
+	// the terminal screen
+	q := initQuestion{id: "x", title: "T", def: "a", step: 3,
+		choices: []initChoice{{value: "a", label: "A"}, {value: "b", label: "B"}}}
+	p := testPrompt(q)
+	key(p, runes("q"))
+	if p.quit || !strings.Contains(p.View(), "Quit without writing? y/N") {
+		t.Fatalf("q must ask first:\n%s", p.View())
+	}
+	key(p, runes("n"))
+	if p.quit || strings.Contains(p.View(), "Quit without writing") {
+		t.Error("n must go back to the list")
+	}
+	key(p, runes("q"), runes("y"))
+	if !p.quit {
+		t.Error("q then y must quit")
+	}
+	q.step = 1
+	p = testPrompt(q)
+	key(p, runes("q"))
+	if !p.quit {
+		t.Error("q on the first screen must quit at once")
 	}
 }
