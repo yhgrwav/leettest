@@ -47,8 +47,16 @@ body:
   - type: textarea
     id: actual_numbers
     attributes:
+      label: Фактические числа
+      description: Отчёт целиком.
+    validations:
+      required: true
+
+  - type: textarea
+    id: run_passport
+    attributes:
       label: Паспорт прогона и отчёт
-      description: Вставьте начало отчёта (версия, ОС, CPU, GOMAXPROCS, квота) и полный текст отчёта или JSON. Удалите секреты.
+      description: Вставьте начало отчёта: версия, ОС, CPU, GOMAXPROCS, квота. Удалите секреты.
     validations:
       required: true
 
