@@ -19,9 +19,9 @@
 
 ---
 
-> 译自 [README.md](../../README.md)，对应 be211be，2026-12-16。如有出入，以俄文版为准。
+> 译自当时的[俄文版](https://github.com/yhgrwav/leettest/blob/be211bea65b985a755cc0a82cdff4d8947dad6fb/README.md)，对应 be211be，2026-12-16。现以[英文版](../../README.md)为准。
 > 另附中文文档目录，俄文原文中没有。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/README.md)。
+> **可能滞后：** 中文版在每次发布前同步。
 
 LeetTest 是用于 gRPC 服务负载测试的命令行工具。
 

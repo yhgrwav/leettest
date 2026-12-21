@@ -19,10 +19,9 @@
 
 ---
 
-> Übersetzt aus [README.md](../../README.md) bei be211be, 2026-12-16. Bei Abweichungen gilt die
-> russische Fassung. Dazu ein Verzeichnis der deutschen Dokumentation, das im Original fehlt.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../en/README.md).
+> Übersetzt aus der [damaligen russischen Fassung](https://github.com/yhgrwav/leettest/blob/be211bea65b985a755cc0a82cdff4d8947dad6fb/README.md) bei be211be, 2026-12-16. Maßgeblich ist heute die [englische Fassung](../../README.md).
+> Dazu ein Verzeichnis der deutschen Dokumentation, das im Original fehlt.
+> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen.
 
 LeetTest ist ein Kommandozeilenwerkzeug für Lasttests von gRPC-Diensten.
 
