@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
 	"testing"
 
 	"google.golang.org/grpc"
@@ -183,5 +184,26 @@ func TestResolveMalformedMethod(t *testing.T) {
 				t.Fatalf("err = %v, want ErrMalformedMethod", err)
 			}
 		})
+	}
+}
+
+// Ground: contract — pkg/descriptor is a library API; callers get this without our CLI.
+func TestListMethods(t *testing.T) {
+	got, err := descriptor.NewReflectionResolver(dialTarget(t, true)).ListMethods(t.Context())
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+
+	want := []string{"grpc.health.v1.Health/Check", "grpc.health.v1.Health/List"}
+	if !slices.Equal(got, want) {
+		t.Errorf("methods = %v, want %v (sorted, unary only, no reflection service)", got, want)
+	}
+}
+
+// Ground: contract — without reflection the caller must be able to tell why.
+func TestListMethodsWithoutReflection(t *testing.T) {
+	_, err := descriptor.NewReflectionResolver(dialTarget(t, false)).ListMethods(t.Context())
+	if !errors.Is(err, descriptor.ErrReflectionUnsupported) {
+		t.Errorf("err = %v, want ErrReflectionUnsupported", err)
 	}
 }
