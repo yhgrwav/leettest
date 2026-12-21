@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/feedback.md](../ru/feedback.md) at c64b80a, 2026-10-12. If they
+> Translated from [docs/ru/feedback.md](../ru/feedback.md) at f0cea0f, 2026-12-20. If they
 > differ, the Russian one is right.
 
 Right now feedback is worth more than code: while the interface is not settled, a bad decision is

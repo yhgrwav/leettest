@@ -2,6 +2,8 @@
 
 [← README](README.md)
 
+> 译自 [docs/en/commercial.md](../en/commercial.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+
 计划为团队和组织推出付费 Enterprise 版。
 
 企业可以免费在内部使用 CLI 和核心库，包括在 CI 中测试商业产品。

@@ -52,6 +52,14 @@ body:
     validations:
       required: true
 
+  - type: textarea
+    id: run_passport
+    attributes:
+      label: Паспорт прогона и отчёт
+      description: Вставьте начало отчёта (версия, ОС, CPU, GOMAXPROCS, квота). Удалите секреты.
+    validations:
+      required: true
+
   - type: dropdown
     id: kind
     attributes:

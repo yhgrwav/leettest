@@ -2,10 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/ru/chaining.md](../ru/chaining.md) bei 46c2f53, 2026-11-17. Bei Abweichungen gilt die
-> russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../en/chaining.md).
+> Übersetzt aus [docs/en/chaining.md](../en/chaining.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Funktioniert ab v0.9: `scenario`, `steps` und `extract`, siehe
 [Referenz](reference.md#szenario-schritte-nach-dem-aufruf).

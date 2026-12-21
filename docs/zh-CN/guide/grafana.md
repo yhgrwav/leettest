@@ -2,8 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/grafana.md](../../ru/guide/grafana.md)，对应 ca14bf8，2026-11-30。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/grafana.md)。
+> 译自 [docs/en/guide/grafana.md](../../en/guide/grafana.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 运行期间 LeetTest 可以提供 Prometheus 格式的指标：Prometheus 抓取，Grafana 绘图。地址由键
 `export.prometheus.listen` 或标志 `-metrics-listen` 设置。

@@ -2,8 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/first-run.md](../../ru/guide/first-run.md)，对应 788709a，2026-12-15。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/first-run.md)。
+> 译自 [docs/en/guide/first-run.md](../../en/guide/first-run.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 安装 LeetTest，写好两个方法的负载配置，运行并读懂报告。不需要你自己的服务：随附有一个测试服务。如果你
 通过 AI 智能体工作，把 [docs/agent.md](../../agent.md) 交给它，它会自己完成这些步骤。

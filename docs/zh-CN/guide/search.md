@@ -2,8 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/search.md](../../ru/guide/search.md)，对应 ca14bf8，2026-11-30。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/search.md)。
+> 译自 [docs/en/guide/search.md](../../en/guide/search.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 如何找到服务开始扛不住的负载。`load.breakpoint` 段分台阶提高速率，并告诉你服务撑住了哪一级、在哪一级
 崩溃。配置中只有一个调用，不带 `rps`、`duration` 和 `load.warmup`。

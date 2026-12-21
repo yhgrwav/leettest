@@ -2,8 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/ru/feedback.md](../ru/feedback.md)，对应 c64b80a，2026-11-10。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/feedback.md)。
+> 译自 [docs/en/feedback.md](../en/feedback.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 现在反馈比代码更有价值：接口定型之前，不好的决定很容易改。
 

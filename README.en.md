@@ -7,13 +7,13 @@
 
 <div align="center">
 
-[Русский](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
+[English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
 [![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20Commons%20Clause-blue.svg)](LICENSE)
-[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](#leettest-enterprise)
+[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](https://leettest.pages.dev/)
 [![Support](https://img.shields.io/badge/support-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
 
 </div>
@@ -61,6 +61,16 @@ You can support development with a [donation](docs/support.md).
 - a search for the load at which the service stops meeting its limits;
 - TLS and mTLS, headers from environment variables and files, several connections, gzip;
 - a report in the terminal or in JSON, comparison of two reports, Prometheus metrics during the run.
+
+## Limits
+
+- Only unary calls are supported. Streaming methods are rejected at load. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
+- Reply contents are not checked against expected values. Status, size and decoding errors are judged. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
+- Load comes from a single machine. In a measurement the generator held 35,550 RPS on one core and 108,400 RPS on 12 cores. [Measurement](docs/en/limitations.md#how-many-rps-the-generators-cores-hold)
+- Exact scheduling is Linux-only. On Windows a run against a fast service may be invalid. [Details](docs/en/limitations.md#where-the-numbers-stop-being-about-the-service)
+- For a target address without a scheme and two or more connections, DNS is resolved once at startup. Pods added later by autoscaling receive no load. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
+- The report sees only the client side and cannot identify which service resource became the bottleneck. [Details](docs/en/limitations.md#where-the-numbers-stop-being-about-the-service)
+- Keepalive pings, binary `-bin` headers and password-protected private keys are unsupported. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
 
 ## Install
 

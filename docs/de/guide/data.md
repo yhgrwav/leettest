@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/data.md](../../ru/guide/data.md) bei ca14bf8, 2026-11-30. Bei
-> Abweichungen gilt die russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../../en/guide/data.md).
+> Übersetzt aus [docs/en/guide/data.md](../../en/guide/data.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Standardmäßig gehen alle Anfragen einer Methode mit einem Body `data` raus. Hat die Methode einen
 Idempotenzschlüssel, legt nur die erste Anfrage einen Datensatz an, und Sie messen die

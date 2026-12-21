@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/pitfalls.md](../ru/pitfalls.md) at 0941507, 2026-12-01. If they
+> Translated from [docs/ru/pitfalls.md](../ru/pitfalls.md) at f0cea0f, 2026-12-20. If they
 > differ, the Russian one is right.
 
 Known measurement errors in load testing and what LeetTest does about them. Which tools suffer from

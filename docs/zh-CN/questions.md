@@ -2,8 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/ru/questions.md](../ru/questions.md)，对应 feb2d1d，2026-11-10。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/questions.md)。
+> 译自 [docs/en/questions.md](../en/questions.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 | 问题 | 报告会显示什么 | 位置 |
 |---|---|---|

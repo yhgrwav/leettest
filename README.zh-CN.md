@@ -7,16 +7,18 @@
 
 <div align="center">
 
-[Русский](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
+[English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
 [![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20Commons%20Clause-blue.svg)](LICENSE)
-[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](#leettest-enterprise)
+[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](https://leettest.pages.dev/)
 [![支持项目](https://img.shields.io/badge/支持项目-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
 
 </div>
+
+> 译自 [README.md](README.md)，对应 c449b78，2026-12-21。如有出入，以英文版为准。
 
 LeetTest 是用于 gRPC 服务负载测试的命令行工具。
 
@@ -60,6 +62,16 @@ LeetTest 是用于 gRPC 服务负载测试的命令行工具。
 - 搜索服务不再满足限值时的负载；
 - TLS 和 mTLS，来自环境变量和文件的请求头，多个连接，gzip；
 - 终端或 JSON 报告，两份报告的比较，运行期间的 Prometheus 指标。
+
+## 限制
+
+- 仅支持一元调用。加载时会拒绝流式方法。[详情](docs/zh-CN/limitations.md#目前还做不到的)
+- 响应内容不会与预期值核对。评估状态、大小和解码错误。[详情](docs/zh-CN/limitations.md#目前还做不到的)
+- 负载来自单台机器。在一次测量中，生成器在单核上维持了 35,550 RPS，在 12 核上维持了 108,400 RPS。[测量](docs/zh-CN/limitations.md#生成器核心能撑住多少-rps)
+- 只有 Linux 支持精确调度。在 Windows 上，对快速服务的运行可能无效。[详情](docs/zh-CN/limitations.md#数字在哪里不再说的是服务)
+- 当目标地址没有 scheme 且有两个或更多连接时，只在启动时解析一次 DNS。自动扩缩容随后增加的 Pod 不会收到负载。[详情](docs/zh-CN/limitations.md#目前还做不到的)
+- 报告只能看到客户端，无法判断服务的哪种资源成为瓶颈。[详情](docs/zh-CN/limitations.md#数字在哪里不再说的是服务)
+- 不支持 Keepalive ping、二进制 `-bin` 请求头和受密码保护的私钥。[详情](docs/zh-CN/limitations.md#目前还做不到的)
 
 ## 安装
 

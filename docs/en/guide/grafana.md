@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/grafana.md](../../ru/guide/grafana.md) at ca14bf8, 2026-11-30.
+> Translated from [docs/ru/guide/grafana.md](../../ru/guide/grafana.md) at f0cea0f, 2026-12-20.
 > If they differ, the Russian one is right.
 
 During a run LeetTest can serve metrics in the Prometheus format: Prometheus scrapes them, Grafana

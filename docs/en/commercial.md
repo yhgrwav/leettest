@@ -2,6 +2,9 @@
 
 [← README](README.md)
 
+> Translated from [docs/ru/commercial.md](../ru/commercial.md) at 1ab5d86, 2026-12-20. If they differ, the
+> Russian one is right.
+
 A paid Enterprise edition is planned for teams and organizations.
 
 Companies can use the CLI and core internally for free, including in CI and to test commercial products.

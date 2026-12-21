@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/thresholds.md](../../ru/guide/thresholds.md) at ca14bf8, 2026-11-30.
+> Translated from [docs/ru/guide/thresholds.md](../../ru/guide/thresholds.md) at f0cea0f, 2026-12-20.
 > If they differ, the Russian one is right.
 
 How to turn a run into a check, for example for CI. Without `pass` a finished run returns `0`

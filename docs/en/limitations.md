@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/limitations.md](../ru/limitations.md) at cda38dc, 2026-11-30. If they
+> Translated from [docs/ru/limitations.md](../ru/limitations.md) at 8a7b48b, 2026-12-20. If they
 > differ, the Russian one is right.
 
 LeetTest sees only the client side: its own machine (the generator) and the replies. It does not
@@ -114,13 +114,27 @@ Run, command, and raw numbers — [measurements](../measurements.md#кривая
 - ~~**Call chaining.** A field from one method's reply cannot go into another's request.~~ It can,
   inside a scenario, one iteration at a time: see [call chaining](chaining.md).
   A pool of values shared by calls at different rates is not there.
-- **Token refresh** during a long run — planned, see the [roadmap](roadmap.md).
+- **Token refresh** during a long run: `app.metadata_refresh` re-reads `${file:PATH}` header
+  files at the configured interval. Fetching a token from an OAuth/IdP endpoint is not supported yet,
+  see the [roadmap](roadmap.md).
+- **No check of the reply content.** The status, size and decoding errors (when a reply is
+  decoded) are judged.
+- **Name resolved once.** With `app.connections` of 2 or more, a `target` of the form `host:port`
+  (not an IP address, no scheme) is resolved by the generator once at start, and the addresses
+  go to the connections in turn; a reconnect uses the same address. Pods added to DNS later
+  receive no load, and the report does not say so. With one connection grpc-go resolves the name
+  and everything goes to one backend. A `target` with a scheme (`dns:///host:443`) is not
+  resolved by the generator: every connection uses its own resolver, and all of them may land on
+  one backend.
+- **No gRPC retry policy.** It is disabled because it would change the load.
+  Transparent grpc-go retries are possible for attempts the target did not process.
 - **Keepalive** (pings on the connection) — not yet. The cure for idle is `app.idle_timeout`:
   the client closes an idle connection itself, before the proxy does, and opens a new one at the
   next call.
 - **Every call of a method goes out with the same body** unless a `dataset` is set. With a
   `dataset` the requests differ, but that does not mean the target saw as many distinct requests:
   the `data:` line of the report shows how many requests of the file were used.
+  Without a `dataset` the target may cache identical requests, and the latencies will look better than with varied requests.
 - **Binary headers** (`-bin`) are not supported.
 - **A password-protected private key** is not supported: decrypt it beforehand.
 

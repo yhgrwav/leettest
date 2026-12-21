@@ -2,6 +2,8 @@
 
 [← README](README.md)
 
+> Übersetzt aus [docs/en/commercial.md](../en/commercial.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+
 Für Teams und Organisationen ist eine kostenpflichtige Enterprise-Version geplant.
 
 Unternehmen können CLI und Kern intern kostenlos nutzen, auch in der CI und zum Testen kommerzieller Produkte.
