@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/ru/stability.md](../ru/stability.md) bei 9127e4f, 2026-11-29. Bei Abweichungen gilt die
-> russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../en/stability.md).
+> Übersetzt aus [docs/en/stability.md](../en/stability.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Gilt ab v1.0.0. Vor 1.0 konnten Minor-Versionen die Kompatibilität brechen, jeder Bruch steht unter
 „Upgrading“ in den [Release Notes](https://github.com/yhgrwav/leettest/releases).

@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/invalid.md](../../ru/guide/invalid.md) bei ca14bf8, 2026-11-30. Bei
-> Abweichungen gilt die russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../../en/guide/invalid.md).
+> Übersetzt aus [docs/en/guide/invalid.md](../../en/guide/invalid.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Manchmal druckt LeetTest einen Bericht, warnt aber, dass seinen Zahlen nicht zu trauen ist: Exit-Code
 `2`, im JSON `outcome: "invalid"`. Die Ursache wird immer genannt. Richten Sie die Umgebung, nicht die
