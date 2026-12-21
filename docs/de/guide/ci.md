@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/ci.md](../../ru/guide/ci.md) bei ca14bf8, 2026-11-30. Bei
-> Abweichungen gilt die russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../../en/guide/ci.md).
+> Übersetzt aus [docs/en/guide/ci.md](../../en/guide/ci.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 In CI entscheidet der Exit-Code über den Build, und Skripte lesen das JSON. Mit `pass`-Grenzen gibt
 ein Lauf nur dann `0` zurück, wenn alle Grenzen gehalten wurden. Ein fertiger Workflow für GitHub

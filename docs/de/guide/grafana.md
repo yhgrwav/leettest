@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/grafana.md](../../ru/guide/grafana.md) bei ca14bf8, 2026-11-30. Bei
-> Abweichungen gilt die russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../../en/guide/grafana.md).
+> Übersetzt aus [docs/en/guide/grafana.md](../../en/guide/grafana.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Während eines Laufs kann LeetTest Metriken im Prometheus-Format liefern: Prometheus holt sie ab,
 Grafana zeichnet sie. Die Adresse setzt der Schlüssel `export.prometheus.listen` oder das Flag
