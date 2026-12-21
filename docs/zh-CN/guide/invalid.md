@@ -2,8 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/invalid.md](../../ru/guide/invalid.md)，对应 ca14bf8，2026-11-30。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/invalid.md)。
+> 译自 [docs/en/guide/invalid.md](../../en/guide/invalid.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 有时 LeetTest 会打印报告，但警告其中的数字不可信：退出码 `2`，JSON 中 `outcome: "invalid"`。原因
 总会写明。要修的是环境，而不是限值。

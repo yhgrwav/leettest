@@ -2,8 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/compare.md](../../ru/guide/compare.md)，对应 ca14bf8，2026-11-30。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/compare.md)。
+> 译自 [docs/en/guide/compare.md](../../en/guide/compare.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 如何看出改动服务之后有什么变化。记录改动前后的两份报告：两次运行或两次[断点搜索](search.md)。`leettest compare` 显示差异，给出限值时还会作出结论。比较不需要配置，它读取两份 JSON 报告。
 

@@ -2,10 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/ru/problem.md](../ru/problem.md) bei feb2d1d, 2026-11-10. Bei Abweichungen gilt die
-> russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../en/problem.md).
+> Übersetzt aus [docs/en/problem.md](../en/problem.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Ein Lasttest beantwortet die Frage: **ab welcher Last hält der Dienst nicht mehr mit, und wo liegt der
 Engpass.** Damit geht man zu den Entwicklern.
