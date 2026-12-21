@@ -1,7 +1,6 @@
 # LeetTest im Docker-Container
 
-> Übersetzt aus [docs/ru/docker.md](../ru/docker.md) bei 71c4a44,
-> 2026-12-15. Bei Unterschieden gilt die russische Fassung.
+> Übersetzt aus [docs/en/docker.md](../en/docker.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 [← Zurück zur Dokumentation](README.md)
 
