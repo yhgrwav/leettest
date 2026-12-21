@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/search.md](../../ru/guide/search.md) bei ca14bf8, 2026-11-30. Bei
-> Abweichungen gilt die russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../../en/guide/search.md).
+> Übersetzt aus [docs/en/guide/search.md](../../en/guide/search.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Wie man die Last findet, ab der der Dienst nicht mehr mithält. Der Abschnitt `load.breakpoint` hebt
 das Tempo in Stufen und sagt, welche Stufe der Dienst gehalten hat und bei welcher er brach. Die
