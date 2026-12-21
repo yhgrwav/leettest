@@ -39,6 +39,8 @@ there are many requests.
 - You want to see latency and errors during the run, not only at the end. [Grafana](docs/en/guide/grafana.md)
 - You want to run everything in a container, without installing anything. [Docker](docs/en/docker.md)
 
+## LeetTest Enterprise
+
 We’re working on a paid edition for teams and organizations. Email us to get notified when the beta opens.
 
 [**Open a draft in Gmail**](https://mail.google.com/mail/?view=cm&fs=1&to=leettest.enterprise%40gmail.com&su=LeetTest%20Enterprise%20beta&body=Please%20notify%20me%20when%20the%20LeetTest%20Enterprise%20beta%20opens.%0D%0A%0D%0AOptional%0D%0ATeam%20size%3A%20%0D%0ACurrent%20tool%3A%20%0D%0AMain%20challenge%3A%20%0D%0AMonthly%20or%20annual%3A%20)
