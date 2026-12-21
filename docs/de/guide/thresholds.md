@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/thresholds.md](../../ru/guide/thresholds.md) bei ca14bf8, 2026-11-30.
-> Bei Abweichungen gilt die russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../../en/guide/thresholds.md).
+> Übersetzt aus [docs/en/guide/thresholds.md](../../en/guide/thresholds.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Wie man aus einem Lauf eine Prüfung macht, etwa für CI. Ohne `pass` gibt ein beendeter Lauf `0`
 zurück, egal wie der Dienst antwortete. Mit `pass` unter einem Aufruf prüft der Lauf jede Grenze und

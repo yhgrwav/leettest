@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/ru/report.md](../ru/report.md) bei 9c56202, 2026-12-01. Bei Abweichungen gilt die
-> russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../en/report.md).
+> Übersetzt aus [docs/en/report.md](../en/report.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Wie man den Bericht liest, Grenzen, Exit-Codes, JSON, die Suche nach dem Bruchpunkt und der Vergleich
 von Läufen. Jedes Feld und jedes Flag steht in der [Referenz](../en/reference.md) (englisch).

@@ -2,10 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/ru/pitfalls.md](../ru/pitfalls.md) bei 6be29b5, 2026-12-15. Bei
-> Abweichungen gilt die russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../en/pitfalls.md).
+> Übersetzt aus [docs/en/pitfalls.md](../en/pitfalls.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Bekannte Messfehler beim Lasttest und was LeetTest dagegen tut. Welche Werkzeuge woran leiden, steht
 im [Vergleich](why.md#vergleich-mit-ghz-k6-und-jmeter).

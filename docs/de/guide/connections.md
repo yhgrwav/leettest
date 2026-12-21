@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/connections.md](../../ru/guide/connections.md) bei ca14bf8, 2026-11-30.
-> Bei Abweichungen gilt die russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../../en/guide/connections.md).
+> Übersetzt aus [docs/en/guide/connections.md](../../en/guide/connections.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Standardmäßig öffnet LeetTest eine Verbindung, und sie landet auf einem Server. Hinter einem
 L4-Balancer (Kubernetes ClusterIP, NLB) oder wenn DNS mehrere Adressen liefert, wird nur dieser
