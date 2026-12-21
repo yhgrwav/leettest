@@ -2,10 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/ru/feedback.md](../ru/feedback.md) bei c64b80a, 2026-11-10. Bei Abweichungen gilt die
-> russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../en/feedback.md).
+> Übersetzt aus [docs/en/feedback.md](../en/feedback.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Rückmeldung ist gerade mehr wert als Code: Solange die Schnittstelle nicht feststeht, lässt sich eine
 schlechte Entscheidung leicht ändern.
