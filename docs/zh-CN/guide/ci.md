@@ -2,8 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/ci.md](../../ru/guide/ci.md)，对应 ca14bf8，2026-11-30。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/ci.md)。
+> 译自 [docs/en/guide/ci.md](../../en/guide/ci.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 在 CI 中，退出码决定构建的结果，JSON 供脚本读取。有 `pass` 限值时，运行只有在所有限值都达标时才返回 `0`。GitHub Actions 的现成 workflow 见 [CI 中的 LeetTest](../ci.md)，这里是退出码和 JSON。
 

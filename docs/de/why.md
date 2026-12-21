@@ -2,10 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/ru/why.md](../ru/why.md) bei d147225, 2026-12-15. Bei Abweichungen gilt die
-> russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../en/why.md).
+> Übersetzt aus [docs/en/why.md](../en/why.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 LeetTest ist ein Werkzeug für gRPC. Die Hauptfrage, die es beantwortet: Bei welcher Last kommt der
 Dienst nicht mehr zurecht. Diese Seite vergleicht es Punkt für Punkt mit ghz, k6 und JMeter; zu jedem

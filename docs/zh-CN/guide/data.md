@@ -2,8 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/data.md](../../ru/guide/data.md)，对应 ca14bf8，2026-11-30。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/data.md)。
+> 译自 [docs/en/guide/data.md](../../en/guide/data.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 默认同一方法的所有请求都用同一个 `data` 请求体。如果方法有幂等键，只有第一个请求会创建记录，你测到的是
 重复请求。两个键能让请求各不相同：`dataset`，一个装请求体的文件；`templates: true`，`{{uuid}}` 和

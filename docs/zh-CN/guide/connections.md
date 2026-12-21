@@ -2,8 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/connections.md](../../ru/guide/connections.md)，对应 ca14bf8，2026-11-30。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/connections.md)。
+> 译自 [docs/en/guide/connections.md](../../en/guide/connections.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 默认 LeetTest 打开一条连接，它落在一个服务器上。在 L4 负载均衡器（Kubernetes ClusterIP、NLB）后面，或
 DNS 返回多个地址时，只有这个服务器承受负载，“扛不住 X”说的是它，而不是整个服务。`app.connections` 会
