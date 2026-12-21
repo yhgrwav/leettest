@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/proto.md](../../ru/guide/proto.md) bei ca14bf8, 2026-11-30. Bei
-> Abweichungen gilt die russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../../en/guide/proto.md).
+> Übersetzt aus [docs/en/guide/proto.md](../../en/guide/proto.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Standardmäßig holt LeetTest das Schema per gRPC Server Reflection vom Dienst. Ist Reflection aus,
 startet eine Methode mit `data` nicht. Dann können Sie das Schema als Datei geben: `app.proto`

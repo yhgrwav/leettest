@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) bei 788709a, 2026-12-15. Bei
-> Abweichungen gilt die russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../../en/guide/first-run.md).
+> Übersetzt aus [docs/en/guide/first-run.md](../../en/guide/first-run.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Wir installieren LeetTest, beschreiben Last auf zwei Methoden, starten und lesen den Bericht. Ein
 eigener Dienst ist nicht nötig, ein Testdienst gehört zu LeetTest. Wenn Sie mit einem KI-Agenten

@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/load.md](../../ru/guide/load.md) bei a5d9a47, 2026-12-01. Bei Abweichungen gilt die
-> russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../../en/guide/load.md).
+> Übersetzt aus [docs/en/guide/load.md](../../en/guide/load.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Welche Methoden mit welchem Tempo wie lange belastet werden. Das Tempo wird in Anfragen pro Sekunde
 angegeben. Anfragen gehen nach Plan raus und warten nicht auf frühere Antworten; die Latenz zählt ab

@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/ru/ci.md](../ru/ci.md) bei 74843c4, 2026-12-15. Bei Abweichungen gilt die
-> russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../en/ci.md).
+> Übersetzt aus [docs/en/ci.md](../en/ci.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Diese Seite zeigt, wie man bei jeder Änderung an einem Dienst einen Lasttest startet und den Build
 scheitern lässt, wenn der Dienst die gesetzten Grenzen nicht mehr hält. Das Beispiel ist ein

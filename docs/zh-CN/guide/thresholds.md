@@ -2,8 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/thresholds.md](../../ru/guide/thresholds.md)，对应 ca14bf8，2026-11-30。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/thresholds.md)。
+> 译自 [docs/en/guide/thresholds.md](../../en/guide/thresholds.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 如何把一次运行变成检查，例如用于 CI。没有 `pass` 时，结束的运行无论服务如何应答都返回 `0`。在调用下设置 `pass`，
 运行就会检查每个限值并给出结论。

@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/ru/guide/connection.md](../../ru/guide/connection.md) bei feb2d1d, 2026-11-10. Bei
-> Abweichungen gilt die russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../../en/guide/connection.md).
+> Übersetzt aus [docs/en/guide/connection.md](../../en/guide/connection.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Adresse des Dienstes, Verschlüsselung, Header mit Token und das Schema der Methoden. All das wird vor
 dem Start geprüft: Bei einem Fehler ist der Exit-Code 1, und es wird nichts gesendet.

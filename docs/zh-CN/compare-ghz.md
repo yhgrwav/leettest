@@ -1,7 +1,6 @@
 # 压测可能骗你：在同一测试台上对比 LeetTest 与 ghz
 
-> 译自 [docs/ru/compare-ghz.md](../ru/compare-ghz.md)，对应 feb2d1d，2026-11-10。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/compare-ghz.md)。
+> 译自 [docs/en/compare-ghz.md](../en/compare-ghz.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 本页在一台行为已知的测试服务器上对比 LeetTest 与 [ghz](https://ghz.sh)。问题很具体：当服务器
 卡住或变慢时，报告能否反映出来？工具的负载模型（闭环或开环）会改变答案，因此 ghz 的每种模式
