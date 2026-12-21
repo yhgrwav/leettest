@@ -2,8 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/ru/pitfalls.md](../ru/pitfalls.md)，对应 6be29b5，2026-12-15。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/pitfalls.md)。
+> 译自 [docs/en/pitfalls.md](../en/pitfalls.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 已知的压测测量误差，以及 LeetTest 对它们的处理。各工具有哪些问题见[对比](why.md#与-ghzk6-和-jmeter-的对比)。
 

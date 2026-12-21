@@ -1,7 +1,6 @@
 # 在 Docker 容器中运行 LeetTest
 
-> 译自 [docs/ru/docker.md](../ru/docker.md)，对应快照 71c4a44，
-> 2026-12-15。两者不一致时以俄文版为准。
+> 译自 [docs/en/docker.md](../en/docker.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 [← 返回文档](README.md)
 

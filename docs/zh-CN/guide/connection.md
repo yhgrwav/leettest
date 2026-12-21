@@ -2,8 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/connection.md](../../ru/guide/connection.md)，对应 feb2d1d，2026-11-10。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/connection.md)。
+> 译自 [docs/en/guide/connection.md](../../en/guide/connection.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 服务地址、加密、带令牌的请求头和方法的 schema。这些都在启动前检查：出错时退出码为 1，什么都不会发出。
 

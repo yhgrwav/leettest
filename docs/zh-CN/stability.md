@@ -2,8 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/ru/stability.md](../ru/stability.md)，对应 9127e4f，2026-11-29。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../en/stability.md)。
+> 译自 [docs/en/stability.md](../en/stability.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 自 v1.0.0 起生效。1.0 之前，次版本可能破坏兼容性，每一处破坏都写在[发布说明](https://github.com/yhgrwav/leettest/releases)的“Upgrading”部分。
 

@@ -2,10 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/ru/questions.md](../ru/questions.md) bei feb2d1d, 2026-11-10. Bei Abweichungen gilt die
-> russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../en/questions.md).
+> Übersetzt aus [docs/en/questions.md](../en/questions.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 | Frage | Was der Bericht zeigt | Wo |
 |---|---|---|
