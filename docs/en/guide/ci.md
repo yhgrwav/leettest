@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/ci.md](../../ru/guide/ci.md) at ca14bf8, 2026-11-30.
+> Translated from [docs/ru/guide/ci.md](../../ru/guide/ci.md) at f0cea0f, 2026-12-20.
 > If they differ, the Russian one is right.
 
 In CI the exit code decides the build and scripts read the JSON. With `pass` limits a run returns

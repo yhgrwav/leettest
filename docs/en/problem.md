@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/problem.md](../ru/problem.md) at feb2d1d, 2026-11-09. If they differ,
+> Translated from [docs/ru/problem.md](../ru/problem.md) at f0cea0f, 2026-12-20. If they differ,
 > the Russian one is right.
 
 A load test answers the question: **at what load does the service stop coping, and where is the

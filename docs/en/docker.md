@@ -1,7 +1,7 @@
 # LeetTest in a Docker container
 
-> Translated from [docs/ru/docker.md](../ru/docker.md) at 71c4a44,
-> 2026-12-15. If they differ, the Russian one is right.
+> Translated from [docs/ru/docker.md](../ru/docker.md) at 8f3bbf4,
+> 2026-12-20. If they differ, the Russian one is right.
 
 [← Back to docs](README.md)
 

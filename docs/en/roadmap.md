@@ -2,8 +2,8 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/roadmap.md](../ru/roadmap.md) at 9127e4f, 2026-11-29. If they differ, the Russian
-> one is right.
+> Translated from [docs/ru/roadmap.md](../ru/roadmap.md) at 0e2e4b5, 2026-12-20. If they differ, the
+> Russian one is right.
 
 Missing something? [Open an issue](https://github.com/yhgrwav/leettest/issues/new/choose) and
 describe the task. Questions go to [Discussions](https://github.com/yhgrwav/leettest/discussions).

@@ -2,8 +2,8 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/chaining.md](../ru/chaining.md) at 46c2f53, 2026-11-17, and updated
-> with it. If they differ, the Russian one is right.
+> Translated from [docs/ru/chaining.md](../ru/chaining.md) at f0cea0f, 2026-12-20. If they differ, the
+> Russian one is right.
 
 Works since v0.9: `scenario`, `steps` and `extract`, see the
 [reference](reference.md#scenario-steps-after-a-call).

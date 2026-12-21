@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/stability.md](../ru/stability.md) at 9127e4f, 2026-11-29. If they
+> Translated from [docs/ru/stability.md](../ru/stability.md) at 8f3bbf4, 2026-12-20. If they
 > differ, the Russian one is right.
 
 In force from v1.0.0. Before 1.0 minor versions could break compatibility; every break is listed
