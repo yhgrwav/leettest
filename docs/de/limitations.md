@@ -2,10 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/ru/limitations.md](../ru/limitations.md) bei cda38dc, 2026-11-30. Bei Abweichungen gilt die
-> russische Fassung.
-> **Kann hinterherhinken:** Die deutsche Fassung wird vor jedem Release nachgezogen. Aktuell ist
-> die [englische](../en/limitations.md).
+> Übersetzt aus [docs/en/limitations.md](../en/limitations.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 LeetTest sieht nur die Clientseite: seine eigene Maschine (den Generator) und die Antworten. Die
 Ressourcen des Dienstes kennt und errät es nicht. Hier steht, wann die Zahlen des Berichts nicht vom
@@ -123,7 +120,20 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#кривая-яд�
 - ~~**Verkettung von Aufrufen.** Ein Feld aus der Antwort einer Methode lässt sich nicht in die
   Anfrage einer anderen einsetzen.~~ Das geht, innerhalb eines Szenarios und einer Iteration: siehe [Verkettung von Aufrufen](chaining.md). Einen gemeinsamen Pool von Werten
   für Aufrufe mit verschiedenem Tempo gibt es nicht.
-- **Token-Erneuerung** in einem langen Lauf — geplant, siehe [Plan](roadmap.md).
+- **Token-Erneuerung** in einem langen Lauf: `app.metadata_refresh` liest Header-Dateien `${file:PATH}`
+  im konfigurierten Intervall erneut. Das Abrufen eines Tokens von einem OAuth/IdP-Endpunkt wird
+  noch nicht unterstützt, siehe [Plan](roadmap.md).
+- **Keine Prüfung des Antwortinhalts.** Status, Größe und Dekodierungsfehler (wenn eine Antwort
+  dekodiert wird) werden beurteilt.
+- **Namensauflösung einmalig.** Bei `app.connections` ab 2 löst der Generator ein Ziel `host:port`
+  (keine IP-Adresse, kein Schema) einmal beim Start auf. Die Adressen werden reihum den Verbindungen
+  zugeteilt; bei einer Wiederverbindung bleibt die Adresse gleich. Später zu DNS hinzugefügte Pods
+  erhalten keine Last, und der Bericht weist darauf nicht hin. Bei einer Verbindung löst grpc-go
+  den Namen auf und alles geht an ein Backend. Bei einem `target` mit Schema (`dns:///host:443`)
+  löst der Generator den Namen nicht auf: Jede Verbindung nutzt ihren eigenen Resolver, und alle
+  können auf demselben Backend landen.
+- **Keine gRPC-Retry-Policy.** Sie ist deaktiviert, weil sie die Last ändern würde.
+  Transparente grpc-go-Wiederholungen sind bei Versuchen möglich, die das Ziel nicht verarbeitet hat.
 - **Keepalive** (Pings auf der Verbindung) — noch nicht. Der Schutz gegen Leerlauf ist
   `app.idle_timeout`: Der Client schließt eine leerlaufende Verbindung
   selbst, vor dem Proxy, und öffnet beim nächsten Aufruf eine neue.
@@ -131,6 +141,7 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#кривая-яд�
   Mit `dataset` sind die Anfragen verschieden, doch das heißt nicht, dass das Ziel ebenso viele
   verschiedene Anfragen gesehen hat: Die Zeile `data:` im Bericht zeigt, wie viele Anfragen der
   Datei benutzt wurden.
+  Ohne `dataset` kann das Ziel identische Anfragen zwischenspeichern, und die Latenzen sehen besser aus als bei unterschiedlichen Anfragen.
 - **Header mit `-bin`** (binäre) werden nicht unterstützt.
 - **Ein privater Schlüssel mit Passwort** wird nicht unterstützt: Entschlüsseln Sie ihn vorher.
 
