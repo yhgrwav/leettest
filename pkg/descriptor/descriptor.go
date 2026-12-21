@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jhump/protoreflect/grpcreflect"
@@ -161,4 +162,38 @@ func resolveError(err error, service string) error {
 	default:
 		return fmt.Errorf("resolve %s: %w", service, err)
 	}
+}
+
+// ListMethods returns the unary methods the target serves, "package.Service/Method",
+// sorted. Streaming methods are left out, the reflection service with them.
+func (r *ReflectionResolver) ListMethods(ctx context.Context) ([]string, error) {
+	client := grpcreflect.NewClientAuto(ctx, r.conn)
+	defer client.Reset()
+
+	services, err := client.ListServices()
+	if err != nil {
+		if status.Code(err) == codes.Unimplemented {
+			return nil, ErrReflectionUnsupported
+		}
+
+		return nil, fmt.Errorf("list services: %w", err)
+	}
+
+	var methods []string
+	for _, service := range services {
+		sd, err := client.ResolveService(service)
+		if err != nil {
+			return nil, resolveError(err, service)
+		}
+
+		for _, md := range sd.GetMethods() {
+			if !md.IsClientStreaming() && !md.IsServerStreaming() {
+				methods = append(methods, service+"/"+md.GetName())
+			}
+		}
+	}
+
+	slices.Sort(methods)
+
+	return methods, nil
 }
