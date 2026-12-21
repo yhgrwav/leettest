@@ -2,8 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/ru/guide/proto.md](../../ru/guide/proto.md)，对应 ca14bf8，2026-11-30。如有出入，以俄文版为准。
-> **可能滞后：** 中文版在每次发布前同步，最新内容请看[英文版](../../en/guide/proto.md)。
+> 译自 [docs/en/guide/proto.md](../../en/guide/proto.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
 
 默认 LeetTest 通过 gRPC server reflection 从服务获取 schema。如果 reflection 关闭，带 `data` 的方法无法
 启动。这时可以用文件提供 schema：`app.proto`（`.proto` 文件）或 `app.protoset`（用 `protoc` 生成的描述符集）。
