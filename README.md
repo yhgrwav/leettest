@@ -1,114 +1,114 @@
 <p align="center">
   <picture>
-    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-ru.svg">
-    <img src="assets/readme/cover-ru.svg" width="100%" alt="LeetTest — нагрузочное тестирование gRPC-сервисов.">
+    <source media="(max-width: 640px)" srcset="assets/readme/cover-mobile-en.svg">
+    <img src="assets/readme/cover-en.svg" width="100%" alt="LeetTest — load testing for gRPC services.">
   </picture>
 </p>
 
 <div align="center">
 
-[Русский](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
+[English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
 [![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20Commons%20Clause-blue.svg)](LICENSE)
 [![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](#leettest-enterprise)
-[![Поддержать](https://img.shields.io/badge/поддержать-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
+[![Support](https://img.shields.io/badge/support-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
 
 </div>
 
-LeetTest — консольная программа для нагрузочного тестирования gRPC-сервисов.
+LeetTest is a command-line tool for load testing gRPC services.
 
-## Зачем нужно нагрузочное тестирование?
+## Why load testing?
 
-Обычные тесты проверяют, что сервис отвечает правильно. Нагрузочный тест проверяет, как он
-отвечает, когда запросов много.
+Ordinary tests check that a service answers correctly. A load test checks how it answers when
+there are many requests.
 
-- Вы написали пет-проект и не знаете, сколько запросов он выдержит и что сломается первым. [Первый прогон](docs/ru/guide/first-run.md)
-- Вы оптимизировали код и хотите проверить, стало ли быстрее. [Сравнение прогонов](docs/ru/guide/compare.md)
-- Сервис на работе ждёт пик трафика, и нужно знать его запас. [Поиск точки отказа](docs/ru/guide/search.md)
-- У сервиса есть требования к задержке и доле ошибок, и нужно проверить, что он в них укладывается. [Пороги](docs/ru/guide/thresholds.md)
-- Вы хотите, чтобы сборка падала, если новая версия стала медленнее. [CI](docs/ru/guide/ci.md) · [GitLab CI](docs/ru/ci-gitlab.md)
-- Нужно проверить, как сервис держит смесь запросов: чтение и запись одновременно, каждый метод со своим темпом. [Нагрузка](docs/ru/guide/load.md)
-- Одинаковые запросы попадают в кэш и дают слишком хорошие цифры, нужны разные данные. [Данные в запросах](docs/ru/guide/data.md)
-- Пользователь проходит цепочку вызовов, например «создать заказ → оплатить», и проверять нужно всю цепочку. [Справочник: сценарии](docs/ru/reference.md#сценарий-шаги-за-вызовом)
-- Сервис стоит за балансировщиком, и нагрузка должна дойти до всех его копий. [Несколько соединений](docs/ru/guide/connections.md)
-- Сервис требует TLS и токен, или у него выключен reflection. [Подключение](docs/ru/guide/connection.md) · [Схема из .proto](docs/ru/guide/proto.md)
-- Вы хотите видеть задержки и ошибки во время прогона, а не только в конце. [Grafana](docs/ru/guide/grafana.md)
-- Вы хотите запустить всё в контейнере, без установки на машину. [Docker](docs/ru/docker.md)
+- You wrote a pet project and don't know how many requests it will take or what breaks first. [First run](docs/en/guide/first-run.md)
+- You optimized the code and want to check whether it got faster. [Comparing runs](docs/en/guide/compare.md)
+- A service at work faces a traffic peak, and you need to know its headroom. [Breaking-point search](docs/en/guide/search.md)
+- The service has latency and error-rate requirements, and you need to check that it meets them. [Thresholds](docs/en/guide/thresholds.md)
+- You want the build to fail if a new version got slower. [CI](docs/en/guide/ci.md) · [GitLab CI](docs/en/ci-gitlab.md)
+- You need to check how the service handles a mix of requests: reads and writes at once, each method at its own rate. [Load](docs/en/guide/load.md)
+- Identical requests hit the cache and give numbers that are too good, so you need varied data. [Data in requests](docs/en/guide/data.md)
+- A user goes through a chain of calls, such as "create an order → pay", and the whole chain needs testing. [Reference: scenarios](docs/en/reference.md#scenario-steps-after-a-call)
+- The service sits behind a load balancer, and the load has to reach every replica. [Several connections](docs/en/guide/connections.md)
+- The service requires TLS and a token, or has reflection turned off. [Connection](docs/en/guide/connection.md) · [Schema from .proto](docs/en/guide/proto.md)
+- You want to see latency and errors during the run, not only at the end. [Grafana](docs/en/guide/grafana.md)
+- You want to run everything in a container, without installing anything. [Docker](docs/en/docker.md)
 
 ## LeetTest Enterprise
 
-Мы готовим платную версию для команд и организаций. Чтобы узнать о старте беты, отправьте письмо.
+We’re working on a paid edition for teams and organizations. Email us to get notified when the beta opens.
 
-[**Открыть готовое письмо в Gmail**](https://mail.google.com/mail/?view=cm&fs=1&to=leettest.enterprise%40gmail.com&su=LeetTest%20Enterprise%20beta&body=%D0%A5%D0%BE%D1%87%D1%83%20%D0%BF%D0%BE%D0%BB%D1%83%D1%87%D0%B8%D1%82%D1%8C%20%D1%83%D0%B2%D0%B5%D0%B4%D0%BE%D0%BC%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BE%20%D0%BD%D0%B0%D1%87%D0%B0%D0%BB%D0%B5%20%D0%B1%D0%B5%D1%82%D1%8B%20LeetTest%20Enterprise.%0D%0A%0D%0A%D0%9D%D0%B5%D0%BE%D0%B1%D1%8F%D0%B7%D0%B0%D1%82%D0%B5%D0%BB%D1%8C%D0%BD%D0%BE%0D%0A%D0%A0%D0%B0%D0%B7%D0%BC%D0%B5%D1%80%20%D0%BA%D0%BE%D0%BC%D0%B0%D0%BD%D0%B4%D1%8B%3A%20%0D%0A%D0%A7%D0%B5%D0%BC%20%D1%82%D0%B5%D1%81%D1%82%D0%B8%D1%80%D1%83%D0%B5%D0%BC%20%D1%81%D0%B5%D0%B9%D1%87%D0%B0%D1%81%3A%20%0D%0A%D0%A7%D1%82%D0%BE%20%D0%BC%D0%B5%D1%88%D0%B0%D0%B5%D1%82%3A%20%0D%0A%D0%9C%D0%B5%D1%81%D1%8F%D1%86%20%D0%B8%D0%BB%D0%B8%20%D0%B3%D0%BE%D0%B4%3A%20)
+[**Open a draft in Gmail**](https://mail.google.com/mail/?view=cm&fs=1&to=leettest.enterprise%40gmail.com&su=LeetTest%20Enterprise%20beta&body=Please%20notify%20me%20when%20the%20LeetTest%20Enterprise%20beta%20opens.%0D%0A%0D%0AOptional%0D%0ATeam%20size%3A%20%0D%0ACurrent%20tool%3A%20%0D%0AMain%20challenge%3A%20%0D%0AMonthly%20or%20annual%3A%20)
 
-Из любой другой почты напишите на `leettest.enterprise@gmail.com` с темой `LeetTest Enterprise beta`.
+Using another email provider? Send a message to `leettest.enterprise@gmail.com` with the subject `LeetTest Enterprise beta`.
 
-Поддержать разработку можно [донатом](docs/support.md).
+You can support development with a [donation](docs/support.md).
 
-## Возможности
+## Features
 
-- нагрузка с заданным темпом, в запросах в секунду, на несколько методов одновременно;
-- задержка считается от запланированного момента отправки, а не от фактического;
-- перцентили p50–p99.9 и разбор ошибок по категориям и кодам gRPC;
-- описание методов через reflection, файлы `.proto` или protoset;
-- тела запросов из конфига, из файла JSON Lines или с подстановками `{{uuid}}` и `{{seq}}`;
-- сценарии: цепочка вызовов, в которой следующий шаг берёт значения из ответа предыдущего;
-- разгон, прогрев и остановка при росте ошибок;
-- пределы задержки и ошибок с кодом выхода для CI;
-- поиск нагрузки, при которой сервис перестаёт укладываться в пределы;
-- TLS и mTLS, заголовки из переменных окружения и файлов, несколько соединений, gzip;
-- отчёт в терминале или в JSON, сравнение двух отчётов, метрики для Prometheus во время прогона.
+- load at a set rate, in requests per second, on several methods at once;
+- latency is measured from the scheduled send time, not the actual one;
+- p50–p99.9 percentiles and a breakdown of errors by category and gRPC code;
+- methods described through reflection, `.proto` files or a protoset;
+- request bodies from the config, from a JSON Lines file or with `{{uuid}}` and `{{seq}}` substitutions;
+- scenarios: a chain of calls where the next step takes values from the previous reply;
+- ramp-up, warm-up and a stop when errors grow;
+- latency and error limits with an exit code for CI;
+- a search for the load at which the service stops meeting its limits;
+- TLS and mTLS, headers from environment variables and files, several connections, gzip;
+- a report in the terminal or in JSON, comparison of two reports, Prometheus metrics during the run.
 
-## Ограничения
+## Limits
 
-- Поддерживаются только unary-вызовы. Методы со стримингом отклоняются при загрузке. [Подробнее](docs/ru/limitations.md#что-пока-не-умеет)
-- Содержимое ответов не проверяется на соответствие ожидаемым значениям. Учитываются статус, размер и ошибки декодирования. [Подробнее](docs/ru/limitations.md#что-пока-не-умеет)
-- Нагрузка идёт с одной машины. В замере генератор держал 35 550 RPS на одном ядре и 108 400 RPS на 12 ядрах. [Замер](docs/ru/limitations.md#сколько-rps-держат-ядра-генератора)
-- Точное расписание отправки доступно только на Linux. На Windows прогон против быстрого сервиса может быть недействительным. [Подробнее](docs/ru/limitations.md#где-числа-перестают-быть-про-сервис)
-- Для адреса цели без схемы и при двух и более соединениях DNS разрешается один раз при старте. Поды, добавленные при автомасштабировании позже, не получат нагрузку. [Подробнее](docs/ru/limitations.md#что-пока-не-умеет)
-- Отчёт видит только сторону клиента и не определяет, какой ресурс сервиса стал узким местом. [Подробнее](docs/ru/limitations.md#где-числа-перестают-быть-про-сервис)
-- Keepalive-пинги, бинарные заголовки `-bin` и закрытые ключи с паролем не поддерживаются. [Подробнее](docs/ru/limitations.md#что-пока-не-умеет)
+- Only unary calls are supported. Streaming methods are rejected at load. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
+- Reply contents are not checked against expected values. Status, size and decoding errors are judged. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
+- Load comes from a single machine. In a measurement the generator held 35,550 RPS on one core and 108,400 RPS on 12 cores. [Measurement](docs/en/limitations.md#how-many-rps-the-generators-cores-hold)
+- Exact scheduling is Linux-only. On Windows a run against a fast service may be invalid. [Details](docs/en/limitations.md#where-the-numbers-stop-being-about-the-service)
+- For a target address without a scheme and two or more connections, DNS is resolved once at startup. Pods added later by autoscaling receive no load. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
+- The report sees only the client side and cannot identify which service resource became the bottleneck. [Details](docs/en/limitations.md#where-the-numbers-stop-being-about-the-service)
+- Keepalive pings, binary `-bin` headers and password-protected private keys are unsupported. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
 
-## Установить
+## Install
 
-**Linux и macOS**
+**Linux and macOS**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | LEETTEST_INSTALL_DIR="$PWD" sh
 ```
 
-**Windows с установленным Go**
+**Windows with Go installed**
 
 ```powershell
 $env:GOBIN = $PWD.Path; go install github.com/yhgrwav/leettest/cmd/leettest@latest
 ```
 
-Бинарник появится в текущей папке. Проверка: `./leettest -version`.
+The binary appears in the current folder. Check: `./leettest -version`.
 
-## Попробовать
+## Try it
 
-Пример запускается без сервиса, против встроенной заглушки:
+The example runs without a service, against the built-in fake target:
 
 ```sh
 curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/examples/stand.yaml
 ./leettest -c stand.yaml -fake
 ```
 
-В Windows используйте `curl.exe` и `./leettest.exe`. Прогон идёт 20 секунд, затем печатается отчёт.
+On Windows use `curl.exe` and `./leettest.exe`. The run takes 20 seconds, then the report is printed.
 
-![Запуск LeetTest: экран прогона и отчёт](assets/demo.gif)
+![A LeetTest run: the live screen and the report](assets/demo.gif)
 
-## Конфиг
+## Config
 
-Пример с большинством настроек. Обязательны только `app.target` и в каждом вызове `method`, `rps`
-и `duration`, остальное можно не указывать.
+An example with most settings. Only `app.target` and, in each call, `method`, `rps` and `duration`
+are required; everything else can be left out.
 
 ```yaml
-name: wallet-load                 # имя прогона в отчёте
-labels:                           # метки, чтобы различать отчёты
+name: wallet-load                 # run name in the report
+labels:                           # labels to tell reports apart
   env: staging
   commit: "a1b2c3d"
 
@@ -116,30 +116,30 @@ app:
   target:
     ip: wallet.staging.internal
     port: 443
-  tls: true                       # по умолчанию true
-  ca: certs/ca.pem                # свой корневой сертификат вместо системных
-  cert: certs/client.pem          # клиентский сертификат для mTLS
+  tls: true                       # true by default
+  ca: certs/ca.pem                # own root certificate instead of the system ones
+  cert: certs/client.pem          # client certificate for mTLS
   key: certs/client.key
-  metadata:                       # заголовки каждого вызова
-    authorization: "Bearer ${WALLET_TOKEN}"   # значение из переменной окружения
-  connections: 4                  # число gRPC-соединений, по умолчанию 1
-  compression: gzip               # сжимать тела запросов
-  max_response_size: 8MiB         # по умолчанию 4MiB
-  protoset: wallet.protoset       # описание методов; без него — reflection
-  mode: real                      # сервис с живыми пользователями: нужны ramp и stop_on_errors
+  metadata:                       # headers of every call
+    authorization: "Bearer ${WALLET_TOKEN}"   # value from an environment variable
+  connections: 4                  # number of gRPC connections, 1 by default
+  compression: gzip               # compress request bodies
+  max_response_size: 8MiB         # 4MiB by default
+  protoset: wallet.protoset       # method descriptions; without it, reflection
+  mode: real                      # a service with live users: ramp and stop_on_errors required
 
 load:
-  ramp: 30s                       # разгон с 0 до rps
-  warmup: 10s                     # не входит в статистику
-  stop_on_errors: 5%              # остановить, если у метода за 5 с упало больше 5 % вызовов
+  ramp: 30s                       # ramp-up from 0 to rps
+  warmup: 10s                     # not counted in the statistics
+  stop_on_errors: 5%              # stop if over 5% of a method's calls failed within 5 s
   calls:
     - method: wallet.v1.WalletService/GetBalance
       rps: 500
-      duration: 5m                # время на заданном темпе, после разгона
-      timeout: 500ms              # по умолчанию 2s
-      dataset: wallets.jsonl      # тело запроса — строка файла
+      duration: 5m                # time at the set rate, after the ramp-up
+      timeout: 500ms              # 2s by default
+      dataset: wallets.jsonl      # request body: a line of the file
       dataset_order: random
-      pass:                       # пределы; нарушен хотя бы один — код выхода 4
+      pass:                       # limits; any one missed gives exit code 4
         p99: 150ms
         errors: 1%
 
@@ -147,7 +147,7 @@ load:
       rps: 50
       duration: 5m
       timeout: 1s
-      templates: true             # включает {{uuid}} и {{seq}}
+      templates: true             # turns on {{uuid}} and {{seq}}
       data:
         from: "w-{{seq}}"
         to: "{{uuid}}"
@@ -158,13 +158,13 @@ load:
         errors: 0.5%
 
     - method: wallet.v1.WalletService/GetBalance
-      scenario: pay-and-check     # сценарий: этот вызов — шаг 1
+      scenario: pay-and-check     # scenario: this call is step 1
       rps: 20
       duration: 5m
-      templates: true             # нужно, чтобы шаги могли читать {{extract.…}}
+      templates: true             # needed for steps to read {{extract.…}}
       data:
         wallet_id: "w-{{seq}}"
-      extract:                    # значения из ответа для следующих шагов
+      extract:                    # values from the reply for the next steps
         wallet: wallet_id
       steps:
         - method: wallet.v1.WalletService/Transfer
@@ -177,12 +177,12 @@ load:
 
 export:
   prometheus:
-    listen: 127.0.0.1:9464        # /metrics во время прогона
-    linger: 0s                    # сколько держать /metrics после конца
+    listen: 127.0.0.1:9464        # /metrics during the run
+    linger: 0s                    # how long to keep /metrics after the end
 ```
 
-Поиск точки отказа: вместо `rps` и `duration` LeetTest сам поднимает темп ступенями, пока сервис
-не выйдет за пределы.
+Breaking-point search: instead of `rps` and `duration`, LeetTest raises the rate in steps until the
+service exceeds its limits.
 
 ```yaml
 load:
@@ -190,26 +190,26 @@ load:
     - method: wallet.v1.WalletService/GetBalance
       timeout: 500ms
   breakpoint:
-    from: 100                     # темп первой ступени
-    to: 2000                      # выше не поднимать
-    factor: 1.25                  # каждая ступень — прошлая × 1.25
-    hold: 10s                     # длина ступени
-    settle: 2s                    # начало ступени не входит в её оценку
+    from: 100                     # rate of the first step
+    to: 2000                      # never go above it
+    factor: 1.25                  # each step is the previous one × 1.25
+    hold: 10s                     # length of a step
+    settle: 2s                    # the start of a step is not part of its verdict
     p99_limit: 200ms
     errors_limit: 1%
 ```
 
-Запуск без интерактивного экрана, JSON-отчёт в stdout:
+Run without the interactive screen, JSON report to stdout:
 
 ```sh
 ./leettest -c leettest.yaml -plain -output json
 ```
 
-Все поля, флаги и коды выхода — в [справочнике](docs/ru/reference.md), остальная документация —
-в [каталоге](docs/ru/README.md).
+Every field, flag and exit code is in the [reference](docs/en/reference.md); the rest of the docs
+is in the [index](docs/en/README.md).
 
-## Лицензия
+## License
 
-Apache 2.0 + Commons Clause 1.0, см. [LICENSE](LICENSE). Поддержать проект: [docs/support.md](docs/support.md).
+Apache 2.0 + Commons Clause 1.0, see [LICENSE](LICENSE). Support the project: [docs/support.md](docs/support.md).
 
-CLI и ядро можно бесплатно использовать внутри компании, в том числе в CI и для проверки платных продуктов. [Условия использования LeetTest](docs/ru/commercial.md).
+Companies can use the CLI and core internally for free, including in CI and to test commercial products. [Using LeetTest](docs/en/commercial.md).

@@ -1,6 +1,6 @@
 # <img src="../../assets/icon.png" width="24" alt="" align="top"> Documentation
 
-[Русский](../ru/) · [English](../en/) · [Deutsch](../de/) · [简体中文](../zh-CN/)
+[English](../en/) · [Русский](../ru/) · [Deutsch](../de/) · [简体中文](../zh-CN/)
 
 [← Back to home](../../README.md)
 

@@ -1,6 +1,6 @@
 # <img src="../../assets/icon.png" width="24" alt="" align="top"> Referenz
 
-[Русский](../ru/reference.md) · [English](../en/reference.md) · [Deutsch](reference.md) · [简体中文](../zh-CN/reference.md)
+[English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](reference.md) · [简体中文](../zh-CN/reference.md)
 [← Startseite](README.md)
 
 > Übersetzt aus [docs/en/reference.md](../en/reference.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.

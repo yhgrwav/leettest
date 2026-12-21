@@ -1,7 +1,7 @@
 # <img src="../../assets/icon.png" width="24" alt="" align="top"> Справочник
 
 [Русский](reference.md) · [English](../en/reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
-[← На главную](../../README.md)
+[← На главную](../../README.ru.md)
 
 Каждое поле конфига, каждый флаг и что инструмент проверяет до старта. Как читать отчёт — в
 [как читать отчёт](report.md#как-читать-отчёт).

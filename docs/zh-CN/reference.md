@@ -1,6 +1,6 @@
 # <img src="../../assets/icon.png" width="24" alt="" align="top"> 参考手册
 
-[Русский](../ru/reference.md) · [English](../en/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
+[English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
 [← 首页](README.md)
 
 > 译自 [docs/en/reference.md](../en/reference.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
