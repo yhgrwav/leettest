@@ -7,7 +7,7 @@
 
 <div align="center">
 
-[Русский](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
+[English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yhgrwav/leettest/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
@@ -61,6 +61,16 @@ Die Entwicklung können Sie mit einer [Spende](docs/support.md) unterstützen.
 - Suche nach der Last, bei der der Dienst seine Grenzen nicht mehr einhält;
 - TLS und mTLS, Header aus Umgebungsvariablen und Dateien, mehrere Verbindungen, gzip;
 - Bericht im Terminal oder als JSON, Vergleich zweier Berichte, Prometheus-Metriken während des Laufs.
+
+## Grenzen
+
+- Nur unäre Aufrufe werden unterstützt. Streaming-Methoden werden beim Laden abgelehnt. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
+- Der Inhalt der Antworten wird nicht mit erwarteten Werten verglichen. Status, Größe und Dekodierungsfehler werden bewertet. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
+- Die Last kommt von einem einzelnen Rechner. Bei einer Messung hielt der Generator 35.550 RPS auf einem Kern und 108.400 RPS auf 12 Kernen. [Messung](docs/de/limitations.md#wie-viele-rps-die-kerne-des-generators-halten)
+- Exakte Zeitplanung gibt es nur unter Linux. Unter Windows kann ein Lauf gegen einen schnellen Dienst ungültig sein. [Details](docs/de/limitations.md#wo-die-zahlen-nicht-mehr-vom-dienst-handeln)
+- Bei einer Zieladresse ohne Schema und zwei oder mehr Verbindungen wird DNS einmal beim Start aufgelöst. Später durch Autoscaling hinzugefügte Pods erhalten keine Last. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
+- Der Bericht sieht nur die Client-Seite und kann nicht ermitteln, welche Ressource des Dienstes zum Engpass wurde. [Details](docs/de/limitations.md#wo-die-zahlen-nicht-mehr-vom-dienst-handeln)
+- Keepalive-Pings, binäre `-bin`-Header und passwortgeschützte private Schlüssel werden nicht unterstützt. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
 
 ## Installation
 
