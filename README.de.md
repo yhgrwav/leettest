@@ -13,7 +13,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
 [![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20Commons%20Clause-blue.svg)](LICENSE)
-[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](#leettest-enterprise)
+[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](https://leettest.pages.dev/)
 [![Unterstützen](https://img.shields.io/badge/unterstützen-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
 
 </div>
@@ -40,11 +40,7 @@ wenn viele Anfragen kommen.
 
 ## LeetTest Enterprise
 
-Wir entwickeln eine kostenpflichtige Version für Teams und Organisationen. Schreiben Sie uns, um zum Betastart benachrichtigt zu werden.
-
-[**Entwurf in Gmail öffnen**](https://mail.google.com/mail/?view=cm&fs=1&to=leettest.enterprise%40gmail.com&su=LeetTest%20Enterprise%20beta&body=Bitte%20informieren%20Sie%20mich%2C%20wenn%20die%20Beta%20von%20LeetTest%20Enterprise%20startet.%0D%0A%0D%0AOptional%0D%0ATeamgr%C3%B6%C3%9Fe%3A%20%0D%0AAktuelles%20Werkzeug%3A%20%0D%0AGr%C3%B6%C3%9Fte%20Herausforderung%3A%20%0D%0AMonatlich%20oder%20j%C3%A4hrlich%3A%20)
-
-Bei einem anderen Anbieter schreiben Sie an `leettest.enterprise@gmail.com` mit dem Betreff `LeetTest Enterprise beta`.
+Eine kostenpflichtige Version für Teams und Unternehmen ist in Entwicklung: mehrere Lastgeneratoren, Regressionsprüfung für CI und Installation im eigenen Netzwerk. Details und eine Benachrichtigung zum Start gibt es auf der [Website](https://leettest.pages.dev/).
 
 Die Entwicklung können Sie mit einer [Spende](docs/support.md) unterstützen.
 

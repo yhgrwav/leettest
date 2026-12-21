@@ -44,7 +44,7 @@ wenn viele Anfragen kommen.
 - Sie wollen Latenz und Fehler während des Laufs sehen, nicht erst am Ende. [Grafana](guide/grafana.md)
 - Sie wollen alles in einem Container starten, ohne Installation. [Docker](docker.md)
 
-Eine kostenpflichtige Enterprise-Version von LeetTest für Teams und Organisationen ist geplant.
+Eine kostenpflichtige Enterprise-Version für Teams und Unternehmen ist in Entwicklung: [leettest.pages.dev](https://leettest.pages.dev/).
 Die Entwicklung können Sie mit einer [Spende](../support.md) unterstützen.
 
 ## Funktionen

@@ -13,7 +13,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
 [![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20Commons%20Clause-blue.svg)](LICENSE)
-[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](#leettest-enterprise)
+[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](https://leettest.pages.dev/)
 [![Support](https://img.shields.io/badge/support-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
 
 </div>
@@ -40,11 +40,7 @@ there are many requests.
 
 ## LeetTest Enterprise
 
-We’re working on a paid edition for teams and organizations. Email us to get notified when the beta opens.
-
-[**Open a draft in Gmail**](https://mail.google.com/mail/?view=cm&fs=1&to=leettest.enterprise%40gmail.com&su=LeetTest%20Enterprise%20beta&body=Please%20notify%20me%20when%20the%20LeetTest%20Enterprise%20beta%20opens.%0D%0A%0D%0AOptional%0D%0ATeam%20size%3A%20%0D%0ACurrent%20tool%3A%20%0D%0AMain%20challenge%3A%20%0D%0AMonthly%20or%20annual%3A%20)
-
-Using another email provider? Send a message to `leettest.enterprise@gmail.com` with the subject `LeetTest Enterprise beta`.
+A paid edition for teams and companies is in development: several load generators, regression checks for CI, and installation inside your own network. Details and a launch notification are on the [website](https://leettest.pages.dev/).
 
 You can support development with a [donation](docs/support.md).
 

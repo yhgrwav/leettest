@@ -13,7 +13,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/yhgrwav/leettest.svg)](https://pkg.go.dev/github.com/yhgrwav/leettest)
 [![Go version](https://img.shields.io/github/go-mod/go-version/yhgrwav/leettest)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20Commons%20Clause-blue.svg)](LICENSE)
-[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](#leettest-enterprise)
+[![LeetTest Enterprise](https://img.shields.io/badge/LeetTest-Enterprise-7C3AED)](https://leettest.pages.dev/)
 [![Поддержать](https://img.shields.io/badge/поддержать-USDT%20TRC20-26A17B?logo=tether&logoColor=white)](docs/support.md)
 
 </div>
@@ -40,11 +40,7 @@ LeetTest — консольная программа для нагрузочно
 
 ## LeetTest Enterprise
 
-Мы готовим платную версию для команд и организаций. Чтобы узнать о старте беты, отправьте письмо.
-
-[**Открыть готовое письмо в Gmail**](https://mail.google.com/mail/?view=cm&fs=1&to=leettest.enterprise%40gmail.com&su=LeetTest%20Enterprise%20beta&body=%D0%A5%D0%BE%D1%87%D1%83%20%D0%BF%D0%BE%D0%BB%D1%83%D1%87%D0%B8%D1%82%D1%8C%20%D1%83%D0%B2%D0%B5%D0%B4%D0%BE%D0%BC%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BE%20%D0%BD%D0%B0%D1%87%D0%B0%D0%BB%D0%B5%20%D0%B1%D0%B5%D1%82%D1%8B%20LeetTest%20Enterprise.%0D%0A%0D%0A%D0%9D%D0%B5%D0%BE%D0%B1%D1%8F%D0%B7%D0%B0%D1%82%D0%B5%D0%BB%D1%8C%D0%BD%D0%BE%0D%0A%D0%A0%D0%B0%D0%B7%D0%BC%D0%B5%D1%80%20%D0%BA%D0%BE%D0%BC%D0%B0%D0%BD%D0%B4%D1%8B%3A%20%0D%0A%D0%A7%D0%B5%D0%BC%20%D1%82%D0%B5%D1%81%D1%82%D0%B8%D1%80%D1%83%D0%B5%D0%BC%20%D1%81%D0%B5%D0%B9%D1%87%D0%B0%D1%81%3A%20%0D%0A%D0%A7%D1%82%D0%BE%20%D0%BC%D0%B5%D1%88%D0%B0%D0%B5%D1%82%3A%20%0D%0A%D0%9C%D0%B5%D1%81%D1%8F%D1%86%20%D0%B8%D0%BB%D0%B8%20%D0%B3%D0%BE%D0%B4%3A%20)
-
-Из любой другой почты напишите на `leettest.enterprise@gmail.com` с темой `LeetTest Enterprise beta`.
+Платная версия для команд и компаний в разработке: несколько генераторов нагрузки, проверка регрессии для CI и установка в вашей сети. Подробности и уведомление о запуске — на [сайте](https://leettest.pages.dev/).
 
 Поддержать разработку можно [донатом](docs/support.md).
 
