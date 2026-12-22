@@ -7,7 +7,7 @@
 > Translated from [docs/ru/README.md](../ru/README.md) at 1ab5d86, 2026-12-20. If they differ, the
 > Russian one is right.
 
-LeetTest shows at what load the service stops coping and where the bottleneck is. The report puts
+LeetTest shows at what load the service stops coping and how latency and errors behave on the way there. The report puts
 the requested load next to the achieved one and shows client-side waits separately, so you can see
 which latency is the service's and which is the generator's. What comes next is in the
 [roadmap](roadmap.md).

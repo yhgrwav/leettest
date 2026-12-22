@@ -18,7 +18,7 @@
 
 </div>
 
-LeetTest is a command-line tool for load testing gRPC services.
+LeetTest is a command-line tool for load testing gRPC services: know your limits before your users do.
 
 ## Why load testing?
 
