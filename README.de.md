@@ -20,7 +20,9 @@
 
 > Übersetzt aus [README.md](README.md) bei c449b78, 2026-12-21. Bei Abweichungen gilt die englische Fassung.
 
-LeetTest ist ein Kommandozeilenwerkzeug für Lasttests von gRPC-Diensten: Kennen Sie Ihre Grenzen, bevor es Ihre Nutzer tun.
+## Kennen Sie Ihre Grenzen, bevor es Ihre Nutzer tun
+
+LeetTest ist ein Kommandozeilenwerkzeug für Lasttests von gRPC-Diensten.
 
 ## Wozu Lasttests?
 
