@@ -18,6 +18,8 @@
 
 </div>
 
+## Know your limits before your users do
+
 LeetTest is a command-line tool for load testing gRPC services.
 
 ## Why load testing?
@@ -61,7 +63,12 @@ You can support development with a [donation](docs/support.md).
 - latency and error limits with an exit code for CI;
 - a search for the load at which the service stops meeting its limits;
 - TLS and mTLS, headers from environment variables and files, several connections, gzip;
-- a report in the terminal or in JSON, comparison of two reports, Prometheus metrics during the run.
+- a report in the terminal or in JSON, comparison of two reports, Prometheus metrics during the run;
+- `-dry-run`: one request per call before the load, to check the config, authorization and data ([details](docs/en/reference.md#check-before-the-load));
+- honest numbers: a run the generator or the clock could not measure is declared invalid (exit code 2) instead of printing numbers that lie ([details](docs/en/report.md#when-a-run-is-invalid));
+- the report separates client-side waits from the service's own latency and names what drives the slowest calls;
+- `app.mode: real` for a system with live users: a ramp and an error stop are required, and the run asks before it starts;
+- Ctrl-C stops softly and still prints the report; exit codes tell a finished, an incomplete and an invalid run apart.
 
 ## Limits
 
