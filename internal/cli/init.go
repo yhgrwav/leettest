@@ -191,6 +191,10 @@ func initFlow(ctx context.Context, a asker, o InitOptions) (InitResult, error) {
 		}
 		a.say("These answers do not fit together, nothing was written: " + escapeControls(err.Error()) + "\nAsk again, your answers are the defaults.")
 	}
+	// A stop that came while the answers were still being read must not leave a file behind.
+	if err := ctx.Err(); err != nil {
+		return InitResult{}, err
+	}
 	if err := writeNew(o.Path, text); err != nil {
 		return InitResult{}, fmt.Errorf("write %s: %w", o.Path, err)
 	}
