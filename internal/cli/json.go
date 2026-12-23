@@ -655,7 +655,7 @@ func warmupJSON(w *engine.WarmupReport) *jsonWarmup {
 }
 
 func startLagJSON(r *engine.Report) jsonStartLag {
-	out := jsonStartLag{P99: quantile(r.StartLagP99)}
+	out := jsonStartLag{P99: quantile(startLagP99(*r))}
 	// The maximum is exact, but there is none without a call.
 	if r.StartLagP99.Defined {
 		out.Max = &jsonQuantile{US: micros(r.StartLagMax), NS: r.StartLagMax.Nanoseconds()}

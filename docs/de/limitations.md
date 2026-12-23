@@ -144,6 +144,10 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#кривая-яд�
   Ohne `dataset` kann das Ziel identische Anfragen zwischenspeichern, und die Latenzen sehen besser aus als bei unterschiedlichen Anfragen.
 - **Header mit `-bin`** (binäre) werden nicht unterstützt.
 - **Ein privater Schlüssel mit Passwort** wird nicht unterstützt: Entschlüsseln Sie ihn vorher.
+- **Ein Proxy aus der Umgebung trägt die Last.** Der gRPC-Client liest `HTTPS_PROXY` und `NO_PROXY` wie jedes Go-Programm.
+  Eine andere Adresse als `127.0.0.1` geht über den Proxy, wenn `HTTPS_PROXY` gesetzt ist und die Adresse nicht in `NO_PROXY` steht;
+  die Latenzen enthalten dann den Proxy. LeetTest schreibt `via proxy host:port` in die Zeile `connecting to`; Benutzername und
+  Passwort aus der Proxy-Adresse werden nicht gedruckt. Um den Dienst selbst zu messen, entfernen Sie die Variable oder tragen Sie die Adresse in `NO_PROXY` ein.
 
 ## Wohin als Nächstes
 

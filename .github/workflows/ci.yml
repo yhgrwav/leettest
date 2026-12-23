@@ -364,6 +364,25 @@ jobs:
           test "$EXIT_CODE" = 0
           jq -e '.passport.labels.x == "$(touch${IFS}pwned-args)" and .passport.labels.y == "`touch${IFS}pwned-tick`" and .passport.labels.z == "a;touch${IFS}pwned-semi"' 'report-$(touch pwned-json).json'
 
+  # The action installs the version it was asked for, not the latest: a caller who pins an
+  # older tag must get that tag.
+  action-version:
+    name: github action version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned version through the action
+        id: pinned
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only the install step: the action's own scripts, run on their own with a version
+          # that is not the latest.
+          script=$(awk '/- id: install/{f=1} /- id: run/{f=0} f' .github/actions/leettest/action.yml)
+          grep -q 'LEETTEST_VERSION="\$LT_VERSION"' <<<"$script"
+          LEETTEST_VERSION=v1.0.0 LEETTEST_INSTALL_DIR="$RUNNER_TEMP" sh install.sh
+          "$RUNNER_TEMP/leettest" -version | grep -q 'v\?1\.0\.0'
+
   # The per-request cost of templates (Code rules: a speed trick keeps its
   # benchmark in CI). Gated only on what a shared runner does not blur: the
   # plain path allocates nothing, and the fast build beats the naive one it is

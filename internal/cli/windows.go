@@ -116,8 +116,13 @@ func printWindowRow(w io.Writer, row windowRow) {
 		return
 	}
 
+	rate := windowRate(row.sent, row.width)
+	if row.width < minRateWidth {
+		rate = "n=" + strconv.Itoa(row.sent)
+	}
+
 	fmt.Fprintf(w, "%s %s %s %s %s\n", label,
-		windowRate(row.sent, row.width),
+		rate,
 		windowFailedShare(row.sent, row.failed),
 		windowQuantile(row.latency.Percentile(0.50)),
 		windowQuantile(row.latency.Percentile(0.99)))
@@ -257,3 +262,7 @@ func trimWindowLatency(text string) string {
 
 	return text[:dot+1] + fraction + text[end:]
 }
+
+// minRateWidth is the shortest row that prints a rate: a few calls in a sliver of a
+// second divided by that sliver say nothing about the load, so such a row prints its count.
+const minRateWidth = 500 * time.Millisecond

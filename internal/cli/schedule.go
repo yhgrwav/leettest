@@ -84,7 +84,7 @@ func printRunSchedule(w io.Writer, run RunReport) {
 
 	tail := ""
 	if run.StartLagP99.Defined || run.StartLagMax > 0 {
-		tail = reportLang(w).format(" Start lag in this run: p99 %s, max %s.", formatQuantile(run.StartLagP99), formatLatency(run.StartLagMax))
+		tail = reportLang(w).format(" Start lag in this run: p99 %s, max %s.", formatQuantile(startLagP99(run.Report)), formatLatency(run.StartLagMax))
 	}
 
 	printScheduleLine(w, parts, tail)

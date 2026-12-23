@@ -602,6 +602,7 @@ Prometheus 把它和服务自身的指标放在一起抓取。没有默认地址
 | 在哪里提问或反馈？ | [阅读](feedback.md) |
 | 接下来会有什么？ | [阅读](roadmap.md) |
 | 如何完成第一次运行？ | [第一次运行](guide/first-run.md) |
+| 如何不手写配置就得到配置文件？ | [init 向导](guide/init.md) |
 | 如何设置地址、TLS、请求头和令牌？ | [连接](guide/connection.md) |
 | 如何设置方法、负载和时长？ | [负载](guide/load.md) |
 | 服务在多大负载下开始扛不住？ | [断点搜索](guide/search.md) |

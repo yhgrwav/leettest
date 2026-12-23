@@ -53,7 +53,7 @@ runs:
             exit 1
           fi
           curl -fsSL "https://raw.githubusercontent.com/yhgrwav/leettest/$LT_VERSION/install.sh" \
-            | LEETTEST_INSTALL_DIR="$RUNNER_TEMP" sh
+            | LEETTEST_VERSION="$LT_VERSION" LEETTEST_INSTALL_DIR="$RUNNER_TEMP" sh
           echo "bin=$RUNNER_TEMP/leettest" >> "$GITHUB_OUTPUT"
         fi
 

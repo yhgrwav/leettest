@@ -183,7 +183,7 @@ func (l ReportLanguage) generatorLateHeading(report engine.Report, limitLine str
 
 	var b strings.Builder
 	b.WriteString(l.format("invalid run: the generator fell behind its schedule and decided the p99 tail of %s: start lag p99 %s, max %s",
-		strings.Join(names, ", "), formatQuantile(report.StartLagP99), formatDuration(report.StartLagMax)))
+		strings.Join(names, ", "), formatQuantile(startLagP99(report)), formatDuration(report.StartLagMax)))
 	b.WriteString(l.format(", tail: %d generator / %d stream / %d connection calls",
 		report.GeneratorTailCalls, report.StreamTailCalls, report.ConnectionTailCalls))
 	if n := report.NotSentGenerator; n > 0 {
@@ -210,5 +210,5 @@ func (l ReportLanguage) generatorShareHeading(report engine.Report, limitLine st
 
 	return l.format("invalid run: the generator fell behind its schedule and never sent 1%% or more of the calls of %s: start lag p99 %s, max %s.\n"+
 		"The latencies include this machine's delay and do not measure the target.\n%s",
-		strings.Join(list, ", "), formatQuantile(report.StartLagP99), formatDuration(report.StartLagMax), limitLine)
+		strings.Join(list, ", "), formatQuantile(startLagP99(report)), formatDuration(report.StartLagMax), limitLine)
 }

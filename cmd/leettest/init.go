@@ -43,6 +43,9 @@ func runInit(ctx context.Context, stops, aborts <-chan struct{}, args []string, 
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("init: unexpected argument %q: the only flag is -o", flags.Arg(0))
+	}
 
 	opts := cli.InitOptions{Path: *path, ListMethods: listMethods, Terminal: stdinIsTerminal() && stderrIsTerminal(stderr)}
 	if opts.Terminal {
@@ -52,7 +55,26 @@ func runInit(ctx context.Context, stops, aborts <-chan struct{}, args []string, 
 		}
 	}
 
-	res, err := cli.RunInit(ctx, stdin, stdout, opts)
+	// Until the run starts a press of Ctrl+C or a SIGTERM ends the questions; left unread it
+	// would wait and then stop the run the user chose.
+	askCtx, cancel := context.WithCancel(ctx)
+	asked := make(chan struct{})
+	go func() {
+		select {
+		case <-stops:
+			cancel()
+		case <-aborts:
+			cancel()
+		case <-asked:
+		}
+	}()
+	res, err := cli.RunInit(askCtx, stdin, stdout, opts)
+	close(asked)
+	interrupted := askCtx.Err() != nil
+	cancel()
+	if interrupted {
+		return nil //nolint:nilerr // a stop is a quit like q: no file, no error
+	}
 	if err != nil || res.Quit || !res.RunNow {
 		return err
 	}

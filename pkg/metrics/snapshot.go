@@ -17,6 +17,7 @@ package metrics
 import (
 	"math"
 	"math/bits"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -160,6 +161,8 @@ func (s *Snapshot) combinedAt(rank int64) int64        { return valueAtRank(s.co
 // magnitude more expensive.
 func Merge(snapshots ...*Snapshot) *Snapshot {
 	merged := &Snapshot{censoredMin: math.MaxInt64}
+	// A merge of nothing has no histograms; it adds nothing to another merge.
+	snapshots = slices.DeleteFunc(slices.Clone(snapshots), func(s *Snapshot) bool { return s.measuredRaw == nil })
 	if len(snapshots) == 0 {
 		return merged
 	}
