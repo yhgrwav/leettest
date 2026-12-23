@@ -299,13 +299,13 @@ func TestParse_StepDatasetOrderAndSeedKeys(t *testing.T) {
 		wantSeed  *int64
 	}{
 		{"both left out", stepDatasetLine, nil, nil},
-		{"file", stepDatasetLine + "          dataset_order: file\n", sptr("file"), nil},
-		{"random without a seed", stepDatasetLine + "          dataset_order: random\n", sptr("random"), nil},
-		{"random with a seed", stepDatasetLine + "          dataset_order: random\n          dataset_seed: 42\n", sptr("random"), ptr(42)},
-		{"seed 0 is a seed", stepDatasetLine + "          dataset_order: random\n          dataset_seed: 0\n", sptr("random"), ptr(0)},
+		{"file", stepDatasetLine + "          dataset_order: file\n", new("file"), nil},
+		{"random without a seed", stepDatasetLine + "          dataset_order: random\n", new("random"), nil},
+		{"random with a seed", stepDatasetLine + "          dataset_order: random\n          dataset_seed: 42\n", new("random"), new(int64(42))},
+		{"seed 0 is a seed", stepDatasetLine + "          dataset_order: random\n          dataset_seed: 0\n", new("random"), new(int64(0))},
 		{
 			"the largest seed", stepDatasetLine + "          dataset_order: random\n          dataset_seed: 9007199254740991\n",
-			sptr("random"), ptr(9007199254740991),
+			new("random"), new(int64(9007199254740991)),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -353,7 +353,7 @@ func TestRow3_NoReportReadAtAllNamesTheToolNotZeros(t *testing.T) {
 
 // rowOf is the first line of text that starts with prefix.
 func rowOf(text, prefix string) string {
-	for _, l := range strings.Split(text, "\n") {
+	for l := range strings.SplitSeq(text, "\n") {
 		if strings.HasPrefix(l, prefix) {
 			return l
 		}

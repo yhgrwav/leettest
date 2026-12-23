@@ -16,6 +16,7 @@ package config
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
@@ -33,10 +34,8 @@ func checkEmpty(raw []byte) error {
 		return nil //nolint:nilerr // reported by the next check
 	}
 
-	for _, doc := range file.Docs {
-		if hasBody(doc) {
-			return nil
-		}
+	if slices.ContainsFunc(file.Docs, hasBody) {
+		return nil
 	}
 
 	return ErrEmptyConfig

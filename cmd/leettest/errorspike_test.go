@@ -37,7 +37,7 @@ var plannedInTheLine = regexp.MustCompile(`; the plan offered (\d+) rps at that 
 func stopLineOf(t *testing.T, text string) string {
 	t.Helper()
 
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if i := strings.Index(line, "stopped at "); i >= 0 {
 			return line[i:]
 		}

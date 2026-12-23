@@ -532,7 +532,7 @@ func TestJSON_GeneratorLimit(t *testing.T) {
 }
 
 func TestJSON_GeneratorLimitIsNullWithoutGeneratorLate(t *testing.T) {
-	busy := func() RunReport { return limitRun(limitPassport("linux", 8, 2, quota(2)), cpuSeconds(2, 9, 10)) }
+	busy := func() RunReport { return limitRun(limitPassport("linux", 8, 2, new(float64(2))), cpuSeconds(2, 9, 10)) }
 
 	stream := busy()
 	stream.GeneratorCauseCalls, stream.GeneratorTailCalls = 0, 0

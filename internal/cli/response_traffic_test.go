@@ -31,8 +31,6 @@ func boundQuantile(d time.Duration) metrics.Quantile {
 	return metrics.Quantile{Value: d, Exact: false, Defined: true}
 }
 
-func floatPtr(v float64) *float64 { return &v }
-
 // afterWarmup is the report of a run that had a warm-up: a run-level line about
 // it ("warm-up N sent") is in the text, so a method line printed because of
 // that count, run-level or the method's own, not because of the method's
@@ -82,7 +80,7 @@ func hasLine(block []string, want string) bool {
 func TestResponseLine_AMethodTellsItsResponseBytes(t *testing.T) {
 	for _, compression := range []string{"", "gzip"} {
 		report := echoReport()
-		report.Methods[0].ResponseBytes = floatPtr(2048)
+		report.Methods[0].ResponseBytes = new(float64(2048))
 		lines := echoLines(RunReport{Report: report, Name: "x", Settings: &RunSettings{MaxInFlight: 5000, Connections: 1, Compression: compression}})
 
 		if block := methodBlock(lines, "a.B/One"); !hasLine(block, "  response: 2048 B per call") {
@@ -94,7 +92,7 @@ func TestResponseLine_AMethodTellsItsResponseBytes(t *testing.T) {
 // Ground: contract — rounded to whole bytes like the bytes line.
 func TestResponseLine_IsRoundedToWholeBytes(t *testing.T) {
 	report := echoReport()
-	report.Methods[0].ResponseBytes = floatPtr(1999.6)
+	report.Methods[0].ResponseBytes = new(float64(1999.6))
 
 	if block := methodBlock(echoLines(RunReport{Report: report}), "a.B/One"); !hasLine(block, "  response: 2000 B per call") {
 		t.Errorf("want the mean 1999.6 as 2000, block:\n%s", strings.Join(block, "\n"))
@@ -105,7 +103,7 @@ func TestResponseLine_IsRoundedToWholeBytes(t *testing.T) {
 // the line, with 0: that is a size, not a missing one.
 func TestResponseLine_AnEmptyReplyIsZeroBytes(t *testing.T) {
 	report := echoReport()
-	report.Methods[0].ResponseBytes = floatPtr(0)
+	report.Methods[0].ResponseBytes = new(float64(0))
 
 	if block := methodBlock(echoLines(RunReport{Report: report}), "a.B/One"); !hasLine(block, "  response: 0 B per call") {
 		t.Errorf("want \"response: 0 B per call\" for an empty reply, block:\n%s", strings.Join(block, "\n"))
@@ -212,7 +210,7 @@ func warmupReport(w *engine.WarmupReport) engine.Report {
 // size.
 func TestWarmupLine_TellsCallsPercentilesAndResponse(t *testing.T) {
 	report := warmupReport(&engine.WarmupReport{
-		Calls: 200, P50: exactQuantile(12300 * time.Microsecond), P99: exactQuantile(45600 * time.Microsecond), ResponseBytes: floatPtr(2048),
+		Calls: 200, P50: exactQuantile(12300 * time.Microsecond), P99: exactQuantile(45600 * time.Microsecond), ResponseBytes: new(float64(2048)),
 	})
 
 	if block := methodBlock(echoLines(RunReport{Report: report}), "a.B/One"); !hasLine(block, "  warm-up: 200 calls, p50 12.3ms, p99 45.6ms, response 2048 B") {
@@ -224,7 +222,7 @@ func TestWarmupLine_TellsCallsPercentilesAndResponse(t *testing.T) {
 // is told as p99.9 is, with the count and the minimum, never as a number.
 func TestWarmupLine_TooFewObservationsForP99(t *testing.T) {
 	report := warmupReport(&engine.WarmupReport{
-		Calls: 15, P50: exactQuantile(12300 * time.Microsecond), ResponseBytes: floatPtr(2048),
+		Calls: 15, P50: exactQuantile(12300 * time.Microsecond), ResponseBytes: new(float64(2048)),
 	})
 
 	want := "  warm-up: 15 calls, p50 12.3ms, p99 too few observations (15 of 100), response 2048 B"
@@ -238,7 +236,7 @@ func TestWarmupLine_TooFewObservationsForP99(t *testing.T) {
 // a "p99 1.71s" would state a number that is not known.
 func TestWarmupLine_ALowerBoundKeepsItsSign(t *testing.T) {
 	report := warmupReport(&engine.WarmupReport{
-		Calls: 100, P50: boundQuantile(12300 * time.Microsecond), P99: boundQuantile(1710 * time.Millisecond), ResponseBytes: floatPtr(2048),
+		Calls: 100, P50: boundQuantile(12300 * time.Microsecond), P99: boundQuantile(1710 * time.Millisecond), ResponseBytes: new(float64(2048)),
 	})
 
 	want := "  warm-up: 100 calls, p50 >12.3ms, p99 >1.71s, response 2048 B"
@@ -262,7 +260,7 @@ func TestWarmupLine_NoResponseTailWithoutASuccess(t *testing.T) {
 // Ground: contract — a warm-up whose successes were empty replies has a size
 // of 0, told.
 func TestWarmupLine_AnEmptyReplyIsZeroBytes(t *testing.T) {
-	report := warmupReport(&engine.WarmupReport{Calls: 200, P50: exactQuantile(12300 * time.Microsecond), P99: exactQuantile(45600 * time.Microsecond), ResponseBytes: floatPtr(0)})
+	report := warmupReport(&engine.WarmupReport{Calls: 200, P50: exactQuantile(12300 * time.Microsecond), P99: exactQuantile(45600 * time.Microsecond), ResponseBytes: new(float64(0))})
 
 	want := "  warm-up: 200 calls, p50 12.3ms, p99 45.6ms, response 0 B"
 	if block := methodBlock(echoLines(RunReport{Report: report}), "a.B/One"); !hasLine(block, want) {
@@ -290,8 +288,8 @@ func TestJSON_ResponseBytes(t *testing.T) {
 		mean *float64
 		want any
 	}{
-		{"a mean", floatPtr(1999.6), 1999.6},
-		{"empty replies", floatPtr(0), 0.0},
+		{"a mean", new(float64(1999.6)), 1999.6},
+		{"empty replies", new(float64(0)), 0.0},
 		{"no success", nil, nil},
 	} {
 		report := echoReport()
@@ -332,7 +330,7 @@ func TestJSON_Traffic(t *testing.T) {
 // warm-up call succeeded; the whole object is null without a report.
 func TestJSON_Warmup(t *testing.T) {
 	full := warmupReport(&engine.WarmupReport{
-		Calls: 200, P50: exactQuantile(12300 * time.Microsecond), P99: exactQuantile(45600 * time.Microsecond), ResponseBytes: floatPtr(2048.5),
+		Calls: 200, P50: exactQuantile(12300 * time.Microsecond), P99: exactQuantile(45600 * time.Microsecond), ResponseBytes: new(float64(2048.5)),
 	})
 	method := field(t, writeJSON(t, jsonRun(full)), "methods").([]any)[0]
 	for _, c := range []struct {

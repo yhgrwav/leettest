@@ -357,12 +357,10 @@ func TestGRPC_NoAnnouncedLimitMeansNoClientLimit(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for range calls {
-		wg.Add(1)
 
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, _ = sender.Send(bounded(t), request(time.Now()))
-		}()
+		})
 	}
 
 	select {
@@ -966,13 +964,11 @@ func TestSend_TheLoserOfTheRaceForTheLastStreamWaitedForIt(t *testing.T) {
 
 	outs := make([]engine.Outcome, 2)
 	for i := range outs {
-		wg.Add(1)
 
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 
 			outs[i], _ = sender.Send(bounded(t), request(time.Now()))
-		}()
+		})
 	}
 	wg.Wait()
 

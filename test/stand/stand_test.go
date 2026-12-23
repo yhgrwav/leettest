@@ -324,15 +324,13 @@ func TestStand_ConcurrentCallsGetDistinctNumbers(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for range calls {
-		wg.Add(1)
 
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 
 			if _, err := check(t.Context(), t, client); err != nil {
 				t.Errorf("concurrent call: %v", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

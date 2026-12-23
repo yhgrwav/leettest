@@ -38,7 +38,7 @@ func TestPassportJSON_AnUnusableQuotaIsNullAndTheOutputIsValid(t *testing.T) {
 	for name, q := range unusableQuotas() {
 		t.Run(name, func(t *testing.T) {
 			run := jsonRun(engine.Report{})
-			run.Run.Passport = limitPassport("linux", 8, 8, quota(q))
+			run.Run.Passport = limitPassport("linux", 8, 8, new(q))
 
 			var buf bytes.Buffer
 			if err := WriteJSON(&buf, run); err != nil {
@@ -60,7 +60,7 @@ func TestPassportJSON_AnUnusableQuotaIsNullAndTheOutputIsValid(t *testing.T) {
 // A quota that is a number of cores stays as it is, fractions included.
 func TestPassportJSON_AUsableQuotaStaysAsItIs(t *testing.T) {
 	for _, q := range []float64{0.5, 1.5, 4} {
-		got := passportJSON(limitPassport("linux", 8, 8, quota(q))).CPUQuota
+		got := passportJSON(limitPassport("linux", 8, 8, new(q))).CPUQuota
 		if got == nil || *got != q {
 			t.Errorf("passportJSON CPUQuota for %v = %v, want it unchanged", q, got)
 		}
@@ -71,7 +71,7 @@ func TestPassportText_AnUnusableQuotaIsNotPrinted(t *testing.T) {
 	for name, q := range unusableQuotas() {
 		t.Run(name, func(t *testing.T) {
 			var out bytes.Buffer
-			printPassport(&out, limitPassport("linux", 8, 8, quota(q)))
+			printPassport(&out, limitPassport("linux", 8, 8, new(q)))
 
 			if strings.Contains(out.String(), "quota") {
 				t.Errorf("the machine line speaks of a quota:\n%s", out.String())
@@ -82,7 +82,7 @@ func TestPassportText_AnUnusableQuotaIsNotPrinted(t *testing.T) {
 
 func TestPassportText_AUsableQuotaIsPrinted(t *testing.T) {
 	var out bytes.Buffer
-	printPassport(&out, limitPassport("linux", 8, 8, quota(0.5)))
+	printPassport(&out, limitPassport("linux", 8, 8, new(0.5)))
 
 	if want := "8 CPU, GOMAXPROCS 8, quota 0.5, "; !strings.Contains(out.String(), want) {
 		t.Errorf("no %q in:\n%s", want, out.String())
@@ -93,13 +93,13 @@ func TestPassportText_AUsableQuotaIsPrinted(t *testing.T) {
 func TestNewPassport_AnUnusableQuotaIsNone(t *testing.T) {
 	for name, q := range unusableQuotas() {
 		t.Run(name, func(t *testing.T) {
-			if got := NewPassport("0123456789abcdef", nil, quota(q)).CPUQuota; got != nil {
+			if got := NewPassport("0123456789abcdef", nil, new(q)).CPUQuota; got != nil {
 				t.Errorf("CPUQuota = %v, want nil", *got)
 			}
 		})
 	}
 
-	if got := NewPassport("0123456789abcdef", nil, quota(0.5)).CPUQuota; got == nil || *got != 0.5 {
+	if got := NewPassport("0123456789abcdef", nil, new(0.5)).CPUQuota; got == nil || *got != 0.5 {
 		t.Errorf("CPUQuota for 0.5 = %v, want it unchanged", got)
 	}
 }

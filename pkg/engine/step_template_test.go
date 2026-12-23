@@ -331,7 +331,7 @@ func TestEngine_ScenarioTemplatedStepUnsentIterationSpendsNoSeq(t *testing.T) {
 		}
 	}
 
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		select {
 		case <-built:
 		case <-time.After(2 * time.Second):

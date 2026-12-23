@@ -181,8 +181,7 @@ func TestEngineRunDoesNotLeakSchedulerGoroutines(t *testing.T) {
 		t.Fatalf("new: %v", err)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	if err := eng.Run(ctx); err == nil {
 		t.Fatal("run: want an error from the unusable sender")

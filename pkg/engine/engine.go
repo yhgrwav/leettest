@@ -914,11 +914,7 @@ func (e *Engine) Run(ctx context.Context) error {
 		scheduleErr error
 	)
 
-	schedulers.Add(1)
-
-	go func() {
-		defer schedulers.Done()
-
+	schedulers.Go(func() {
 		err := dispatcher.Run(scheduleCtx, requests)
 		if err == nil {
 			e.stats.planWalked()
@@ -953,7 +949,7 @@ func (e *Engine) Run(ctx context.Context) error {
 			scheduleErr = err
 			scheduleMu.Unlock()
 		}
-	}()
+	})
 
 	go func() {
 		schedulers.Wait()
@@ -962,14 +958,11 @@ func (e *Engine) Run(ctx context.Context) error {
 
 	var collector sync.WaitGroup
 
-	collector.Add(1)
-	go func() {
-		defer collector.Done()
-
+	collector.Go(func() {
 		for result := range results {
 			e.stats.Record(result)
 		}
-	}()
+	})
 
 	sendErr := e.pool.Run(runCtx, requests, results)
 	cancel()

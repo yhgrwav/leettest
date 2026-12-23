@@ -171,10 +171,10 @@ func (c *CompareCheck) decide(limit *shr.Percent, v compare.Verdict, reason, wor
 	}
 
 	c.asked = true
-	c.LimitPercent = ptrTo(limit.Text)
-	c.Verdict = ptrTo(verdictName(v))
+	c.LimitPercent = new(limit.Text)
+	c.Verdict = new(verdictName(v))
 
 	if v == compare.Unknown {
-		c.Reason, c.Why = ptrTo(reason), ptrTo(words)
+		c.Reason, c.Why = new(reason), new(words)
 	}
 }

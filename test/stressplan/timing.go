@@ -51,7 +51,7 @@ var skipEntry = regexp.MustCompile(`^\^(\w+)\$$`)
 // anchored name, or no variable at all, is an error: the timing job would
 // run less than it should and say nothing.
 func ParseSkipList(makefile []byte) ([]string, error) {
-	for _, line := range strings.Split(string(makefile), "\n") {
+	for line := range strings.SplitSeq(string(makefile), "\n") {
 		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "STRESS_SKIP")
 		if !ok {
 			continue
@@ -63,7 +63,7 @@ func ParseSkipList(makefile []byte) ([]string, error) {
 			return nil, errors.New("STRESS_SKIP is empty")
 		}
 		var names []string
-		for _, entry := range strings.Split(rest, "|") {
+		for entry := range strings.SplitSeq(rest, "|") {
 			m := skipEntry.FindStringSubmatch(entry)
 			if m == nil {
 				return nil, fmt.Errorf("STRESS_SKIP entry %q is not ^TestName$", entry)
@@ -129,13 +129,13 @@ func Timing(names []string, events []byte, exit int) TimingReport {
 
 	var panicked, built bool
 	text := func(s string) {
-		for _, l := range strings.Split(s, "\n") {
+		for l := range strings.SplitSeq(s, "\n") {
 			l = strings.TrimSpace(l)
 			panicked = panicked || strings.HasPrefix(l, "panic:")
 			built = built || strings.Contains(l, "[build failed]") || strings.Contains(l, "[setup failed]")
 		}
 	}
-	for _, line := range bytes.Split(events, []byte("\n")) {
+	for line := range bytes.SplitSeq(events, []byte("\n")) {
 		line = bytes.TrimSpace(line)
 		if len(line) == 0 {
 			continue

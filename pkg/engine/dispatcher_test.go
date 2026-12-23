@@ -235,7 +235,7 @@ func dispatcherSendSelectLine(t testing.TB) int {
 func dispatcherStandsInSendAt(dump string, line int) bool {
 	at := fmt.Sprintf("dispatcher.go:%d ", line)
 
-	for _, g := range strings.Split(dump, "\n\n") {
+	for g := range strings.SplitSeq(dump, "\n\n") {
 		lines := strings.SplitN(g, "\n", 4)
 		if len(lines) < 3 {
 			continue

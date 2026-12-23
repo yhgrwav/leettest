@@ -36,11 +36,11 @@ func TestParse_DatasetOrderAndSeedKeys(t *testing.T) {
 		wantSeed  *int64
 	}{
 		{"both left out", orderLines(""), nil, nil},
-		{"file", orderLines("      dataset_order: file\n"), sptr("file"), nil},
-		{"random without a seed", orderLines("      dataset_order: random\n"), sptr("random"), nil},
-		{"random with a seed", orderLines("      dataset_order: random\n      dataset_seed: 42\n"), sptr("random"), ptr(42)},
-		{"seed 0 is a seed", orderLines("      dataset_order: random\n      dataset_seed: 0\n"), sptr("random"), ptr(0)},
-		{"the largest seed", orderLines("      dataset_order: random\n      dataset_seed: 9007199254740991\n"), sptr("random"), ptr(9007199254740991)},
+		{"file", orderLines("      dataset_order: file\n"), new("file"), nil},
+		{"random without a seed", orderLines("      dataset_order: random\n"), new("random"), nil},
+		{"random with a seed", orderLines("      dataset_order: random\n      dataset_seed: 42\n"), new("random"), new(int64(42))},
+		{"seed 0 is a seed", orderLines("      dataset_order: random\n      dataset_seed: 0\n"), new("random"), new(int64(0))},
+		{"the largest seed", orderLines("      dataset_order: random\n      dataset_seed: 9007199254740991\n"), new("random"), new(int64(9007199254740991))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, err := config.Parse([]byte(datasetYAML(tc.lines)))
@@ -61,10 +61,6 @@ func TestParse_DatasetOrderAndSeedKeys(t *testing.T) {
 		})
 	}
 }
-
-func ptr(v int64) *int64 { return &v }
-
-func sptr(v string) *string { return &v }
 
 // Each wrong combination stops the run before it, with the error of its own kind.
 // Ground: contract — config errors before the run; the sentinel is the API.

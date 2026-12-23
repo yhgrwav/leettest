@@ -345,19 +345,19 @@ func TestAttachData_AnyOfATypeInTheFilesInADatasetIsEncoded(t *testing.T) {
 func TestAttachData_ProtosetOfEdition2024ParsesTheData(t *testing.T) {
 	str := descriptorpb.FieldDescriptorProto_TYPE_STRING
 	file := &descriptorpb.FileDescriptorProto{
-		Name: proto.String("e2024.proto"), Package: proto.String("ed.v1"),
-		Syntax: proto.String("editions"), Edition: descriptorpb.Edition_EDITION_2024.Enum(),
+		Name: new("e2024.proto"), Package: new("ed.v1"),
+		Syntax: new("editions"), Edition: descriptorpb.Edition_EDITION_2024.Enum(),
 		MessageType: []*descriptorpb.DescriptorProto{
-			{Name: proto.String("Req"), Field: []*descriptorpb.FieldDescriptorProto{{
-				Name: proto.String("name"), Number: proto.Int32(1), Type: str.Enum(),
+			{Name: new("Req"), Field: []*descriptorpb.FieldDescriptorProto{{
+				Name: new("name"), Number: proto.Int32(1), Type: str.Enum(),
 				Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
 			}}},
-			{Name: proto.String("Resp")},
+			{Name: new("Resp")},
 		},
 		Service: []*descriptorpb.ServiceDescriptorProto{{
-			Name: proto.String("Ed"),
+			Name: new("Ed"),
 			Method: []*descriptorpb.MethodDescriptorProto{{
-				Name: proto.String("Do"), InputType: proto.String(".ed.v1.Req"), OutputType: proto.String(".ed.v1.Resp"),
+				Name: new("Do"), InputType: new(".ed.v1.Req"), OutputType: new(".ed.v1.Resp"),
 			}},
 		}},
 	}

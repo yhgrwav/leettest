@@ -91,7 +91,7 @@ func parseFlags(args []string, usage io.Writer) (flags, error) {
 		return f, err
 	}
 
-	for _, r := range strings.Split(rows, ",") {
+	for r := range strings.SplitSeq(rows, ",") {
 		if len(r) != 1 || r[0] < '1' || r[0] > '3' {
 			return f, fmt.Errorf("-rows %q: want 1, 2 and 3 separated by commas", rows)
 		}

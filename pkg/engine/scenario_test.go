@@ -340,8 +340,7 @@ func TestScenario_OneSlotForTheWholeIteration(t *testing.T) {
 			second(in, entered)
 		})
 
-		var capHit *InFlightCapError
-		if !errors.As(err, &capHit) {
+		if _, ok := errors.AsType[*InFlightCapError](err); !ok {
 			t.Fatalf("err = %v, want the cap hit: step 1 ended but the iteration still held the one slot", err)
 		}
 	})
@@ -357,8 +356,7 @@ func TestScenario_OneSlotForTheWholeIteration(t *testing.T) {
 			second(in, entered)
 		})
 
-		var capHit *InFlightCapError
-		if !errors.As(err, &capHit) {
+		if _, ok := errors.AsType[*InFlightCapError](err); !ok {
 			t.Fatalf("err = %v, want the cap hit (the control)", err)
 		}
 	})

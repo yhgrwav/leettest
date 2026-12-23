@@ -243,7 +243,7 @@ func scenarioKeys(calls []Call) [][]string {
 		if calls[i].Scenario != "" {
 			return RowKeys(calls)
 		}
-		for j := 0; j < i; j++ {
+		for j := range i {
 			if calls[j].Method == calls[i].Method {
 				return RowKeys(calls)
 			}

@@ -274,7 +274,7 @@ func TestRun_ASearchWritesOnlyJSONToStdout(t *testing.T) {
 		t.Fatalf("the report lists no runs:\n%s", res.stdout)
 	}
 	progress := map[int]int{}
-	for _, line := range strings.Split(res.stderr, "\n") {
+	for line := range strings.SplitSeq(res.stderr, "\n") {
 		var rps int
 		if _, err := fmt.Sscanf(line, "%d rps: sent", &rps); err == nil {
 			progress[rps]++

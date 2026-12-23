@@ -214,8 +214,7 @@ func readMetadataFile(path string) (value, reason string) {
 // osReason is the operating system's words for a failed open or read, without
 // the path the error carries: the message names it once, as written.
 func osReason(err error) string {
-	var pathErr *fs.PathError
-	if errors.As(err, &pathErr) {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 		err = pathErr.Err
 	}
 

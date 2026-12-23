@@ -338,7 +338,7 @@ func parseBytes(s string) (int64, error) {
 // parseCPUStat reads a cgroup v2 cpu.stat.
 func parseCPUStat(text string) (periods, throttled, usec int64, err error) {
 	found := 0
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		key, val, ok := strings.Cut(strings.TrimSpace(line), " ")
 		if !ok {
 			continue
@@ -436,11 +436,9 @@ func (s *sampler) loop(ctx context.Context) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
-		calls.Add(1)
-		go func() {
-			defer calls.Done()
+		calls.Go(func() {
 			s.statsTick(ctx)
-		}()
+		})
 		s.cgroupTick(ctx)
 		select {
 		case <-ctx.Done():
@@ -488,7 +486,7 @@ func (s *sampler) statsTick(ctx context.Context) {
 		return
 	}
 	ms := s.now().UnixMilli()
-	for _, line := range strings.Split(string(out), "\n") {
+	for line := range strings.SplitSeq(string(out), "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}

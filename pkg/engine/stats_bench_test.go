@@ -75,18 +75,13 @@ func BenchmarkStatsRecord(b *testing.B) {
 
 			var wg sync.WaitGroup
 
-			each := b.N / writers
-			if each < 1 {
-				each = 1
-			}
+			each := max(b.N/writers, 1)
 
 			b.ResetTimer()
 
 			for range writers {
-				wg.Add(1)
 
-				go func() {
-					defer wg.Done()
+				wg.Go(func() {
 
 					for range each {
 						stats.Record(Result{
@@ -95,7 +90,7 @@ func BenchmarkStatsRecord(b *testing.B) {
 							Outcome:     Outcome{DoneAt: start.Add(12 * time.Millisecond), Category: CategorySuccess},
 						})
 					}
-				}()
+				})
 			}
 
 			wg.Wait()
@@ -126,10 +121,8 @@ func BenchmarkStatsRecordTimed(b *testing.B) {
 			b.ResetTimer()
 
 			for range writers {
-				wg.Add(1)
 
-				go func() {
-					defer wg.Done()
+				wg.Go(func() {
 
 					for i := range each {
 						scheduled := start.Add(time.Duration(i%5000) * time.Millisecond)
@@ -150,7 +143,7 @@ func BenchmarkStatsRecordTimed(b *testing.B) {
 							},
 						})
 					}
-				}()
+				})
 			}
 
 			wg.Wait()

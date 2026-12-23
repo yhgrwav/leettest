@@ -240,7 +240,7 @@ func valueOf(t *testing.T, body, name string, fragments ...string) float64 {
 // fragment, and how many such samples there are.
 func findValue(body, name string, fragments ...string) (value float64, found int) {
 lines:
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		var labels string
 		switch {
 		case strings.HasPrefix(line, name+"{"):
@@ -268,7 +268,7 @@ lines:
 // sampleLines are the lines of a body that are not comments.
 func sampleLines(body string) []string {
 	var out []string
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		if line != "" && !strings.HasPrefix(line, "#") {
 			out = append(out, line)
 		}
@@ -771,9 +771,7 @@ func TestExportRun_AScrapeStormDoesNotChangeTheReportAndRendersOncePerSecond(t *
 	)
 	stormStarted := time.Now()
 	for range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for time.Since(stormStarted) < 2500*time.Millisecond {
 				_, _, b, err := fetch(t.Context(), http.MethodGet, "http://"+addr+"/metrics")
 				if err != nil {
@@ -786,7 +784,7 @@ func TestExportRun_AScrapeStormDoesNotChangeTheReportAndRendersOncePerSecond(t *
 				mu.Unlock()
 				time.Sleep(5 * time.Millisecond)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

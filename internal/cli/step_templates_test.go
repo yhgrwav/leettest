@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -220,9 +221,7 @@ func TestAttachMethods_StepTemplateInAFieldItDoesNotFitIsAnError(t *testing.T) {
 			steps := make([]stepSpec, len(tc.steps))
 			for k, s := range tc.steps {
 				data := map[string]any{"id": "{{uuid}}"}
-				for key, v := range s.data {
-					data[key] = v
-				}
+				maps.Copy(data, s.data)
 				steps[k] = stepSpec{data: data, templates: s.templates}
 			}
 

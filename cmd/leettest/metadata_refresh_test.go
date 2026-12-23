@@ -515,10 +515,10 @@ func TestMetadataFile_AnUnreadableFileFailsBeforeConnecting(t *testing.T) {
 		reason  string
 	}{
 		{"missing", nil, ""},
-		{"empty", ptr(""), "is empty"},
-		{"a line break inside", ptr(secretMark + "\nsecond"), "has a line break inside the value (one at the end is cut)"},
-		{"a byte outside printable ASCII", ptr(secretMark + "\u00e9"), "has a byte outside printable ASCII (%x20-%x7E)"},
-		{"larger than 64 KiB", ptr(strings.Repeat("a", 64*1024+1)), "is larger than 64 KiB"},
+		{"empty", new(""), "is empty"},
+		{"a line break inside", new(secretMark + "\nsecond"), "has a line break inside the value (one at the end is cut)"},
+		{"a byte outside printable ASCII", new(secretMark + "\u00e9"), "has a byte outside printable ASCII (%x20-%x7E)"},
+		{"larger than 64 KiB", new(strings.Repeat("a", 64*1024+1)), "is larger than 64 KiB"},
 	}
 
 	for _, c := range cases {
@@ -565,8 +565,6 @@ func TestMetadataFile_AnUnreadableFileFailsBeforeConnecting(t *testing.T) {
 		})
 	}
 }
-
-func ptr(s string) *string { return &s }
 
 // Ground: contract (spec §6.1) — senderOptions reads the files: the first value
 // is Options.Metadata, the values come back for the redactor, and with refresh
