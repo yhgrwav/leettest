@@ -722,10 +722,8 @@ func TestSend_IsSafeUnderConcurrentUse(t *testing.T) {
 	)
 
 	for range callers {
-		wg.Add(1)
 
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 
 			out, err := sender.Send(t.Context(), request(time.Now()))
 			if err == nil && out.SentAt.IsZero() {
@@ -736,7 +734,7 @@ func TestSend_IsSafeUnderConcurrentUse(t *testing.T) {
 				failures = append(failures, err)
 				mu.Unlock()
 			}
-		}()
+		})
 	}
 
 	wg.Wait()
@@ -801,10 +799,8 @@ func TestSend_TimedOutCallDoesNotRaceItsOwnTransport(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for range callers {
-		wg.Add(1)
 
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 
 			req := request(time.Now())
 			req.Deadline = time.Now().Add(deadline)
@@ -822,7 +818,7 @@ func TestSend_TimedOutCallDoesNotRaceItsOwnTransport(t *testing.T) {
 				t.Errorf("the call is reported as done at %v, before it went out at %v",
 					out.DoneAt, out.SentAt)
 			}
-		}()
+		})
 	}
 
 	wg.Wait()

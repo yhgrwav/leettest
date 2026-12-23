@@ -148,8 +148,7 @@ func fromGit(name string, stderr io.Writer) stressplan.Branch {
 func git(args ...string) ([]byte, error) {
 	out, err := exec.CommandContext(context.Background(), "git", args...).Output()
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			return nil, fmt.Errorf("git %s: %s", strings.Join(args, " "), strings.TrimSpace(string(exit.Stderr)))
 		}
 		return nil, err

@@ -47,7 +47,7 @@ func prometheusSection(t *testing.T, page string) []string {
 	}
 	var section []string
 	in := false
-	for _, line := range strings.Split(string(text), "\n") {
+	for line := range strings.SplitSeq(string(text), "\n") {
 		if strings.HasPrefix(line, "#") {
 			in = strings.HasPrefix(line, "### ") && strings.Contains(line, "Prometheus")
 			continue
@@ -109,7 +109,7 @@ func exportedMetrics(t *testing.T) (series, labels []string) {
 		t.Fatal(err)
 	}
 	seenLabel := map[string]bool{}
-	for _, line := range strings.Split(b.String(), "\n") {
+	for line := range strings.SplitSeq(b.String(), "\n") {
 		if m := typeLine.FindStringSubmatch(line); m != nil {
 			series = append(series, m[1])
 			continue
@@ -200,7 +200,7 @@ func TestStabilityPage_ListsEveryExitCode(t *testing.T) {
 			t.Fatal(err)
 		}
 		var rows []int
-		for _, line := range strings.Split(string(text), "\n") {
+		for line := range strings.SplitSeq(string(text), "\n") {
 			if m := exitRow.FindStringSubmatch(line); m != nil {
 				n, _ := strconv.Atoi(m[1])
 				rows = append(rows, n)

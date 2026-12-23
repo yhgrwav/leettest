@@ -6,7 +6,7 @@ LINT_VERSION := v2.16.0
 # CI calls these targets rather than copying their commands: one definition,
 # so a local run and CI cannot drift apart.
 
-.PHONY: help vet test race stress stress-timing fuzz lint lint-install fmt check bench build demo stand run proto clean
+.PHONY: modernize modernize-check help vet test race stress stress-timing fuzz lint lint-install fmt check bench build demo stand run proto clean
 
 # Recipes run in sh (Git Bash, CI) or in cmd.exe (an IDE on Windows, no sh
 # in PATH): every one must mean the same in both. $(info) needs no shell.
@@ -159,8 +159,16 @@ fmt:
 	gofmt -w .
 
 # gofmt is checked by lint, as one of its formatters.
+# go fix applies the Go modernizers (wg.Go, range over int, SplitSeq, ...) at the
+# language level of go.mod. `make modernize` rewrites; modernize-check only reports.
+modernize:
+	go fix ./...
+
+modernize-check:
+	@out=$$(go fix -diff ./... 2>/dev/null); if [ -n "$$out" ]; then echo "$$out"; echo "run: make modernize"; exit 1; fi
+
 check:
-	$(MAKE) vet test lint
+	$(MAKE) modernize-check vet test lint
 
 # The cost of one request: the plain path (must stay at 0 allocs) and a templated
 # one, and the fast template build against the naive one the reference test uses;

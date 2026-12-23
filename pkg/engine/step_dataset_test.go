@@ -256,7 +256,7 @@ func stepCounterMovesOncePerHandedIteration(t *testing.T, m mover) {
 	done := make(chan error, 1)
 	go func() { done <- m.run(ctx, call, out) }()
 
-	for i := 0; i < handed; i++ {
+	for i := range handed {
 		select {
 		case req := <-out:
 			if got := rowsOf([]Request{req}, 0)[0]; got != i {
@@ -270,7 +270,7 @@ func stepCounterMovesOncePerHandedIteration(t *testing.T, m mover) {
 		}
 	}
 
-	for i := 0; i < handed+1; i++ {
+	for i := range handed + 1 {
 		select {
 		case <-built:
 		case <-time.After(2 * time.Second):

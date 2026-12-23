@@ -312,11 +312,8 @@ func (r *poolRun) launch(p *WorkerPool, req Request, out chan<- Result) error {
 	}
 
 	p.inFlight.Add(1)
-	r.wg.Add(1)
 
-	go func() {
-		defer r.wg.Done()
-
+	r.wg.Go(func() {
 		if req.scenario != nil && len(req.scenario.Next) > 0 {
 			p.iterate(r, req, out)
 
@@ -326,7 +323,7 @@ func (r *poolRun) launch(p *WorkerPool, req Request, out chan<- Result) error {
 		release := func() { p.release(r, req) }
 
 		p.send(r, req, out, release)
-	}()
+	})
 
 	return nil
 }

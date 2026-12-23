@@ -1130,14 +1130,14 @@ func TestBudgetAdvice_TheAdviceIsTheBoundary(t *testing.T) {
 				t.Errorf("cap %d, rates %v: advised -max-in-flight %d, New says %v", maxInFlight, rates, budget.Need, err)
 			}
 
-			at := strings.Index(advice, "at most ")
-			if at < 0 {
+			_, after, ok := strings.Cut(advice, "at most ")
+			if !ok {
 				if !strings.Contains(advice, "no timeout fits") {
 					t.Errorf("cap %d, rates %v: advice names neither a timeout nor why not: %q", maxInFlight, rates, advice)
 				}
 				continue
 			}
-			fits, err := time.ParseDuration(strings.Fields(advice[at+len("at most "):])[0])
+			fits, err := time.ParseDuration(strings.Fields(after)[0])
 			if err != nil {
 				t.Fatalf("advice %q: %v", advice, err)
 			}

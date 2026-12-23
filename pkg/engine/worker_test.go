@@ -45,13 +45,11 @@ func slowSender(d time.Duration) senderFunc {
 func drain(out <-chan Result, done *sync.WaitGroup) *[]Result {
 	got := make([]Result, 0, 64)
 
-	done.Add(1)
-	go func() {
-		defer done.Done()
+	done.Go(func() {
 		for r := range out {
 			got = append(got, r)
 		}
-	}()
+	})
 
 	return &got
 }
@@ -782,8 +780,7 @@ func TestPoolAfterAnAbortLaunchRefusesOnTheCancellation(t *testing.T) {
 		t.Fatalf("launch after the abort: error = %v, want the cancellation", err)
 	}
 
-	var capErr *InFlightCapError
-	if errors.As(err, &capErr) {
+	if capErr, ok := errors.AsType[*InFlightCapError](err); ok {
 		t.Errorf("the cap reported %v after the caller had already aborted", capErr.At)
 	}
 }

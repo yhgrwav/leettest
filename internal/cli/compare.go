@@ -122,7 +122,7 @@ func finish(rep CompareReport, c Comparison) (Comparison, CompareReport) {
 	rep.Comparable = c.Comparable
 
 	if c.Judged {
-		rep.Verdict = ptrTo(verdictName(c.Verdict))
+		rep.Verdict = new(verdictName(c.Verdict))
 	}
 
 	return c, rep
@@ -166,7 +166,7 @@ func CompareSearchesReport(w io.Writer, base, nw SearchFile, limit *shr.Percent)
 	check := CompareCheck{
 		Method: base.Report.Method, Key: "capacity",
 		BaseCapacity: capacityOf(b), NewCapacity: capacityOf(n),
-		BaseOutcome: ptrTo(b.Outcome), NewOutcome: ptrTo(n.Outcome),
+		BaseOutcome: new(b.Outcome), NewOutcome: new(n.Outcome),
 	}
 	line := "capacity: " + capacityText(b) + " -> " + capacityText(n)
 

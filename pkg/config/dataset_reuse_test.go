@@ -31,9 +31,9 @@ func TestParse_DatasetReuseKey(t *testing.T) {
 		want  *bool
 	}{
 		{"left out", orderLines(""), nil},
-		{"true", orderLines("      dataset_reuse: true\n"), bptr(true)},
-		{"false", orderLines("      dataset_reuse: false\n"), bptr(false)},
-		{"false with random order and a seed", orderLines("      dataset_order: random\n      dataset_seed: 3\n      dataset_reuse: false\n"), bptr(false)},
+		{"true", orderLines("      dataset_reuse: true\n"), new(true)},
+		{"false", orderLines("      dataset_reuse: false\n"), new(false)},
+		{"false with random order and a seed", orderLines("      dataset_order: random\n      dataset_seed: 3\n      dataset_reuse: false\n"), new(false)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, err := config.Parse([]byte(datasetYAML(tc.lines)))
@@ -51,8 +51,6 @@ func TestParse_DatasetReuseKey(t *testing.T) {
 		})
 	}
 }
-
-func bptr(v bool) *bool { return &v }
 
 // The key written with no value is lost by the decoder as a key left out, and
 // the call would wrap its file again without a word: a config error with the line.

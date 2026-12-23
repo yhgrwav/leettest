@@ -33,7 +33,7 @@ func TagOnReleaseBranch(tag, pointsAt string) error {
 		return fmt.Errorf("tag %q is not vX.Y.Z[-rc.N]: a tag goes on the tip of origin/release/vX.Y", tag)
 	}
 	want := "origin/release/v" + m[1] + "." + m[2]
-	for _, line := range strings.Split(pointsAt, "\n") {
+	for line := range strings.SplitSeq(pointsAt, "\n") {
 		if strings.TrimSpace(line) == want {
 			return nil
 		}

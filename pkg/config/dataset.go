@@ -112,8 +112,7 @@ func (c *Call) readStepDataset(dir string, i, k int) []error {
 func readDataset(path, written string) (records []DatasetRecord, sum string, err error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		var pathErr *fs.PathError
-		if errors.As(err, &pathErr) {
+		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 			// Its text carries the joined path, which the user did not write.
 			err = pathErr.Err
 		}

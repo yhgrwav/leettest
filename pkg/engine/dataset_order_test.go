@@ -45,7 +45,7 @@ func TestDispatcher_RandomDatasetEveryPassIsAPermutation(t *testing.T) {
 		t.Fatalf("handed out %d, want 15", len(got))
 	}
 
-	for pass := 0; pass < 3; pass++ {
+	for pass := range 3 {
 		seen := slices.Clone(got[pass*5 : pass*5+5])
 		slices.Sort(seen)
 		if want := []int{0, 1, 2, 3, 4}; !slices.Equal(seen, want) {

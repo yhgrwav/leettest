@@ -44,9 +44,6 @@ func spikeTrip(t *testing.T, failed, total int) errstop.Trip {
 	}
 }
 
-// offered is a planned rate for a stop line.
-func offered(v float64) *float64 { return &v }
-
 // Ground: contract — the stop line is the one place a user reads why the run
 // ended: when (from the start), which method, its share, the counts it comes
 // from, the limit, the rate the plan offered at that moment and how many calls
@@ -57,7 +54,7 @@ func TestStopLine_SaysWhenWhoHowMuchAndAgainstWhat(t *testing.T) {
 	const want = "stopped at 12.3s: a.S/One failed 87.5% (35 of 40 calls in the last 5s), over stop_on_errors 5%; " +
 		"the plan offered 1700 rps at that moment; 800 in flight"
 
-	if got := StopLine(spikeTrip(t, 35, 40), offered(1700)); got != want {
+	if got := StopLine(spikeTrip(t, 35, 40), new(float64(1700))); got != want {
 		t.Errorf("StopLine =\n%q\nwant\n%q", got, want)
 	}
 }
@@ -79,7 +76,7 @@ func TestStopLine_TheTimeHasOneFormat(t *testing.T) {
 		trip := spikeTrip(t, 35, 40)
 		trip.At = tc.at
 
-		if got := StopLine(trip, offered(1700)); !strings.HasPrefix(got, tc.want) {
+		if got := StopLine(trip, new(float64(1700))); !strings.HasPrefix(got, tc.want) {
 			t.Errorf("At %v: StopLine = %q, want it to start with %q", tc.at, got, tc.want)
 		}
 	}
@@ -89,7 +86,7 @@ func TestStopLine_TheTimeHasOneFormat(t *testing.T) {
 // share a hair over the limit is never rounded down onto it. 5001 of 100000
 // is 5.001%, which "5.0%" would show as being at the limit it has passed.
 func TestStopLine_ShareJustOverTheLimitIsNotRoundedOntoIt(t *testing.T) {
-	got := StopLine(spikeTrip(t, 5001, 100000), offered(1700))
+	got := StopLine(spikeTrip(t, 5001, 100000), new(float64(1700)))
 
 	if !strings.Contains(got, "failed 5.001% (") {
 		t.Errorf("StopLine = %q, want the share as 5.001%%", got)
@@ -107,11 +104,11 @@ func TestPrintReport_AStoppedRunCarriesTheStopLine(t *testing.T) {
 	trip := spikeTrip(t, 35, 40)
 
 	var stopped, plain strings.Builder
-	PrintReport(&stopped, "localhost:50051", RunReport{Report: report, Stop: &trip, StopPlanned: offered(1700)})
+	PrintReport(&stopped, "localhost:50051", RunReport{Report: report, Stop: &trip, StopPlanned: new(float64(1700))})
 	PrintReport(&plain, "localhost:50051", RunReport{Report: report})
 
 	// The note is the line on stderr word for word, the planned rate included.
-	if line := StopLine(trip, offered(1700)); !strings.Contains(stopped.String(), "stopped at 12.3s") || !strings.Contains(stopped.String(), line) {
+	if line := StopLine(trip, new(float64(1700))); !strings.Contains(stopped.String(), "stopped at 12.3s") || !strings.Contains(stopped.String(), line) {
 		t.Errorf("the report of a stopped run has no stop line:\n%s", stopped.String())
 	}
 	if !strings.Contains(stopped.String(), "; the plan offered 1700 rps at that moment; ") {
@@ -172,7 +169,7 @@ func TestJSON_AStoppedRunSaysWhyAndWhere(t *testing.T) {
 	run := jsonRun(report)
 	run.Outcome = OutcomeIncomplete
 	run.Run.Stop = &trip
-	run.Run.StopPlanned = offered(1700)
+	run.Run.StopPlanned = new(float64(1700))
 
 	out := writeJSON(t, run)
 
@@ -261,7 +258,7 @@ func TestStopLine_NamesThePlannedRate(t *testing.T) {
 		{2999.6, "; the plan offered 3000 rps at that moment; "},
 		{50, "; the plan offered 50 rps at that moment; "},
 	} {
-		got := StopLine(spikeTrip(t, 35, 40), offered(tc.planned))
+		got := StopLine(spikeTrip(t, 35, 40), new(tc.planned))
 
 		if !strings.Contains(got, tc.want) {
 			t.Errorf("planned %v: StopLine = %q, want it to contain %q", tc.planned, got, tc.want)
@@ -282,7 +279,7 @@ func TestStopLine_NamesThePlannedRate(t *testing.T) {
 // number would say "2". Mutation "text from the 3-place value" turns it red.
 func TestStopLine_RoundsTheRateOnceNotTwice(t *testing.T) {
 	trip := spikeTrip(t, 35, 40)
-	planned := offered(1.4996)
+	planned := new(float64(1.4996))
 
 	if got := StopLine(trip, planned); !strings.Contains(got, "the plan offered 1 rps at that moment") {
 		t.Errorf("StopLine = %q, want it to say 1 rps for 1.4996", got)
@@ -398,9 +395,9 @@ func TestJSON_TheStopCarriesItsPlannedRate(t *testing.T) {
 		planned *float64
 		want    any
 	}{
-		{"a rate", offered(1700), 1700.0},
-		{"rounded to three places", offered(123.4567), 123.457},
-		{"a fraction", offered(2.0 / 3.0), 0.667},
+		{"a rate", new(float64(1700)), 1700.0},
+		{"rounded to three places", new(float64(123.4567)), 123.457},
+		{"a fraction", new(2.0 / 3.0), 0.667},
 		{"the plan had ended", nil, nil},
 	} {
 		report := echoReport()

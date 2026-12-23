@@ -120,8 +120,6 @@ func TestSpec_ARampComesBeforeTheRate(t *testing.T) {
 	}
 }
 
-func named(name string) *string { return &name }
-
 func TestServiceLabel(t *testing.T) {
 	call := func(method string) config.Call { return config.Call{Method: method} }
 
@@ -145,7 +143,7 @@ func TestServiceLabel(t *testing.T) {
 		},
 		{
 			name:  "an explicit name wins over the service",
-			cfg:   config.MasterConfig{Name: named("wallet smoke"), Load: config.Load{Calls: []config.Call{call("wallet.v1.WalletService/Get")}}},
+			cfg:   config.MasterConfig{Name: new("wallet smoke"), Load: config.Load{Calls: []config.Call{call("wallet.v1.WalletService/Get")}}},
 			path:  "leettest.yaml",
 			label: "wallet smoke",
 		},

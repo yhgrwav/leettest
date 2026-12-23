@@ -49,8 +49,6 @@ type jsonThreshold struct {
 	HeldRPS  *int `json:"held_rps"`
 }
 
-func ptrTo[T any](v T) *T { return &v }
-
 // thresholdsJSON is the list a report writes; nil, which writes null, when
 // the config set no limits, never an empty list that reads as "all pass".
 func thresholdsJSON(results []threshold.Result) *[]jsonThreshold {
@@ -69,22 +67,22 @@ func thresholdsJSON(results []threshold.Result) *[]jsonThreshold {
 func jsonThresholdOf(r *threshold.Result) jsonThreshold {
 	t := jsonThreshold{Key: string(r.Key), Verdict: string(r.Verdict)}
 	if r.Method != "" {
-		t.Method = ptrTo(r.Method)
+		t.Method = new(r.Method)
 	}
 	if r.Reason != "" {
-		t.Reason = ptrTo(string(r.Reason))
+		t.Reason = new(string(r.Reason))
 	}
 
 	switch r.Key {
 	case threshold.HeldRPS:
-		t.LimitRPS, t.HeldRPS = ptrTo(r.LimitRPS), ptrTo(r.HeldRPS)
+		t.LimitRPS, t.HeldRPS = new(r.LimitRPS), new(r.HeldRPS)
 	case threshold.Errors:
-		t.LimitPercent = ptrTo(r.LimitPercent)
+		t.LimitPercent = new(r.LimitPercent)
 		if r.Total > 0 {
-			t.Bad, t.BadClient, t.Total = ptrTo(r.Bad), ptrTo(r.BadClient), ptrTo(r.Total)
+			t.Bad, t.BadClient, t.Total = new(r.Bad), new(r.BadClient), new(r.Total)
 		}
 	case threshold.P50, threshold.P90, threshold.P95, threshold.P99, threshold.P999:
-		t.LimitUS = ptrTo(micros(r.Limit))
+		t.LimitUS = new(micros(r.Limit))
 		t.Value = quantile(r.Value)
 	}
 

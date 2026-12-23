@@ -323,7 +323,7 @@ func (r *ttyRun) errHard() string {
 }
 
 // oneJSONDoc parses text that must hold exactly one JSON document.
-func oneJSONDoc(t *testing.T, out string) map[string]interface{} {
+func oneJSONDoc(t *testing.T, out string) map[string]any {
 	t.Helper()
 
 	trimmed := strings.TrimSpace(out)
@@ -333,12 +333,12 @@ func oneJSONDoc(t *testing.T, out string) map[string]interface{} {
 
 	dec := json.NewDecoder(strings.NewReader(trimmed))
 
-	var doc map[string]interface{}
+	var doc map[string]any
 	if err := dec.Decode(&doc); err != nil {
 		t.Fatalf("output is not a JSON document: %v\n%s", err, out)
 	}
 
-	if err := dec.Decode(new(interface{})); !errors.Is(err, io.EOF) {
+	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) {
 		t.Fatalf("output carries more than one JSON document:\n%s", out)
 	}
 
@@ -468,7 +468,7 @@ func TestTTY_SearchScreenKeepsStoppedResultInJSONFile(t *testing.T) {
 
 	doc := oneJSONDoc(t, string(raw))
 
-	bp, ok := doc["breakpoint"].(map[string]interface{})
+	bp, ok := doc["breakpoint"].(map[string]any)
 	if !ok {
 		t.Fatalf("the stopped search saved no breakpoint section:\n%s", raw)
 	}
@@ -477,17 +477,17 @@ func TestTTY_SearchScreenKeepsStoppedResultInJSONFile(t *testing.T) {
 		t.Fatalf("the stopped search saved outcome %v, want stopped:\n%s", bp["outcome"], raw)
 	}
 
-	runs, ok := bp["runs"].([]interface{})
+	runs, ok := bp["runs"].([]any)
 	if !ok || len(runs) == 0 {
 		t.Fatalf("the stopped search saved no runs:\n%s", raw)
 	}
 
-	first, ok := runs[0].(map[string]interface{})
+	first, ok := runs[0].(map[string]any)
 	if !ok {
 		t.Fatalf("the first saved run is not an object:\n%s", raw)
 	}
 
-	rep, ok := first["report"].(map[string]interface{})
+	rep, ok := first["report"].(map[string]any)
 	if !ok {
 		t.Fatalf("the first saved run has no report:\n%s", raw)
 	}
@@ -521,7 +521,7 @@ func TestTTY_PressBeforeLoadStartRefusesWithoutAReport(t *testing.T) {
 
 	<-parseDone
 
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		select {
 		case r.stops <- struct{}{}:
 		case err := <-r.done:

@@ -525,16 +525,14 @@ func TestTimeline_ConcurrentRecordingLosesNothing(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for w := range writers {
-		wg.Add(1)
 
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 
 			for i := range each {
 				begun := time.Duration(w*each+i) * time.Millisecond
 				stats.Record(call(start, begun, begun+time.Millisecond, CategorySuccess))
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

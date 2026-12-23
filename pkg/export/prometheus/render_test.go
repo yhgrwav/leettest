@@ -76,7 +76,7 @@ func renderOf(t *testing.T, v View) string {
 // value: `name{labels}` -> `7`.
 func samples(text string) map[string]string {
 	out := make(map[string]string)
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -89,7 +89,7 @@ func samples(text string) map[string]string {
 
 func countPrefix(text, prefix string) int {
 	n := 0
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if strings.HasPrefix(line, prefix) {
 			n++
 		}
@@ -295,7 +295,7 @@ func TestRender_HasNoRunLabel(t *testing.T) {
 // startLagSamples are the sample lines of the start-lag family, as written.
 func startLagSamples(text string) []string {
 	var out []string
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if strings.HasPrefix(line, "leettest_start_lag_seconds") {
 			out = append(out, line)
 		}

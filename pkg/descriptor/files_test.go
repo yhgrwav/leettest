@@ -846,13 +846,13 @@ func TestProtoResolver_MethodTypesAreTheFilesAndTheWellKnownOnes(t *testing.T) {
 
 func field(name string, num int32, kind descriptorpb.FieldDescriptorProto_Type, typeName string) *descriptorpb.FieldDescriptorProto {
 	f := &descriptorpb.FieldDescriptorProto{
-		Name:   proto.String(name),
-		Number: proto.Int32(num),
+		Name:   new(name),
+		Number: new(num),
 		Type:   kind.Enum(),
 		Label:  descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
 	}
 	if typeName != "" {
-		f.TypeName = proto.String(typeName)
+		f.TypeName = new(typeName)
 	}
 
 	return f
@@ -866,27 +866,27 @@ const (
 
 func service(name, method, in, out string) *descriptorpb.ServiceDescriptorProto {
 	return &descriptorpb.ServiceDescriptorProto{
-		Name:   proto.String(name),
-		Method: []*descriptorpb.MethodDescriptorProto{{Name: proto.String(method), InputType: proto.String(in), OutputType: proto.String(out)}},
+		Name:   new(name),
+		Method: []*descriptorpb.MethodDescriptorProto{{Name: new(method), InputType: new(in), OutputType: new(out)}},
 	}
 }
 
 func depFile() *descriptorpb.FileDescriptorProto {
 	return &descriptorpb.FileDescriptorProto{
-		Name: proto.String("dep.proto"), Package: proto.String("dep.v1"), Syntax: proto.String("proto3"),
+		Name: new("dep.proto"), Package: new("dep.v1"), Syntax: new("proto3"),
 		MessageType: []*descriptorpb.DescriptorProto{{
-			Name: proto.String("Money"), Field: []*descriptorpb.FieldDescriptorProto{field("units", 1, tInt64, "")},
+			Name: new("Money"), Field: []*descriptorpb.FieldDescriptorProto{field("units", 1, tInt64, "")},
 		}},
 	}
 }
 
 func mainFile() *descriptorpb.FileDescriptorProto {
 	return &descriptorpb.FileDescriptorProto{
-		Name: proto.String("main.proto"), Package: proto.String("main.v1"), Syntax: proto.String("proto3"),
+		Name: new("main.proto"), Package: new("main.v1"), Syntax: new("proto3"),
 		Dependency: []string{"dep.proto"},
 		MessageType: []*descriptorpb.DescriptorProto{
-			{Name: proto.String("Req"), Field: []*descriptorpb.FieldDescriptorProto{field("amount", 1, tMessage, ".dep.v1.Money")}},
-			{Name: proto.String("Resp")},
+			{Name: new("Req"), Field: []*descriptorpb.FieldDescriptorProto{field("amount", 1, tMessage, ".dep.v1.Money")}},
+			{Name: new("Resp")},
 		},
 		Service: []*descriptorpb.ServiceDescriptorProto{service("Pay", "Do", ".main.v1.Req", ".main.v1.Resp")},
 	}
@@ -939,11 +939,11 @@ func TestProtosetResolver_ADependencyMissingFromTheSetNamesTheFileAndTheFix(t *t
 // Ground: contract — well-known types are built in, so a set that lacks them still resolves.
 func TestProtosetResolver_WellKnownTypesMissingFromTheSetComeFromTheBuiltInCopies(t *testing.T) {
 	file := &descriptorpb.FileDescriptorProto{
-		Name: proto.String("wkt.proto"), Package: proto.String("wkt.v1"), Syntax: proto.String("proto3"),
+		Name: new("wkt.proto"), Package: new("wkt.v1"), Syntax: new("proto3"),
 		Dependency: []string{"google/protobuf/timestamp.proto"},
 		MessageType: []*descriptorpb.DescriptorProto{
-			{Name: proto.String("Req"), Field: []*descriptorpb.FieldDescriptorProto{field("at", 1, tMessage, ".google.protobuf.Timestamp")}},
-			{Name: proto.String("Resp")},
+			{Name: new("Req"), Field: []*descriptorpb.FieldDescriptorProto{field("at", 1, tMessage, ".google.protobuf.Timestamp")}},
+			{Name: new("Resp")},
 		},
 		Service: []*descriptorpb.ServiceDescriptorProto{service("Wkt", "Do", ".wkt.v1.Req", ".wkt.v1.Resp")},
 	}
@@ -967,11 +967,11 @@ func TestProtosetResolver_WellKnownTypesMissingFromTheSetComeFromTheBuiltInCopie
 // Ground: signal google.golang.org/protobuf v1.36.12 — protodesc builds an edition 2024 file.
 func TestProtosetResolver_Edition2024Resolves(t *testing.T) {
 	file := &descriptorpb.FileDescriptorProto{
-		Name: proto.String("e2024.proto"), Package: proto.String("ed.v1"),
-		Syntax: proto.String("editions"), Edition: descriptorpb.Edition_EDITION_2024.Enum(),
+		Name: new("e2024.proto"), Package: new("ed.v1"),
+		Syntax: new("editions"), Edition: descriptorpb.Edition_EDITION_2024.Enum(),
 		MessageType: []*descriptorpb.DescriptorProto{
-			{Name: proto.String("Req"), Field: []*descriptorpb.FieldDescriptorProto{field("name", 1, tString, "")}},
-			{Name: proto.String("Resp")},
+			{Name: new("Req"), Field: []*descriptorpb.FieldDescriptorProto{field("name", 1, tString, "")}},
+			{Name: new("Resp")},
 		},
 		Service: []*descriptorpb.ServiceDescriptorProto{service("Ed", "Do", ".ed.v1.Req", ".ed.v1.Resp")},
 	}

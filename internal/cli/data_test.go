@@ -20,7 +20,6 @@ import (
 	"strings"
 	"testing"
 
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
@@ -43,25 +42,25 @@ func testMessages(t *testing.T) (item, empty protoreflect.MessageDescriptor) {
 
 	field := func(name string, num int32, kind descriptorpb.FieldDescriptorProto_Type, typeName string) *descriptorpb.FieldDescriptorProto {
 		f := &descriptorpb.FieldDescriptorProto{
-			Name:   proto.String(name),
-			Number: proto.Int32(num),
+			Name:   new(name),
+			Number: new(num),
 			Type:   kind.Enum(),
 			Label:  descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
 		}
 		if typeName != "" {
-			f.TypeName = proto.String(typeName)
+			f.TypeName = new(typeName)
 		}
 
 		return f
 	}
 
 	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
-		Name:    proto.String("leettest/test/item.proto"),
-		Package: proto.String("leettest.test"),
-		Syntax:  proto.String("proto3"),
+		Name:    new("leettest/test/item.proto"),
+		Package: new("leettest.test"),
+		Syntax:  new("proto3"),
 		MessageType: []*descriptorpb.DescriptorProto{
 			{
-				Name: proto.String("Item"),
+				Name: new("Item"),
 				Field: []*descriptorpb.FieldDescriptorProto{
 					field("id", 1, i32, ""),
 					field("id_x", 2, str, ""),
@@ -74,14 +73,14 @@ func testMessages(t *testing.T) (item, empty protoreflect.MessageDescriptor) {
 				},
 			},
 			{
-				Name: proto.String("Inner"),
+				Name: new("Inner"),
 				Field: []*descriptorpb.FieldDescriptorProto{
 					field("deep_value", 1, str, ""),
 					// Named in JSON form on purpose: its JSON name is Item.user_id's.
 					field("userId", 2, i32, ""),
 				},
 			},
-			{Name: proto.String("Empty")},
+			{Name: new("Empty")},
 		},
 	}, nil)
 	if err != nil {
@@ -205,8 +204,7 @@ func TestRequestBody_AValueThatDoesNotEncodeIsReported(t *testing.T) {
 		t.Fatalf("RequestBody accepted a value it cannot encode, body = %d bytes", len(body))
 	}
 
-	var unsupported *json.UnsupportedTypeError
-	if !errors.As(err, &unsupported) {
+	if _, ok := errors.AsType[*json.UnsupportedTypeError](err); !ok {
 		t.Errorf("error = %q, want it to name the value that does not encode", err)
 	}
 }

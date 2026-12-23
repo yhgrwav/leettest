@@ -47,10 +47,10 @@ func TestParse_TemplatesKey(t *testing.T) {
 		wantHolder []string
 	}{
 		{"left out", "      data:\n        id: \"{{uuid}}\"\n", nil, false, nil},
-		{"false", "      templates: false\n      data:\n        id: \"{{uuid}}\"\n", bptr(false), false, nil},
-		{"true with uuid", templated("        id: \"{{uuid}}\"\n"), bptr(true), true, []string{"uuid"}},
-		{"true with seq", templated("        id: \"{{seq}}\"\n"), bptr(true), true, []string{"seq"}},
-		{"true with both, sorted", templated("        id: \"{{uuid}}\"\n        n: \"{{seq}}\"\n"), bptr(true), true, []string{"seq", "uuid"}},
+		{"false", "      templates: false\n      data:\n        id: \"{{uuid}}\"\n", new(false), false, nil},
+		{"true with uuid", templated("        id: \"{{uuid}}\"\n"), new(true), true, []string{"uuid"}},
+		{"true with seq", templated("        id: \"{{seq}}\"\n"), new(true), true, []string{"seq"}},
+		{"true with both, sorted", templated("        id: \"{{uuid}}\"\n        n: \"{{seq}}\"\n"), new(true), true, []string{"seq", "uuid"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, err := parseTemplated(t, tc.lines)

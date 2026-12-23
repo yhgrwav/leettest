@@ -202,13 +202,7 @@ func rankFor(p float64, n int64) int64 {
 		product = nearest
 	}
 
-	rank := int64(math.Ceil(product))
-	if rank < 1 {
-		rank = 1
-	}
-	if rank > n {
-		rank = n
-	}
+	rank := min(max(int64(math.Ceil(product)), 1), n)
 	return rank
 }
 

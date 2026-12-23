@@ -51,15 +51,15 @@ func configPaths(typ reflect.Type, prefix string) []string {
 		return []string{prefix}
 	}
 	var paths []string
-	for i := range typ.NumField() {
-		name, _, _ := strings.Cut(typ.Field(i).Tag.Get("yaml"), ",")
+	for field := range typ.Fields() {
+		name, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		if name == "" || name == "-" {
 			continue
 		}
 		if prefix != "" {
 			name = prefix + "." + name
 		}
-		paths = append(paths, configPaths(typ.Field(i).Type, name)...)
+		paths = append(paths, configPaths(field.Type, name)...)
 	}
 
 	return paths

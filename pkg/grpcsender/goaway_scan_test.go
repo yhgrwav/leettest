@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"testing"
 	"time"
 )
@@ -92,15 +93,7 @@ func TestGoawayScan_FindsTheFirstGoawayHoweverTheReadsCutIt(t *testing.T) {
 			t.Run(fmt.Sprintf("%s, reads of %d", tt.name, size), func(t *testing.T) {
 				var s goawayScan
 
-				got := false
-
-				for _, chunk := range cut(tt.stream, size) {
-					if s.feed(chunk) {
-						got = true
-
-						break
-					}
-				}
+				got := slices.ContainsFunc(cut(tt.stream, size), s.feed)
 
 				if got != tt.want {
 					t.Errorf("found = %v, want %v", got, tt.want)

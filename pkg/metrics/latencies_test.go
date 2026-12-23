@@ -33,13 +33,7 @@ type fraction struct {
 func (f fraction) float() float64 { return float64(f.num) / float64(f.den) }
 
 func exactRank(n int64, f fraction) int64 {
-	rank := (f.num*n + f.den - 1) / f.den
-	if rank < 1 {
-		rank = 1
-	}
-	if rank > n {
-		rank = n
-	}
+	rank := min(max((f.num*n+f.den-1)/f.den, 1), n)
 	return rank
 }
 
@@ -108,7 +102,7 @@ func TestPercentileAgainstReferenceWithCensoredMix(t *testing.T) {
 	var measured, combined []int64
 	var thresholds []int64
 
-	for i := 0; i < n; i++ {
+	for range n {
 		nanos := 1_000 + rng.Int64N(500_000_000)
 		if rng.Int64N(5) == 0 {
 			l.RecordCensored(time.Duration(nanos))
@@ -208,10 +202,10 @@ func TestPercentileExactWithoutCensored(t *testing.T) {
 // Ground: boundary — censored observations ranking above p99 leave it exact.
 func TestPercentileExactWhenCensoredAboveRank(t *testing.T) {
 	l := NewLatencies()
-	for i := 0; i < 10000; i++ {
+	for range 10000 {
 		l.Record(10 * time.Millisecond)
 	}
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		l.RecordCensored(time.Second)
 	}
 
@@ -229,10 +223,10 @@ func TestPercentileExactWhenCensoredAboveRank(t *testing.T) {
 // threshold.
 func TestPercentileLowerBoundWhenCensoredAtRank(t *testing.T) {
 	l := NewLatencies()
-	for i := 0; i < 10000; i++ {
+	for range 10000 {
 		l.Record(10 * time.Millisecond)
 	}
-	for i := 0; i < 300; i++ {
+	for range 300 {
 		l.RecordCensored(time.Second)
 	}
 
@@ -254,7 +248,7 @@ func TestPercentileLowerBoundWhenCensoredAtRank(t *testing.T) {
 // lowest.
 func TestPercentileLowerBoundStrongerThanMinThreshold(t *testing.T) {
 	l := NewLatencies()
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		l.Record(time.Millisecond)
 	}
 	l.RecordCensored(500 * time.Millisecond)
@@ -333,11 +327,11 @@ func TestConcurrentRecordDoesNotLoseObservations(t *testing.T) {
 
 	var wg sync.WaitGroup
 	wg.Add(goroutines)
-	for g := 0; g < goroutines; g++ {
+	for g := range goroutines {
 		go func(seed uint64) {
 			defer wg.Done()
 			rng := rand.New(rand.NewPCG(seed, seed))
-			for i := 0; i < perGoroutine; i++ {
+			for i := range perGoroutine {
 				if i%97 == 0 {
 					l.RecordCensored(time.Duration(rng.Int64N(1000)) * time.Millisecond)
 					continue
@@ -401,13 +395,7 @@ func TestRankForMatchesIntegerArithmetic(t *testing.T) {
 	for _, n := range []int64{10, 50, 100, 1000, 10000, 12345} {
 		for num := int64(1); num < 1000; num++ {
 			const den = int64(1000)
-			want := (num*n + den - 1) / den
-			if want < 1 {
-				want = 1
-			}
-			if want > n {
-				want = n
-			}
+			want := min(max((num*n+den-1)/den, 1), n)
 			if got := rankFor(float64(num)/float64(den), n); got != want {
 				t.Fatalf("rankFor(%d/%d, %d) = %d, want %d", num, den, n, got, want)
 			}
@@ -422,12 +410,12 @@ func TestMergeMatchesSingleDistribution(t *testing.T) {
 	combined := NewLatencies()
 
 	rng := rand.New(rand.NewPCG(3, 4))
-	for i := 0; i < 2000; i++ {
+	for range 2000 {
 		d := time.Duration(1+rng.Int64N(2_000_000)) * time.Microsecond
 		a.Record(d)
 		combined.Record(d)
 	}
-	for i := 0; i < 500; i++ {
+	for range 500 {
 		d := time.Duration(1+rng.Int64N(2_000_000)) * time.Microsecond
 		b.RecordCensored(d)
 		combined.RecordCensored(d)
