@@ -20,7 +20,7 @@ jobs:
       # Start the service under test here and let it settle before the load.
 
       - name: Load test
-        uses: ./.github/actions/leettest
+        uses: yhgrwav/leettest/.github/actions/leettest@v1.0.0
         with:
           config: load.yaml
           json-file: report.json

@@ -26,6 +26,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -37,6 +38,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"golang.org/x/net/http/httpproxy"
 
 	"github.com/yhgrwav/leettest/internal/cli"
 	"github.com/yhgrwav/leettest/pkg/clock"
@@ -595,6 +597,9 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 
 	if err := flags.Parse(args); err != nil {
 		return runFlags{}, false, err
+	}
+	if flags.NArg() > 0 {
+		return runFlags{}, false, fmt.Errorf("unexpected argument %q: flags come first and every flag after a bare word is ignored, so nothing was run", flags.Arg(0))
 	}
 
 	interactive := liveView(*plain, terminal)
@@ -1171,7 +1176,7 @@ func connect(ctx context.Context, stderr io.Writer, sender *grpcsender.Sender, a
 		mode = "over TLS"
 	}
 
-	fmt.Fprintf(stderr, "connecting to %s %s ...\n", app.Address, mode)
+	fmt.Fprintf(stderr, "connecting to %s %s%s ...\n", app.Address, mode, proxyNote(string(app.Address)))
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -1204,6 +1209,18 @@ func connect(ctx context.Context, stderr io.Writer, sender *grpcsender.Sender, a
 	default:
 		return fmt.Errorf("%w (%s)", err, mode)
 	}
+}
+
+// proxyNote names the proxy the load goes through when the environment (HTTPS_PROXY, NO_PROXY)
+// sends the address to one, as grpc-go does: the latencies then include the proxy. The login and
+// password of the proxy address are not printed.
+func proxyNote(address string) string {
+	u, err := httpproxy.FromEnvironment().ProxyFunc()(&url.URL{Scheme: "https", Host: address})
+	if err != nil || u == nil {
+		return ""
+	}
+
+	return " via proxy " + u.Host + " (set by the environment; the numbers include it, NO_PROXY skips it)"
 }
 
 type lockedWriter struct {

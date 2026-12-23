@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/yhgrwav/leettest/pkg/engine"
+	"github.com/yhgrwav/leettest/pkg/metrics"
 )
 
 // silencePlanTolerancePercent is how far the rate sent in the silence's second
@@ -253,7 +254,7 @@ func (l ReportLanguage) startLagNote(report engine.Report) []string {
 
 	lag := l.format("start lag, how late calls began against their schedule: p99 %s, max %s.\n"+
 		"It does not see answers picked up late.",
-		formatQuantile(report.StartLagP99), formatLatency(report.StartLagMax))
+		formatQuantile(startLagP99(report)), formatLatency(report.StartLagMax))
 	if report.LateCancelMax > 0 {
 		lag += l.format("\nTimeouts returned up to %s past their deadline.", formatLatency(report.LateCancelMax))
 	}
@@ -569,4 +570,15 @@ const (
 func clockGrew(run RunReport) bool {
 	return run.ClockStepBefore > 0 && run.ClockStep >= time.Microsecond &&
 		clockGrowthDen*run.ClockStep >= clockGrowthNum*run.ClockStepBefore
+}
+
+// startLagP99 is the report's start-lag p99, never above its maximum: the histogram gives the
+// top of the bucket, the maximum is exact.
+func startLagP99(report engine.Report) metrics.Quantile {
+	q := report.StartLagP99
+	if q.Defined && report.StartLagMax > 0 && q.Value > report.StartLagMax {
+		q.Value = report.StartLagMax
+	}
+
+	return q
 }

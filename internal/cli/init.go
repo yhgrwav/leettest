@@ -16,6 +16,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -29,6 +30,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/yhgrwav/leettest/pkg/config"
+	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
 // InitOptions are what `leettest init` needs from its caller.
@@ -86,7 +88,26 @@ func RunInit(ctx context.Context, in io.Reader, out io.Writer, o InitOptions) (I
 		a = &lineAsker{in: bufio.NewScanner(in), out: out, last: -1}
 	}
 
-	res, err := initFlow(ctx, a, o)
+	// A stop (Ctrl+C, SIGTERM) cancels ctx; a line reader blocked on its input must not outlive it,
+	// so the questions run aside and the first to finish wins. The reader is left to the exit.
+	type outcome struct {
+		res InitResult
+		err error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		res, err := initFlow(ctx, a, o)
+		done <- outcome{res, err}
+	}()
+
+	var res InitResult
+	var err error
+	select {
+	case out := <-done:
+		res, err = out.res, out.err
+	case <-ctx.Done():
+		return InitResult{Quit: true}, nil
+	}
 	if errors.Is(err, errInitQuit) {
 		return InitResult{Quit: true}, nil
 	}
@@ -95,7 +116,7 @@ func RunInit(ctx context.Context, in io.Reader, out io.Writer, o InitOptions) (I
 }
 
 func initFlow(ctx context.Context, a asker, o InitOptions) (InitResult, error) {
-	ans := map[string]string{}
+	ans := map[string]string{"path": o.Path}
 	pr := &initProgress{total: initSearchScreens}
 	put := func(q initQuestion) error {
 		v, err := pr.ask(a, q)
@@ -144,23 +165,38 @@ func initFlow(ctx context.Context, a asker, o InitOptions) (InitResult, error) {
 			{id: "duration", title: "For how long", def: "1m", check: checkDuration, help: "How long the load lasts, for example 30s or 2m."},
 		}
 	}
-	for _, q := range append(limits, rates...) {
-		if err := put(q); err != nil {
-			return InitResult{}, err
+	// A combination the config refuses (a limit above the timeout, "to" below "from", a rate the
+	// in-flight cap cannot carry) sends back to the same questions with the answers as defaults.
+	mark, total := pr.n, pr.total
+	var (
+		text string
+		cfg  *config.MasterConfig
+	)
+	for {
+		pr.n, pr.total = mark, total
+		for _, q := range append(limits, rates...) {
+			q.def = cmp.Or(ans[q.id], q.def)
+			if err := put(q); err != nil {
+				return InitResult{}, err
+			}
 		}
-	}
 
-	text := InitConfig(ans)
-	cfg, err := config.Parse([]byte(text))
-	if err != nil {
-		return InitResult{}, fmt.Errorf("the answers make a config that does not pass the check, nothing was written: %w", err)
+		var err error
+		text = InitConfig(ans)
+		if cfg, err = config.Parse([]byte(text)); err == nil {
+			err = checkInFlight(cfg)
+		}
+		if err == nil {
+			break
+		}
+		a.say("These answers do not fit together, nothing was written: " + escapeControls(err.Error()) + "\nAsk again, your answers are the defaults.")
 	}
-	if err = writeNew(o.Path, text); err != nil {
+	if err := writeNew(o.Path, text); err != nil {
 		return InitResult{}, fmt.Errorf("write %s: %w", o.Path, err)
 	}
 
 	a.say(fmt.Sprintf("Written: %s   (every line has a comment; open it to tune more)\nChecked: config is valid\n%s", o.Path, initEstimate(cfg)))
-	err = put(initQuestion{id: "run", title: "What now?", def: "run",
+	err := put(initQuestion{id: "run", title: "What now?", def: "run",
 		help:    "Run starts the test now with the same live screen as always; the other choice only prints the command.",
 		choices: []initChoice{{value: "run", label: "Run it now"}, {value: "show", label: "Just show me the command"}}})
 	if err != nil {
@@ -216,7 +252,7 @@ func askMethod(ctx context.Context, a asker, pr *initProgress, o InitOptions, an
 	}
 
 	if err != nil {
-		a.say("Could not list methods (" + err.Error() + "). Type the name by hand.")
+		a.say("Could not list methods (" + escapeControls(err.Error()) + "). Type the name by hand.")
 		v, askErr := pr.ask(a, q)
 		ans["method"] = v
 
@@ -352,7 +388,7 @@ func InitConfig(a map[string]string) string {
 	var b strings.Builder
 	line := func(code, comment string) { fmt.Fprintf(&b, "%-44s # %s\n", code, comment) }
 
-	line("# leettest.yaml", "written by `leettest init`; run it with: leettest -c leettest.yaml")
+	line("# "+cmp.Or(a["path"], "leettest.yaml"), "written by `leettest init`; run it with: leettest -c "+cmp.Or(a["path"], "leettest.yaml"))
 	line("app:", "the service under test")
 	line("  target:", "where the load is sent")
 	line("    ip: "+host, "host name or IP address")
@@ -694,4 +730,25 @@ func (t *teaAsker) ask(q initQuestion) (string, error) {
 	fmt.Fprintf(t.out, " %s  %s\n", st.label.Render(q.title), st.value.Render(p.result))
 
 	return p.result, nil
+}
+
+// initMaxInFlight is the cap the run uses when -max-in-flight is not given.
+const initMaxInFlight = 5000
+
+// checkInFlight refuses a fixed load the default in-flight cap cannot carry: the run would refuse it.
+// A search is not checked: a step above the cap is reported as such, not refused.
+func checkInFlight(cfg *config.MasterConfig) error {
+	if cfg.Load.Breakpoint != nil {
+		return nil
+	}
+	call := cfg.Load.Calls[0]
+	need := engine.InFlightNeed([]engine.Call{{
+		Timeout: call.Timeout,
+		Stages:  []engine.Stage{{StartRPS: int(call.RPS), TargetRPS: int(call.RPS), Duration: call.Duration}},
+	}})
+	if need > initMaxInFlight {
+		return fmt.Errorf("%d calls a second with a %s timeout can hold %d requests waiting, above the default cap of %d: lower the rate", call.RPS, call.Timeout, need, initMaxInFlight)
+	}
+
+	return nil
 }

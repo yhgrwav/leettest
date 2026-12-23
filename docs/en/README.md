@@ -4,7 +4,7 @@
 
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/README.md](../ru/README.md) at 1ab5d86, 2026-12-20. If they differ, the
+> Translated from [docs/ru/README.md](../ru/README.md) at 3a6c4ff, 2026-12-23. If they differ, the
 > Russian one is right.
 
 LeetTest shows at what load the service stops coping and how latency and errors behave on the way there. The report puts

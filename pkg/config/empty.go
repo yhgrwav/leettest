@@ -16,7 +16,7 @@ package config
 
 import (
 	"errors"
-	"slices"
+	"strconv"
 
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
@@ -34,7 +34,9 @@ func checkEmpty(raw []byte) error {
 		return nil //nolint:nilerr // reported by the next check
 	}
 
-	if slices.ContainsFunc(file.Docs, hasBody) {
+	if n := countFunc(file.Docs, hasBody); n > 1 {
+		return errors.New("the file holds " + strconv.Itoa(n) + " YAML documents: only one is run, put each in its own file")
+	} else if n == 1 {
 		return nil
 	}
 
@@ -59,4 +61,15 @@ func walkDocs(file *ast.File, v ast.Visitor) {
 			ast.Walk(v, doc)
 		}
 	}
+}
+
+func countFunc(docs []*ast.DocumentNode, f func(*ast.DocumentNode) bool) int {
+	n := 0
+	for _, d := range docs {
+		if f(d) {
+			n++
+		}
+	}
+
+	return n
 }

@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/init.md](../../ru/guide/init.md) at 7a0cada, 2026-12-20.
+> Translated from [docs/ru/guide/init.md](../../ru/guide/init.md) at cb6a78c, 2026-12-20.
 
 If you would rather not write a config by hand, run the wizard. It asks a few short questions, writes
 `leettest.yaml` with a comment on every line, checks it, and offers to run it at once.
