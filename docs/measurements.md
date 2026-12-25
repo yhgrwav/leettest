@@ -109,7 +109,7 @@ sh test/measure/numbers/record-bench.sh
 ```
 
 The Linux binary ran `pkg/metrics` benchmarks in a one-core container
-(`--cpus 1`, `GOMAXPROCS=1)), for 2 seconds per benchmark and three repetitions.
+(`--cpus 1`, `GOMAXPROCS=1`), for 2 seconds per benchmark and three repetitions.
 
 | Benchmark | ns/op across three repetitions | Allocations |
 |---|---|---|

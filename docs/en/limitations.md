@@ -86,7 +86,7 @@ timeout 1 s, `-max-in-flight` = ⌈rps×(timeout+0,1)⌉+2, 20 s per run, 3 repe
 8 cores (control 12). The rate is considered held if at least 2/3 of runs are valid (`complete`)
 and at least 99.9% of the window's planned calls reached the stand (first 2 s and the last whole
 second skipped). The ladder is ×1,25; 1 and 4 cores are cited from
-[the one-core measurement](../measurements.md#сколько-запросов-в-секунду-держит-одно-ядро).
+[the one-core measurement](../measurements.md#requests-per-second-on-one-core).
 
 | Generator cores | Holds, RPS |
 |---|---|
@@ -106,7 +106,7 @@ fully (3/3 `complete`, 0 failed), while the generator is at ~80% of its quota (9
 24 CPU does not place a 12-core generator and a noticeably larger stand without contention —
 generator capacity above 135 550 was not measured in this run.
 
-Run, command, and raw numbers — [measurements](../measurements.md#кривая-ядер-генератора).
+Run, command, and raw numbers — [measurements](../measurements.md#throughput-by-generator-core-count).
 
 ## What it does not do yet
 
