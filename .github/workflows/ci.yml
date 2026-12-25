@@ -157,6 +157,8 @@ jobs:
   tour-macos:
     name: quickstart tour (macos)
     runs-on: macos-latest
+    # No machine from GitHub's macOS pool cancels the job; that must not turn the run red.
+    continue-on-error: true
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -538,6 +540,9 @@ jobs:
   install-script:
     name: install script (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # GitHub's macOS pool often gives no machine and cancels the job after 15 minutes
+    # (84 of 118 red CI runs, 2026-12). The Linux case stays blocking.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
