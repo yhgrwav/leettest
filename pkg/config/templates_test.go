@@ -365,3 +365,33 @@ func TestParse_AnUnquotedPlaceholderIsAnError(t *testing.T) {
 		}
 	}
 }
+
+// Ground: contract — the placeholders {{int:MIN:MAX}}, {{str:N}}, {{now}},
+// {{now:unix}}, {{now:unixms}} and {{seq+N}} are config API: written exactly,
+// listed once by name, and a malformed one is an unknown placeholder.
+func TestParse_GeneratorPlaceholders(t *testing.T) {
+	cfg, err := parseTemplated(t, templated("        a: \"{{int:-5:5}}\"\n        b: \"{{str:16}}\"\n"+
+		"        c: \"{{now}} {{now:unix}} {{now:unixms}}\"\n        d: \"{{seq+100}}\"\n"))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+
+	got := cfg.Load.Calls[0].TemplatePlaceholders()
+	if want := []string{"int", "now", "seq", "str"}; !slices.Equal(got, want) {
+		t.Errorf("TemplatePlaceholders = %v, want %v", got, want)
+	}
+}
+
+func TestParse_MalformedGeneratorPlaceholdersAreRefused(t *testing.T) {
+	for _, bad := range []string{
+		"{{int:5:1}}", "{{int:1}}", "{{int:1:2:3}}", "{{int:a:b}}", "{{int:1:9223372036854775808}}", "{{int: 1:2}}", "{{INT:1:2}}",
+		"{{str:0}}", "{{str:1025}}", "{{str:-1}}", "{{str:x}}", "{{str}}", "{{str:08}}",
+		"{{now:hours}}", "{{now:}}", "{{Now}}",
+		"{{seq+0}}", "{{seq+-1}}", "{{seq+x}}", "{{seq+4611686018427387905}}", "{{seq +1}}", "{{seq+}}",
+	} {
+		_, err := parseTemplated(t, templated("        a: \""+bad+"\"\n"))
+		if !errors.Is(err, config.ErrTemplatesUnknown) {
+			t.Errorf("%s: error = %v, want ErrTemplatesUnknown", bad, err)
+		}
+	}
+}
