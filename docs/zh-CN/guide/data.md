@@ -58,7 +58,12 @@ load:
       data:
         order_id: "{{seq}}"                # 数字：请求的编号，从 1 开始
         idempotency_key: "key-{{uuid}}"    # 字符串：每个请求一个新的 uuid
+        amount: "{{int:1:500}}"            # 数字：随机，1 到 500
+        comment: "{{str:12}} {{now}}"      # 字符串：12 个随机字符和时间
 ```
+
+两个一起启动的生成器都会发出订单号 1、2、3。要把它们分开，给每个设置各自的偏移量：第二份配置里写 `"{{seq+1000000}}"`。
+更多占位符见[参考手册](../reference.md#会变化的请求模板)。
 
 `data` 用普通 YAML 按消息形状书写：enum 用名称，`bytes` 用 base64 字符串。LeetTest 通过 reflection 从
 服务获取 schema，没有 reflection 时[从 `.proto` 获取](proto.md)。全部规则见
