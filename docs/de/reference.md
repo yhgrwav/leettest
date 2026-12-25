@@ -365,14 +365,27 @@ dem Pfad des Feldes. Ohne `templates: true` gehen die Klammern als Text raus. `t
 ganz ohne Platzhalter ist ebenfalls ein Fehler. Der Body wird für jede Anfrage gebaut, nach ihrem
 Zeitpunkt im Plan; die Bauzeit zählt als Startverzug.
 
+Weitere Platzhalter, genau so geschrieben (ohne Leerzeichen; ein falsch geschriebener, etwa `{{int:5:1}}`, ist ein Konfigurationsfehler):
+
+| Platzhalter | Was die Anfrage bekommt | Wo |
+|---|---|---|
+| `{{seq+1000000}}` | `seq` plus der Versatz (1 bis 2^62): Generatoren mit verschiedenen Versätzen wiederholen keine Nummer | wie `{{seq}}` |
+| `{{int:1:100}}` | eine zufällige ganze Zahl von 1 bis 100, beide Enden eingeschlossen; eine Zahl von -2^63 bis 2^63-1 | ein String oder ein Zahlenfeld, in das der ganze Bereich passt |
+| `{{str:16}}` | 16 zufällige Zeichen `a-z`, `A-Z`, `0-9`; die Länge ist 1 bis 1024 | ein String |
+| `{{now}}` | die Zeit der Anfrage in UTC, `2026-01-31T12:00:00Z` | ein String |
+| `{{now:unix}}`, `{{now:unixms}}` | die Zeit in ganzen Sekunden oder Millisekunden seit 1970 | ein String oder ein 64-Bit-Zahlenfeld |
+
+Zufallswerte sind nicht geheim: Nehmen Sie sie nicht als Schlüssel oder Passwörter. In einem 32-Bit-Feld nimmt der Versatz
+Platz weg: `{{seq+1000}}` in einem `int32` fasst höchstens 2147483647 − 1000 Anfragen, und ein Versatz so groß wie das Feld ist ein Fehler.
+
 - **Den Platzhalter in Anführungszeichen schreiben.** `'{{seq}}'` ist ein String; ohne
   Anführungszeichen liest YAML `{{` als Beginn einer Map, und das ist ein YAML-Parsefehler.
 - **Ein String** nimmt Platzhalter an beliebiger Stelle des Textes und in jeder Tiefe (verschachtelte
   Nachricht, `repeated`, Wert einer `map`). Zwei `{{uuid}}` in einem Body sind zwei verschiedene
   Werte; `{{seq}}` ist in einer Anfrage überall dasselbe. Ein nur aus `"{{seq}}"` bestehender Wert in
   einem String-Feld ist Text.
-- **Eine Zahl** nimmt nur ein ganzes `"{{seq}}"` in Anführungszeichen; `int64` kommt exakt an.
-  `{{uuid}}` in einer Zahl ist ein Fehler.
+- **Eine Zahl** nimmt nur ein ganzes `"{{seq}}"`, `"{{seq+N}}"` oder `"{{int:MIN:MAX}}"` in Anführungszeichen (und `"{{now:unix}}"` in einem 64-Bit-Feld); `int64` kommt exakt an.
+  `{{uuid}}`, `{{str:N}}` und Text um einen Platzhalter in einer Zahl sind ein Fehler.
 - **Alles andere ist ein Fehler** mit Methode und Pfad `data.<Feld>`: `bool`, Enum, `bytes`,
   `float`/`double`, ein Nachrichtenfeld, die Well-known-Typen (`google.protobuf.*`), ein `map`-Schlüssel.
 - **`seq` beginnt in jedem Lauf bei 1** und in `-dry-run` (er sendet Anfrage Nummer 1). Er zählt die

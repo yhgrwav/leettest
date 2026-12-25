@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -233,17 +234,24 @@ const (
 	partSeq                   // the seq of the request
 	partUUID                  // a uuid of its own
 	partValue                 // vals[index], what an earlier step extracted
+	partInt                   // a random whole number from min to max
+	partStr                   // n random letters and digits
+	partNow                   // the time of the request, as text or a number by unit
 )
 
+// tplPart is one piece of a text slot; gen holds the arguments of seq (its
+// offset), int, str and now.
 type tplPart struct {
 	kind  partKind
 	text  string
 	index int
+	gen   config.TemplatePart
 }
 
 // slot is a place in the message a placeholder stands in: a string made of
-// parts; or, with parts nil, a number of kind that takes the whole seq, or, with
-// fromVal, the whole of vals[val].
+// parts; or, with parts nil, a number of kind that takes the whole seq (plus
+// offset), or, with fromVal, the whole of vals[val], or, with gen set, a whole
+// generated number ({{int:MIN:MAX}}, {{now:unix}}).
 type slot struct {
 	path    []step
 	leaf    step
@@ -251,6 +259,8 @@ type slot struct {
 	kind    protoreflect.Kind
 	fromVal bool
 	val     int
+	offset  uint64
+	gen     *config.TemplatePart
 }
 
 type templateCompiler struct {
@@ -400,18 +410,61 @@ func (c *templateCompiler) number(kfd protoreflect.FieldDescriptor, v any, path 
 		return 0
 	}
 
-	if len(parts) != 1 || parts[0].Placeholder != config.PlaceholderSeq {
-		c.fail(path, "a %s field takes only a whole {{seq}}, not %q", kfd.Kind(), text) // lang:en: an error
+	if len(parts) != 1 {
+		c.fail(path, "a %s field takes only a whole placeholder, not %q", kfd.Kind(), text) // lang:en: an error
 
 		return v
 	}
 
-	c.slots = append(c.slots, slot{path: steps, leaf: at, kind: kfd.Kind()})
-	if limit != 0 && (c.limit == 0 || limit < c.limit) {
-		c.limit = limit
+	p := parts[0]
+
+	switch {
+	case p.Placeholder == config.PlaceholderSeq:
+		// The field holds seq+offset, so the offset takes from its room.
+		if limit != 0 {
+			if p.Offset >= limit {
+				c.fail(path, "{{seq+%d}}: the offset leaves no room in a %s field, which holds up to %d", p.Offset, kfd.Kind(), limit) // lang:en: an error
+
+				return v
+			}
+
+			limit -= p.Offset
+		}
+
+		c.slots = append(c.slots, slot{path: steps, leaf: at, kind: kfd.Kind(), offset: p.Offset})
+		if limit != 0 && (c.limit == 0 || limit < c.limit) {
+			c.limit = limit
+		}
+	case p.Placeholder == config.PlaceholderInt && intFits(kfd.Kind(), p.Min, p.Max):
+		c.slots = append(c.slots, slot{path: steps, leaf: at, kind: kfd.Kind(), gen: &p})
+	case p.Placeholder == config.PlaceholderInt:
+		c.fail(path, "{{int:%d:%d}} does not fit a %s field", p.Min, p.Max, kfd.Kind()) // lang:en: an error
+
+		return v
+	case p.Placeholder == config.PlaceholderNow && p.Unit != "" && limit == 0:
+		c.slots = append(c.slots, slot{path: steps, leaf: at, kind: kfd.Kind(), gen: &p})
+	default:
+		c.fail(path, "a %s field takes only a whole {{seq}}, {{seq+N}}, {{int:MIN:MAX}} of a range it holds "+ // lang:en: an error
+			"or, in a 64-bit field, {{now:unix}} or {{now:unixms}}, not %q", kfd.Kind(), text)
+
+		return v
 	}
 
 	return 0
+}
+
+// intFits says every number from lo to hi is a value of a number field of kind.
+func intFits(kind protoreflect.Kind, lo, hi int64) bool {
+	switch kind {
+	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
+		return lo >= math.MinInt32 && hi <= math.MaxInt32
+	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
+		return lo >= 0 && hi <= math.MaxUint32
+	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
+		return lo >= 0
+	default:
+		return true
+	}
 }
 
 // opaque is a value in a place that takes no placeholder: an error if it holds one.
@@ -445,9 +498,15 @@ func (c *templateCompiler) compileParts(parts []config.TemplatePart) []tplPart {
 		case p.Extract != "":
 			out[i] = tplPart{kind: partValue, index: c.extract[p.Extract].index}
 		case p.Placeholder == config.PlaceholderSeq:
-			out[i] = tplPart{kind: partSeq}
+			out[i] = tplPart{kind: partSeq, gen: p}
 		case p.Placeholder == config.PlaceholderUUID:
 			out[i] = tplPart{kind: partUUID}
+		case p.Placeholder == config.PlaceholderInt:
+			out[i] = tplPart{kind: partInt, gen: p}
+		case p.Placeholder == config.PlaceholderStr:
+			out[i] = tplPart{kind: partStr, gen: p}
+		case p.Placeholder == config.PlaceholderNow:
+			out[i] = tplPart{kind: partNow, gen: p}
 		default:
 			out[i] = tplPart{kind: partText, text: p.Text}
 		}
@@ -527,6 +586,8 @@ type boundSlot struct {
 	kind    protoreflect.Kind
 	fromVal bool
 	val     int
+	offset  uint64
+	gen     *config.TemplatePart
 	set     func(protoreflect.Value)
 }
 
@@ -542,7 +603,7 @@ func (s slot) bind(msg protoreflect.Message) (boundSlot, error) {
 		m = inner
 	}
 
-	bound := boundSlot{parts: s.parts, kind: s.kind, fromVal: s.fromVal, val: s.val}
+	bound := boundSlot{parts: s.parts, kind: s.kind, fromVal: s.fromVal, val: s.val, offset: s.offset, gen: s.gen}
 	leaf := s.leaf
 
 	switch leaf.mode {
@@ -633,8 +694,10 @@ func (b *templateBuilder) write(seq uint64, vals []string) ([]byte, error) {
 			}
 
 			s.set(v)
+		case s.gen != nil:
+			s.set(numberOfInt(s.kind, generatedNumber(*s.gen)))
 		default:
-			s.set(numberOf(s.kind, seq))
+			s.set(numberOf(s.kind, seq+s.offset))
 		}
 	}
 
@@ -649,9 +712,15 @@ func (b *templateBuilder) text(parts []tplPart, seq uint64, vals []string) strin
 	for _, p := range parts {
 		switch p.kind {
 		case partSeq:
-			buf = strconv.AppendUint(buf, seq, 10)
+			buf = strconv.AppendUint(buf, seq+p.gen.Offset, 10)
 		case partUUID:
 			buf = appendUUID(buf)
+		case partInt:
+			buf = strconv.AppendInt(buf, generatedNumber(p.gen), 10)
+		case partStr:
+			buf = appendRandomString(buf, p.gen.Len)
+		case partNow:
+			buf = appendNow(buf, p.gen.Unit)
 		case partValue:
 			buf = append(buf, vals[p.index]...)
 		default:
@@ -699,6 +768,66 @@ func numberOf(kind protoreflect.Kind, seq uint64) protoreflect.Value {
 		return protoreflect.ValueOfUint64(seq)
 	default:
 		return protoreflect.ValueOfInt64(int64(seq)) //nolint:gosec // 2^63 requests are not sent
+	}
+}
+
+// numberOfInt is n as a value of a number field of kind; the placeholder was
+// checked to fit the field (intFits), so no cast loses a digit.
+func numberOfInt(kind protoreflect.Kind, n int64) protoreflect.Value {
+	switch kind {
+	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
+		return protoreflect.ValueOfInt32(int32(n)) //nolint:gosec // intFits checked the range
+	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
+		return protoreflect.ValueOfUint32(uint32(n)) //nolint:gosec // intFits checked the range
+	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
+		return protoreflect.ValueOfUint64(uint64(n)) //nolint:gosec // intFits checked n >= 0
+	default:
+		return protoreflect.ValueOfInt64(n)
+	}
+}
+
+// generatedNumber is the value of {{int:MIN:MAX}} (uniform, both ends
+// included) or of a numeric {{now:...}}. The source is not secret: these are
+// values for a request, not keys.
+func generatedNumber(p config.TemplatePart) int64 {
+	switch {
+	case p.Placeholder == config.PlaceholderNow && p.Unit == config.NowUnixMS:
+		return time.Now().UnixMilli()
+	case p.Placeholder == config.PlaceholderNow:
+		return time.Now().Unix()
+	}
+
+	span := uint64(p.Max) - uint64(p.Min) + 1 //nolint:gosec // Max >= Min; the wrap to 0 is the whole int64 range, handled below
+	if span == 0 {
+		return int64(rand.Uint64()) //nolint:gosec // not a secret; any 64 bits are a value of the whole range
+	}
+
+	return int64(uint64(p.Min) + rand.Uint64N(span)) //nolint:gosec // not a secret; the sum wraps back into [Min, Max]
+}
+
+const alphanumeric = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+// appendRandomString writes n characters of a-z, A-Z, 0-9.
+func appendRandomString(dst []byte, n int) []byte {
+	for range n {
+		dst = append(dst, alphanumeric[rand.IntN(len(alphanumeric))]) //nolint:gosec // not a secret
+	}
+
+	return dst
+}
+
+// appendNow writes the time of the request in UTC: RFC 3339 to the second, or
+// the whole unix seconds or milliseconds.
+func appendNow(dst []byte, unit string) []byte {
+	now := time.Now()
+
+	switch unit {
+	case config.NowUnix:
+		return strconv.AppendInt(dst, now.Unix(), 10)
+	case config.NowUnixMS:
+		return strconv.AppendInt(dst, now.UnixMilli(), 10)
+	default:
+		return now.UTC().AppendFormat(dst, time.RFC3339)
 	}
 }
 

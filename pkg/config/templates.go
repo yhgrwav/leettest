@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -27,7 +28,7 @@ var (
 	ErrTemplatesValue = errors.New("templates must be true or false")
 	// ErrTemplatesNoPlaceholders is templates: true on a call whose data has none.
 	ErrTemplatesNoPlaceholders = errors.New("templates: true without placeholders in data")
-	// ErrTemplatesUnknown is a {{ in data with templates on that is not {{uuid}} or {{seq}}.
+	// ErrTemplatesUnknown is a {{ in data with templates on that is not a placeholder, or a placeholder with a malformed argument.
 	ErrTemplatesUnknown = errors.New("unknown placeholder in data")
 	// ErrTemplatesKey is a {{ in a key of data with templates on.
 	ErrTemplatesKey = errors.New("placeholder in a key of data")
@@ -39,16 +40,38 @@ var (
 const (
 	PlaceholderUUID = "uuid"
 	PlaceholderSeq  = "seq"
+	PlaceholderInt  = "int" // {{int:MIN:MAX}}
+	PlaceholderStr  = "str" // {{str:N}}
+	PlaceholderNow  = "now" // {{now}}, {{now:unix}}, {{now:unixms}}
+)
+
+// The largest {{str:N}}, and the largest {{seq+N}}: with 1<<62 a seq of a run
+// of any real length still fits an int64.
+const (
+	MaxStrLen    = 1024
+	MaxSeqOffset = 1 << 62
+)
+
+// The units of {{now:<unit>}}; the empty unit is the RFC 3339 text.
+const (
+	NowUnix   = "unix"
+	NowUnixMS = "unixms"
 )
 
 // TemplatePart is a piece of a text with placeholders: a literal text, or, when
 // Placeholder is set, the placeholder of that name (Text is then empty), or,
 // when Extract is set, the value extracted under that name from the reply of an
 // earlier step ({{extract.<name>}}; Text and Placeholder are then empty).
+// The arguments of a placeholder: Min and Max of int, Len of str, Unit of now,
+// Offset of seq (0 for a plain {{seq}}).
 type TemplatePart struct {
 	Text        string
 	Placeholder string
 	Extract     string
+	Min, Max    int64
+	Len         int
+	Unit        string
+	Offset      uint64
 }
 
 // ExtractPrefix opens {{extract.<name>}}, the placeholder of a value taken from
@@ -93,9 +116,52 @@ func extractAt(rest string) (name string, size int, ok bool) {
 	return name, end + 2, ValidExtractName(name)
 }
 
+// canonicalInt reads s as a decimal integer written the one way strconv writes
+// it: no plus, no leading zeros, no "-0".
+func canonicalInt(s string) (int64, bool) {
+	n, err := strconv.ParseInt(s, 10, 64)
+
+	return n, err == nil && strconv.FormatInt(n, 10) == s
+}
+
+// generatorAt reads a placeholder with an argument at the start of rest:
+// {{int:MIN:MAX}}, {{str:N}}, {{now}}, {{now:unix}}, {{now:unixms}}, {{seq+N}}.
+func generatorAt(rest string) (part TemplatePart, size int, ok bool) {
+	end := strings.Index(rest, "}}")
+	if end < 0 {
+		return TemplatePart{}, 0, false
+	}
+
+	body, size := rest[2:end], end+2
+
+	switch {
+	case body == PlaceholderNow:
+		return TemplatePart{Placeholder: PlaceholderNow}, size, true
+	case body == PlaceholderNow+":"+NowUnix, body == PlaceholderNow+":"+NowUnixMS:
+		return TemplatePart{Placeholder: PlaceholderNow, Unit: body[len(PlaceholderNow)+1:]}, size, true
+	case strings.HasPrefix(body, PlaceholderStr+":"):
+		n, valid := canonicalInt(body[len(PlaceholderStr)+1:])
+
+		return TemplatePart{Placeholder: PlaceholderStr, Len: int(n)}, size, valid && n >= 1 && n <= MaxStrLen
+	case strings.HasPrefix(body, PlaceholderSeq+"+"):
+		n, valid := canonicalInt(body[len(PlaceholderSeq)+1:])
+
+		return TemplatePart{Placeholder: PlaceholderSeq, Offset: uint64(n)}, size, valid && n >= 1 && n <= MaxSeqOffset //nolint:gosec // n is checked to be positive
+	case strings.HasPrefix(body, PlaceholderInt+":"):
+		lo, hi, found := strings.Cut(body[len(PlaceholderInt)+1:], ":")
+		minV, okMin := canonicalInt(lo)
+		maxV, okMax := canonicalInt(hi)
+
+		return TemplatePart{Placeholder: PlaceholderInt, Min: minV, Max: maxV}, size, found && okMin && okMax && minV <= maxV
+	}
+
+	return TemplatePart{}, 0, false
+}
+
 // ParseTemplate splits text into literal pieces and placeholders. Only
-// {{uuid}}, {{seq}} and {{extract.<name>}} are placeholders, written exactly: no
-// spaces, no other case, no escape. bad is the first fragment that starts a
+// {{uuid}}, {{seq}}, {{seq+N}}, {{int:MIN:MAX}}, {{str:N}}, {{now}},
+// {{now:unix}}, {{now:unixms}} and {{extract.<name>}} are placeholders, written
+// exactly: no spaces, no other case, no escape. bad is the first fragment that starts a
 // placeholder and is none, from its {{ to the next }} or the end of the text;
 // parts are then nil.
 func ParseTemplate(text string) (parts []TemplatePart, bad string) {
@@ -125,6 +191,13 @@ func ParseTemplate(text string) (parts []TemplatePart, bad string) {
 			parts = append(parts, TemplatePart{Extract: name})
 			rest = rest[size:]
 		default:
+			if gen, genSize, isGen := generatorAt(rest); isGen {
+				parts = append(parts, gen)
+				rest = rest[genSize:]
+
+				continue
+			}
+
 			if end := strings.Index(rest[2:], "}}"); end >= 0 {
 				return nil, rest[:end+4]
 			}
@@ -283,9 +356,11 @@ func (s *templateScan) text(path, text string) {
 
 	parts, bad := ParseTemplate(text)
 	if bad != "" {
-		s.errs = append(s.errs, fmt.Errorf("%w: %s has %q; the placeholders are {{%s}}, {{%s}} and {{extract.<name>}}, "+
-			"written exactly (no spaces, no other case); there is no escape: a literal {{ goes out "+
-			"from a call without templates", ErrTemplatesUnknown, path, bad, PlaceholderUUID, PlaceholderSeq))
+		s.errs = append(s.errs, fmt.Errorf("%w: %s has %q; the placeholders are {{%s}}, {{%s}}, {{%s+N}}, {{%s:MIN:MAX}}, "+
+			"{{%s:N}}, {{%s}}, {{%s:%s}}, {{%s:%s}} and {{extract.<name>}}, written exactly (no spaces, no other case; "+
+			"N from 1, str up to %d characters, seq offset up to 2^62); there is no escape: a literal {{ goes out "+
+			"from a call without templates", ErrTemplatesUnknown, path, bad, PlaceholderUUID, PlaceholderSeq, PlaceholderSeq,
+			PlaceholderInt, PlaceholderStr, PlaceholderNow, PlaceholderNow, NowUnix, PlaceholderNow, NowUnixMS, MaxStrLen))
 
 		return
 	}

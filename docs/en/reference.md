@@ -333,12 +333,25 @@ spaces) is a config error with the path of the field. Without `templates: true` 
 `templates: true` without a single placeholder is also an error. The body is built for each request, after its moment
 in the schedule; the build time goes into the start latency.
 
+More placeholders, written exactly (no spaces; a malformed one, such as `{{int:5:1}}`, is a config error):
+
+| Placeholder | What the request gets | Where |
+|---|---|---|
+| `{{seq+1000000}}` | `seq` plus the offset (1 to 2^62): generators with different offsets never repeat a number | as `{{seq}}` |
+| `{{int:1:100}}` | a random whole number from 1 to 100, both ends included; a number from -2^63 to 2^63-1 | a string, or a number field the whole range fits |
+| `{{str:16}}` | 16 random characters `a-z`, `A-Z`, `0-9`; the length is 1 to 1024 | a string |
+| `{{now}}` | the time of the request in UTC, `2026-01-31T12:00:00Z` | a string |
+| `{{now:unix}}`, `{{now:unixms}}` | the time as whole seconds or milliseconds since 1970 | a string, or a 64-bit number field |
+
+Random values are not secret: do not use them as keys or passwords. In a 32-bit field the offset takes from its room:
+`{{seq+1000}}` in an `int32` holds up to 2147483647 − 1000 requests, and an offset as large as the field is an error.
+
 - **Write the placeholder in quotes.** `'{{seq}}'` is a string; without quotes YAML reads `{{` as the start of a
   mapping, and that is a YAML parse error.
 - **A string** accepts placeholders anywhere in the text and at any depth (a nested message, `repeated`, a `map`
   value). Two `{{uuid}}` in one body are two different values; `{{seq}}` is the same number throughout the request.
   A string consisting only of `"{{seq}}"` in a string field is text.
-- **A number** accepts only a whole `"{{seq}}"` in quotes; `int64` arrives exactly. `{{uuid}}` in a number is an error.
+- **A number** accepts only a whole `"{{seq}}"`, `"{{seq+N}}"` or `"{{int:MIN:MAX}}"` in quotes (and `"{{now:unix}}"` in a 64-bit field); `int64` arrives exactly. `{{uuid}}`, `{{str:N}}` and text around a placeholder in a number are an error.
 - **Anything else is an error**, with the method and the path `data.<field>`: `bool`, enum, `bytes`, `float`/`double`,
   a message field, well-known types (`google.protobuf.*`), a `map` key.
 - **`seq` starts from 1 in every run**, and in `-dry-run` (it sends request number 1). It counts the requests handed to

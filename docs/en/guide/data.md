@@ -61,7 +61,13 @@ load:
       data:
         order_id: "{{seq}}"                # a number: the request's number, from 1
         idempotency_key: "key-{{uuid}}"    # a string: a new uuid in every request
+        amount: "{{int:1:500}}"            # a number: random, from 1 to 500
+        comment: "{{str:12}} {{now}}"      # a string: 12 random characters and the time
 ```
+
+Two generators started together would both send order numbers 1, 2, 3. To keep them apart, give each its own
+offset: `"{{seq+1000000}}"` in the second config. More placeholders are in the
+[reference](../reference.md#a-request-that-changes-templates).
 
 `data` is plain YAML in the shape of the message: enums by name, `bytes` as a base64 string. LeetTest
 takes the schema from the service via reflection, or [from `.proto`](proto.md) without it. All rules

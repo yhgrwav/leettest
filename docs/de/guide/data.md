@@ -60,7 +60,13 @@ load:
       data:
         order_id: "{{seq}}"                # eine Zahl: die Nummer der Anfrage, ab 1
         idempotency_key: "key-{{uuid}}"    # ein String: eine neue uuid in jeder Anfrage
+        amount: "{{int:1:500}}"            # eine Zahl: zufällig, von 1 bis 500
+        comment: "{{str:12}} {{now}}"      # ein String: 12 zufällige Zeichen und die Zeit
 ```
+
+Zwei gemeinsam gestartete Generatoren schicken beide die Bestellnummern 1, 2, 3. Geben Sie jedem einen eigenen
+Versatz, um sie zu trennen: `"{{seq+1000000}}"` in der zweiten Konfiguration. Weitere Platzhalter stehen in der
+[Referenz](../reference.md#eine-anfrage-die-sich-ändert-templates).
 
 `data` ist gewöhnliches YAML in Form der Nachricht: Enums beim Namen, `bytes` als base64-String. Das
 Schema holt LeetTest per Reflection vom Dienst, ohne Reflection [aus `.proto`](proto.md). Alle Regeln
