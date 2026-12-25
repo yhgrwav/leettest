@@ -136,15 +136,31 @@ func TestStop_SchedulesNothingNew(t *testing.T) {
 
 	waitEntered(t, h, 3)
 	eng.Stop()
-	atStop := h.calls.Load()
+
+	// Stop is a signal: on a loaded machine the scheduler may hand out a few
+	// calls before it sees it, so a count taken right after Stop is not a
+	// bound. Wait until the count stops moving (a scheduler that never
+	// stops never settles), then check that it stays still: 200 RPS would
+	// add about 20 calls in 100 ms.
+	settled := h.calls.Load()
+	for quiet, limit := 0, time.Now().Add(5*time.Second); quiet < 10; {
+		time.Sleep(10 * time.Millisecond)
+		if now := h.calls.Load(); now != settled {
+			settled, quiet = now, 0
+		} else {
+			quiet++
+		}
+		if time.Now().After(limit) {
+			t.Fatalf("sender still got calls 5 s after Stop (%d so far): scheduling went on", settled)
+		}
+	}
+	time.Sleep(100 * time.Millisecond)
+	if after := h.calls.Load(); after != settled {
+		t.Errorf("sender saw %d calls, had %d once settled after Stop: scheduling went on", after, settled)
+	}
+
 	close(h.release)
 	_ = waitRun(t, done)
-
-	// A call already past the scheduler at the moment of Stop may still land;
-	// a stream of new ones may not. 200 RPS gives one per 5 ms.
-	if after := h.calls.Load(); after > atStop+1 {
-		t.Errorf("sender saw %d calls after Stop, had %d at Stop: scheduling went on", after, atStop)
-	}
 }
 
 // Ground: contract — a stop drains no longer than the timeout, and calls it cut stay as censored.

@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -96,7 +97,7 @@ func FuzzParse(f *testing.F) {
 func FuzzParseTemplate(f *testing.F) {
 	for _, s := range []string{
 		"", "plain", "{{uuid}}", "{{seq}}", "id-{{uuid}}-{{seq}}!", "{{", "}}", "{{}}", "{{ uuid }}",
-		"{{UUID}}", "a{{b", "{{uuid}", "{{{{seq}}}}", "{{seq}}{{seq}}", "é{{seq}}ü",
+		"{{UUID}}", "a{{b", "{{uuid}", "{{{{seq}}}}", "{{seq}}{{seq}}", "é{{seq}}ü", "{{seq+1}}", "{{int:1:9}}", "{{str:4}}", "{{now:unix}}", "{{extract.id}}",
 	} {
 		f.Add(s)
 	}
@@ -118,6 +119,8 @@ func FuzzParseTemplate(f *testing.F) {
 		var back strings.Builder
 		for _, p := range parts {
 			switch {
+			case p.Extract != "":
+				back.WriteString(ExtractPrefix + p.Extract + "}}")
 			case p.Placeholder == "":
 				if p.Text == "" {
 					t.Fatalf("an empty literal piece in %v", parts)
@@ -125,10 +128,12 @@ func FuzzParseTemplate(f *testing.F) {
 				back.WriteString(p.Text)
 			case p.Text != "":
 				t.Fatalf("a placeholder with a text: %+v", p)
-			case p.Placeholder != PlaceholderUUID && p.Placeholder != PlaceholderSeq:
-				t.Fatalf("an unknown placeholder %q", p.Placeholder)
 			default:
-				back.WriteString("{{" + p.Placeholder + "}}")
+				s, known := renderPlaceholder(p)
+				if !known {
+					t.Fatalf("an unknown placeholder %+v", p)
+				}
+				back.WriteString(s)
 			}
 		}
 		if back.String() != text {
@@ -270,4 +275,30 @@ func FuzzReadDataset(f *testing.F) {
 			}
 		}
 	})
+}
+
+// renderPlaceholder writes a placeholder part the way it stands in the text.
+func renderPlaceholder(p TemplatePart) (string, bool) {
+	switch p.Placeholder {
+	case PlaceholderUUID:
+		return "{{uuid}}", true
+	case PlaceholderSeq:
+		if p.Offset == 0 {
+			return "{{seq}}", true
+		}
+
+		return "{{seq+" + strconv.FormatUint(p.Offset, 10) + "}}", true
+	case PlaceholderInt:
+		return "{{int:" + strconv.FormatInt(p.Min, 10) + ":" + strconv.FormatInt(p.Max, 10) + "}}", true
+	case PlaceholderStr:
+		return "{{str:" + strconv.Itoa(p.Len) + "}}", true
+	case PlaceholderNow:
+		if p.Unit == "" {
+			return "{{now}}", true
+		}
+
+		return "{{now:" + p.Unit + "}}", true
+	}
+
+	return "", false
 }
