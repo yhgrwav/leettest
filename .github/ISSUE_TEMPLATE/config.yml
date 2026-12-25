@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Вопрос по использованию
+  - name: Usage question
     url: https://github.com/yhgrwav/leettest/discussions
-    about: Вопросы без конкретного бага — в Discussions.
-  - name: Документация
+    about: Use Discussions for questions unrelated to a specific bug.
+  - name: Documentation
     url: https://github.com/yhgrwav/leettest/tree/main/docs/ru
-    about: Возможно, ответ уже есть здесь.
+    about: You may find the answer here.

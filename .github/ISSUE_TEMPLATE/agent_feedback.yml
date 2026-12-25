@@ -1,100 +1,100 @@
 name: Проблема (через агента)
-description: Что-то пошло не так при прогоне через ИИ-агента.
+description: Something went wrong during a run with an agent.
 title: "[агент] "
 labels: ["feedback"]
 body:
   - type: markdown
     attributes:
       value: |
-        Не раскрывая бизнес-деталей проекта, расскажите, что пошло не так. Адреса, имена
-        сервисов и методов, metadata, токены и содержимое конфига сюда не пишите.
+        Describe what went wrong without revealing business details. Leave out addresses, service
+        and method names, metadata, tokens and configuration contents.
 
   - type: input
     id: version
     attributes:
-      label: Версия
-      description: Вывод `leettest --version`.
+      label: Version
+      description: Output of `leettest --version`.
     validations:
       required: true
 
   - type: dropdown
     id: platform
     attributes:
-      label: Платформа
+      label: Platform
       options:
         - Linux
         - macOS
         - Windows
-        - Другое
+        - Other
     validations:
       required: true
 
   - type: input
     id: arch
     attributes:
-      label: Архитектура
-      description: Вывод `uname -m` или `GOARCH`.
+      label: Architecture
+      description: Output of `uname -m` or `GOARCH`.
     validations:
       required: false
 
   - type: dropdown
     id: where
     attributes:
-      label: Где запускали
+      label: Where the run took place
       options:
-        - Локально
+        - Local
         - CI
-        - Контейнер
+        - Container
     validations:
       required: true
 
   - type: input
     id: exit_code
     attributes:
-      label: Код выхода
-      description: При коде 2 — `invalid_reasons` из JSON.
+      label: Exit code
+      description: For exit code 2, include `invalid_reasons` from the JSON report.
     validations:
       required: false
 
   - type: dropdown
     id: kind
     attributes:
-      label: Что случилось
+      label: What went wrong
       options:
-        - Непонятное сообщение или документация
-        - Подозрительное число
-        - Падение или зависание
-        - Установка
-        - Другое
+        - Unclear message or documentation
+        - Unexpected measurement
+        - Crash or hang
+        - Installation
+        - Other
     validations:
       required: true
 
   - type: textarea
     id: expected
     attributes:
-      label: Что ожидали
+      label: Expected result
     validations:
       required: true
 
   - type: textarea
     id: got
     attributes:
-      label: Что получилось
+      label: Actual result
     validations:
       required: true
 
   - type: textarea
     id: note
     attributes:
-      label: Заметка пользователя
-      description: Своими словами, не раскрывая бизнес-деталей проекта.
+      label: User notes
+      description: In your own words, without revealing business details.
     validations:
       required: false
 
   - type: checkboxes
     id: clean
     attributes:
-      label: Перед отправкой
+      label: Before submitting
       options:
-        - label: Адреса, имена методов, metadata и секреты убраны
+        - label: I removed addresses, method names, metadata and secrets
           required: true
