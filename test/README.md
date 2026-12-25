@@ -1,23 +1,26 @@
-# <img src="../assets/icon.png" width="24" alt="" align="top"> Эталонный стенд и тесты корректности измерений
+# <img src="../assets/icon.png" width="24" alt="" align="top"> Reference stand and measurement correctness tests
 
-Здесь живёт не проверка функциональности, а проверка того, что инструмент не врёт. Продукт —
-измерительный прибор, и главный вопрос к нему один: совпадают ли числа в отчёте с тем, что
-происходило в действительности.
+> Translated from [README.md](README.md) at 9a08876, 2026-10-05. If they differ, the Russian
+> one is right.
 
-## Что здесь есть
+What lives here is not a check of features but a check that the tool does not lie. The product is
+a measuring instrument, and there is one question to ask of it: do the numbers in the report match
+what actually happened?
 
-**`stand/`** — эталонный gRPC-сервис с управляемым поведением: постоянная задержка, зависание,
-отказ заданным кодом по расписанию, смена задержки в середине прогона. Поведение задаётся
-построением, а не утверждается, поэтому правильный ответ известен заранее: стенд, которому велено
-держать ответ 200 мс, не высказывает мнение о правильном числе, а создаёт его.
+## What is here
 
-Стенд не зависит от кода движка — только от контракта `grpc.health.v1.Health/Check`,
-`wallet.v1.WalletService` (`stand/proto`, для примеров) и server reflection, — поэтому на него
-можно натравить и другой инструмент. Все методы подчиняются одному поведению.
+**`stand/`** — a reference gRPC service with controlled behaviour: a constant delay, a hang, a
+refusal with a given code on a schedule, a delay that changes mid-run. The behaviour is set by
+construction, not asserted, so the right answer is known in advance: a stand told to hold its
+answer for 200 ms has no opinion on the right number — it makes it.
 
-**`stand/cmd/stand`** — тот же стенд отдельным процессом по TCP: на него можно натравить CLI или
-другой инструмент. Поведение задаётся флагом, по одному за раз; при выходе стенд печатает, что
-видел сам: сколько вызовов пришло в каждую секунду, на сколько ответил и сколько держал ответ.
+The stand does not depend on the engine's code — only on the `grpc.health.v1.Health/Check`
+contract, `wallet.v1.WalletService` (`stand/proto`, for the examples) and server reflection — so
+another tool can be pointed at it too. Every method obeys the same behaviour.
+
+**`stand/cmd/stand`** — the same stand as a separate process over TCP: point the CLI or another
+tool at it. Behaviour is set by a flag, one at a time; on exit the stand prints what it saw
+itself: how many calls arrived each second, how many it answered and how long it held them.
 
 ```sh
 go run ./test/stand/cmd/stand -delay 20ms -freeze-at 5s -freeze-for 1s -life 20s
@@ -30,66 +33,65 @@ go run ./test/stand/cmd/stand -mtls
 go run ./test/stand/cmd/stand -mtls -certs test/stand/certs/second
 ```
 
-Запускайте из корня репозитория. При старте стенд печатает адрес и режим, например
+Run them from the repository root. At start the stand prints the address and the mode, for example
 `stand on 127.0.0.1:50051 (mutual TLS, certificates in test/stand/certs): …`.
 
-Методы — `grpc.health.v1.Health/Check`, `wallet.v1.WalletService/GetBalance` и `/Transfer`, адрес
-по умолчанию `127.0.0.1:50051`, без TLS. Время в флагах отсчитывается от первого пришедшего
-вызова. Без `-life` стенд работает до Ctrl+C; `-life 20s` — выйти через 20 секунд и напечатать
-итог.
+The methods are `grpc.health.v1.Health/Check`, `wallet.v1.WalletService/GetBalance` and
+`/Transfer`, the default address `127.0.0.1:50051`, no TLS. Times in flags count from the first
+call to arrive. Without `-life` the stand runs until Ctrl+C; `-life 20s` exits after 20 seconds
+and prints the summary.
 
-- `-tls` — TLS; `-mtls` — ещё и обязательный клиентский сертификат. При старте стенд пишет CA,
-  свой сертификат и клиентский (ECDSA P-256, на сутки) в `-certs`, по умолчанию `test/stand/certs`
-  от текущей папки.
-- `-max-streams n` — лимит одновременных стримов на соединение, который стенд объявляет клиенту;
-  сочетается с любым поведением. `0` — лимит не объявляется вовсе.
-- `-capacity n` — стенд известной мощности: обслуживает не больше `n` вызовов в секунду в порядке
-  прихода, сверх этого вызовы ждут в очереди.
-- `-no-reflection` — стенд без server reflection, как сервис, который её не отдаёт: методы
-  берутся из `.proto` или protoset (`examples/proto.yaml`, `examples/protoset.yaml`); сочетается
-  с любым поведением.
+- `-tls` serves TLS; `-mtls` also requires a client certificate. At start the stand writes a CA,
+  its certificate and a client one (ECDSA P-256, valid a day) into `-certs`, by default
+  `test/stand/certs` under the working directory.
+- `-max-streams n` is the limit of concurrent streams per connection the stand announces to the
+  client; it combines with any behaviour. `0` announces no limit at all.
+- `-capacity n` is a stand of known capacity: it serves at most `n` calls a second, first come
+  first served; above that calls wait in a queue.
+- `-no-reflection` is a stand without server reflection, like a service that does not serve it:
+  the methods come from `.proto` files or a protoset (`examples/proto.yaml`,
+  `examples/protoset.yaml`); it combines with any behaviour.
 
-**`measure/`** — тесты-подстановки: полный путь (планировщик → пул воркеров → gRPC-отправитель →
-метрики) против стенда, числа отчёта сверяются с тем, что стенд делал.
+**`measure/`** — substitution tests: the full path (scheduler → worker pool → gRPC sender →
+metrics) against the stand, the report's numbers checked against what the stand did.
 
-| Что задано стендом | Что обязан показать отчёт |
+| What the stand is set to | What the report must show |
 | --- | --- |
-| ответ через 200 мс, цель 100 RPS | все перцентили около 200 мс, а не миллисекунды |
-| ответ через 400 мс, цель 100 RPS | стенд видит вызовы всю секунду: генератор не ждёт ответа |
-| не отвечает никогда, таймаут 200 мс | все вызовы — отказы, цензурированные ровно на таймауте |
-| каждый третий вызов — `RESOURCE_EXHAUSTED` | ровно треть отказов, под этим кодом; у них время отказа, у остальных — время обслуживания |
-| первые 40 вызовов по 50 мс, дальше по 400 мс | p50 в быстрой части, p90 в медленной, не среднее |
-| мгновенный ответ, цель 200 RPS | вызовы разложены по секунде ровно, без всплеска в начале |
-| **зависание на 1 с посреди прогона**, цель 100 RPS | p99 около секунды, а не миллисекунды — критерий этапа 0а |
-| то же при квоте в 2 стрима на стенде | p99 около секунды и p90 не меньше 0,5 с: вызовы, ждавшие стрима внутри генератора, считаются от запланированного момента (coordinated omission) |
-| квота в 1 стрим, ответ через 150 мс, таймаут 230 мс, 10 RPS | почти все отправленные вызовы ждали стрим (p99 ожидания около 130 мс), лимит 1 назван как объявленный целью, p99 без ожидания напечатан отдельно |
-| лимит не объявлен, 300 вызовов в полёте | ни один вызов не ждал стрим: у клиента grpc-go своего лимита нет |
-| стенд рвёт соединение посреди прогона и 500 мс не принимает новое | неотправленные записаны как «ждали соединение», а не «ждали стрим» |
-| один вызов держится дольше всех медленных | max — этот вызов, а не p99 |
-| 1500 вызовов, из них 250 — прогрев | отправлено 1250 и строка прогрева — вместе всё, что получил стенд |
-| стенд не отвечает с первого вызова | тишина с первой секунды, отказы и в живом виде, и в отчёте |
-| слоты держатся дольше запаса бюджета in-flight | прогон упирается в потолок in-flight и говорит об этом |
+| answer in 200 ms, target 100 RPS | every percentile near 200 ms, not milliseconds |
+| answer in 400 ms, target 100 RPS | the stand sees calls the whole second: the generator does not wait for answers |
+| never answers, timeout 200 ms | every call fails, censored exactly at the timeout |
+| every third call `RESOURCE_EXHAUSTED` | exactly a third fail, under that code; they carry the time to the refusal, the rest the serving time |
+| first 40 calls 50 ms, then 400 ms | p50 in the fast part, p90 in the slow one, not the average |
+| instant answer, target 200 RPS | calls spread evenly over the second, no burst at the start |
+| **a 1 s hang mid-run**, target 100 RPS | p99 near a second, not milliseconds — the stage 0a criterion |
+| the same with a 2-stream quota on the stand | p99 near a second and p90 at least 0.5 s: calls that waited for a stream inside the generator count from their scheduled moment (coordinated omission) |
+| a 1-stream quota, answer in 150 ms, timeout 230 ms, 10 RPS | nearly every sent call waited for the stream (wait p99 near 130 ms), the limit 1 named as announced by the target, p99 without the wait printed apart |
+| no limit announced, 300 calls in flight | no call waited for a stream: the grpc-go client has no limit of its own |
+| the stand drops the connection mid-run and refuses a new one for 500 ms | unsent calls recorded as "waited for the connection", not "waited for a stream" |
+| one call held longer than every other slow one | max is that call, not p99 |
+| 1500 calls, 250 of them warm-up | 1250 sent plus the warm-up line — together every call the stand got |
+| the stand never answers from the first call | silent from the first second, failures both live and in the report |
+| slots held past the in-flight budget's allowance | the run hits the in-flight cap and says so |
 
-Допуск у каждой проверки меньше расстояния до ближайшего правдоподобного неверного ответа:
-среднего вместо перцентиля, двойного учёта ожидания, латенси от момента отправки. Запас есть
-только сверху; снизу границы строгие, потому что инструмент, страдающий coordinated omission,
-врёт вниз.
+Each check's tolerance is smaller than the distance to the nearest plausible wrong answer: the mean
+instead of a percentile, a wait counted twice, latency from the moment of sending. The margin is
+only upward; lower bounds are strict, because a tool suffering from coordinated omission lies low.
 
-Числа в отчёте сравниваются не с планом, а с тем, что **стенд записал**: время прихода каждого
-вызова — это наблюдение снаружи генератора.
+The report's numbers are compared not with the plan but with what **the stand recorded**: each
+call's arrival time is an observation from outside the generator.
 
-## Чего ещё нет
+## Not there yet
 
-- поиск точки отказа: вердикт «цель не держит X RPS» ещё не сделан;
-- стенд меняет задержку по номеру вызова, но не по времени;
-- перекрёстная проверка против `k6` на одном стенде (против `ghz` — [docs/ru/compare-ghz.md](../docs/ru/compare-ghz.md));
-- точность интенсивности на длинном прогоне: 800 RPS минуту — около 48 000 вызовов без всплесков.
+- a breaking-point search: the verdict "the target does not hold X RPS" is not done yet;
+- the stand changes its delay by call number, not by time;
+- a cross-check against `k6` on the same stand (against `ghz` — [docs/en/compare-ghz.md](../docs/en/compare-ghz.md));
+- rate accuracy over a long run: 800 RPS for a minute — about 48,000 calls with no bursts.
 
-## Порядок работы
+## How we work
 
-Стенд не зависит от кода движка — только от согласованного контракта. Поэтому работа здесь может
-начинаться до того, как движок готов.
+The stand does not depend on the engine's code — only on the agreed contract. So work here can
+start before the engine is ready.
 
-Расхождение между ожидаемыми и фактическими числами оформляется через шаблон issue
-«Корректность измерений»: он требует описания стенда, расчёта ожидаемого значения и полного
-отчёта.
+A mismatch between expected and actual numbers is filed through the "Measurement correctness"
+issue template: it asks for the stand's description, the expected value's calculation and the full
+report.

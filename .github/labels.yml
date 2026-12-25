@@ -1,63 +1,63 @@
 - name: bug
   color: d73a4a
-  description: Что-то работает не так, как заявлено
+  description: Something does not work as documented
 
 - name: feature
   color: 0e8a16
-  description: Новая возможность
+  description: New feature
 
 - name: feedback
   color: c5def5
-  description: Проблема, о которой сообщили через агента
+  description: Issue reported via an agent
 
 - name: ci
   color: 1d76db
-  description: Сборка, пайплайны, релизы
+  description: Builds, pipelines and releases
 
 - name: test
   color: 5319e7
-  description: Тесты и эталонный стенд
+  description: Tests and the reference setup
 
 - name: docs
   color: 0075ca
-  description: Документация
+  description: Documentation
 
 - name: chore
   color: cfd3d7
-  description: Обслуживание, зависимости, мелочи
+  description: Maintenance, dependencies and small fixes
 
 - name: area/core
   color: fbca04
-  description: Ядро и CLI — pkg/, cmd/, internal/
+  description: Core and CLI (pkg/, cmd/, internal/)
 
 - name: area/testing
   color: fbca04
-  description: Корректность измерений, эталонный стенд
+  description: Measurement correctness and the reference setup
 
 - name: area/release
   color: fbca04
-  description: Сборка, контейнеры, выпуск версий
+  description: Builds, containers and releases
 
 - name: stage/0-mvp
   color: c5def5
-  description: Этап 0 — работающий движок нагрузки
+  description: Stage 0 — working load engine
 
 - name: stage/1-deps
   color: c5def5
-  description: Этап 1 — связывание вызовов по данным
+  description: Stage 1 — passing data between calls
 
 - name: stage/2-usability
   color: c5def5
-  description: Этап 2 — .proto, streaming, контейнеризация
+  description: Stage 2 — .proto, streaming and containers
 
 - name: good first issue
   color: 7057ff
-  description: Подходит для первого вклада
+  description: Suitable for a first contribution
 
 - name: blocked
   color: b60205
-  description: Ждёт другого изменения или ответа
+  description: Waiting for another change or a response
 
 - name: merge-ok
   color: 0e8a16
-  description: Проверено, CI зелёный: GitHub сам сделает squash-мерж
+  description: Reviewed and CI passed. GitHub will squash and merge automatically

@@ -1,27 +1,27 @@
 name: Предложение
-description: Не хватает возможности.
+description: A feature is missing.
 labels: ["feature"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Какую задачу вы решали
+      label: What were you trying to do?
       description: |
-        Опишите задачу, а не только желаемое решение: часто она решается иначе
-        и дешевле.
+        Describe the task as well as your proposed solution. There may be another,
+        simpler way to solve it.
     validations:
       required: true
 
   - type: textarea
     id: proposal
     attributes:
-      label: Предлагаемое решение
+      label: Proposed solution
     validations:
       required: true
 
   - type: textarea
     id: alternatives
     attributes:
-      label: Что пробовали вместо этого
+      label: Alternatives you tried
     validations:
       required: false
