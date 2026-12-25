@@ -1,0 +1,46 @@
+# Части со своими темпами, которые передают друг другу значения. Первая часть спрашивает
+# кошельки и кладёт id и сумму из каждого ответа в пул "wallets"; вторая берёт из него две
+# разные записи для перевода. Тик, который нашёл в пуле мало записей, ничего не шлёт и
+# попадает в счёт отчёта. Запуск на эталонном стенде (`make stand`):
+#   leettest -c examples/ru/flows.yaml
+
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+
+load:
+  flows:
+    - name: wallets
+      pools:
+        # Хранятся последние max_records записей (по умолчанию 10000, не больше 1000000).
+        # consume: true отдаёт каждую запись один раз; по умолчанию записи берутся повторно.
+        wallets:
+          max_records: 1000
+          consume: false
+      parts:
+        - method: wallet.v1.WalletService/GetBalance
+          rps: 40
+          duration: 1m
+          timeout: 500ms
+          templates: true
+          data:
+            wallet_id: "wallet-{{seq}}"
+          # пул: {имя в пуле: путь в ответе}; значение длиннее 256 байт — ошибка.
+          put:
+            wallets:
+              id: wallet_id
+              funds: amount
+        - method: wallet.v1.WalletService/Transfer
+          rps: 20
+          duration: 1m
+          templates: true
+          # псевдоним: пул; два псевдонима одного пула получают разные записи.
+          take:
+            from: wallets
+            to: wallets
+          data:
+            from: "{{take.from.id}}"
+            to: "{{take.to.id}}"
+            amount: "{{take.from.funds}}"

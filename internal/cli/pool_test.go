@@ -1,0 +1,173 @@
+// Copyright 2026 yhgrwav
+//
+// Licensed under the Apache License, Version 2.0, subject to the
+// Commons Clause License Condition v1.0. See LICENSE in this repository
+// for the full terms, including the restriction on selling the software.
+// You may not use this file except in compliance with those terms.
+//
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package cli
+
+import (
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func filled(t *testing.T, size, records int, consume bool) *pool {
+	t.Helper()
+
+	p := newPool("wallets", []string{"id"}, size, consume)
+	for i := range records {
+		if err := p.add([]string{"w" + strconv.Itoa(i)}, 16); err != nil {
+			t.Fatalf("add: %v", err)
+		}
+	}
+
+	return p
+}
+
+// Ground: boundary — the memory of a pool is its size: past max_records a
+// record is replaced, never added, and the count says how many were.
+func TestPool_NeverHoldsMoreThanItsSizeAndCountsWhatItReplaced(t *testing.T) {
+	p := filled(t, 5, 12, false)
+
+	s := p.snapshot()
+	if len(p.recs) != 5 {
+		t.Errorf("the pool holds %d records, want 5", len(p.recs))
+	}
+	if s.put != 12 || s.displaced != 7 || s.peak != 5 {
+		t.Errorf("stats = %+v, want put 12, displaced 7, peak 5", s)
+	}
+
+	// The newest are there: a replaced slot gives its place to a newer record.
+	have := map[string]bool{}
+	for _, rec := range p.recs {
+		have[rec[0]] = true
+	}
+	for _, want := range []string{"w11", "w10", "w9", "w8", "w7"} {
+		if !have[want] {
+			t.Errorf("record %s was replaced, want the 5 newest kept: %v", want, have)
+		}
+	}
+}
+
+// Ground: contract — a record taken from a pool that keeps its records is
+// still there; one taken from a consuming pool is not, and two taken together
+// are two different ones.
+func TestPool_TakeReusesOrConsumes(t *testing.T) {
+	reuse := filled(t, 10, 3, false)
+	for range 50 {
+		got, ok := reuse.take(2)
+		if !ok || got[0][0] == got[1][0] {
+			t.Fatalf("take(2) = %v %v, want two different records", got, ok)
+		}
+	}
+
+	if s := reuse.snapshot(); len(reuse.recs) != 3 || s.taken != 100 {
+		t.Errorf("records %d, taken %d, want 3 kept and 100 taken", len(reuse.recs), s.taken)
+	}
+
+	once := filled(t, 10, 6, true)
+	seen := map[string]bool{}
+
+	for range 3 {
+		got, ok := once.take(2)
+		if !ok {
+			t.Fatal("a consuming pool of 6 ran out before 3 takes of 2")
+		}
+
+		for _, rec := range got {
+			if seen[rec[0]] {
+				t.Fatalf("record %s was given twice from a consuming pool", rec[0])
+			}
+			seen[rec[0]] = true
+		}
+	}
+
+	if len(seen) != 6 || len(once.recs) != 0 {
+		t.Errorf("gave %d records, %d left, want all 6 given and none left", len(seen), len(once.recs))
+	}
+
+	if _, ok := once.take(1); ok {
+		t.Error("an empty pool gave a record")
+	}
+}
+
+// Ground: contract — an empty pool says so and counts it: the caller skips the
+// tick, and the report says how many were skipped; two takes need two records.
+func TestPool_MissesAreCounted(t *testing.T) {
+	p := newPool("wallets", []string{"id"}, 10, false)
+
+	if _, ok := p.take(1); ok {
+		t.Fatal("an empty pool gave a record")
+	}
+
+	_ = p.add([]string{"a"}, 16)
+
+	if _, ok := p.take(2); ok {
+		t.Fatal("a pool of one record gave two different ones")
+	}
+
+	if got := p.snapshot().empty; got != 2 {
+		t.Errorf("misses = %d, want 2", got)
+	}
+}
+
+// Ground: boundary — a value over the limit is refused, whole: it is not cut
+// and not stored, and the error names the pool and the field, not the value.
+func TestPool_RefusesALongValueWithoutNamingIt(t *testing.T) {
+	p := newPool("wallets", []string{"id"}, 10, false)
+	secret := strings.Repeat("s", 17)
+
+	err := p.add([]string{secret}, 16)
+
+	if !errors.Is(err, ErrPoolValue) {
+		t.Fatalf("error = %v, want ErrPoolValue", err)
+	}
+	if strings.Contains(err.Error(), secret) || !strings.Contains(err.Error(), "wallets.id") {
+		t.Errorf("error %q, want the pool and field and not the value", err)
+	}
+	if len(p.recs) != 0 {
+		t.Error("a refused value was stored")
+	}
+}
+
+// Ground: concurrency — parts put and take at once; the records stay whole and
+// the count of what was put is exact.
+func TestPool_PutAndTakeTogether(t *testing.T) {
+	p := newPool("wallets", []string{"a", "b"}, 50, false)
+
+	var wg sync.WaitGroup
+
+	for g := range 4 {
+		wg.Go(func() {
+			for i := range 500 {
+				v := strconv.Itoa(g*1000 + i)
+				_ = p.add([]string{v, v}, 16)
+			}
+		})
+		wg.Go(func() {
+			for range 500 {
+				if got, ok := p.take(2); ok && (got[0][0] != got[0][1] || got[1][0] != got[1][1]) {
+					t.Errorf("a record came torn: %v", got)
+				}
+			}
+		})
+	}
+
+	wg.Wait()
+
+	if s := p.snapshot(); s.put != 2000 || len(p.recs) != 50 || slices.Contains([]int{s.displaced}, 0) {
+		t.Errorf("stats %+v with %d records, want 2000 put, 50 held, some replaced", s, len(p.recs))
+	}
+}

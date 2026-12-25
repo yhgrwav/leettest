@@ -375,6 +375,17 @@ scenarios[].steps[].failed_here int
 scenarios[].steps[].aborted_here int
 scenarios[].steps[].not_sent_here int
 scenarios[].steps[].not_reached int
+flows []object
+flows[].name string
+flows[].pools []object
+flows[].pools[].name string
+flows[].pools[].max_records int
+flows[].pools[].consume bool
+flows[].pools[].put int
+flows[].pools[].taken int
+flows[].pools[].replaced int
+flows[].pools[].empty int
+flows[].pools[].peak int
 unchecked []object
 unchecked[].method string
 unchecked[].reason string

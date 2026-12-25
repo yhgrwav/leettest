@@ -114,7 +114,7 @@ func TestConnectAndCheckMethods_ReleasesDatasetJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := connectAndCheckMethods(t.Context(), t.Output(), sender, cfg, calls, 5*time.Second); err != nil {
+	if _, _, _, _, err := connectAndCheckMethods(t.Context(), t.Output(), sender, cfg, calls, 5*time.Second); err != nil {
 		t.Fatal(err)
 	}
 
