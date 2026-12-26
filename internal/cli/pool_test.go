@@ -248,3 +248,32 @@ func TestPutAll_ABadReplyPutsIntoNoPool(t *testing.T) {
 		t.Errorf("put %d and %d records, want none: the call failed", a, b)
 	}
 }
+
+// A record given back to a pool that filled up meanwhile keeps its age: when it
+// is the oldest, it is the one that goes, not a newer one.
+// Ground: contract — docs/en/reference.md, "a full pool replaces its oldest record".
+// Mutations: the oldest stored record dropped before the given one is in.
+func TestPool_AnOldRecordGivenBackToAFullPoolIsTheOneThatGoes(t *testing.T) {
+	p := newPool("wallets", []string{"id"}, 3, true)
+	_ = p.add([]string{"1"}, 16)
+
+	taken, ok := p.take(1)
+	if !ok {
+		t.Fatal("a pool of one record gave none")
+	}
+
+	for _, v := range []string{"2", "3", "4"} {
+		_ = p.add([]string{v}, 16)
+	}
+
+	p.giveBack(taken)
+
+	if len(p.recs) != 3 {
+		t.Fatalf("the pool holds %d records, want 3", len(p.recs))
+	}
+	for _, rec := range p.recs {
+		if rec.vals[0] == "1" {
+			t.Errorf("the pool holds %v, want 2, 3 and 4: record 1 is the oldest", p.recs)
+		}
+	}
+}

@@ -525,7 +525,8 @@ func readPlaceholder(name string) string {
 	return config.ExtractPrefix + name + "}}"
 }
 
-// firstExtract is the name of the first {{extract.<name>}} in parts, "" if none.
+// firstExtract is the name the first {{extract.<name>}} or
+// {{take.<name>.<field>}} in parts reads, "" if none.
 func firstExtract(parts []config.TemplatePart) string {
 	for _, p := range parts {
 		if p.Extract != "" {
