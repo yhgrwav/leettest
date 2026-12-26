@@ -52,7 +52,7 @@ func TestPool_NeverHoldsMoreThanItsSizeAndCountsWhatItReplaced(t *testing.T) {
 	// The newest are there: a replaced slot gives its place to a newer record.
 	have := map[string]bool{}
 	for _, rec := range p.recs {
-		have[rec[0]] = true
+		have[rec.vals[0]] = true
 	}
 	for _, want := range []string{"w11", "w10", "w9", "w8", "w7"} {
 		if !have[want] {
@@ -68,7 +68,7 @@ func TestPool_TakeReusesOrConsumes(t *testing.T) {
 	reuse := filled(t, 10, 3, false)
 	for range 50 {
 		got, ok := reuse.take(2)
-		if !ok || got[0][0] == got[1][0] {
+		if !ok || got[0].vals[0] == got[1].vals[0] {
 			t.Fatalf("take(2) = %v %v, want two different records", got, ok)
 		}
 	}
@@ -87,10 +87,10 @@ func TestPool_TakeReusesOrConsumes(t *testing.T) {
 		}
 
 		for _, rec := range got {
-			if seen[rec[0]] {
-				t.Fatalf("record %s was given twice from a consuming pool", rec[0])
+			if seen[rec.vals[0]] {
+				t.Fatalf("record %s was given twice from a consuming pool", rec.vals[0])
 			}
-			seen[rec[0]] = true
+			seen[rec.vals[0]] = true
 		}
 	}
 
@@ -158,7 +158,7 @@ func TestPool_PutAndTakeTogether(t *testing.T) {
 		})
 		wg.Go(func() {
 			for range 500 {
-				if got, ok := p.take(2); ok && (got[0][0] != got[0][1] || got[1][0] != got[1][1]) {
+				if got, ok := p.take(2); ok && (got[0].vals[0] != got[0].vals[1] || got[1].vals[0] != got[1].vals[1]) {
 					t.Errorf("a record came torn: %v", got)
 				}
 			}
@@ -187,5 +187,64 @@ func TestTakeAll_ASkippedTickKeepsTheRecordsOfTheOtherPools(t *testing.T) {
 
 	if s := full.snapshot(); len(full.recs) != 3 || s.taken != 0 {
 		t.Fatalf("the full pool holds %d and gave out %d, want 3 and 0", len(full.recs), s.taken)
+	}
+}
+
+// A full pool keeps the newest records also when records are taken out of it:
+// a producer faster than its consumer must not leave old records lying there
+// while new ones push each other out.
+// Ground: contract — docs/en/reference.md, "a full pool replaces its oldest record".
+func TestPool_AFullConsumingPoolReplacesTheOldest(t *testing.T) {
+	const size, perTake, rounds = 100, 10, 100
+
+	p := newPool("wallets", []string{"id"}, size, true)
+	n := 0
+
+	for range rounds {
+		for range perTake {
+			_ = p.add([]string{strconv.Itoa(n)}, 16)
+			n++
+		}
+
+		p.take(1)
+	}
+
+	// 9 records more come in than go out, so none can outlive size puts.
+	got, ok := p.take(size - 1)
+	if !ok {
+		t.Fatalf("the pool holds fewer than %d records", size-1)
+	}
+
+	for _, rec := range got {
+		if at, _ := strconv.Atoi(rec.vals[0]); at < n-2*size {
+			t.Errorf("record %d is still held after %d puts into a pool of %d: the oldest is replaced first", at, n, size)
+		}
+	}
+}
+
+// A reply that lacks a value for one pool puts nothing into the others: the
+// call is a bad response, and a failed call puts nothing.
+// Ground: contract — docs/en/reference.md, "a failed put-part call puts nothing".
+func TestPutAll_ABadReplyPutsIntoNoPool(t *testing.T) {
+	good, bad := newPool("a", []string{"id"}, 10, false), newPool("b", []string{"id"}, 10, false)
+	puts := []putInto{
+		{pool: good, width: 1, run: func(_ []byte, vals []string) error {
+			vals[0] = "x"
+
+			return nil
+		}},
+		{pool: bad, width: 1, run: func(_ []byte, vals []string) error {
+			vals[0] = strings.Repeat("s", 300)
+
+			return nil
+		}},
+	}
+
+	if err := putAll(puts, nil); !errors.Is(err, ErrPoolValue) {
+		t.Fatalf("error = %v, want ErrPoolValue", err)
+	}
+
+	if a, b := good.snapshot().put, bad.snapshot().put; a != 0 || b != 0 {
+		t.Errorf("put %d and %d records, want none: the call failed", a, b)
 	}
 }

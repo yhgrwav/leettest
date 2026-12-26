@@ -24,9 +24,10 @@ import (
 	"github.com/goccy/go-yaml/parser"
 )
 
-var callDatasetPath = regexp.MustCompile(`^\$\.load\.calls\[\d+\]\.(dataset|dataset_order|dataset_seed|dataset_reuse|templates)$`)
+// callDatasetPath and callTimeoutPath match a key of a call or of a part of a flow.
+var callDatasetPath = regexp.MustCompile(`^\$\.load\.(?:calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.(dataset|dataset_order|dataset_seed|dataset_reuse|templates)$`)
 
-var callTimeoutPath = regexp.MustCompile(`^\$\.load\.calls\[\d+\]\.timeout$`)
+var callTimeoutPath = regexp.MustCompile(`^\$\.load\.(calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.timeout$`)
 
 // callExtractPath matches the extract of a call.
 var callExtractPath = regexp.MustCompile(`^\$\.load\.calls\[\d+\]\.extract$`)
@@ -119,8 +120,8 @@ func emptyDurationErrorOf(path string) error {
 //     (noValueKeys); a pass of a call, of a step or of the search and each
 //     limit inside it (a threshold that would never be judged); the search's
 //     breakpoint.errors_limit; a call's dataset, dataset_order, dataset_seed,
-//     dataset_reuse and templates;
-//   - an empty duration in a call timeout or the search p99_limit;
+//     dataset_reuse and templates; the templates of a part of a flow;
+//   - an empty duration in the timeout of a call or of a part, or the search p99_limit;
 //   - a dataset_seed that is not a whole number, in a call or in a step;
 //   - in a call, scenario and steps with no value; in a step, method,
 //     timeout, dataset, dataset_order and dataset_seed with no value, a

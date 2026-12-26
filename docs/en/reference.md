@@ -638,8 +638,8 @@ part with `take` reads records from it. Each part is its own row in the report.
 - **A failed `put`-part call** puts nothing (a failure, a reply without the field or a value over 256 bytes: the last two are
   counted as `bad_response`).
 - **An empty pool.** A tick of a `take`-part that finds too few records is skipped, not waited for, and is counted in the pool line
-  of the report (`ticks skipped (no record)`) and in the JSON field `empty`. If a pool never got a record, the run is invalid
-  (exit code 2).
+  of the report (`ticks skipped (no record)`) and in the JSON field `empty`. If a pool never got a record, or a
+  part found too few at every tick and sent nothing, the run is invalid (exit code 2, `flow_starved` in `invalid_reasons`).
 - **Not supported yet:** a delayed start of a part (`start_after`) (a part that takes before the first reply starts with skipped ticks); the breaking-point search with flows (`load.breakpoint` with `flows` is an error).
 - `-dry-run` checks the methods and bodies of the parts against the schema and sends none of them. `-fake` runs flows without pools.
 - **Secrets.** Values from replies are not printed to the report, the logs or the JSON; the report has only counts.
@@ -860,7 +860,7 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `name` | string | The run's name: `name` from the config, otherwise the service's name, otherwise the config file's name; always a string |
 | `methods_source` | string? | Where the methods came from: `reflection`, `proto` (the `app.proto` files) or `protoset`; `null` with `-fake` |
 | `outcome` | string | `complete`, `invalid`, `incomplete` — matches the exit codes `0`, `2`, `3`; a finished run that missed a `pass` limit is `complete` with code `4`; with `-json-file` and a failed write the code is `1`, and `outcome` stays the run's |
-| `invalid_reasons` | []string | Why the run is invalid: `in_flight_cap`, `nothing_measured`, `clock_step`, `generator_late` (the generator fell behind the schedule, since v0.7; see "Where to run"), `thresholds_undecided` (a `pass` limit cannot be decided, not because of a stop or an invalid run). Empty — valid |
+| `invalid_reasons` | []string | Why the run is invalid: `in_flight_cap`, `nothing_measured`, `clock_step`, `generator_late` (the generator fell behind the schedule, since v0.7; see "Where to run"), `flow_starved` (a part of a flow never found a record to send, since v1.1), `thresholds_undecided` (a `pass` limit cannot be decided, not because of a stop or an invalid run). Empty — valid |
 | `tail_wait_cause` | string? | The client-side wait that set the tail: `generator`, `stream`, `connection`; `null` — there is no verdict |
 | `generator_limit` | string? | Which of its own limits the generator hit, in a `generator_late` run: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — the run is not `generator_late` |
 | `clock_step_ns` | int | The host clock's step, in ns: every latency and wait is ± this |
