@@ -76,18 +76,18 @@ load:
 | `load.calls[].steps[].dataset_seed` | 随机顺序的 seed，0 到 9007199254740991 的整数，同 `load.calls[].dataset_seed`。需要步骤上有 `dataset_order: random` |
 | `load.calls[].steps[].extract` | 同 `load.calls[].extract`，针对步骤自己的应答：下一个步骤把这些名称读作 `{{extract.<name>}}`，见[下文](#extract较早应答中的值)。一个名称在场景内只取一次：由调用或某一个步骤取 |
 | `load.calls[].steps[].pass` | 步骤自己那一行的限值，键同 `load.calls[].pass`（见[下文](#pass-限值)）；调用自己的 `pass` 评判第一个步骤，不会传给其他步骤。延迟限值须低于该步骤的超时，`p999` 取调用的 `rps` 和 `duration` |
-| `load.flows` | 流程列表：各部分有自己的 `rps`，通过池互相传递值，见[下文](#流程各有自己速率的部分)。未设置——没有流程。不能与 `load.breakpoint` 同用 (未发布) |
-| `load.flows[].name` | 流程名，打印在报告里；必填，非空，在各流程中唯一 (未发布) |
-| `load.flows[].pools` | 字典 `池名: {max_records, consume}`。`max_records`——池保留的记录数（未设置——`10000`，最多 `1000000`；池满时新记录替换最旧的）。`consume: true` 每条记录只给出一次，未设置——`false`，记录可重复使用。没有任何部分写入或读取的池是错误 (未发布) |
-| `load.flows[].parts` | 非空的部分列表。部分是带自己速率的普通调用，在报告里是单独的一行 (未发布) |
-| `load.flows[].parts[].method` | 该部分的方法，全名；必填。在加压前检查，与调用的方法相同 (未发布) |
-| `load.flows[].parts[].rps` | 该部分的速率，每秒调用数，同 `load.calls[].rps` (未发布) |
-| `load.flows[].parts[].duration` | 该部分运行多久，同 `load.calls[].duration` (未发布) |
-| `load.flows[].parts[].timeout` | 等待响应多久，同 `load.calls[].timeout` (未发布) |
-| `load.flows[].parts[].templates` | `true` 打开 `data` 中的占位符；带 `take` 的部分必填 (未发布) |
-| `load.flows[].parts[].data` | 该部分的请求体，写法同 `load.calls[].data`；带 `take` 的部分在其中读取 `{{take.<别名>.<字段>}}` (未发布) |
-| `load.flows[].parts[].put` | 字典 `池: {字段: 路径}`：成功响应后，该部分把响应的这些字段（路径同 `extract`）作为一条记录放入池。值超过 256 字节是该调用的错误，记录不保存。所有写入同一个池的部分必须写相同的字段 (未发布) |
-| `load.flows[].parts[].take` | 字典 `别名: 池`：每次调用前，该部分对每个别名从池中取一条记录（同一个池的两个别名得到不同的记录），并以 `{{take.<别名>.<字段>}}` 读取其字段。找到的记录不足的 tick 不发送任何内容，并计入报告 (未发布) |
+| `load.flows` | 流程列表：各部分有自己的 `rps`，通过池互相传递值，见[下文](#流程各有自己速率的部分)。未设置——没有流程。不能与 `load.breakpoint` 同用 |
+| `load.flows[].name` | 流程名，打印在报告里；必填，非空，在各流程中唯一 |
+| `load.flows[].pools` | 字典 `池名: {max_records, consume}`。`max_records`——池保留的记录数（未设置——`10000`，最多 `1000000`；池满时新记录替换最旧的）。`consume: true` 每条记录只给出一次，未设置——`false`，记录可重复使用。没有任何部分写入或读取的池是错误 |
+| `load.flows[].parts` | 非空的部分列表。部分是带自己速率的普通调用，在报告里是单独的一行 |
+| `load.flows[].parts[].method` | 该部分的方法，全名；必填。在加压前检查，与调用的方法相同 |
+| `load.flows[].parts[].rps` | 该部分的速率，每秒调用数，同 `load.calls[].rps` |
+| `load.flows[].parts[].duration` | 该部分运行多久，同 `load.calls[].duration` |
+| `load.flows[].parts[].timeout` | 等待响应多久，同 `load.calls[].timeout` |
+| `load.flows[].parts[].templates` | `true` 打开 `data` 中的占位符；带 `take` 的部分必填 |
+| `load.flows[].parts[].data` | 该部分的请求体，写法同 `load.calls[].data`；带 `take` 的部分在其中读取 `{{take.<别名>.<字段>}}` |
+| `load.flows[].parts[].put` | 字典 `池: {字段: 路径}`：成功响应后，该部分把响应的这些字段（路径同 `extract`）作为一条记录放入池。值超过 256 字节是该调用的错误，记录不保存。所有写入同一个池的部分必须写相同的字段 |
+| `load.flows[].parts[].take` | 字典 `别名: 池`：每次调用前，该部分对每个别名从池中取一条记录（同一个池的两个别名得到不同的记录），并以 `{{take.<别名>.<字段>}}` 读取其字段。找到的记录不足的 tick 不发送任何内容，并计入报告 |
 | `load.calls[].pass` | 运行要通过必须满足的限值：`p50`、`p90`、`p95`、`p99`、`p999`、`errors`，见[下文](#pass-限值)。省略时没有限值 |
 | `load.breakpoint.from` | 崩溃点搜索第一级的速率，每秒调用数。从 1 起的整数；小数是配置错误（`rps must be a whole number of requests: 100.5`）。必填：缺少或小于 1 时报 `invalid breakpoint: breakpoint.from: breaking-point plan: from 0, want at least 1 rps`，退出码 1。第一级必须测得至少 100 个调用，即 `from` × (`hold` − `settle`)，否则在加压前报 `invalid breakpoint: the first step measures 8 calls, a p99 needs 100: raise from, hold or lower settle`。配合 `app.mode: real`，爬升从 0 到 `from` |
 | `load.breakpoint.to` | 速率高于它就不再有级。整数，不小于 `from`（等于 `from` 即只有一级）。必填：缺少或低于 `from` 时报 `invalid breakpoint: breakpoint.to: breaking-point plan: to 50 is below from 100`，退出码 1。搜索走到最后一级且它撑住了，结果为 `held_all` |
@@ -904,17 +904,17 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `traffic.sent_bits_per_second`, `traffic.received_bits_per_second` | float | 每秒比特数，未换算单位：请求体按线上大小，成功调用的响应体按解压前大小。不含 HTTP/2 帧、头部和 TLS |
 | `methods` | []object | 方法，见下文 |
 | `scenarios` | []object | 本次运行的场景，见下文；没有场景时是空数组 `[]`，不是 `null` |
-| `flows` | []object | 本次运行的流程，每个 `load.flows` 流程一个，带其池的计数；没有流程时是空数组 `[]`，不是 `null`。其中没有响应中的值 (未发布) |
-| `flows[].name` | string | 流程名 (未发布) |
-| `flows[].pools` | []object | 其池 (未发布) |
-| `flows[].pools[].name` | string | 池名 (未发布) |
-| `flows[].pools[].max_records` | int | 按配置的池大小 (未发布) |
-| `flows[].pools[].consume` | bool | 每条记录是否只给出一次 (未发布) |
-| `flows[].pools[].put` | int | 放入的记录数 (未发布) |
-| `flows[].pools[].taken` | int | 给出的记录数 (未发布) |
-| `flows[].pools[].replaced` | int | 池满时被更新记录挤出的记录数 (未发布) |
-| `flows[].pools[].empty` | int | 因记录不足而未发送任何内容的 tick 数 (未发布) |
-| `flows[].pools[].peak` | int | 池同时保存的最大记录数 (未发布) |
+| `flows` | []object | 本次运行的流程，每个 `load.flows` 流程一个，带其池的计数；没有流程时是空数组 `[]`，不是 `null`。其中没有响应中的值 |
+| `flows[].name` | string | 流程名 |
+| `flows[].pools` | []object | 其池 |
+| `flows[].pools[].name` | string | 池名 |
+| `flows[].pools[].max_records` | int | 按配置的池大小 |
+| `flows[].pools[].consume` | bool | 每条记录是否只给出一次 |
+| `flows[].pools[].put` | int | 放入的记录数 |
+| `flows[].pools[].taken` | int | 给出的记录数 |
+| `flows[].pools[].replaced` | int | 池满时被更新记录挤出的记录数 |
+| `flows[].pools[].empty` | int | 因记录不足而未发送任何内容的 tick 数 |
+| `flows[].pools[].peak` | int | 池同时保存的最大记录数 |
 | `unchecked` | []object | 无法通过 reflection 检查的方法 |
 | `unchecked[].method` | string | 方法 |
 | `unchecked[].reason` | string | `reflection_off` 或 `reflection_failed` |
