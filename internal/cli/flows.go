@@ -323,20 +323,7 @@ func attachBody(flow *flowPools, i int, call *config.Call, method *descriptor.Me
 		vals[k] = "0"
 	}
 
-	built.Gate = func() bool {
-		for _, g := range groups {
-			recs, ok := g.pool.take(len(g.offsets))
-			if !ok {
-				return false
-			}
-
-			for a, rec := range recs {
-				copy(vals[g.offsets[a]:], rec)
-			}
-		}
-
-		return true
-	}
+	built.Gate = func() bool { return takeAll(groups, vals) }
 	built.Template = engine.NewTemplate(call.AllTemplatePlaceholders(), limit, func(seq uint64) []byte {
 		return builder.buildWith(seq, vals)
 	})
@@ -369,4 +356,30 @@ func attachPlainBody(call *config.Call, method *descriptor.Method, built *engine
 	built.Payload = body
 
 	return nil
+}
+
+// takeAll takes the records of every group into vals. If one pool is short,
+// nothing is taken: what the others gave is returned, so a skipped tick costs a
+// consuming pool no record.
+func takeAll(groups []takeGroup, vals []string) bool {
+	taken := make([][][]string, 0, len(groups))
+
+	for _, g := range groups {
+		recs, ok := g.pool.take(len(g.offsets))
+		if !ok {
+			for k, got := range taken {
+				groups[k].pool.giveBack(got)
+			}
+
+			return false
+		}
+
+		taken = append(taken, recs)
+
+		for a, rec := range recs {
+			copy(vals[g.offsets[a]:], rec)
+		}
+	}
+
+	return true
 }

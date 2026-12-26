@@ -127,6 +127,19 @@ func (p *pool) take(n int) ([][]string, bool) {
 	return out, true
 }
 
+// giveBack returns records a tick took and did not use, so a skipped tick costs a
+// consuming pool nothing.
+func (p *pool) giveBack(recs [][]string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.stats.taken -= len(recs)
+
+	if p.consume {
+		p.recs = append(p.recs, recs...)
+	}
+}
+
 func (p *pool) snapshot() poolStats {
 	p.mu.Lock()
 	defer p.mu.Unlock()

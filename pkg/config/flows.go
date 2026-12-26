@@ -286,6 +286,22 @@ func (f Flow) validatePart(at string, p Part) []error {
 		}
 	}
 
+	aliases := map[string]int{}
+	for _, pool := range p.Take {
+		aliases[pool]++
+	}
+
+	for pool, n := range aliases {
+		size := f.Pools[pool].MaxRecords
+		if size == 0 {
+			size = DefaultPoolRecords
+		}
+
+		if n > size {
+			errs = append(errs, fmt.Errorf("%w: %s.take: %d names take different records from the pool %q, which keeps %d", ErrFlow, at, n, pool, size))
+		}
+	}
+
 	var scan templateScan
 	scan.walk("data", p.Data)
 

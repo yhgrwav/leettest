@@ -171,3 +171,21 @@ func TestPool_PutAndTakeTogether(t *testing.T) {
 		t.Errorf("stats %+v with %d records, want 2000 put, 50 held, some replaced", s, len(p.recs))
 	}
 }
+
+// A tick that finds one of its pools short takes nothing from the others.
+// Ground: contract — a skipped tick must not eat records of a consuming pool.
+// Mutations: no giveBack; giveBack for the failing group's own index only.
+func TestTakeAll_ASkippedTickKeepsTheRecordsOfTheOtherPools(t *testing.T) {
+	full := filled(t, 10, 3, true)
+	empty := filled(t, 10, 0, true)
+	groups := []takeGroup{{pool: full, offsets: []int{0}}, {pool: empty, offsets: []int{1}}}
+	vals := make([]string, 2)
+
+	if takeAll(groups, vals) {
+		t.Fatal("tick went on with an empty pool")
+	}
+
+	if s := full.snapshot(); len(full.recs) != 3 || s.taken != 0 {
+		t.Fatalf("the full pool holds %d and gave out %d, want 3 and 0", len(full.recs), s.taken)
+	}
+}

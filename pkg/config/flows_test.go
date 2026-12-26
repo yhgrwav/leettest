@@ -121,6 +121,7 @@ func TestFlows_MistakesAreErrorsBeforeTheStart(t *testing.T) {
 		{"a pool nobody fills", "          put:\n            wallets: {id: wallet_id, funds: amount}\n", "", "no part puts anything into it"},
 		{"a pool nobody reads", "take: {from: wallets, to: wallets}", "take: {}", "nothing takes from it"},
 		{"too many records", "max_records: 500", "max_records: 1000001", "max_records 1000001"},
+		{"more names than records", "max_records: 500", "max_records: 1", "keeps 1"},
 		{"a bad flow name", "name: wallets", "name: \"a b\"", "name \"a b\""},
 		{"no rate", "rps: 30", "rps: 0", "rps must be positive"},
 	} {
