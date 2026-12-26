@@ -79,18 +79,18 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].steps[].dataset_seed` | The seed of the random order, a whole number from 0 to 9007199254740991, like `load.calls[].dataset_seed`. Needs `dataset_order: random` on the step |
 | `load.calls[].steps[].extract` | Like `load.calls[].extract`, for the reply of the step itself: the next step reads the names as `{{extract.<name>}}`, see [below](#extract-a-value-from-an-earlier-reply). A name is taken in the scenario once: by the call or by one step |
 | `load.calls[].steps[].pass` | The limits of the step's own row, with the keys of `load.calls[].pass` (see [below](#pass-limits)); the call's own `pass` judges the first step and is not inherited by the steps. A latency limit must be below the step's timeout; `p999` takes `rps` and `duration` of the call |
-| `load.flows` | A list of flows: parts with their own `rps` that pass values to each other through pools, see [below](#flows-parts-with-their-own-rates). Not set — no flows. Not with `load.breakpoint` (not released) |
-| `load.flows[].name` | The flow's name, printed in the report; required, not empty, unique among flows (not released) |
-| `load.flows[].pools` | A dictionary `pool name: {max_records, consume}`. `max_records` — how many records the pool keeps (not set — `10000`, at most `1000000`; when full a new record replaces the oldest). `consume: true` gives each record out once, not set — `false`, records are reused. A pool nobody puts into or takes from is an error (not released) |
-| `load.flows[].parts` | A non-empty list of parts. A part is an ordinary call with its own rate, and it shows as its own row in the report (not released) |
-| `load.flows[].parts[].method` | The part's method, the full name; required. Checked before the load, like the call's method (not released) |
-| `load.flows[].parts[].rps` | The part's rate, calls per second, as `load.calls[].rps` (not released) |
-| `load.flows[].parts[].duration` | How long the part runs, as `load.calls[].duration` (not released) |
-| `load.flows[].parts[].timeout` | How long to wait for a reply, as `load.calls[].timeout` (not released) |
-| `load.flows[].parts[].templates` | `true` turns on the placeholders in `data`; required for a part with `take` (not released) |
-| `load.flows[].parts[].data` | The part's request body, written like `load.calls[].data`; a part with `take` reads `{{take.<alias>.<field>}}` in it (not released) |
-| `load.flows[].parts[].put` | A dictionary `pool: {field: path}`: after a successful reply the part puts these fields of the reply (a path as in `extract`) into the pool as one record. A value over 256 bytes is an error of the call, the record is not kept. All parts that put into a pool name the same fields (not released) |
-| `load.flows[].parts[].take` | A dictionary `alias: pool`: before each call the part takes one record from the pool per alias (two aliases of one pool get different records) and reads its fields as `{{take.<alias>.<field>}}`. A tick that finds the pool short sends nothing and is counted in the report (not released) |
+| `load.flows` | A list of flows: parts with their own `rps` that pass values to each other through pools, see [below](#flows-parts-with-their-own-rates). Not set — no flows. Not with `load.breakpoint` |
+| `load.flows[].name` | The flow's name, printed in the report; required, not empty, unique among flows |
+| `load.flows[].pools` | A dictionary `pool name: {max_records, consume}`. `max_records` — how many records the pool keeps (not set — `10000`, at most `1000000`; when full a new record replaces the oldest). `consume: true` gives each record out once, not set — `false`, records are reused. A pool nobody puts into or takes from is an error |
+| `load.flows[].parts` | A non-empty list of parts. A part is an ordinary call with its own rate, and it shows as its own row in the report |
+| `load.flows[].parts[].method` | The part's method, the full name; required. Checked before the load, like the call's method |
+| `load.flows[].parts[].rps` | The part's rate, calls per second, as `load.calls[].rps` |
+| `load.flows[].parts[].duration` | How long the part runs, as `load.calls[].duration` |
+| `load.flows[].parts[].timeout` | How long to wait for a reply, as `load.calls[].timeout` |
+| `load.flows[].parts[].templates` | `true` turns on the placeholders in `data`; required for a part with `take` |
+| `load.flows[].parts[].data` | The part's request body, written like `load.calls[].data`; a part with `take` reads `{{take.<alias>.<field>}}` in it |
+| `load.flows[].parts[].put` | A dictionary `pool: {field: path}`: after a successful reply the part puts these fields of the reply (a path as in `extract`) into the pool as one record. A value over 256 bytes is an error of the call, the record is not kept. All parts that put into a pool name the same fields |
+| `load.flows[].parts[].take` | A dictionary `alias: pool`: before each call the part takes one record from the pool per alias (two aliases of one pool get different records) and reads its fields as `{{take.<alias>.<field>}}`. A tick that finds the pool short sends nothing and is counted in the report |
 | `load.calls[].pass` | The limits the run passes or fails: `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, see [below](#pass-limits). Not set — no limits |
 | `load.breakpoint.from` | The rate of the breaking-point search's first step, calls per second. A whole number from 1; a fraction is a config error (`rps must be a whole number of requests: 100.5`). Required: without it or below 1 — `invalid breakpoint: breakpoint.from: breaking-point plan: from 0, want at least 1 rps`, exit 1. The first step must measure at least 100 calls, `from` × (`hold` − `settle`); otherwise a refusal before the load: `invalid breakpoint: the first step measures 8 calls, a p99 needs 100: raise from, hold or lower settle`. With `app.mode: real` the ramp goes from 0 to `from` |
 | `load.breakpoint.to` | No steps above this rate. A whole number, not less than `from` (equal to `from` — one step). Required: without it or below `from` — `invalid breakpoint: breakpoint.to: breaking-point plan: to 50 is below from 100`, exit 1. If the search reached the last step and it held, the result is `held_all` |
@@ -957,17 +957,17 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `traffic.sent_bits_per_second`, `traffic.received_bits_per_second` | float | Bits per second without scaling: the request bodies of the measured calls that went to the target, by size on the wire; the reply bodies of successful calls, by size before decompression. Without HTTP/2 frames, headers and TLS |
 | `methods` | []object | The methods, see below |
 | `scenarios` | []object | The run's scenarios, see below; a run without scenarios has an empty array `[]`, not `null` |
-| `flows` | []object | The run's flows, one per flow of `load.flows`, with the counts of its pools; a run without flows has an empty array `[]`, not `null`. Values from replies are not in it (not released) |
-| `flows[].name` | string | The flow's name (not released) |
-| `flows[].pools` | []object | Its pools (not released) |
-| `flows[].pools[].name` | string | The pool's name (not released) |
-| `flows[].pools[].max_records` | int | The pool's size as set (not released) |
-| `flows[].pools[].consume` | bool | Whether each record is given out once (not released) |
-| `flows[].pools[].put` | int | Records put in (not released) |
-| `flows[].pools[].taken` | int | Records given out (not released) |
-| `flows[].pools[].replaced` | int | Records pushed out by newer ones in a full pool (not released) |
-| `flows[].pools[].empty` | int | Ticks of a part that found too few records and sent nothing (not released) |
-| `flows[].pools[].peak` | int | The most the pool held at once (not released) |
+| `flows` | []object | The run's flows, one per flow of `load.flows`, with the counts of its pools; a run without flows has an empty array `[]`, not `null`. Values from replies are not in it |
+| `flows[].name` | string | The flow's name |
+| `flows[].pools` | []object | Its pools |
+| `flows[].pools[].name` | string | The pool's name |
+| `flows[].pools[].max_records` | int | The pool's size as set |
+| `flows[].pools[].consume` | bool | Whether each record is given out once |
+| `flows[].pools[].put` | int | Records put in |
+| `flows[].pools[].taken` | int | Records given out |
+| `flows[].pools[].replaced` | int | Records pushed out by newer ones in a full pool |
+| `flows[].pools[].empty` | int | Ticks of a part that found too few records and sent nothing |
+| `flows[].pools[].peak` | int | The most the pool held at once |
 | `unchecked` | []object | Methods that could not be checked through reflection |
 | `unchecked[].method` | string | The method |
 | `unchecked[].reason` | string | `reflection_off` or `reflection_failed` |
