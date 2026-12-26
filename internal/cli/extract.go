@@ -42,8 +42,7 @@ type extractPlace struct {
 
 // extractSources checks each path of extract against the reply of method and
 // records where each name reads in into, giving it the next place of vals. at
-// is the path of the call or of the step that extracts (load.calls[0],
-// load.calls[0].steps[1]). A path that is wrong is an error and is not
+// is the path of the mapping, as the user wrote it (load.calls[0].extract). A path that is wrong is an error and is not
 // recorded. The function that runs the extract on a reply is nil when no name
 // of extract was recorded.
 func extractSources(
@@ -62,7 +61,7 @@ func extractSources(
 	)
 
 	for _, name := range names {
-		where := at + ".extract." + name
+		where := at + "." + name
 
 		hops, leaf, err := extractLeaf(method.Output, extract[name])
 		if err != nil {
@@ -246,7 +245,7 @@ var integerKinds = map[protoreflect.Kind]struct {
 func extractFit(src, dst protoreflect.Kind) string {
 	from, ok := integerKinds[src]
 	if !ok {
-		return fmt.Sprintf("%s, not an integer: a number field takes only a whole {{extract.<name>}} of an integer", src)
+		return fmt.Sprintf("%s, not an integer: a number field takes only a whole placeholder of an integer", src)
 	}
 
 	to := integerKinds[dst]
