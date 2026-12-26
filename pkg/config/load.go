@@ -152,6 +152,8 @@ func (m *MasterConfig) resolve() error {
 		}
 	}
 
+	m.Load.expandFlows()
+
 	if b := m.Load.Breakpoint; b != nil {
 		if err := b.resolveErrorsLimit(); err != nil {
 			return err

@@ -124,6 +124,28 @@ func canonicalInt(s string) (int64, bool) {
 	return n, err == nil && strconv.FormatInt(n, 10) == s
 }
 
+// TakePrefix opens {{take.<name>.<field>}}, a value of the record a part of a
+// flow took from a pool. The part's Extract holds "<name>.<field>".
+const TakePrefix = "{{take."
+
+// takeAt reads {{take.<name>.<field>}} at the start of rest: "<name>.<field>"
+// and the length of the placeholder.
+func takeAt(rest string) (name string, size int, ok bool) {
+	if !strings.HasPrefix(rest, TakePrefix) {
+		return "", 0, false
+	}
+
+	end := strings.Index(rest, "}}")
+	if end < 0 {
+		return "", 0, false
+	}
+
+	name = rest[len(TakePrefix):end]
+	alias, field, found := strings.Cut(name, ".")
+
+	return name, end + 2, found && ValidExtractName(alias) && ValidExtractName(field)
+}
+
 // generatorAt reads a placeholder with an argument at the start of rest:
 // {{int:MIN:MAX}}, {{str:N}}, {{now}}, {{now:unix}}, {{now:unixms}}, {{seq+N}}.
 func generatorAt(rest string) (part TemplatePart, size int, ok bool) {
@@ -191,6 +213,13 @@ func ParseTemplate(text string) (parts []TemplatePart, bad string) {
 			parts = append(parts, TemplatePart{Extract: name})
 			rest = rest[size:]
 		default:
+			if taken, takeSize, isTake := takeAt(rest); isTake {
+				parts = append(parts, TemplatePart{Extract: taken})
+				rest = rest[takeSize:]
+
+				continue
+			}
+
 			if gen, genSize, isGen := generatorAt(rest); isGen {
 				parts = append(parts, gen)
 				rest = rest[genSize:]
@@ -402,7 +431,25 @@ func (c Call) validateTemplates() []error {
 			"or of a step with templates: true, or remove the key", ErrTemplatesNoPlaceholders, PlaceholderUUID, PlaceholderSeq)}
 	}
 
+	if c.Flow == nil {
+		scan.errs = append(scan.errs, scan.refuseTake("data")...)
+	}
+
 	return scan.errs
+}
+
+// refuseTake is an error for each {{take.<name>.<field>}} the walk saw: it
+// reads a record a part of a flow took, and only a part has one.
+func (s *templateScan) refuseTake(path string) []error {
+	var errs []error
+
+	for _, name := range s.readNames() {
+		if strings.Contains(name, ".") {
+			errs = append(errs, fmt.Errorf("%w: %s has {{take.%s}}, which only a part of a flow can read", ErrTemplatesUnknown, path, name))
+		}
+	}
+
+	return errs
 }
 
 // stepsHaveBraces says some step with templates: true has braces in its data.

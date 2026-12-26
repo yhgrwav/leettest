@@ -36,7 +36,7 @@
   `settings`, `passport`, `sent`, `failed`, `aborted`, `not_sent`, `not_sent_generator`,
   `not_sent_stream`, `not_sent_connection`, `warmup_sent`, `warmup_failed`, `warmup_not_sent`,
   `cap_hit`, `start_lag`, `schedule`, `connections`, `client_waits`, `generator_cpu`, `traffic`,
-  `methods`, `scenarios`, `unchecked`, `thresholds`, `notes`,
+  `methods`, `scenarios`, `flows`, (не выпущено) `unchecked`, `thresholds`, `notes`,
   `windows_omitted`, `metadata_refresh`.
 - Поиск точки отказа (`mode: "breakpoint"`): `schema_version`, `mode`, `leettest_version`, `target`,
   `name`, `methods_source`, `method`, `started_at`, `settings`, `passport`, `breakpoint`,

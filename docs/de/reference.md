@@ -76,6 +76,18 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].steps[].dataset_seed` | Seed der zufälligen Reihenfolge, eine ganze Zahl von 0 bis 9007199254740991, wie `load.calls[].dataset_seed`. Braucht `dataset_order: random` am Schritt |
 | `load.calls[].steps[].extract` | Wie `load.calls[].extract`, für die Antwort des Schritts selbst: Der nächste Schritt liest die Namen als `{{extract.<name>}}`, siehe [unten](#extract-ein-wert-aus-einer-früheren-antwort). Ein Name wird im Szenario einmal vergeben: vom Aufruf oder von einem Schritt |
 | `load.calls[].steps[].pass` | Die Grenzen der eigenen Zeile des Schritts, mit den Schlüsseln von `load.calls[].pass` (siehe [unten](#grenzen-pass)); das `pass` des Aufrufs selbst beurteilt den ersten Schritt und wird nicht vererbt. Eine Latenzgrenze liegt unter dem Timeout des Schritts, `p999` nimmt `rps` und `duration` des Aufrufs |
+| `load.flows` | Eine Liste von Flows: Teile mit eigenem `rps`, die Werte über Pools aneinander weitergeben, siehe [unten](#flows-teile-mit-eigenen-raten). Nicht gesetzt — keine Flows. Nicht zusammen mit `load.breakpoint` (nicht veröffentlicht) |
+| `load.flows[].name` | Name des Flows, im Bericht gedruckt; Pflicht, nicht leer, eindeutig unter den Flows (nicht veröffentlicht) |
+| `load.flows[].pools` | Ein Dictionary `Poolname: {max_records, consume}`. `max_records` — wie viele Einträge der Pool hält (nicht gesetzt — `10000`, höchstens `1000000`; ein voller Pool ersetzt den ältesten Eintrag). `consume: true` gibt jeden Eintrag nur einmal aus, nicht gesetzt — `false`, Einträge werden wiederverwendet. Ein Pool, in den niemand schreibt oder aus dem niemand liest, ist ein Fehler (nicht veröffentlicht) |
+| `load.flows[].parts` | Eine nicht leere Liste von Teilen. Ein Teil ist ein gewöhnlicher Aufruf mit eigener Rate und eine eigene Zeile im Bericht (nicht veröffentlicht) |
+| `load.flows[].parts[].method` | Die Methode des Teils, der volle Name; Pflicht. Wird vor der Last geprüft wie die Methode eines Aufrufs (nicht veröffentlicht) |
+| `load.flows[].parts[].rps` | Die Rate des Teils, Aufrufe pro Sekunde, wie `load.calls[].rps` (nicht veröffentlicht) |
+| `load.flows[].parts[].duration` | Wie lange der Teil läuft, wie `load.calls[].duration` (nicht veröffentlicht) |
+| `load.flows[].parts[].timeout` | Wie lange auf die Antwort gewartet wird, wie `load.calls[].timeout` (nicht veröffentlicht) |
+| `load.flows[].parts[].templates` | `true` schaltet die Platzhalter in `data` ein; Pflicht für einen Teil mit `take` (nicht veröffentlicht) |
+| `load.flows[].parts[].data` | Der Request-Body des Teils, geschrieben wie `load.calls[].data`; ein Teil mit `take` liest darin `{{take.<Alias>.<Feld>}}` (nicht veröffentlicht) |
+| `load.flows[].parts[].put` | Ein Dictionary `Pool: {Feld: Pfad}`: nach einer erfolgreichen Antwort legt der Teil diese Felder der Antwort (Pfad wie bei `extract`) als einen Eintrag in den Pool. Ein Wert über 256 Bytes ist ein Fehler des Aufrufs, der Eintrag wird nicht gespeichert. Alle Teile, die in einen Pool schreiben, nennen dieselben Felder (nicht veröffentlicht) |
+| `load.flows[].parts[].take` | Ein Dictionary `Alias: Pool`: vor jedem Aufruf nimmt der Teil pro Alias einen Eintrag aus dem Pool (zwei Aliase eines Pools bekommen verschiedene Einträge) und liest dessen Felder als `{{take.<Alias>.<Feld>}}`. Ein Tick, der zu wenige Einträge findet, sendet nichts und wird im Bericht gezählt (nicht veröffentlicht) |
 | `load.calls[].pass` | Die Grenzen, die ein Lauf einhalten muss, um zu bestehen: `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, siehe [unten](#grenzen-pass). Weggelassen — keine Grenzen |
 | `load.breakpoint.from` | Die Rate der ersten Stufe der Bruchpunkt-Suche, Aufrufe pro Sekunde. Eine ganze Zahl ab 1; eine Dezimalzahl ist ein Konfigurationsfehler (`rps must be a whole number of requests: 100.5`). Pflicht: fehlend oder unter 1 — `invalid breakpoint: breakpoint.from: breaking-point plan: from 0, want at least 1 rps`, Exit 1. Die erste Stufe muss mindestens 100 Aufrufe messen, `from` × (`hold` − `settle`), sonst vor der Last der Fehler `invalid breakpoint: the first step measures 8 calls, a p99 needs 100: raise from, hold or lower settle`. Mit `app.mode: real` geht ein Anlauf von 0 auf `from` |
 | `load.breakpoint.to` | Über dieser Rate gibt es keine Stufen. Eine ganze Zahl, nicht unter `from` (gleich `from` — eine Stufe). Pflicht: fehlend oder unter `from` — `invalid breakpoint: breakpoint.to: breaking-point plan: to 50 is below from 100`, Exit 1. Erreicht die Suche die letzte Stufe und hält sie, lautet das Ergebnis `held_all` |
@@ -662,6 +674,57 @@ Summen zählt `sent` die Aufrufe der Schritte und `scheduled` die Iterationen; �
 der Warnung zum Rückstand ist ebenfalls die Rate der Iterationen, das Fenster dagegen zählt die
 Aufrufe der Schritte.
 
+## Flows: Teile mit eigenen Raten
+
+```yaml
+load:
+  flows:
+    - name: wallets
+      pools:
+        wallets: {max_records: 1000}
+      parts:
+        - method: wallet.v1.WalletService/GetBalance
+          rps: 40
+          duration: 1m
+          templates: true
+          data: {wallet_id: "wallet-{{seq}}"}
+          put:
+            wallets: {id: wallet_id, funds: amount}
+        - method: wallet.v1.WalletService/Transfer
+          rps: 20
+          duration: 1m
+          templates: true
+          take: {from: wallets, to: wallets}
+          data:
+            from: "{{take.from.id}}"
+            to: "{{take.to.id}}"
+            amount: "{{take.from.funds}}"
+```
+
+Ein laufendes Beispiel auf dem Referenz-Stand — [`examples/flows.yaml`](../../examples/flows.yaml). Alte Konfigurationen ohne
+`flows` ändern sich nicht.
+
+Ein Teil ist ein Aufruf mit eigenem `rps`. Anders als ein Szenario (eine Rate für die ganze Kette, Werte leben innerhalb einer
+Iteration) laufen Teile unabhängig und tauschen Werte über einen **Pool** aus: ein Teil mit `put` fügt ihm nach jeder
+erfolgreichen Antwort einen Eintrag hinzu, ein Teil mit `take` liest Einträge daraus. Jeder Teil ist eine eigene Zeile im Bericht.
+
+- **Speicher.** Ein Pool hält höchstens `max_records` Einträge (Standard 10000, höchstens 1000000); ein voller Pool ersetzt den
+  ältesten Eintrag. Ein Wert hat höchstens 256 Bytes. Alle Pools zusammen dürfen im schlimmsten Fall höchstens 256 MiB halten,
+  sonst wird die Konfiguration vor der Last abgelehnt.
+- **Einträge.** Standardmäßig kann ein Eintrag immer wieder genommen werden; mit `consume: true` einmal. Zwei Aliase eines Teils
+  bekommen verschiedene Einträge.
+- **Ein fehlgeschlagener Aufruf eines `put`-Teils** legt nichts ab (ein Fehler, eine Antwort ohne das Feld oder ein Wert über
+  256 Bytes: die letzten beiden zählen als `bad_response`).
+- **Leerer Pool.** Ein Tick eines `take`-Teils, der zu wenige Einträge findet, wird übersprungen, nicht abgewartet, und in der
+  Pool-Zeile des Berichts (`ticks skipped (no record)`) und im JSON-Feld `empty` gezählt. Bekam ein Pool nie einen Eintrag, ist
+  der Lauf ungültig (Exit-Code 2).
+- **Noch nicht unterstützt:** ein verzögerter Start eines Teils (`start_after`; ein Teil mit `take` beginnt vor der ersten Antwort
+  mit übersprungenen Ticks); die Bruchpunkt-Suche mit Flows (`load.breakpoint` zusammen mit `flows` ist ein Fehler).
+- `-dry-run` prüft Methoden und Bodies der Teile gegen das Schema und sendet keinen davon. `-fake` führt Flows ohne Pools aus.
+- **Geheimnisse.** Werte aus Antworten stehen weder im Bericht noch in den Logs noch im JSON; der Bericht hat nur Zähler.
+
+Der Bericht druckt einen Block pro Flow: `pool wallets: 40 put, 76 taken, 0 replaced, 2 ticks skipped (no record), most held 40 of 100`.
+
 ## Flags
 
 | Flag | Was es tut |
@@ -1042,6 +1105,17 @@ unten den Typ „percentile?" hat.
 | `traffic.sent_bits_per_second`, `traffic.received_bits_per_second` | float | Bit pro Sekunde, nicht skaliert: Anfragekörper nach Größe auf der Leitung, Antworten erfolgreicher Aufrufe vor dem Entpacken. Ohne HTTP/2-Frames, Header und TLS |
 | `methods` | []object | Methoden, siehe unten |
 | `scenarios` | []object | Szenarien des Laufs, siehe unten; ohne Szenarien ein leeres Array `[]`, nicht `null` |
+| `flows` | []object | Die Flows des Laufs, einer pro Flow aus `load.flows`, mit den Zählern seiner Pools; ohne Flows ein leeres Array `[]`, nicht `null`. Werte aus Antworten stehen nicht darin (nicht veröffentlicht) |
+| `flows[].name` | string | Name des Flows (nicht veröffentlicht) |
+| `flows[].pools` | []object | Seine Pools (nicht veröffentlicht) |
+| `flows[].pools[].name` | string | Name des Pools (nicht veröffentlicht) |
+| `flows[].pools[].max_records` | int | Größe des Pools wie gesetzt (nicht veröffentlicht) |
+| `flows[].pools[].consume` | bool | Ob jeder Eintrag nur einmal ausgegeben wird (nicht veröffentlicht) |
+| `flows[].pools[].put` | int | Abgelegte Einträge (nicht veröffentlicht) |
+| `flows[].pools[].taken` | int | Ausgegebene Einträge (nicht veröffentlicht) |
+| `flows[].pools[].replaced` | int | In einem vollen Pool von neueren verdrängte Einträge (nicht veröffentlicht) |
+| `flows[].pools[].empty` | int | Ticks eines Teils, die zu wenige Einträge fanden und nichts sendeten (nicht veröffentlicht) |
+| `flows[].pools[].peak` | int | Das Maximum, das der Pool gleichzeitig hielt (nicht veröffentlicht) |
 | `unchecked` | []object | Methoden, die über Reflection nicht geprüft werden konnten |
 | `unchecked[].method` | string | Die Methode |
 | `unchecked[].reason` | string | `reflection_off` oder `reflection_failed` |

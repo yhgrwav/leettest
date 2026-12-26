@@ -72,7 +72,7 @@ func runDryRun(ctx context.Context, stdout, stderr io.Writer, cfg *config.Master
 
 	defer func() { _ = grpcSender.Close() }()
 
-	_, _, methods, err := connectAndCheckMethods(ctx, stderr, grpcSender, cfg, calls, flags.connectTimeout)
+	_, _, methods, _, err := connectAndCheckMethods(ctx, stderr, grpcSender, cfg, calls, flags.connectTimeout)
 	if err != nil {
 		return err
 	}
@@ -81,11 +81,15 @@ func runDryRun(ctx context.Context, stdout, stderr io.Writer, cfg *config.Master
 		return fitErr
 	}
 
-	scenarios := 0
+	scenarios, parts := 0, 0
 
 	for i := range cfg.Load.Calls {
 		if cfg.Load.Calls[i].Scenario != "" {
 			scenarios++
+		}
+
+		if cfg.Load.Calls[i].Flow != nil {
+			parts++
 		}
 	}
 
@@ -98,12 +102,12 @@ func runDryRun(ctx context.Context, stdout, stderr io.Writer, cfg *config.Master
 	}
 
 	printer := &cli.DryRunPrinter{
-		W: stdout, Total: len(calls), Scenarios: scenarios, Redact: cli.DryRunRedactor(cfg.App.RawMetadata, os.LookupEnv, files),
+		W: stdout, Total: len(calls) - parts, Scenarios: scenarios, Redact: cli.DryRunRedactor(cfg.App.RawMetadata, os.LookupEnv, files),
 	}
 	printer.Header()
 
 	stopped := func() error {
-		return fmt.Errorf("dry run: stopped after %d of %d calls", printer.Printed(), len(calls))
+		return fmt.Errorf("dry run: stopped after %d of %d calls", printer.Printed(), len(calls)-parts)
 	}
 
 	failed := 0
@@ -111,6 +115,12 @@ func runDryRun(ctx context.Context, stdout, stderr io.Writer, cfg *config.Master
 	for i := range calls {
 		if ctx.Err() != nil {
 			return stopped()
+		}
+
+		if cfg.Load.Calls[i].Flow != nil {
+			// A part of a flow is checked above and not sent: its requests are made
+			// of records the replies of other parts give, and a dry run has none.
+			continue
 		}
 
 		if cfgCall := &cfg.Load.Calls[i]; cfgCall.Scenario != "" {
@@ -160,8 +170,13 @@ func runDryRun(ctx context.Context, stdout, stderr io.Writer, cfg *config.Master
 
 	printer.Metadata(lowerKeys(cfg.App.RawMetadata))
 
+	if parts > 0 {
+		fmt.Fprintf(stdout, "flows: %d parts checked against the schema and not sent: their requests are made of records "+ // lang:en: dry-run text
+			"that the replies of other parts give\n", parts)
+	}
+
 	if failed > 0 {
-		return fmt.Errorf("dry run: %d of %d calls did not succeed", failed, len(calls))
+		return fmt.Errorf("dry run: %d of %d calls did not succeed", failed, len(calls)-parts)
 	}
 
 	return nil

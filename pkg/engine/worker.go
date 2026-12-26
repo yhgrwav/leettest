@@ -366,6 +366,18 @@ func (p *WorkerPool) send(r *poolRun, req Request, out chan<- Result, release fu
 	// sender saw the real method; a call whose key is its method carries nil.
 	if req.scenario != nil {
 		result.Method = req.scenario.rowKey()
+
+		if put := req.scenario.Put; put != nil {
+			// A flow call keeps its reply for the pool and for nothing else.
+			if result.Category == CategorySuccess {
+				if err := put(result.Response); err != nil {
+					// The target answered and the client could not use the answer.
+					result.Category, result.Err = CategoryBadResponse, err
+				}
+			}
+
+			result.Response = nil
+		}
 	}
 
 	// Delivered after an abort too: the collector reads until the pool has

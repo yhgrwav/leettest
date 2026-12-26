@@ -15,7 +15,7 @@ import (
 // search. A phrase in them reaches the reader; errors go to stderr in English.
 var reportSources = []string{
 	"breakpoint.go", "closes.go", "connections.go", "dataset.go", "errorspike.go",
-	"generator_cpu.go", "generator_late.go", "metadata_refresh.go", "notes.go",
+	"flows_block.go", "generator_cpu.go", "generator_late.go", "metadata_refresh.go", "notes.go",
 	"passport.go", "ramp_block.go", "report.go", "scenario_block.go", "schedule.go",
 	"source.go", "streams.go", "templates.go", "thresholds.go", "windows.go",
 }

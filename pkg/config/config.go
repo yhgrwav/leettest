@@ -232,6 +232,9 @@ type Load struct {
 	Ramp   time.Duration `yaml:"ramp"`
 	Warmup time.Duration `yaml:"warmup"`
 	Calls  []Call        `yaml:"calls"`
+	// Flows are sets of parts with their own rates that pass values through
+	// pools. Resolving adds a call to Calls for each part.
+	Flows []Flow `yaml:"flows"`
 	// Breakpoint searches for the rate the one call's target breaks at,
 	// instead of loading the calls at their rps; nil runs them as configured.
 	Breakpoint *Breakpoint `yaml:"breakpoint"`
@@ -476,6 +479,9 @@ type Call struct {
 	RawSteps    *[]Step `yaml:"steps"`
 	Scenario    string  `yaml:"-"`
 	Steps       []Step  `yaml:"-"`
+	// Flow is set for a call made from a part of a flow; nil for a call written
+	// under calls.
+	Flow *FlowRef `yaml:"-"`
 }
 
 // Step is one call of a scenario after the first. Timeout is RawTimeout or the
@@ -670,6 +676,7 @@ func (l Load) Validate() error {
 		errs = append(errs, names.claim(call, i)...)
 	}
 	errs = append(errs, names.refuseScenarioNamesOfMethods()...)
+	errs = append(errs, l.validateFlows()...)
 
 	return errors.Join(errs...)
 }
@@ -762,6 +769,9 @@ func (n *reportNames) refuseScenarioNamesOfMethods() []error {
 // where names a call the way the user can find it in the config: by its
 // method when there is one, and by its place in the list either way.
 func (c Call) where(i int) string {
+	if c.Flow != nil {
+		return fmt.Sprintf("flow %d, part %d (%s)", c.Flow.Flow, c.Flow.Part, c.Method)
+	}
 	if c.Method == "" {
 		return fmt.Sprintf("call %d", i)
 	}

@@ -339,12 +339,14 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 		unchecked []cli.Unchecked
 		// Where the methods came from; nil when none was resolved (-fake).
 		source *cli.MethodsSource
+		// The pools of the config's flows; nil without flows and under -fake.
+		flows *cli.Flows
 	)
 
 	if grpcSender != nil {
 		defer func() { _ = grpcSender.Close() }()
 
-		unchecked, source, _, err = connectAndCheckMethods(ctx, stderr, grpcSender, cfg, calls, flags.connectTimeout)
+		unchecked, source, _, flows, err = connectAndCheckMethods(ctx, stderr, grpcSender, cfg, calls, flags.connectTimeout)
 		if err != nil {
 			return err
 		}
@@ -489,7 +491,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 		report := buildReport(reportParts{
 			eng: eng, stepBefore: stepBefore, stepAfter: &stepAfter, meter: meter, cores: cores,
 			cfg: cfg, configPath: flags.configPath, passport: passport, maxInFlight: flags.maxInFlight,
-			unchecked: unchecked, source: source, tripped: &tripped, calls: calls, refresh: refresh,
+			unchecked: unchecked, source: source, flows: flows, tripped: &tripped, calls: calls, refresh: refresh,
 			closes: closes, connect: flags.connectTimeout,
 		})
 		report.Language = settings.EffectiveReportLanguage()
@@ -734,29 +736,34 @@ func engineOptions(cfg *config.MasterConfig, sender engine.Sender, maxInFlight i
 // per call, nil for an unchecked one.
 func connectAndCheckMethods(ctx context.Context, stderr io.Writer, sender *grpcsender.Sender,
 	cfg *config.MasterConfig, calls []engine.Call, timeout time.Duration,
-) ([]cli.Unchecked, *cli.MethodsSource, []*descriptor.Method, error) {
+) ([]cli.Unchecked, *cli.MethodsSource, []*descriptor.Method, *cli.Flows, error) {
 	var (
 		unchecked []cli.Unchecked
 		source    *cli.MethodsSource
 		methods   []*descriptor.Method
+		flows     *cli.Flows
 	)
 
 	// Files are read before the connection: a mistake in them does not
 	// wait for the network, and no reflection call is made for them.
 	files, fileSource, err := cli.FileResolver(cfg)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	source = fileSource
 	if files != nil {
 		if unchecked, methods, err = cli.AttachMethods(ctx, files, cfg, calls); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
+		}
+
+		if flows, err = cli.AttachFlows(ctx, files, cfg, calls, methods); err != nil {
+			return nil, nil, nil, nil, err
 		}
 	}
 
 	if err := connect(ctx, stderr, sender, &cfg.App, timeout); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	if files == nil {
@@ -764,11 +771,17 @@ func connectAndCheckMethods(ctx context.Context, stderr io.Writer, sender *grpcs
 		source = cli.ReflectionSource()
 		dataCtx, cancelData := context.WithTimeout(ctx, timeout)
 		var dataErr error
-		unchecked, methods, dataErr = cli.AttachMethods(dataCtx, descriptor.NewReflectionResolver(sender.Conn()), cfg, calls)
+		resolver := descriptor.NewReflectionResolver(sender.Conn())
+		unchecked, methods, dataErr = cli.AttachMethods(dataCtx, resolver, cfg, calls)
+
+		if dataErr == nil {
+			flows, dataErr = cli.AttachFlows(dataCtx, resolver, cfg, calls, methods)
+		}
+
 		cancelData()
 
 		if dataErr != nil {
-			return nil, nil, nil, dataErr
+			return nil, nil, nil, nil, dataErr
 		}
 	}
 	// The engine now owns the encoded dataset bodies and their report metadata.
@@ -786,7 +799,7 @@ func connectAndCheckMethods(ctx context.Context, stderr io.Writer, sender *grpcs
 			"empty message\n", m.Method, m.Err)
 	}
 
-	return unchecked, source, methods, nil
+	return unchecked, source, methods, flows, nil
 }
 
 // runBreakpointSearch runs a search with what run prepared, each step's engine
@@ -848,6 +861,8 @@ type reportParts struct {
 	maxInFlight int
 	unchecked   []cli.Unchecked
 	source      *cli.MethodsSource
+	// flows are the pools of the config's flows; nil without flows.
+	flows *cli.Flows
 	// tripped is where the stop watch left its trip; nil pointer inside until
 	// it trips.
 	tripped *tripBox
@@ -944,6 +959,7 @@ func buildReport(p reportParts) cli.RunReport {
 		GeneratorCPU: p.meter.Result(report, p.cores),
 		Name:         cli.ServiceLabel(p.cfg, p.configPath),
 		Passport:     p.passport,
+		Flows:        p.flows.Report(),
 		Settings: &cli.RunSettings{
 			MaxInFlight: p.maxInFlight, Connections: p.cfg.App.Connections, Warmup: p.cfg.Load.Warmup,
 			Ramp: p.cfg.Load.Ramp, Compression: p.cfg.App.Compression, Mode: p.cfg.App.Mode,
@@ -1267,7 +1283,7 @@ func endsWithReport(err error) bool {
 // checked: an invalid run before a short one, as in the exit code.
 func runState(run cli.RunReport) threshold.State {
 	switch {
-	case run.CapHit != nil || run.RequestRejected || cli.ClockTooCoarse(run) || cli.GeneratorLate(run):
+	case run.CapHit != nil || run.RequestRejected || cli.FlowsStarved(run) || cli.ClockTooCoarse(run) || cli.GeneratorLate(run):
 		return threshold.Invalid
 	case run.Incomplete:
 		return threshold.Incomplete
