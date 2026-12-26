@@ -127,7 +127,10 @@ type JSONReport struct {
 	// Scenarios is one entry per scenario of the run: the iteration as a unit,
 	// next to the calls of its steps, which are in Methods. An empty array
 	// without scenarios, never null.
-	Scenarios []jsonScenario  `json:"scenarios"`
+	Scenarios []jsonScenario `json:"scenarios"`
+	// Flows is one entry per flow: what went through each of its pools. Empty
+	// for a run without flows.
+	Flows     []jsonFlow      `json:"flows"`
 	Unchecked []jsonUnchecked `json:"unchecked"`
 	// Thresholds are the verdicts on the limits the config set, in its order;
 	// null when it set none.
@@ -586,6 +589,7 @@ func NewJSONReport(run JSONRun) JSONReport {
 	out.Connections = connectionsOf(r.Connections, run.Run.Closes)
 	out.Methods = methodsJSON(r.Methods, r.Warmup, out.Settings.Compression)
 	out.Scenarios = scenariosJSON(r.Scenarios)
+	out.Flows = flowsJSON(run.Run.Flows)
 	out.Notes = notesJSON(run.Run)
 	out.InvalidReasons = invalidReasonsJSON(run.Run, out.Methods)
 	out.WindowsOmitted = append([]string{}, run.Run.WindowsOmitted...)
@@ -977,4 +981,47 @@ func invalidReason(m *engine.MethodReport) *string {
 	}
 
 	return &reason
+}
+
+// jsonFlow is the pools of one flow. The values that went through them are
+// never in the report: only counts.
+type jsonFlow struct {
+	Name  string     `json:"name"`
+	Pools []jsonPool `json:"pools"`
+}
+
+type jsonPool struct {
+	Name       string `json:"name"`
+	MaxRecords int    `json:"max_records"`
+	Consume    bool   `json:"consume"`
+	// Put is the records put in; Taken the records given out; Replaced the
+	// records pushed out by newer ones when the pool was full; Empty the ticks
+	// of a part that found too few records and sent nothing; Peak the most the
+	// pool held at once.
+	Put      int `json:"put"`
+	Taken    int `json:"taken"`
+	Replaced int `json:"replaced"`
+	Empty    int `json:"empty"`
+	Peak     int `json:"peak"`
+}
+
+func flowsJSON(flows []FlowReport) []jsonFlow {
+	if len(flows) == 0 {
+		return []jsonFlow{}
+	}
+
+	out := make([]jsonFlow, len(flows))
+
+	for i, flow := range flows {
+		out[i] = jsonFlow{Name: flow.Name, Pools: make([]jsonPool, len(flow.Pools))}
+
+		for k, p := range flow.Pools {
+			out[i].Pools[k] = jsonPool{
+				Name: p.Name, MaxRecords: p.Max, Consume: p.Consume,
+				Put: p.Put, Taken: p.Taken, Replaced: p.Displaced, Empty: p.Empty, Peak: p.Peak,
+			}
+		}
+	}
+
+	return out
 }

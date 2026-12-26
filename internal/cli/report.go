@@ -38,6 +38,9 @@ type RunReport struct {
 	engine.Report
 	Unchecked   []Unchecked
 	MaxResponse string
+	// Flows are the pools of the config's flows with what went through them; nil
+	// when the config has none.
+	Flows []FlowReport
 	// MethodsSource is where the methods came from; nil when none was
 	// resolved (-fake).
 	MethodsSource *MethodsSource
@@ -133,6 +136,7 @@ func PrintReport(w io.Writer, target string, run RunReport) {
 	printRunHeader(w, target, run)
 	printMethodTable(w, run)
 	printScenarioBlocks(w, run)
+	printFlowBlocks(w, run)
 	printRampBlocks(w, run)
 	printWindowsBlocks(w, run)
 	printRunNotes(w, run)

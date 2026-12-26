@@ -161,6 +161,10 @@ func AttachMethods(
 
 	for i := range cfg.Load.Calls {
 		call := &cfg.Load.Calls[i]
+		if call.Flow != nil {
+			// A part of a flow is checked and given its body by AttachFlows.
+			continue
+		}
 
 		// What each extract name reads, by name, from the replies met so far. The
 		// call's own extract comes first: its method is resolved before the steps,

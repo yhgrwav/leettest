@@ -70,6 +70,15 @@ type Call struct {
 	// Values is how many names the scenario extracts in all: the length of the
 	// slice an iteration makes. Zero: no slice is made.
 	Values int
+	// Gate is asked before each tick of a call of a flow: false skips the tick
+	// (nothing is built, sent or counted by the engine; the caller counts what
+	// it skipped). Nil asks nothing. It is called from the one goroutine that
+	// hands the call's requests out, just before the body is built.
+	Gate func() bool
+	// Put is given the reply of each successful request of a flow call, which
+	// must be kept (KeepResponse). An error is a reply the client could not
+	// use: the call's result becomes bad_response. Nil takes no reply.
+	Put func(resp []byte) error
 
 	// key is the key of the call's report row (RowKeys), stored by New; empty
 	// means Method, as for a call built by hand.

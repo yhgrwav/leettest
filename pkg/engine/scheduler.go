@@ -130,6 +130,10 @@ func (s *Scheduler) runStage(ctx context.Context, out chan<- Request, stage Stag
 			return err
 		}
 
+		if s.Call.Gate != nil && !s.Call.Gate() {
+			continue
+		}
+
 		if s.Call.Template != nil {
 			if err := s.Call.seqOverflow(); err != nil {
 				return err
@@ -174,7 +178,7 @@ func (c *Call) newRequest(scheduledAt time.Time) Request {
 	if len(c.Next) > 0 {
 		req.scenario = c
 		req.StepRows = c.stepRows()
-	} else if c.key != "" && c.key != c.Method {
+	} else if c.Put != nil || (c.key != "" && c.key != c.Method) {
 		// A repeated plain call: the pointer carries its row key to the
 		// result, as it carries a scenario's. A call whose key is its method
 		// (every plain call of a run without repeats) carries nothing.

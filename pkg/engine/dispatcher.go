@@ -102,6 +102,18 @@ func (d *Dispatcher) Run(ctx context.Context, out chan<- Request) error {
 			return err
 		}
 
+		if c.call.Gate != nil && !c.call.Gate() {
+			// The tick is skipped: no request, no seq, no record; the plan goes on.
+			c.i++
+			if c.advance() {
+				heap.Fix(&queue, 0)
+			} else {
+				heap.Pop(&queue)
+			}
+
+			continue
+		}
+
 		if c.call.spent() {
 			return &DatasetExhaustedError{Method: c.call.rowKey(), File: c.call.Dataset.File}
 		}

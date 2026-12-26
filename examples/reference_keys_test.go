@@ -47,6 +47,7 @@ var undocumentedExampleKeys = map[string]string{}
 var openKeys = []string{
 	"labels", "app.metadata", "load.calls[].data", "load.calls[].steps[].data",
 	"load.calls[].extract", "load.calls[].steps[].extract", "load.calls[].steps[].pass",
+	"load.flows[].pools", "load.flows[].parts[].data", "load.flows[].parts[].put", "load.flows[].parts[].take",
 }
 
 var backtickSpan = regexp.MustCompile("`([^`]+)`")
