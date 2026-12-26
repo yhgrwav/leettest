@@ -124,6 +124,10 @@ func TestFlows_MistakesAreErrorsBeforeTheStart(t *testing.T) {
 		{"more names than records", "max_records: 500", "max_records: 1", "keeps 1"},
 		{"a bad flow name", "name: wallets", "name: \"a b\"", "name \"a b\""},
 		{"no rate", "rps: 30", "rps: 0", "rps must be positive"},
+		{"a scenario's extract in a part that takes", "{{take.to.id}}", "{{take.to.id}}{{extract.id}}", "{{extract.id}}"},
+		{"a scenario's extract in a part that puts", "wallet-{{seq}}", "{{extract.id}}", "{{extract.id}}"},
+		{"a timeout with no value", "timeout: 300ms", "timeout:", "has no value"},
+		{"templates with no value", "          templates: true\n          take", "          templates:\n          take", "templates must be true or false"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			text := strings.Replace(validFlow, tc.from, tc.to, 1)
@@ -200,5 +204,16 @@ func TestFlows_TwoProducersMustPutTheSameFields(t *testing.T) {
 	_, err := config.Parse([]byte(flowsYAML(validFlow + second)))
 	if err == nil || !strings.Contains(err.Error(), "the fields are") {
 		t.Fatalf("error = %v, want one that says the fields differ", err)
+	}
+}
+
+// {{extract.<name>}} reads the reply of an earlier step of a scenario. A call
+// with no steps has no such reply: the config is refused, not the run broken
+// in the middle.
+// Ground: contract — a config error comes before the load.
+func TestTemplates_ExtractInACallWithoutAScenarioIsRefused(t *testing.T) {
+	_, err := config.Parse([]byte(datasetYAML("      templates: true\n      data: {id: \"{{extract.id}}\"}\n")))
+	if !errors.Is(err, config.ErrTemplatesUnknown) || !strings.Contains(err.Error(), "{{extract.id}}") {
+		t.Fatalf("error = %v, want ErrTemplatesUnknown that names {{extract.id}}", err)
 	}
 }

@@ -781,6 +781,9 @@ func invalidReasonsJSON(run RunReport, methods []jsonMethod) []string {
 			break
 		}
 	}
+	if FlowsStarved(run) {
+		out = append(out, "flow_starved")
+	}
 	if ClockTooCoarse(run) {
 		out = append(out, "clock_step")
 	}
