@@ -111,14 +111,15 @@ func (p *pool) store(vals []string) {
 	p.stats.peak = max(p.stats.peak, len(p.recs))
 }
 
-// keep adds rec, in place of the oldest when the pool is full.
+// keep adds rec; when that is one too many the oldest goes, which may be rec
+// itself if it was given back.
 func (p *pool) keep(rec record) {
-	if len(p.recs) == p.max {
+	heap.Push(&p.recs, rec)
+
+	if len(p.recs) > p.max {
 		heap.Pop(&p.recs)
 		p.stats.displaced++
 	}
-
-	heap.Push(&p.recs, rec)
 }
 
 // take gives n different records, chosen at random. With fewer than n stored it
