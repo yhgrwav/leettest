@@ -107,9 +107,7 @@ more:
 
 ## Docs
 
-The README and docs are written in Russian and translated into English, German and Chinese. A
-change ships in Russian and English together; German and Chinese catch up before each release, and
-each translation names the commit it follows.
+English is the primary language for the README and documentation. Russian, German and Chinese translations follow the English text and identify the commit they reflect.
 The README describes what already works — it is not a list of promises.
 
 Docs are not a dump: give the reader the most of what they need and the least of what they do

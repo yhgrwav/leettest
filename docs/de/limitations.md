@@ -91,7 +91,7 @@ Timeout 1 s, `-max-in-flight` = ⌈rps×(timeout+0,1)⌉+2, 20 s pro Lauf, 3 Wie
 hat 8 Kerne (Kontrolle 12). Das Tempo gilt als gehalten, wenn mindestens 2/3 der Läufe gültig sind
 (`complete`) und mindestens 99,9 % der geplanten Aufrufe des Fensters den Stand erreichen (die
 ersten 2 s und die letzte volle Sekunde übersprungen). Die Stufen sind ×1,25; 1 und 4 Kerne sind
-aus [der Ein-Kern-Messung](../measurements.md#сколько-запросов-в-секунду-держит-одно-ядро) zitiert.
+aus [der Ein-Kern-Messung](../measurements.md#requests-per-second-on-one-core) zitiert.
 
 | Kerne des Generators | Hält, RPS |
 |---|---|
@@ -112,7 +112,7 @@ Der 8-Kern-Stand sättigt sich bei etwa 108 400 (~82 % CPU, Schwankungen von Sek
 die VM mit 24 CPU platziert den 12-Kern-Generator und einen deutlich größeren Stand nicht ohne
 Konkurrenz — die Kapazität des Generators über 135 550 wurde mit diesem Lauf nicht gemessen.
 
-Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#кривая-ядер-генератора).
+Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-generator-core-count).
 
 ## Was es noch nicht kann
 
