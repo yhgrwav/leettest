@@ -16,6 +16,7 @@ package config
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,10 +94,45 @@ func FuzzParse(f *testing.F) {
 	})
 }
 
+// written spells a placeholder part the one way ParseTemplate reads it.
+func written(t *testing.T, p TemplatePart) string {
+	t.Helper()
+
+	switch {
+	case p.Extract != "":
+		// A take holds "<name>.<field>"; an extract name has no dot.
+		if strings.Contains(p.Extract, ".") {
+			return TakePrefix + p.Extract + "}}"
+		}
+
+		return ExtractPrefix + p.Extract + "}}"
+	case p.Placeholder == PlaceholderUUID:
+		return "{{uuid}}"
+	case p.Placeholder == PlaceholderSeq && p.Offset == 0:
+		return "{{seq}}"
+	case p.Placeholder == PlaceholderSeq:
+		return fmt.Sprintf("{{seq+%d}}", p.Offset)
+	case p.Placeholder == PlaceholderInt:
+		return fmt.Sprintf("{{int:%d:%d}}", p.Min, p.Max)
+	case p.Placeholder == PlaceholderStr:
+		return fmt.Sprintf("{{str:%d}}", p.Len)
+	case p.Placeholder == PlaceholderNow && p.Unit == "":
+		return "{{now}}"
+	case p.Placeholder == PlaceholderNow:
+		return "{{now:" + p.Unit + "}}"
+	}
+
+	t.Fatalf("an unknown placeholder %q", p.Placeholder)
+
+	return ""
+}
+
 func FuzzParseTemplate(f *testing.F) {
 	for _, s := range []string{
 		"", "plain", "{{uuid}}", "{{seq}}", "id-{{uuid}}-{{seq}}!", "{{", "}}", "{{}}", "{{ uuid }}",
 		"{{UUID}}", "a{{b", "{{uuid}", "{{{{seq}}}}", "{{seq}}{{seq}}", "é{{seq}}ü",
+		"{{seq+1}}", "{{seq+4611686018427387904}}", "{{int:-5:5}}", "{{str:8}}",
+		"{{now}}", "{{now:unix}}", "{{now:unixms}}", "{{extract.token}}", "{{take.user.id}}",
 	} {
 		f.Add(s)
 	}
@@ -118,17 +154,17 @@ func FuzzParseTemplate(f *testing.F) {
 		var back strings.Builder
 		for _, p := range parts {
 			switch {
-			case p.Placeholder == "":
+			case p.Placeholder == "" && p.Extract == "":
 				if p.Text == "" {
 					t.Fatalf("an empty literal piece in %v", parts)
 				}
 				back.WriteString(p.Text)
 			case p.Text != "":
 				t.Fatalf("a placeholder with a text: %+v", p)
-			case p.Placeholder != PlaceholderUUID && p.Placeholder != PlaceholderSeq:
-				t.Fatalf("an unknown placeholder %q", p.Placeholder)
+			case p.Placeholder != "" && p.Extract != "":
+				t.Fatalf("a placeholder that also reads a value: %+v", p)
 			default:
-				back.WriteString("{{" + p.Placeholder + "}}")
+				back.WriteString(written(t, p))
 			}
 		}
 		if back.String() != text {
