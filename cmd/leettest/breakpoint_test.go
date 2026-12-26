@@ -122,11 +122,20 @@ func TestRun_ASearchOnTheFakeTarget(t *testing.T) {
 		t.Errorf("stdout lacks the data line under the headline, with the count of the whole search:\n%s", res.stdout)
 	}
 
-	res = runCLI(t.Context(), t, 60*time.Second, "-fake", "-output", "json", "-c", cfg())
-	if res.err != nil {
-		t.Fatalf("json run: %v", res.err)
+	// A pause of the runner may cut this search too: it says nothing of the
+	// steps, so the search is run again, three times at most.
+	var out map[string]any
+	for range 3 {
+		res = runCLI(t.Context(), t, 60*time.Second, "-fake", "-output", "json", "-c", cfg())
+		if res.err != nil {
+			t.Fatalf("json run: %v", res.err)
+		}
+
+		out = decodeOnly(t, res.stdout)
+		if _, _, late := searchCutByTheGenerator(out); !late {
+			break
+		}
 	}
-	out := decodeOnly(t, res.stdout)
 	bp, _ := out["breakpoint"].(map[string]any)
 	if out["mode"] != "breakpoint" || bp == nil || bp["outcome"] != "held_all" || bp["held_rps"] != 625.0 {
 		t.Errorf("mode %v, breakpoint %v; want breakpoint, held_all at 625", out["mode"], bp)

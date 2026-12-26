@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -287,5 +288,60 @@ func TestRunState_AStarvedPoolIsInvalid(t *testing.T) {
 	}
 	if got := runState(pool(0, 0)); got != threshold.Complete {
 		t.Errorf("state of a pool nobody asked = %v, want complete", got)
+	}
+}
+
+// A part whose every tick found too few records sent nothing, whatever went
+// into the pool: the run is invalid and names the part, in the text and in the JSON.
+// Ground: contract — exit code 2 for a part that tested nothing.
+func TestRun_APartThatNeverFoundARecordMakesTheRunInvalid(t *testing.T) {
+	addr, wallet := startWalletTarget(t, false)
+	// One wallet in the whole run, and each transfer needs two.
+	flow := strings.Replace(walletFlow("{}"), "rps: 40", "rps: 1", 1)
+	path := flowConfig(t, addr, flow)
+
+	res := runCLI(t.Context(), t, 30*time.Second, "-c", path)
+
+	if !errors.Is(res.err, ErrInvalidRun) {
+		t.Fatalf("run error = %v, want the run invalid\n%s", res.err, res.stdout)
+	}
+	if got := len(wallet.seen()); got != 0 {
+		t.Fatalf("Transfer got %d requests, want none", got)
+	}
+	if want := "part 1 (wallet.v1.WalletService/Transfer)"; !strings.Contains(res.stdout, want) {
+		t.Errorf("the report does not name %s:\n%s", want, res.stdout)
+	}
+
+	res = runCLI(t.Context(), t, 30*time.Second, "-output", "json", "-c", path)
+
+	var out struct {
+		Outcome string   `json:"outcome"`
+		Reasons []string `json:"invalid_reasons"`
+	}
+	if err := json.Unmarshal([]byte(res.stdout), &out); err != nil {
+		t.Fatalf("json: %v", err)
+	}
+	if out.Outcome != "invalid" || !slices.Contains(out.Reasons, "flow_starved") {
+		t.Errorf("outcome %q, reasons %v, want invalid with flow_starved", out.Outcome, out.Reasons)
+	}
+}
+
+// Ground: contract — an error about a part names the keys the user wrote: put
+// and take, never extract, which is a key of scenarios.
+func TestRun_AFlowErrorNamesPutAndTake(t *testing.T) {
+	for name, tc := range map[string]struct{ from, to, want string }{
+		"a put path":         {"funds: amount", "funds: nope", "put.wallets.funds"},
+		"a take of a string": {`amount: "{{take.from.funds}}"`, `amount: "{{take.from.id}}"`, "{{take.from.id}} is string"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			addr, _ := startWalletTarget(t, false)
+			flow := strings.Replace(walletFlow("{}"), tc.from, tc.to, 1)
+
+			res := runCLI(t.Context(), t, 30*time.Second, "-c", flowConfig(t, addr, flow))
+
+			if res.err == nil || !strings.Contains(res.err.Error(), tc.want) || strings.Contains(res.err.Error(), "extract") {
+				t.Fatalf("error = %v, want one that says %q and not extract", res.err, tc.want)
+			}
+		})
 	}
 }

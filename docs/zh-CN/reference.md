@@ -592,7 +592,8 @@ load:
 - **记录。** 默认记录可以反复取用；`consume: true` 时只取一次。同一部分的两个别名得到不同的记录。
 - **带 `put` 的部分调用失败**时不放入任何内容（失败、响应缺少该字段或值超过 256 字节：后两种计为 `bad_response`）。
 - **空池。** 带 `take` 的部分，tick 发现记录不足时被跳过而不是等待，并计入报告的池行（`ticks skipped (no record)`）和 JSON
-  字段 `empty`。如果池从未得到任何记录，本次运行无效（退出码 2）。
+  字段 `empty`。如果池从未得到任何记录，或某个部分在每个 tick 都没有取到足够的记录、
+  什么也没发送，本次运行无效（退出码 2，`invalid_reasons` 中为 `flow_starved`）。
 - **暂不支持：** 部分的延迟启动（`start_after`；带 `take` 的部分在第一个响应之前以被跳过的 tick 开始）；带流程的崩溃点搜索
   （`load.breakpoint` 与 `flows` 同用是错误）。
 - `-dry-run` 按 schema 检查各部分的方法和请求体，但不发送。`-fake` 运行流程时没有池。
@@ -807,7 +808,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `name` | string | 运行的名称：配置中的 `name`，否则为服务名，否则为配置文件名；始终是字符串 |
 | `methods_source` | string? | 方法的来源：`reflection`、`proto`（`app.proto` 的文件）或 `protoset`；使用 `-fake` 时为 `null` |
 | `outcome` | string | `complete`、`invalid`、`incomplete`——对应退出码 `0`、`2`、`3`；已结束但没达到 `pass` 限值的运行是 `complete`，退出码 `4`；使用 `-json-file` 且写入失败时退出码为 `1`，`outcome` 仍是该次运行的 |
-| `invalid_reasons` | []string | 运行无效的原因：`in_flight_cap`、`nothing_measured`、`clock_step`、`generator_late`（生成器落后于计划，自 v0.7 起；见“在哪里运行”）、`thresholds_undecided`（某个 `pass` 限值无法判定，且原因不是运行被停止或已经无效）。为空——有效 |
+| `invalid_reasons` | []string | 运行无效的原因：`in_flight_cap`、`nothing_measured`、`clock_step`、`generator_late`（生成器落后于计划，自 v0.7 起；见“在哪里运行”）、`flow_starved`（流程的某个部分从未取到可发送的记录，自 v1.1 起）、`thresholds_undecided`（某个 `pass` 限值无法判定，且原因不是运行被停止或已经无效）。为空——有效 |
 | `tail_wait_cause` | string? | 决定尾部的客户端侧等待：`generator`、`stream`、`connection`；`null`——没有结论 |
 | `generator_limit` | string? | 在 `generator_late` 运行中，生成器撞上了自身的哪个上限：`gomaxprocs`、`cpu_quota`、`cpu`、`schedule`、`unknown`；`null`——该运行不是 `generator_late` |
 | `clock_step_ns` | int | 主机时钟步长，纳秒：每个延迟和等待都有 ± 这个值的误差 |

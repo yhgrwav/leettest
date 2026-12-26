@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"sync/atomic"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -36,6 +37,7 @@ type Flows struct {
 type flowPools struct {
 	name   string
 	pools  []*pool
+	takers []*taker
 	leaves map[string][]protoreflect.FieldDescriptor
 }
 
@@ -49,10 +51,25 @@ type PoolReport struct {
 	Put, Taken, Displaced, Empty, Peak int
 }
 
-// FlowReport is the pools of one flow, in name order.
+// FlowReport is the pools of one flow, in name order. Starved are the parts
+// whose every tick found too few records: they sent nothing.
 type FlowReport struct {
-	Name  string
-	Pools []PoolReport
+	Name    string
+	Pools   []PoolReport
+	Starved []StarvedPart
+}
+
+// StarvedPart is a part by its place in the flow and its method.
+type StarvedPart struct {
+	Part   int
+	Method string
+}
+
+// taker counts the ticks of a part that takes: those that found their records
+// and those skipped for lack of them.
+type taker struct {
+	part          StarvedPart
+	went, skipped atomic.Int64
 }
 
 // Report is the counters of every pool; nil for no flows.
@@ -73,30 +90,15 @@ func (f *Flows) Report() []FlowReport {
 				Put: s.put, Taken: s.taken, Displaced: s.displaced, Empty: s.empty, Peak: s.peak,
 			})
 		}
-	}
 
-	return out
-}
-
-// Starved is the name of a pool that took misses and was never put into: the
-// parts that take from it could not send a request. Empty when every pool saw a
-// record.
-func (f *Flows) Starved() []string {
-	var names []string
-
-	if f == nil {
-		return nil
-	}
-
-	for _, flow := range f.list {
-		for _, p := range flow.pools {
-			if s := p.snapshot(); s.put == 0 && s.empty > 0 {
-				names = append(names, flow.name+"."+p.name)
+		for _, t := range flow.takers {
+			if t.went.Load() == 0 && t.skipped.Load() > 0 {
+				out[i].Starved = append(out[i].Starved, t.part)
 			}
 		}
 	}
 
-	return names
+	return out
 }
 
 func (f *flowPools) pool(name string) *pool {
@@ -187,7 +189,7 @@ func AttachFlows(
 func attachPut(flow *flowPools, i int, call *config.Call, method *descriptor.Method, built *engine.Call) []error {
 	var (
 		errs []error
-		puts []func(resp []byte) error
+		puts []putInto
 	)
 
 	poolNames := make([]string, 0, len(call.Flow.Put))
@@ -225,15 +227,7 @@ func attachPut(flow *flowPools, i int, call *config.Call, method *descriptor.Met
 			flow.leaves[name] = leaves
 		}
 
-		width := len(p.fields)
-		puts = append(puts, func(resp []byte) error {
-			vals := make([]string, width)
-			if err := run(resp, vals); err != nil {
-				return err
-			}
-
-			return p.add(vals, config.MaxPoolValueBytes)
-		})
+		puts = append(puts, putInto{pool: p, width: len(p.fields), run: run})
 	}
 
 	if len(errs) > 0 || len(puts) == 0 {
@@ -241,17 +235,39 @@ func attachPut(flow *flowPools, i int, call *config.Call, method *descriptor.Met
 	}
 
 	built.KeepResponse = true
-	built.Put = func(resp []byte) error {
-		for _, put := range puts {
-			if err := put(resp); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	}
+	built.Put = func(resp []byte) error { return putAll(puts, resp) }
 
 	return errs
+}
+
+// putInto is what a part puts into one pool: run reads the width values of a
+// record out of the reply.
+type putInto struct {
+	pool  *pool
+	width int
+	run   func(resp []byte, vals []string) error
+}
+
+// putAll puts a record into each pool, or, when the reply lacks a value of any
+// of them or has one too long, into none.
+func putAll(puts []putInto, resp []byte) error {
+	records := make([][]string, len(puts))
+
+	for i, put := range puts {
+		records[i] = make([]string, put.width)
+		if err := put.run(resp, records[i]); err != nil {
+			return err
+		}
+		if err := put.pool.check(records[i], config.MaxPoolValueBytes); err != nil {
+			return err
+		}
+	}
+
+	for i, put := range puts {
+		put.pool.store(records[i])
+	}
+
+	return nil
 }
 
 // takeGroup is the records one pool gives a part: one for each name that takes
@@ -323,7 +339,20 @@ func attachBody(flow *flowPools, i int, call *config.Call, method *descriptor.Me
 		vals[k] = "0"
 	}
 
-	built.Gate = func() bool { return takeAll(groups, vals) }
+	ticks := &taker{part: StarvedPart{Part: call.Flow.Part, Method: call.Method}}
+	flow.takers = append(flow.takers, ticks)
+
+	built.Gate = func() bool {
+		if !takeAll(groups, vals) {
+			ticks.skipped.Add(1)
+
+			return false
+		}
+
+		ticks.went.Add(1)
+
+		return true
+	}
 	built.Template = engine.NewTemplate(call.AllTemplatePlaceholders(), limit, func(seq uint64) []byte {
 		return builder.buildWith(seq, vals)
 	})
@@ -362,7 +391,7 @@ func attachPlainBody(call *config.Call, method *descriptor.Method, built *engine
 // nothing is taken: what the others gave is returned, so a skipped tick costs a
 // consuming pool no record.
 func takeAll(groups []takeGroup, vals []string) bool {
-	taken := make([][][]string, 0, len(groups))
+	taken := make([][]record, 0, len(groups))
 
 	for _, g := range groups {
 		recs, ok := g.pool.take(len(g.offsets))
@@ -377,7 +406,7 @@ func takeAll(groups []takeGroup, vals []string) bool {
 		taken = append(taken, recs)
 
 		for a, rec := range recs {
-			copy(vals[g.offsets[a]:], rec)
+			copy(vals[g.offsets[a]:], rec.vals)
 		}
 	}
 
