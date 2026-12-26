@@ -42,9 +42,9 @@ type extractPlace struct {
 
 // extractSources checks each path of extract against the reply of method and
 // records where each name reads in into, giving it the next place of vals. at
-// is the path of the mapping, as the user wrote it (load.calls[0].extract). A path that is wrong is an error and is not
-// recorded. The function that runs the extract on a reply is nil when no name
-// of extract was recorded.
+// is the path of the mapping, as the user wrote it (load.calls[0].extract). A
+// path that is wrong is an error and is not recorded. The function that runs
+// the extract on a reply is nil when no name of extract was recorded.
 func extractSources(
 	method *descriptor.Method, at string, extract map[string]string, into map[string]extractPlace,
 ) (func(resp []byte, vals []string) error, []error) {

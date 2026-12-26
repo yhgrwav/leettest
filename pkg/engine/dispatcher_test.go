@@ -82,11 +82,17 @@ func TestWaitUntil_CancelCutsTheWait(t *testing.T) {
 
 // Ground: boundary — a moment already gone is not waited for.
 func TestWaitUntil_APastMomentReturnsAtOnce(t *testing.T) {
-	start := time.Now()
-	if err := waitUntil(t.Context(), start.Add(-time.Second), true); err != nil {
-		t.Fatalf("wait: %v", err)
+	// The shortest of 20: a pause of a loaded runner lengthens one call, a wait
+	// lengthens them all.
+	took := time.Hour
+	for range 20 {
+		start := time.Now()
+		if err := waitUntil(t.Context(), start.Add(-time.Second), true); err != nil {
+			t.Fatalf("wait: %v", err)
+		}
+		took = min(took, time.Since(start))
 	}
-	if took := time.Since(start); took > 100*time.Microsecond+clock.StepOf(time.Now) {
+	if took > 100*time.Microsecond+clock.StepOf(time.Now) {
 		t.Errorf("took %v for a past moment", took)
 	}
 }
