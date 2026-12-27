@@ -368,8 +368,14 @@ func TestMetadataRefresh_ACallAfterAReadCarriesTheNewValue(t *testing.T) {
 	opts.MetadataRefresh = src.every(20 * time.Millisecond)
 	sender := connected(t, opts)
 
-	// The read after the first one gave t3: the value was replaced twice.
-	sendUntilLast(t, sender, target, bearer(3))
+	// A slow call can span several refreshes and skip t3 entirely.
+	eventually(t, "a call after at least two replacements", func() bool {
+		sendOne(t, sender)
+		auth, _ := target.last()
+		n, ok := tokenNumber(auth)
+
+		return ok && n >= 3
+	})
 
 	for range 20 {
 		sendOne(t, sender)
