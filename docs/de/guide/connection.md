@@ -57,9 +57,11 @@ leettest -c leettest.yaml
 - Header-Werte werden nirgends gedruckt: nicht im Bericht, nicht im Fortschritt, nicht in Fehlern.
 - Um `${` wörtlich zu schreiben, verdoppeln Sie das Dollarzeichen: `$${`.
 - Die Namen der Header werden in Kleinbuchstaben umgesetzt. Ein Konfigurationsfehler sind: ein
-  Schlüssel mit `grpc-`, Pseudo-Header wie `:path`, ein Schlüssel mit `-bin`, `content-type`, `te`,
+  Schlüssel mit `grpc-`, Pseudo-Header wie `:path`, `content-type`, `te`,
   `connection`, `keep-alive`, `proxy-connection`, `transfer-encoding`, `upgrade`, ein Wert außerhalb
   des druckbaren ASCII.
+- Ein Schlüssel auf `-bin` nimmt Base64, und das Ziel empfängt die Bytes (nicht veröffentlicht), siehe
+  [Referenz](../reference.md).
 
 ## Gut zu wissen
 

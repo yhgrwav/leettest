@@ -135,7 +135,6 @@ Run, command, and raw numbers — [measurements](../measurements.md#throughput-b
   `dataset` the requests differ, but that does not mean the target saw as many distinct requests:
   the `data:` line of the report shows how many requests of the file were used.
   Without a `dataset` the target may cache identical requests, and the latencies will look better than with varied requests.
-- **Binary headers** (`-bin`) are not supported.
 - **A password-protected private key** is not supported: decrypt it beforehand.
 - **A proxy in the environment carries the load.** The gRPC client reads `HTTPS_PROXY` and `NO_PROXY` like any Go program.
   An address other than `127.0.0.1` goes through the proxy when `HTTPS_PROXY` is set and the address is not in `NO_PROXY`,
