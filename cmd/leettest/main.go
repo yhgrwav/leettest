@@ -218,6 +218,12 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if len(args) > 0 && args[0] == "init" {
 		return runInit(ctx, stops, aborts, args[1:], os.Stdin, stdout, stderr)
 	}
+	// -report-html converts a file that already exists. It is settled with its own
+	// flag set here, before the run's flags exist: no configuration is read, no
+	// target is named and no credential is ever touched on this path.
+	if flags, want, err := htmlReportFlags(args, stderr); want {
+		return finishHTMLReport(flags, err, stdout, stderr)
+	}
 
 	ctx, abort := context.WithCancel(ctx)
 	defer abort()
