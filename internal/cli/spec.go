@@ -83,7 +83,7 @@ func CallsFromConfig(cfg *config.MasterConfig) ([]engine.Call, error) {
 			}
 
 			built.Payloads = make([][]byte, len(call.Records))
-			counter, err := datasetCounter(call.DatasetOrder, call.DatasetSeed, len(call.Records))
+			counter, err := datasetCounter(call.DatasetOrder, call.DatasetSeed, call.DatasetWeights, len(call.Records))
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", call.Method, err))
 
@@ -115,24 +115,39 @@ func ExcludedWindow(cfg *config.MasterConfig) time.Duration {
 	return cfg.Load.Ramp + cfg.Load.Warmup
 }
 
-// datasetCounter is the counter of a dataset call: the file's order, or a
-// random one. A random order without a seed in the config draws one here, once
-// per call, so that the report can name it.
-func datasetCounter(order *string, seed *int64, records int) (*engine.RecordCounter, error) {
-	if order == nil || *order != config.DatasetOrderRandom {
+// datasetCounter is the counter of a dataset call: the file's order, a random
+// one, or a record picked for every request. An order or a pick that draws
+// without a seed in the config draws one here, once per call, so that the report
+// can name it.
+func datasetCounter(order *string, seed *int64, weights *[]int64, records int) (*engine.RecordCounter, error) {
+	if order == nil || *order == config.DatasetOrderFile {
 		return engine.NewRecordCounter(), nil
 	}
 
+	var at uint64
 	if seed != nil {
-		return engine.NewShuffledCounter(records, uint64(*seed)), nil //nolint:gosec // config validation keeps dataset_seed in 0 to 2^53-1 (ErrDatasetSeed)
+		at = uint64(*seed) //nolint:gosec // config validation keeps dataset_seed in 0 to 2^53-1 (ErrDatasetSeed)
+	} else {
+		var raw [8]byte
+		if _, err := rand.Read(raw[:]); err != nil {
+			return nil, fmt.Errorf("draw a seed: %w", err)
+		}
+		at = binary.LittleEndian.Uint64(raw[:]) & engine.MaxShuffleSeed
 	}
 
-	var raw [8]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return nil, fmt.Errorf("draw a seed: %w", err)
+	switch *order {
+	case config.DatasetOrderZipf:
+		return engine.NewZipfCounter(records, at), nil
+	case config.DatasetOrderWeighted:
+		// Without this check a counter with no table would walk the file.
+		if weights == nil || len(*weights) != records {
+			return nil, config.ErrDatasetWeights
+		}
+
+		return engine.NewWeightedCounter(records, at, *weights), nil
 	}
 
-	return engine.NewShuffledCounter(records, binary.LittleEndian.Uint64(raw[:])&engine.MaxShuffleSeed), nil
+	return engine.NewShuffledCounter(records, at), nil
 }
 
 // stepsFromConfig is the steps of a call as engine steps. A step with a dataset
@@ -158,7 +173,7 @@ func stepsFromConfig(call *config.Call) ([]engine.Step, error) {
 			continue
 		}
 
-		counter, err := datasetCounter(step.DatasetOrder, step.DatasetSeed, len(step.Records))
+		counter, err := datasetCounter(step.DatasetOrder, step.DatasetSeed, nil, len(step.Records))
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: steps[%d]: %w", call.Method, k, err))
 

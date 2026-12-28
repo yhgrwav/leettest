@@ -70,7 +70,8 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].timeout` | How long to wait for a reply. Not set — `2s`. Zero does not disable it, it is an error. Shorter than an hour: `59m59s` is accepted, `1h` is an error, because the histogram does not hold latency of an hour or more |
 | `load.calls[].data` | The request body, see [below](#request-body). Not set — an empty message |
 | `load.calls[].dataset` | A file with request bodies instead of `data`, see [below](#a-different-request-each-call-a-dataset). Not allowed together with `data` |
-| `load.calls[].dataset_order` | `file` (not set) or `random`: the order of requests from the file. Needs `dataset` |
+| `load.calls[].dataset_order` | `file` (not set) or `random`: the order of requests from the file; the orders that draw a record for each request are described below. Needs `dataset` |
+| `load.calls[].dataset_weights` | A list of whole numbers from 0 to 9007199254740991, one per record of the file in the file's order — as `[3, 0, 1]`. Record `i` goes out `weight[i]` times as often as a record of weight 1; `0` keeps a record unused. The sum must be at least 1 and at most 9007199254740991. Needs `dataset_order: weighted`; not released |
 | `load.calls[].dataset_seed` | A whole number from 0 to 9007199254740991, fixes the random order. Needs `dataset_order: random`. Not set — chosen by itself and printed in the report |
 | `load.calls[].dataset_reuse` | `true` (not set) or `false`: with `false` no record goes out twice over the whole process. Needs `dataset` |
 | `load.calls[].templates` | `true` or `false` (not set — `false`; a key without a value is an error): turns on the substitutions `{{uuid}}` and `{{seq}}` in `data`, see [below](#a-request-that-changes-templates). Needs at least one placeholder — in its `data` or in the `data` of a step with `templates: true`; not together with `dataset` |
@@ -596,6 +597,34 @@ and each connection take records from one count (two calls with one file are two
 with both numbers. A search that needs a record when the file has no more of them stops as on Ctrl+C (exit code 3): the running
 step is not judged, and the report names the file and the rate. Only one process: records are not shared between machines, and
 a stop leaves records unsent.
+
+### A record chosen by weight (not released)
+
+`dataset_order: weighted` and `dataset_order: zipf` draw a record for each request instead of walking the file, so one
+record can go out many times and another never. Both need `dataset_reuse` left out or `true`: with `false` every record is
+handed out at most once, which contradicts a draw. Neither is supported on a step yet.
+
+`dataset_weights` is the list of weights for `weighted`, one whole number per record, in the file's order. A record goes out
+as often as its weight divided by the sum of them all: `[3, 0, 1]` over three records sends the first in 3 of 4 requests,
+never the second, the third in 1 of 4. Weights that are all equal give the uniform order with replacement — unlike
+`random`, which hands every record out exactly once per pass.
+
+`zipf` needs no weights: rank 1 is the file's first line, and the share of a record falls with its rank (the exponent is
+fixed at 1). Over three records the shares are 6/11, 3/11 and 2/11. The file is never sorted by anything but the lines as
+they stand.
+
+Both orders use the same seed rules as `random`: `dataset_seed` fixes the draws (a whole number from 0 to
+9007199254740991), and if it is not set the seed is chosen at the start and printed. The same version, file, order, weights
+and seed give the same record at the same place in the sequence whatever the number of connections; one call keeps one
+sequence across the warm-up and the steps of the search, two calls keep their own. The line gives the requests that
+drew a record (warm-up included), the size of the file, the mode and the seed:
+`data: 1200 requests drawn with replacement from wallets.jsonl (records in the file: 4), weighted order, seed 42`.
+It does not say how much of the file went out, nor what the target received; in JSON `methods[].dataset.used` and `used_max`
+are counted record by record. In JSON `methods[].dataset.order` is then `weighted` or `zipf` and `seed` is the seed of the draws.
+
+A weight that is not a whole number, a list whose length differs from the file's, a list of nothing but zeros, weights
+without `dataset_order: weighted` or an order without weights stop the run before it starts, naming the call and the index
+of the weight — never a record's body.
 
 ## Scenario: steps after a call
 

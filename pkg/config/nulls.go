@@ -25,7 +25,7 @@ import (
 )
 
 // callDatasetPath and callTimeoutPath match a key of a call or of a part of a flow.
-var callDatasetPath = regexp.MustCompile(`^\$\.load\.(?:calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.(dataset|dataset_order|dataset_seed|dataset_reuse|templates)$`)
+var callDatasetPath = regexp.MustCompile(`^\$\.load\.(?:calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.(dataset|dataset_order|dataset_seed|dataset_reuse|dataset_weights|templates)$`)
 
 var callTimeoutPath = regexp.MustCompile(`^\$\.load\.(calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.timeout$`)
 
@@ -46,7 +46,7 @@ var (
 // stepKeysLater are the keys of a call that a step will take, and does not yet:
 // refused by name, so the user does not read them as typos.
 var stepKeysLater = map[string]bool{
-	"dataset_reuse": true, "rps": true, "duration": true,
+	"dataset_reuse": true, "rps": true, "duration": true, "dataset_weights": true,
 }
 
 // stepDatasetKeys are the dataset keys a step takes, as a call does.
@@ -58,11 +58,12 @@ const errorsLimitPath = "$.load.breakpoint.errors_limit"
 
 // emptyKeyErrors is the error of each key that must not be written with no value.
 var emptyKeyErrors = map[string]error{
-	"dataset":       ErrEmptyDatasetPath,
-	"dataset_order": ErrDatasetOrder,
-	"dataset_seed":  ErrDatasetSeed,
-	"dataset_reuse": ErrDatasetReuse,
-	"templates":     ErrTemplatesValue,
+	"dataset":         ErrEmptyDatasetPath,
+	"dataset_order":   ErrDatasetOrder,
+	"dataset_seed":    ErrDatasetSeed,
+	"dataset_reuse":   ErrDatasetReuse,
+	"dataset_weights": ErrDatasetWeights,
+	"templates":       ErrTemplatesValue,
 }
 
 // noValueRule is what is said of a key written with no value: the error it
@@ -221,13 +222,43 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 
 		return v
 	}
-	// The decoder takes 1.5 and "42" for a whole number; a seed is neither.
+	// The decoder takes 1.5 and "42" for a whole number; a seed and a weight are
+	// neither.
 	_, whole := value.(*ast.IntegerNode)
-	if null || (match[1] == "dataset_seed" && !whole) {
+
+	switch {
+	case null:
 		v.errs = append(v.errs, fmt.Errorf("line %d: %w", pair.Key.GetToken().Position.Line, emptyKeyErrors[match[1]]))
+	case match[1] == "dataset_seed" && !whole:
+		v.errs = append(v.errs, fmt.Errorf("line %d: %w", pair.Key.GetToken().Position.Line, emptyKeyErrors[match[1]]))
+	case match[1] == "dataset_weights":
+		v.visitWeights(pair.Key.GetToken().Position.Line, value)
 	}
 
 	return v
+}
+
+// visitWeights refuses dataset_weights that is not a list, and an entry that is
+// not a whole number: the decoder takes null, 1.5 and "1" for an int64 without a
+// word, or fails with the library's own message.
+func (v *treeVisitor) visitWeights(line int, value ast.Node) {
+	list, ok := value.(*ast.SequenceNode)
+	if !ok {
+		v.errs = append(v.errs, fmt.Errorf("line %d: %w: dataset_weights must be a list of numbers, as [3, 0, 1]",
+			line, ErrDatasetWeights))
+
+		return
+	}
+	for k, item := range list.Values {
+		entry, resolved := v.unwrap(item)
+		if !resolved {
+			continue
+		}
+		if _, whole := entry.(*ast.IntegerNode); !whole {
+			v.errs = append(v.errs, fmt.Errorf("line %d: %w: dataset_weights[%d] is not a whole number",
+				item.GetToken().Position.Line, ErrDatasetWeights, k))
+		}
+	}
 }
 
 // visitScenarioKey refuses a scenario, steps, method or timeout written with no
