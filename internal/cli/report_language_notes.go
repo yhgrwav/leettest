@@ -17,7 +17,14 @@ package cli
 // reportNoteTranslations are the notes, verdicts and settings lines of the text
 // report; init folds them into reportTranslations, where a key is one entry.
 var reportNoteTranslations = map[string]translations{
-	"\n%s by second, %s:\n": {"\n%s по секундам, %s:\n", "\n%s pro Sekunde, %s:\n", "\n%s 逐秒，%s：\n"},
+	"\nrun %d/%d\n": {"\nпрогон %d/%d\n", "\nLauf %d/%d\n", "\n第 %d/%d 次运行\n"},
+	"\nspread of %d runs of one plan, lowest to highest:\n": {"\nразброс по прогонам одного плана (всего %d), от меньшего к большему:\n", "\nSpanne über %d Läufe desselben Plans, kleinster bis größter Wert:\n", "\n同一计划 %d 次运行的范围，从最低到最高：\n"},
+	"    %s: unavailable (run %d: %s)\n":                    {"    %s: нет значения (прогон %d: %s)\n", "    %s: nicht verfügbar (Lauf %d: %s)\n", "    %s：不可用（第 %d 次运行：%s）\n"},
+	"    %s: %s to %s\n":                                    {"    %s: от %s до %s\n", "    %s: %s bis %s\n", "    %s：%s 至 %s\n"},
+	"only a lower bound":                                    {"известна только нижняя граница", "nur eine Untergrenze", "只知道下限"},
+	"no measured window":                                    {"нет измеренного окна", "kein Messfenster", "没有测量窗口"},
+	"no row for the method":                                 {"в отчёте нет метода", "keine Zeile für die Methode", "没有该方法的行"},
+	"\n%s by second, %s:\n":                                 {"\n%s по секундам, %s:\n", "\n%s pro Sekunde, %s:\n", "\n%s 逐秒，%s：\n"},
 	"\nA method that does not exist on the target is then seen only as the failures\nabove.": {"\nМетод, которого нет на сервисе, тогда виден только как ошибки\nвыше.", "\nEine Methode, die es auf dem Ziel nicht gibt, zeigt sich dann nur als die Fehler\noben.", "\n目标上不存在的方法此时只会表现为上面的失败。"},
 	"\nThe printed p99 includes the wait for %d of %d methods.":                              {"\nВыведенный p99 включает это ожидание у %d из %d методов.", "\nDer ausgegebene p99 enthält diese Wartezeit bei %d von %d Methoden.", "\n%d/%d 个方法的 p99 含有这段等待。"},
 	"\nTimeouts returned up to %s past their deadline.":                                      {"\nТайм-ауты возвращались с опозданием до %s после дедлайна.", "\nZeitüberschreitungen kamen bis zu %s nach ihrer Frist zurück.", "\n超时最多在截止时间之后 %s 才返回。"},

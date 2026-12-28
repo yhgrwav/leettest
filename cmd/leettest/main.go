@@ -302,6 +302,19 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 		return err
 	}
 
+	if flags.repeat > 1 {
+		series := &repeatSeries{
+			flags: flags, cfg: cfg, passport: passport, target: target, sender: sender, real: grpcSender != nil,
+			stopper: &stopper, terminated: &terminated, abort: abort,
+			stdout: stdout, stderr: stderr,
+		}
+		if prepareErr := series.prepare(expSettings.on); prepareErr != nil {
+			return prepareErr
+		}
+
+		return series.run(ctx)
+	}
+
 	if flags.dryRun {
 		return runDryRun(ctx, stdout, stderr, cfg, sender, grpcSender, files, flags)
 	}
@@ -580,6 +593,8 @@ type runFlags struct {
 	flagSet        *flag.FlagSet
 	// metricsListen is -metrics-listen, empty when it was not given.
 	metricsListen string
+	// repeat is -repeat, 1 when it was not given.
+	repeat int
 }
 
 // parseFlags reads the command line and checks it before anything else. done
@@ -605,6 +620,7 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		plain          = flags.Bool("plain", false, "no live screen: progress lines on stderr, as when stderr is not a terminal")
 		metricsListen  = flags.String("metrics-listen", "", "serve Prometheus metrics on this host:port during the run; overrides export.prometheus.listen and turns the export on")
 		labelArgs      labelFlags
+		repeat         = repeatFlag(flags)
 	)
 	var language cli.ReportLanguage
 	flags.Func("lang", "language of the text report: en, ru, de, zh-CN", func(code string) error {
@@ -642,6 +658,9 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 	if err := checkFakeFlags(flags, *fake); err != nil {
 		return runFlags{}, false, err
 	}
+	if err := checkRepeatFlags(flags, *repeat, *configPath, *output); err != nil {
+		return runFlags{}, false, err
+	}
 	flagLabels, err := parseLabels(labelArgs)
 	if err != nil {
 		return runFlags{}, false, err
@@ -665,6 +684,7 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		flagLabels:     flagLabels,
 		flagSet:        flags,
 		metricsListen:  *metricsListen,
+		repeat:         *repeat,
 	}, false, nil
 }
 

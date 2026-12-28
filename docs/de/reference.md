@@ -765,6 +765,7 @@ Der Bericht druckt einen Block pro Flow: `pool wallets: 40 put, 76 taken, 0 repl
 |---|---|
 | `-c` | Pfad zur Konfiguration |
 | `-output` | Berichtsformat auf stdout: `text` (Standard) oder `json` für Skripte und CI |
+| `-repeat` | Wie oft derselbe Plan nacheinander läuft: eine ganze Zahl von 1 (Standard) bis 100, siehe [unten](#einen-lauf-wiederholen-nicht-veröffentlicht) (nicht veröffentlicht) |
 | `-json-file` | Pfad einer neuen Datei: der JSON-Bericht (dasselbe Objekt wie bei `-output json`) wird hineingeschrieben, stdout bleibt, wie `-output` es sagt. Eine vorhandene Datei oder ein fehlendes Verzeichnis ist Exit 1 vor dem Start. Ein Lauf ohne Bericht hinterlässt keine Datei. Ein fehlgeschlagenes Schreiben ist Exit 1 |
 | `-histograms-file` | Pfad einer neuen Datei: nach dem Lauf werden die Latenz-Histogramme jeder Zeile und der Iterationen jedes Szenarios ohne Aufwärmen hineingeschrieben — das, woraus die Perzentile des Berichts berechnet sind. Überschreibt `app.histograms_file`. Eine vorhandene Datei oder ein fehlendes Verzeichnis ist Exit 1 vor dem Start; ein mit Strg+C gestoppter Lauf (Exit 3) schreibt sie auch; ein Lauf ohne Bericht hinterlässt keine Datei. Mit einer Bruchpunkt-Suche oder `-dry-run` ist es Exit 1. Format und Zusammenführen: [Bericht](report.md#histogramme-speichern-und-zusammenführen) |
 | `-label` | Ein Label `key=value` für den Pass des Berichts; mehrfach angebbar. Es gewinnt gegen denselben Schlüssel in `labels` der Konfiguration. Ein doppelt angegebener Schlüssel oder einer, der die Regeln für Schlüssel und Wert verletzt, ist Exit 1 vor dem Start |
@@ -779,6 +780,22 @@ Der Bericht druckt einen Block pro Flow: `pool wallets: 40 put, 76 taken, 0 repl
 | `-fake-delay`, `-fake-jitter`, `-fake-fail-ratio` | Das Verhalten des Platzhalters. Nur zusammen mit `-fake` |
 | `-version` | Version ausgeben und beenden. Ein Build aus dem Quellcode gibt den Commit aus |
 | `-report-html` | Pfad zu einem JSON-Bericht eines abgeschlossenen Laufs: die Offline-HTML-Seite geht nach stdout, Code 0. Liest keine Konfiguration, berührt kein Ziel, sendet keine Anfrage und braucht keine Zugangsdaten; deshalb ist kein anderer Flag damit kombinierbar (Code 1). Details — [im Bericht](report.md#html-page) |
+
+## Einen Lauf wiederholen (nicht veröffentlicht)
+
+Wie weit p99 und ges./s zwischen Läufen desselben Plans auf diesem Rechner auseinanderliegen:
+
+```sh
+leettest -c leettest.yaml -repeat 5
+```
+
+Jeder Lauf gibt seinen gewöhnlichen Bericht unter `Lauf 1/5`, `Lauf 2/5` usw. aus; danach folgen je Methode der kleinste und der größte Wert von p99 und ges./s über die Läufe. Fehlt ein Wert in einem Lauf (zu wenige Aufrufe für ein p99, p99 nur als Untergrenze bekannt, Methode fehlt), ist diese Zeile nicht verfügbar und nennt den Lauf.
+
+Die Spanne zeigt, was diese Läufe ergeben haben, und ist keine Grenze für den nächsten: mehr Läufe können sie nur erweitern. Die Läufe teilen die zu Beginn gelesene Konfiguration, das Schema und die Reihenfolge des Datasets; das Ziel wird dazwischen nicht zurückgesetzt.
+
+Die Serie endet beim ersten unvollständigen oder ungültigen Lauf, mit dessen Exit-Code und ohne Spanne; ein Abbruch zwischen zwei Läufen ergibt Code 3. Eine verfehlte Grenze in `pass:` beendet sie nicht, der Exit-Code ist dann 4.
+
+Bei `-repeat` über 1 gibt es keinen Live-Bildschirm, nur Fortschrittszeilen. Nicht zusammen mit `-output json`, `-json-file`, `-histograms-file` oder `app.histograms_file`, `-dry-run`, dem Metrik-Export, `load.breakpoint`, `app.mode: real` oder Eingaben von stdin: Code 1 vor dem ersten Aufruf.
 
 ## Prometheus-Metriken
 

@@ -35,7 +35,7 @@ const htmlReportFlag = "report-html"
 // nothing is how a wrong conclusion gets drawn.
 var htmlReportConflicts = []string{
 	"c", "output", "json-file", "histograms-file", "plain", "label", "lang",
-	"max-in-flight", "connect-timeout", "metrics-listen", "yes", "fake", "dry-run",
+	"max-in-flight", "connect-timeout", "metrics-listen", "yes", "fake", "dry-run", "repeat",
 }
 
 // htmlReportFlags parses the command line into a set of the conversion's own,
