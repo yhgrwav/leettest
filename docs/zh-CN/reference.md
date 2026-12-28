@@ -40,6 +40,7 @@ load:
 | `app.ca` | 用于校验服务的 PEM 证书文件，替代系统证书。需要 TLS |
 | `app.cert`、`app.key` | PEM 格式的客户端证书及其私钥，用于要求 mTLS 的服务。必须同时设置，需要 TLS |
 | `app.server_name` | 当服务证书不包含 `target` 中的地址时，用来校验证书的名称。需要 TLS |
+| `app.authority` | 每次调用的 HTTP/2 `:authority`，用于按主机名路由、而该主机名不在地址中的 ingress：`orders.example.test` 或 `orders.example.test:8443`。DNS 名称、IPv4 或带方括号的 IPv6 地址，可带端口；不带协议和路径。未设置时使用 `target` 中的地址。启用 TLS 时需要 `app.server_name`（未发布） |
 | `app.metadata` | 每次调用的请求头：`authorization`、`x-api-key` 等。`${NAME}` 取自环境变量，`${file:PATH}` 取自文件 |
 | `app.metadata_refresh` | 运行期间多久重新读取一次 `${file:PATH}` 的文件：`5m`、`30s`，不小于 `1s`。省略时——每个文件只在启动时读取一次。需要一个读取文件的请求头。报告在 `settings:` 下打印 `metadata refresh:` 行 |
 | `app.max_response_size` | 一次调用接受的最大应答：`16MiB`、`512KB`。单位必填（`MB` = 10⁶ 字节，`MiB` = 2²⁰），小于 2 GiB。省略时为 4 MiB，与 gRPC 相同。更大的应答算作 `bad response`。在途的调用最多可能缓冲上限的两倍：默认每个最多 8 MiB |
@@ -225,6 +226,19 @@ set”。
 **证书。** `ca` 替换系统根证书，而不是追加。对目标证书的校验无法以任何方式关闭。`server_name`
 只改变用来校验证书并写入 SNI 的名称；`:authority` 仍是 `target` 中的地址。不支持带密码的私钥：
 请事先解密。
+
+**虚拟主机。** `authority` 设置每个连接上每次调用（包括反射）的 `:authority`。该名称不会被解析，也不会被拨号：
+连接仍然指向 `target`。启用 TLS 时必须设置 `server_name`，证书只按它校验。ingress 监听 `127.0.0.1:50051`，
+并按 `orders.example.test` 路由（未发布）：
+
+```yaml
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+  authority: orders.example.test
+```
 
 **连接。** 默认压测机对一个地址保持一条连接。如果 DNS 返回多个地址，或目标位于 L4 负载均衡器
 之后，只有一个后端承受负载，报告不会显示这一点。`app.connections: N` 打开 N 条连接。

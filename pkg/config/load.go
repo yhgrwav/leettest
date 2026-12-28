@@ -144,6 +144,9 @@ func (m *MasterConfig) resolve() error {
 	if err := m.App.resolveCompression(); err != nil {
 		return err
 	}
+	if err := m.App.resolveAuthority(); err != nil {
+		return err
+	}
 	for i := range m.Load.Calls {
 		m.Load.Calls[i].ResolveTimeout()
 		m.Load.Calls[i].resolveScenario()

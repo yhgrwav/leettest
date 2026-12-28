@@ -25,6 +25,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/yhgrwav/leettest/internal/authority"
 )
 
 // minMetadataRefresh is the shortest app.metadata_refresh: the files are not
@@ -293,6 +295,30 @@ func (a *App) resolveMaxResponseSize() error {
 	}
 
 	a.MaxResponseBytes = int(n * unit)
+
+	return nil
+}
+
+// resolveAuthority reads app.authority: the HTTP/2 :authority to send on every
+// call, or left out for the target's own host. It is checked where it is read,
+// so a run never opens a connection with a name that cannot route anything.
+// Nothing here resolves or dials the value: it is a header, not an address.
+func (a *App) resolveAuthority() error {
+	if a.Authority == "" {
+		return nil
+	}
+
+	if !authority.Valid(a.Authority) {
+		// The key is named and the value is not: what someone pasted may hold
+		// a credential in the userinfo of a URL.
+		return fmt.Errorf("%w: check app.authority", ErrInvalidAuthority)
+	}
+
+	if a.UseTLS && a.ServerName == "" {
+		// Trusting the override silently would decide which certificate counts
+		// instead of app.server_name doing it.
+		return ErrAuthorityNeedsServerName
+	}
 
 	return nil
 }

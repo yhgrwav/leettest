@@ -1129,6 +1129,7 @@ func senderOptions(app *config.App, dryRun bool) (grpcsender.Options, []config.F
 		TLS:              app.UseTLS,
 		Metadata:         metadata,
 		ServerName:       app.ServerName,
+		Authority:        app.Authority,
 		MaxResponseBytes: app.MaxResponseBytes,
 		Connections:      app.Connections,
 		Compression:      app.Compression,

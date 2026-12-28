@@ -43,6 +43,7 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `app.ca` | A PEM file with the certificates to verify the service against instead of the system ones. Needs TLS |
 | `app.cert`, `app.key` | The client certificate and its key in PEM, for a service with mTLS. Only together; needs TLS |
 | `app.server_name` | The name to verify the service's certificate against, if it does not name the address from `target`. Needs TLS |
+| `app.authority` | The HTTP/2 `:authority` of every call, for an ingress that routes on a host name the address does not carry: `orders.example.test` or `orders.example.test:8443`. A DNS name, an IPv4 or a bracketed IPv6 address, optionally with a port; no scheme or path. Not set — the address from `target`. With TLS it needs `app.server_name` (not released) |
 | `app.metadata` | The headers of every call: `authorization`, `x-api-key` and the like. `${NAME}` is taken from an environment variable, `${file:PATH}` — from a file |
 | `app.metadata_refresh` | How often during the run to re-read the files from `${file:PATH}`: `5m`, `30s`, at least `1s`. Not set — each file is read once, at the start. Needs a header that reads a file. The report prints a `metadata refresh:` line under `settings:` |
 | `app.max_response_size` | The largest reply a call accepts: `16MiB`, `512KB`. The unit is required (`MB` = 10⁶ bytes, `MiB` = 2²⁰), less than 2 GiB. Not set — 4 MiB, as in gRPC. A larger reply — `bad response`. A call in flight holds up to two limits in memory: by default up to 8 MiB each |
@@ -243,6 +244,20 @@ credentials; app.metadata is not set".
 certificate cannot be switched off by anything. `server_name` changes only the name the certificate is checked
 against, which also goes into SNI; `:authority` stays the address from `target`. A password-protected key is not
 supported: decrypt it beforehand.
+
+**Virtual host.** `authority` sets the `:authority` of every call, reflection included, on every connection.
+It is never resolved or dialed: the connection still goes to `target`. With TLS `server_name` is required, and
+the certificate is checked against it alone. An ingress listening on `127.0.0.1:50051` and routing
+`orders.example.test` (not released):
+
+```yaml
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+  authority: orders.example.test
+```
 
 **Connections.** By default the generator holds one connection to one address. If DNS returns several addresses,
 or the target sits behind an L4 balancer, only one backend is loaded, and the report will not show it.

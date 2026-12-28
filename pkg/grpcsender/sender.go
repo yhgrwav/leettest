@@ -34,6 +34,7 @@ import (
 	"google.golang.org/grpc/encoding/gzip"
 	"google.golang.org/grpc/status"
 
+	"github.com/yhgrwav/leettest/internal/authority"
 	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
@@ -67,6 +68,13 @@ var (
 	// ErrIdleShorterThanConnect is an IdleTimeout shorter than the time
 	// Connect has: the idle timer would cut the first dial before it ends.
 	ErrIdleShorterThanConnect = errors.New("idle timeout is shorter than the time to connect")
+	// ErrInvalidAuthority is an Options.Authority that cannot be an HTTP/2
+	// :authority: not a host, nor a host with a port. Connect refuses it before
+	// any dial, and the message does not print the value.
+	ErrInvalidAuthority = errors.New("invalid authority: must be a host name, an IPv4 or a bracketed IPv6 address, optionally with a port")
+	// ErrAuthorityNeedsServerName is an Options.Authority under TLS with no
+	// Options.ServerName: which certificate to trust stays ServerName's decision.
+	ErrAuthorityNeedsServerName = errors.New("an authority override needs ServerName when TLS is on: the certificate is checked against ServerName alone")
 )
 
 // Options describes the target and how to reach it.
@@ -85,6 +93,19 @@ type Options struct {
 	// instead of the host in Target; :authority stays Target's. Used only with
 	// TLS.
 	ServerName string
+	// Authority replaces the HTTP/2 :authority of every call, for a target
+	// reached by an address whose name an ingress does not route on. It is a
+	// header only: nothing here resolves or dials it, and the address, the
+	// connection count and what TLS verifies stay as Options describes them —
+	// ServerName alone decides which certificate is trusted. Empty keeps
+	// :authority the host of Target.
+	//
+	// It must be a host name, an IPv4 literal or a bracketed IPv6 literal with
+	// an optional port from 1 to 65535; Connect refuses anything else before it
+	// dials. Under TLS it is refused without ServerName: trusting the override
+	// would decide the certificate silently. A grpc.WithAuthority in DialOptions
+	// wins over it.
+	Authority string
 	// Metadata is sent with every call, such as authorization or x-api-key.
 	// Keys must already be lowercase; nil adds nothing to a call. A user-agent
 	// is sent as the connection's user-agent, the value first and grpc-go's
@@ -244,6 +265,12 @@ func (s *Sender) Connect(ctx context.Context) error {
 		return nil
 	}
 
+	// Before anything is dialled: a name that cannot route belongs to the run's
+	// configuration, not to the target.
+	if err := checkAuthority(s.opts.Authority, s.opts.TLS, s.opts.ServerName); err != nil {
+		return err
+	}
+
 	creds := insecure.NewCredentials()
 	if s.opts.TLS {
 		creds = credentials.NewTLS(tlsConfig(s.opts))
@@ -290,7 +317,7 @@ func (s *Sender) connect(ctx context.Context, creds credentials.TransportCredent
 		return s.connectMany(ctx, creds, limit)
 	}
 
-	conn, err := grpc.NewClient(s.opts.Target, s.dialOptions(s.link, creds, "")...)
+	conn, err := grpc.NewClient(s.opts.Target, s.dialOptions(s.link, creds, s.opts.Authority)...)
 	if err != nil {
 		return fmt.Errorf("connect to %s: %w", s.opts.Target, err)
 	}
@@ -334,9 +361,10 @@ func (s *Sender) setLimit(limit int) {
 }
 
 // dialOptions are the options of one connection: its own tracker and gauge,
-// the same for every other. A non-empty authority is the :authority and the
-// name TLS verifies, placed before the caller's DialOptions so theirs win.
-func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, authority string) []grpc.DialOption {
+// the same for every other. A non-empty name is the :authority, and the name
+// TLS verifies unless ServerName is set; it is placed before the caller's
+// DialOptions so theirs win.
+func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, name string) []grpc.DialOption {
 	dialOpts := []grpc.DialOption{
 		grpc.WithTransportCredentials(trackingCreds{
 			TransportCredentials: creds, tracker: l.tracker, serverName: s.opts.ServerName,
@@ -368,8 +396,8 @@ func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, au
 		// them itself, and a run without metadata has nothing in the send path.
 		dialOpts = append(dialOpts, grpc.WithPerRPCCredentials(staticMetadata(perCall)))
 	}
-	if authority != "" {
-		dialOpts = append(dialOpts, grpc.WithAuthority(authority))
+	if name != "" {
+		dialOpts = append(dialOpts, grpc.WithAuthority(name))
 	}
 	if s.opts.IdleTimeout == 0 {
 		// Said out loud, before the caller's options so theirs win: our own idle
@@ -382,6 +410,27 @@ func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, au
 	}
 
 	return dialOpts
+}
+
+// checkAuthority refuses an authority override that cannot be an HTTP/2
+// :authority, and one under TLS that would leave the certificate's name to
+// chance. Nothing is resolved or dialled: name is only looked at. The value is
+// never printed — it may hold a credential in the userinfo of what someone
+// pasted — so the message says which field is wrong instead.
+func checkAuthority(name string, tlsOn bool, serverName string) error {
+	if name == "" {
+		return nil
+	}
+
+	if !authority.Valid(name) {
+		return fmt.Errorf("%w: check Authority", ErrInvalidAuthority)
+	}
+
+	if tlsOn && serverName == "" {
+		return ErrAuthorityNeedsServerName
+	}
+
+	return nil
 }
 
 // idleTimeout is the idle timeout grpc-go runs with: the one set, else the
@@ -407,11 +456,11 @@ func (s *Sender) connectMany(ctx context.Context, creds credentials.TransportCre
 
 	// The name the user wrote stays the :authority and what TLS verifies,
 	// though each connection dials an address. A target with a scheme has an
-	// authority of its own.
+	// authority of its own. An override replaces either on every connection.
 	scheme := hasScheme(s.opts.Target)
-	authority := s.opts.Target
-	if scheme {
-		authority = ""
+	name := s.opts.Authority
+	if name == "" && !scheme {
+		name = s.opts.Target
 	}
 
 	links := make([]*link, n)
@@ -437,7 +486,7 @@ func (s *Sender) connectMany(ctx context.Context, creds credentials.TransportCre
 			dial = "passthrough:///" + dial
 		}
 
-		conns[i], err = grpc.NewClient(dial, s.dialOptions(links[i], creds, authority)...)
+		conns[i], err = grpc.NewClient(dial, s.dialOptions(links[i], creds, name)...)
 		if err != nil {
 			closeAll()
 

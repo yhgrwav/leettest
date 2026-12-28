@@ -40,6 +40,7 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `app.ca` | Eine PEM-Datei mit Zertifikaten, mit denen der Dienst statt mit den System-Zertifikaten geprüft wird. Braucht TLS |
 | `app.cert`, `app.key` | Ein Client-Zertifikat und sein Schlüssel in PEM, für einen Dienst mit mTLS. Nur zusammen, braucht TLS |
 | `app.server_name` | Der Name, gegen den das Zertifikat des Dienstes geprüft wird, wenn es die Adresse aus `target` nicht nennt. Braucht TLS |
+| `app.authority` | Das HTTP/2-`:authority` jedes Aufrufs, für einen Ingress, der nach einem Hostnamen routet, den die Adresse nicht enthält: `orders.example.test` oder `orders.example.test:8443`. Ein DNS-Name, eine IPv4- oder eine IPv6-Adresse in eckigen Klammern, optional mit Port; ohne Schema und Pfad. Nicht gesetzt — die Adresse aus `target`. Mit TLS ist `app.server_name` nötig (nicht veröffentlicht) |
 | `app.metadata` | Header jedes Aufrufs: `authorization`, `x-api-key` usw. `${NAME}` kommt aus einer Umgebungsvariable, `${file:PATH}` aus einer Datei |
 | `app.metadata_refresh` | Wie oft die Dateien aus `${file:PATH}` während des Laufs erneut gelesen werden: `5m`, `30s`, mindestens `1s`. Weggelassen — jede Datei wird einmal gelesen, beim Start. Braucht einen Header, der eine Datei liest. Der Bericht druckt eine Zeile `metadata refresh:` unter `settings:` |
 | `app.max_response_size` | Die größte Antwort, die ein Aufruf annimmt: `16MiB`, `512KB`. Die Einheit ist Pflicht (`MB` = 10⁶ Bytes, `MiB` = 2²⁰), unter 2 GiB. Weggelassen — 4 MiB, wie in gRPC. Eine größere Antwort ist eine `bad response`. Ein laufender Aufruf kann bis zum Doppelten des Limits puffern: standardmäßig bis zu 8 MiB je Aufruf |
@@ -257,6 +258,20 @@ ungeprüft markiert. `Unauthenticated` ohne Header hält ihn auch nicht an, und 
 Ziel-Zertifikats lässt sich durch nichts abschalten. `server_name` ändert nur den Namen, gegen den
 das Zertifikat geprüft wird und der in SNI geht; `:authority` bleibt die Adresse aus `target`. Ein
 passwortgeschützter Schlüssel wird nicht unterstützt: Entschlüsseln Sie ihn vorher.
+
+**Virtueller Host.** `authority` setzt das `:authority` jedes Aufrufs, auch der Reflection, auf jeder
+Verbindung. Der Name wird nie aufgelöst und nie angewählt: die Verbindung geht weiter an `target`. Mit TLS ist
+`server_name` Pflicht, und das Zertifikat wird nur dagegen geprüft. Ein Ingress hört auf `127.0.0.1:50051` und
+routet `orders.example.test` (nicht veröffentlicht):
+
+```yaml
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+  authority: orders.example.test
+```
 
 **Verbindungen.** Standardmäßig hält der Generator eine Verbindung zu einer Adresse. Liefert DNS
 mehrere Adressen oder steht das Ziel hinter einem L4-Balancer, wird nur ein Backend belastet, und der
