@@ -100,3 +100,24 @@ func TestProfile_StopLeavesLaterStagesPending(t *testing.T) {
 		t.Errorf("stages = %+v, the stand got %d", st, len(target.Arrivals()))
 	}
 }
+
+// Saturation: one stream, so most calls die waiting for it. What did not go
+// out is planned minus sent in its stage, and none of it counts as sent.
+func TestProfile_UnsentIsPlannedMinusSent(t *testing.T) {
+	target := stand.StartWith(stand.Constant(200*time.Millisecond), grpc.MaxConcurrentStreams(1))
+	t.Cleanup(target.Stop)
+
+	report := runProfile(t, target, []engine.Stage{
+		{StartRPS: 20, TargetRPS: 20, Duration: time.Second},
+		{StartRPS: 40, TargetRPS: 40, Duration: time.Second},
+	}, 300*time.Millisecond, 0)
+
+	if len(report.Profiles) != 1 || report.NotSent == 0 {
+		t.Fatalf("profiles = %+v, not sent %d: the stand did not saturate", report.Profiles, report.NotSent)
+	}
+	st := report.Profiles[0].Stages
+	unsent := st[0].Planned - st[0].Sent + st[1].Planned - st[1].Sent
+	if unsent != report.NotSent || st[0].Sent+st[1].Sent != report.Sent || report.Sent+report.NotSent != 60 {
+		t.Errorf("stages = %+v; sent %d, not sent %d, planned 60", st, report.Sent, report.NotSent)
+	}
+}
