@@ -290,7 +290,7 @@ func TestToHTML_InvalidMeasurementStillRenders(t *testing.T) {
 func TestToHTML_StoppedRunKeepsStopEvidence(t *testing.T) {
 	run := htmlRun()
 	run.Outcome = cli.OutcomeIncomplete
-	run.Run.Report.Incomplete = true
+	run.Run.Incomplete = true
 	limit, err := share.Parse("5%", "load.stop_on_errors")
 	if err != nil {
 		t.Fatalf("parse limit: %v", err)
@@ -423,4 +423,65 @@ func TestToHTML_WriterFailureIsAnError(t *testing.T) {
 	if err := report.ToHTML(brokenWriter{}, path); err == nil {
 		t.Fatal("a failing writer must surface as an error")
 	}
+}
+
+// Ground: boundary — bytes after the document, a second schema_version under
+// another case, a fraction in a count and a wrong type deep inside are all
+// refused, and the error never quotes the input.
+func TestToHTML_RejectsWithoutEcho(t *testing.T) {
+	head := `{"schema_version":1,"mode":"run","leettest_version":"v","started_at":"t","outcome":"complete",` +
+		`"invalid_reasons":[],"sent":1,"failed":0,"aborted":0,"not_sent":0,`
+	valid := head + `"methods":[]}`
+	cases := map[string]string{
+		"trailing bytes":  valid + " zzsecret",
+		"trailing brace":  valid + "}",
+		"other case":      strings.Replace(valid, `"schema_version":1`, `"schema_version":2,"Schema_Version":1`, 1),
+		"fraction":        strings.Replace(valid, `"sent":1`, `"sent":1.5`, 1),
+		"nested type":     head + `"methods":[{"method":"/a/B","sent":"zzsecret","failed":0}]}`,
+		"missing count":   strings.Replace(valid, `"sent":1,`, "", 1),
+		"huge version":    strings.Replace(valid, `"schema_version":1`, `"schema_version":99999999999999999999`, 1),
+		"search no block": `{"schema_version":1,"mode":"breakpoint","leettest_version":"v","started_at":"t"}`,
+	}
+
+	for name, raw := range cases {
+		path := writeHTMLFixture(t, t.TempDir(), "bad.json", []byte(raw))
+
+		var buf bytes.Buffer
+		err := report.ToHTML(&buf, path)
+		if err == nil || buf.Len() != 0 {
+			t.Errorf("%s: err %v, wrote %d bytes; want a refusal", name, err, buf.Len())
+
+			continue
+		}
+		wantOut(t, err.Error(), "zzsecret", "99999999999999999999")
+	}
+
+	convert(t, writeHTMLFixture(t, t.TempDir(), "bom.json", []byte("\xEF\xBB\xBF"+valid)))
+}
+
+// Ground: contract — nothing a run recorded is dropped from its column: the
+// planned duration, every scenario category, and an unchecked method without
+// its error text, which can quote the target.
+func TestToHTML_RunFieldsUnderTheirSchemaNames(t *testing.T) {
+	raw := `{"schema_version":1,"mode":"run","leettest_version":"v","started_at":"t","outcome":"complete",
+		"invalid_reasons":[],"sent":1,"failed":0,"aborted":0,"not_sent":0,"planned_us":7000000,"methods":[],
+		"scenarios":[{"name":"buy","iterations":9,"categories":{"overload":4242}}],
+		"unchecked":[{"method":"/a/B","reason":"reflection_off","error":"dial 10.9.8.7:1"}]}`
+	out := convert(t, writeHTMLFixture(t, t.TempDir(), "run.json", []byte(raw)))
+
+	wantIn(t, out, "7000ms", "4242", "overload", "reflection_off")
+	wantOut(t, out, "10.9.8.7")
+}
+
+// Ground: contract — a step that did not break is not thereby held, and a
+// search that did not end in a break names no upper bound.
+func TestToHTML_BreakpointStepsAndOutcomesKeepTheirClaims(t *testing.T) {
+	raw := `{"schema_version":1,"mode":"breakpoint","leettest_version":"v","started_at":"t",
+		"breakpoint":{"outcome":"stopped","held_rps":500,"broke_rps":900,"rate_unit":"calls","runs":[
+		{"kind":"probe","planned_rps":500,"broken":false,"recovered":false},
+		{"kind":"step","planned_rps":900,"broken":false}]}}`
+	out := convert(t, writeHTMLFixture(t, t.TempDir(), "bp.json", []byte(raw)))
+
+	wantIn(t, out, "not recovered", ">stopped<", "no breaking point is established")
+	wantOut(t, out, ">held<", "broke at")
 }

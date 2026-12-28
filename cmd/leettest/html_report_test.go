@@ -137,3 +137,17 @@ func TestHTMLReport_InvalidMeasurementStillExit0(t *testing.T) {
 		t.Errorf("the page must show the invalid outcome:\n%s", res.stdout)
 	}
 }
+
+// Ground: contract — the conversion is asked for by either spelling of the
+// flag, and an empty path is an error rather than an ordinary run.
+func TestHTMLReport_FlagSpellings(t *testing.T) {
+	path := okRun().write(t, t.TempDir(), "run.json")
+
+	wantExit(t, runCLI(t.Context(), t, 10*time.Second, "--report-html="+path), 0)
+
+	res := runCLI(t.Context(), t, 10*time.Second, "-report-html=")
+	wantExit(t, res, 1)
+	if !strings.Contains(res.stderr, "-report-html") {
+		t.Errorf("stderr does not name the flag: %s", res.stderr)
+	}
+}

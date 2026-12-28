@@ -218,13 +218,6 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if len(args) > 0 && args[0] == "init" {
 		return runInit(ctx, stops, aborts, args[1:], os.Stdin, stdout, stderr)
 	}
-	// -report-html converts a file that already exists. It is settled with its own
-	// flag set here, before the run's flags exist: no configuration is read, no
-	// target is named and no credential is ever touched on this path.
-	if flags, want, err := htmlReportFlags(args, stderr); want {
-		return finishHTMLReport(flags, err, stdout, stderr)
-	}
-
 	ctx, abort := context.WithCancel(ctx)
 	defer abort()
 
@@ -593,7 +586,9 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		histogramsFile = flags.String("histograms-file", "", "also write the run's histograms to this new file, to merge with other runs; overrides app.histograms_file")
 		plain          = flags.Bool("plain", false, "no live screen: progress lines on stderr, as when stderr is not a terminal")
 		metricsListen  = flags.String("metrics-listen", "", "serve Prometheus metrics on this host:port during the run; overrides export.prometheus.listen and turns the export on")
-		labelArgs      labelFlags
+		reportHTML     = flags.String(htmlReportFlag, "", "print the offline HTML page of this JSON report file; "+
+			"sends nothing and reads no config, so no other flag applies")
+		labelArgs labelFlags
 	)
 	var language cli.ReportLanguage
 	flags.Func("lang", "language of the text report: en, ru, de, zh-CN", func(code string) error {
@@ -608,6 +603,11 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 	}
 	if flags.NArg() > 0 {
 		return runFlags{}, false, fmt.Errorf("unexpected argument %q: flags come first and every flag after a bare word is ignored, so nothing was run", flags.Arg(0))
+	}
+
+	// A conversion is settled before anything reads a config or names a target.
+	if htmlReportAsked(flags) {
+		return runFlags{}, true, convertReport(flags, *reportHTML, stdout, stderr)
 	}
 
 	interactive := liveView(*plain, terminal)

@@ -24,17 +24,18 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 )
 
-// errDuplicateKey is what strictDecode reports for an object that names one key
+// errDuplicateKey is what strictDecodeHTML reports for an object that names one key
 // twice, at any depth. encoding/json tolerates it, so the document is walked by
 // hand: a report whose keys are ambiguous is not a report this page can render.
 var errDuplicateKey = errors.New("an object repeats a key")
+
+var errMalformed = errors.New("the file is not well-formed JSON")
 
 // ToHTML reads the JSON report at path (schema_version 1, a plain run or a
 // breaking-point search) and writes it to w as one self-contained UTF-8 HTML
@@ -58,13 +59,10 @@ func ToHTML(w io.Writer, path string) error {
 
 	var body string
 
-	switch str(doc, "mode") {
-	case "run":
-		body = renderRun(doc)
-	case "breakpoint":
-		body = renderBreakpoint(doc)
-	default:
-		return fmt.Errorf("report-html: %s: unknown mode: want \"run\" or \"breakpoint\"", path)
+	if str(doc, "mode") == "run" {
+		body = renderRunHTML(doc)
+	} else {
+		body = renderBreakpointHTML(doc)
 	}
 
 	// The whole page is buffered, so a rejection above leaves w untouched.
@@ -76,8 +74,8 @@ func ToHTML(w io.Writer, path string) error {
 }
 
 // decodeReport accepts exactly one JSON object with schema_version 1 and
-// optional surrounding whitespace. Counts are decoded through json.Number so a
-// value past 2^53 keeps every digit instead of rounding through float64.
+// optional surrounding whitespace. Numbers stay json.Number, so a count past
+// 2^53 keeps every digit. Its errors never quote the input.
 func decodeReport(raw []byte, path string) (map[string]any, error) {
 	fail := func(what string) (map[string]any, error) {
 		return nil, fmt.Errorf("report-html: %s: %s", path, what)
@@ -97,204 +95,102 @@ func decodeReport(raw []byte, path string) (map[string]any, error) {
 		return fail("want one JSON object, the document starts with something else")
 	}
 
+	if err := strictDecodeHTML(trimmed); err != nil {
+		return fail(err.Error())
+	}
+
 	dec := json.NewDecoder(strings.NewReader(trimmed))
 	dec.UseNumber()
 
 	var doc map[string]any
 	if err := dec.Decode(&doc); err != nil {
-		return fail(cleanReason(err))
+		return fail(errMalformed.Error())
 	}
 
-	if err := strictDecode(trimmed, path); err != nil {
-		return nil, err
+	// Read from the map, not a struct: a struct also matches "Schema_Version".
+	if v, ok := doc["schema_version"].(json.Number); !ok || v.String() != "1" {
+		return fail("unsupported or missing schema_version: this build reads version 1")
 	}
 
-	var head struct {
-		SchemaVersion int `json:"schema_version"`
-	}
-	if err := json.Unmarshal([]byte(trimmed), &head); err != nil {
-		return fail(cleanReason(err))
+	mode, _ := doc["mode"].(string)
+
+	want, ok := shapes[mode]
+	if !ok {
+		return fail("unknown mode: want \"run\" or \"breakpoint\"")
 	}
 
-	if head.SchemaVersion != 1 {
-		return fail("unsupported schema_version " + strconv.Itoa(head.SchemaVersion) + ": this build reads version 1")
-	}
-
-	if err := typed(doc, path); err != nil {
-		return nil, err
+	if field, problem := want.check(doc, ""); problem != "" {
+		return fail(field + " " + problem)
 	}
 
 	return doc, nil
 }
 
-// strictDecode walks the document's tokens, which is how a duplicate key inside
-// a nested object is found, and requires that nothing follows the first value.
-func strictDecode(trimmed, path string) error {
-	fail := func(what string) error {
-		return fmt.Errorf("report-html: %s: %s", path, what)
-	}
-
+// strictDecodeHTML walks the document's tokens, which is how a duplicate key at
+// any depth is found, and requires that nothing follows the first value.
+func strictDecodeHTML(trimmed string) error {
 	dec := json.NewDecoder(strings.NewReader(trimmed))
 	dec.UseNumber()
 
-	if err := walkValue(dec); err != nil {
-		if errors.Is(err, errDuplicateKey) {
-			return fail(err.Error())
-		}
-
-		return fail(cleanReason(err))
+	if err := walkValue(dec, 0); err != nil {
+		return err
 	}
 
-	if err := dec.Decode(new(any)); err == nil {
-		return fail("more than one JSON document in the file")
-	} else if !errors.Is(err, io.EOF) && !isTrailingGarbage(err) {
-		return fail(cleanReason(err))
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("more than one JSON document, or bytes after it")
 	}
 
 	return nil
 }
 
-// walkValue consumes one value; walkObject consumes an object whose opening
-// delimiter the caller already read, rejecting a key it has seen at this level.
-func walkValue(dec *json.Decoder) error {
+// maxDepth bounds the walk's recursion; a report nests far less.
+const maxDepth = 100
+
+// walkValue consumes one value, rejecting a key an object has already named.
+func walkValue(dec *json.Decoder, depth int) error {
 	tok, err := dec.Token()
-	if err != nil {
-		return err
+	if err != nil || depth > maxDepth {
+		return errMalformed
 	}
 
-	switch t := tok.(type) {
-	case json.Delim:
-		if t == '{' {
-			return walkObject(dec)
-		}
-
-		for dec.More() {
-			if err := walkValue(dec); err != nil {
-				return err
-			}
-		}
-
-		_, err := dec.Token()
-
-		return err
-	default:
+	delim, ok := tok.(json.Delim)
+	if !ok {
 		return nil
 	}
-}
 
-func walkObject(dec *json.Decoder) error {
 	seen := map[string]bool{}
 
 	for dec.More() {
-		keyTok, err := dec.Token()
-		if err != nil {
+		if delim == '{' {
+			keyTok, err := dec.Token()
+
+			key, ok := keyTok.(string)
+			if err != nil || !ok {
+				return errMalformed
+			}
+
+			if seen[key] {
+				return errDuplicateKey
+			}
+
+			seen[key] = true
+		}
+
+		if err := walkValue(dec, depth+1); err != nil {
 			return err
 		}
-
-		key, ok := keyTok.(string)
-		if !ok {
-			return errDuplicateKey
-		}
-
-		if seen[key] {
-			return errDuplicateKey
-		}
-
-		seen[key] = true
-
-		if err := walkValue(dec); err != nil {
-			return err
-		}
 	}
 
-	_, err := dec.Token()
-
-	return err
-}
-
-// typed checks the fields the page renders are of the type a schema_version 1
-// report promises. A count that holds a string is not a count, and printing
-// whatever arrived would pass a broken report off as a measurement.
-func typed(doc map[string]any, path string) error {
-	fail := func(field, want string) error {
-		return fmt.Errorf("report-html: %s: %s must be %s", path, field, want)
-	}
-
-	mustString := func(keys ...string) error {
-		for _, key := range keys {
-			if v, ok := doc[key]; ok && v != nil {
-				if _, ok := v.(string); !ok {
-					return fail(key, "a string")
-				}
-			}
-		}
-
-		return nil
-	}
-
-	mustCount := func(keys ...string) error {
-		for _, key := range keys {
-			v, ok := doc[key]
-			if !ok || v == nil {
-				continue
-			}
-
-			if _, ok := v.(json.Number); !ok {
-				return fail(key, "an integer")
-			}
-		}
-
-		return nil
-	}
-
-	if err := mustString("mode", "outcome", "name", "leettest_version", "started_at"); err != nil {
-		return err
-	}
-
-	if err := mustCount("sent", "failed", "aborted", "not_sent"); err != nil {
-		return err
-	}
-
-	if reasons, ok := doc["invalid_reasons"]; ok && reasons != nil {
-		list, ok := reasons.([]any)
-		if !ok {
-			return fail("invalid_reasons", "an array of strings")
-		}
-
-		for _, item := range list {
-			if _, ok := item.(string); !ok {
-				return fail("invalid_reasons", "an array of strings")
-			}
-		}
-	}
-
-	if rows, ok := doc["methods"]; ok && rows != nil {
-		list, ok := rows.([]any)
-		if !ok {
-			return fail("methods", "an array of objects")
-		}
-
-		for _, item := range list {
-			if _, ok := item.(map[string]any); !ok {
-				return fail("methods", "an array of objects")
-			}
-		}
+	if _, err := dec.Token(); err != nil {
+		return errMalformed
 	}
 
 	return nil
-}
-
-// isTrailingGarbage says the decoder stopped at content after the first
-// document rather than inside it, which the caller reports as two documents.
-func isTrailingGarbage(err error) bool {
-	msg := cleanReason(err)
-
-	return strings.Contains(msg, "invalid character") || strings.Contains(msg, "unexpected end")
 }
 
 // decodeText returns the file as UTF-8 text, turning a byte-order-marked
 // UTF-16 document the way config.UTF8Text does and refusing one that looks
-// like UTF-16 without a mark rather than reading it as Latin-1.
+// like UTF-16 without a mark.
 func decodeText(raw []byte, path string) (string, error) {
 	switch {
 	case bytes.HasPrefix(raw, []byte{0xFF, 0xFE}):
@@ -302,6 +198,8 @@ func decodeText(raw []byte, path string) (string, error) {
 	case bytes.HasPrefix(raw, []byte{0xFE, 0xFF}):
 		return string(utf16.Decode(units(raw[2:], binary.BigEndian))), nil
 	}
+
+	raw = bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
 
 	if utf16Likely(raw) {
 		return "", fmt.Errorf("report-html: %s: the file looks like UTF-16 without a byte-order mark; re-save it as UTF-8", path)
@@ -344,15 +242,6 @@ func utf16Likely(raw []byte) bool {
 	half := len(raw) / 2
 
 	return low >= half || high >= half
-}
-
-func cleanReason(err error) string {
-	msg := err.Error()
-	if idx := strings.Index(msg, "json: "); idx == 0 {
-		msg = msg[len("json: "):]
-	}
-
-	return msg
 }
 
 // esc writes s with every HTML-significant character escaped, so no part of a
@@ -581,9 +470,9 @@ func verdictClass(word string) string {
 	}
 }
 
-// renderRun shows a cli.JSONReport: header evidence first, then totals,
+// renderRunHTML shows a cli.JSONReport: header evidence first, then totals,
 // thresholds, per-method rows and the sections a run can carry.
-func renderRun(doc map[string]any) string {
+func renderRunHTML(doc map[string]any) string {
 	var b strings.Builder
 
 	outcome := str(doc, "outcome")
@@ -592,12 +481,15 @@ func renderRun(doc map[string]any) string {
 	b.WriteString("<p>Mode <strong>" + esc(str(doc, "mode")) + "</strong>; outcome " +
 		badge(verdictClass(outcome), outcome) + ".</p>\n")
 	b.WriteString("<p>Name " + esc(dash(doc, "name")) + "</p>\n")
+	b.WriteString(origin(doc))
 
 	if reasons := arr(doc, "invalid_reasons"); len(reasons) > 0 {
 		b.WriteString("<p>The measurement is invalid because: <strong>" + esc(list(doc, "invalid_reasons")) +
 			"</strong>.</p>\n")
+	} else if outcome == "invalid" {
+		b.WriteString("<p>The measurement is invalid; no reason is recorded.</p>\n")
 	} else {
-		b.WriteString("<p>The measurement is valid: no invalid reason is recorded.</p>\n")
+		b.WriteString("<p>No invalid reason is recorded.</p>\n")
 	}
 
 	if stop := str(doc, "stop_reason"); stop != "" {
@@ -626,6 +518,8 @@ func renderRun(doc map[string]any) string {
 		b.WriteString(section)
 	}
 
+	b.WriteString(unchecked(arr(doc, "unchecked")))
+
 	if omitted := arr(doc, "windows_omitted"); len(omitted) > 0 {
 		b.WriteString("<h2>Windows omitted</h2>\n<p>No time-window breakdown was written for <strong>" +
 			esc(list(doc, "windows_omitted")) + "</strong>: windows omitted there.</p>\n")
@@ -645,10 +539,8 @@ func totals(doc map[string]any) string {
 
 	b.WriteString("<h2>Totals</h2>\n<div class=\"dl\">\n")
 	b.WriteString(stat("Duration", usDuration(num(doc["duration_us"]))))
-	b.WriteString(stat("Planned duration", usDuration(num(doc["planned_duration_us"]))))
+	b.WriteString(stat("Planned duration", usDuration(num(doc["planned_us"]))))
 	b.WriteString(stat("Warm-up", usDuration(num(doc["warmup_us"]))))
-	b.WriteString(stat("Started at", dash(doc, "started_at")))
-	b.WriteString(stat("LeetTest version", dash(doc, "leettest_version")))
 	b.WriteString("</div>\n<div class=\"dl\">\n")
 	b.WriteString(stat("Sent", count(doc, "sent")))
 	b.WriteString(stat("Failed", count(doc, "failed")))
@@ -658,31 +550,39 @@ func totals(doc map[string]any) string {
 	b.WriteString(stat("Not sent waiting for a stream", count(doc, "not_sent_stream")))
 	b.WriteString(stat("Not sent waiting for a connection", count(doc, "not_sent_connection")))
 	b.WriteString(stat("Warm-up sent", count(doc, "warmup_sent")))
+	b.WriteString(stat("Warm-up failed", count(doc, "warmup_failed")))
+	b.WriteString(stat("Warm-up not sent", count(doc, "warmup_not_sent")))
 	b.WriteString("</div>\n")
-
-	if unchecked := obj(doc, "unchecked"); len(unchecked) > 0 {
-		b.WriteString("<h3>Categories the run did not check</h3>\n<table><caption>Counts kept outside the "+
-			"scored categories.</caption><thead><tr><th scope=\"col\">Category</th>"+
-			"<th scope=\"col\" class=\"num\">Count</th></tr></thead><tbody>\n")
-		for _, key := range sortedKeys(unchecked) {
-			b.WriteString("<tr><td>" + esc(key) + "</td><td class=\"num\">" + esc(num(unchecked[key])) + "</td></tr>\n")
-		}
-
-		b.WriteString("</tbody></table>\n")
-	}
 
 	return b.String()
 }
 
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
+// origin says when the report was measured and by which build.
+func origin(doc map[string]any) string {
+	return "<p>Started at " + esc(dash(doc, "started_at")) + "; LeetTest version " +
+		esc(dash(doc, "leettest_version")) + ".</p>\n"
+}
+
+// unchecked names the methods whose requests were not checked against a schema.
+// The error text is left out: it can quote the target's address.
+func unchecked(rows []any) string {
+	if len(rows) == 0 {
+		return ""
 	}
 
-	sort.Strings(keys)
+	var b strings.Builder
 
-	return keys
+	b.WriteString("<h2>Unchecked methods</h2>\n<table><caption>Methods whose requests the run did not check." +
+		"</caption><thead><tr><th scope=\"col\">Method</th><th scope=\"col\">Reason</th></tr></thead><tbody>\n")
+
+	for _, item := range rows {
+		row, _ := item.(map[string]any)
+		b.WriteString("<tr><td>" + esc(dash(row, "method")) + "</td><td>" + esc(dash(row, "reason")) + "</td></tr>\n")
+	}
+
+	b.WriteString("</tbody></table>\n")
+
+	return b.String()
 }
 
 // thresholds renders every configured check, keeping an undecidable verdict and
@@ -694,9 +594,9 @@ func thresholds(list []any) string {
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Thresholds</h2>\n<table><caption>Each configured threshold with its verdict and why; "+
-		"an undecidable verdict stays undecidable.</caption><thead><tr><th scope=\"col\">Method</th>"+
-		"<th scope=\"col\">Key</th><th scope=\"col\">Verdict</th><th scope=\"col\">Value</th>"+
+	b.WriteString("<h2>Thresholds</h2>\n<table><caption>Each configured threshold with its verdict and why; " +
+		"an undecidable verdict stays undecidable.</caption><thead><tr><th scope=\"col\">Method</th>" +
+		"<th scope=\"col\">Key</th><th scope=\"col\">Verdict</th><th scope=\"col\">Value</th>" +
 		"<th scope=\"col\">Limit</th><th scope=\"col\">Reason</th></tr></thead><tbody>\n")
 
 	for _, item := range list {
@@ -707,7 +607,7 @@ func thresholds(list []any) string {
 
 		verdict := str(row, "verdict")
 
-		value := quantile(row, "value")
+		value := evidence(row)
 		limit := limitOf(row)
 
 		// A missed limit says so in words beside the FAIL chip: colour alone
@@ -731,6 +631,21 @@ func thresholds(list []any) string {
 	return b.String()
 }
 
+// evidence is what a verdict was judged on: a latency, bad calls out of all, or
+// the rate a search held.
+func evidence(row map[string]any) string {
+	switch {
+	case has(row, "value"):
+		return quantile(row, "value")
+	case has(row, "total"):
+		return count(row, "bad") + " bad of " + count(row, "total") + " calls"
+	case has(row, "held_rps"):
+		return "held " + num(row["held_rps"])
+	}
+
+	return "unavailable"
+}
+
 // limitOf prints a threshold's limit in the unit the check was configured in.
 func limitOf(row map[string]any) string {
 	switch {
@@ -740,8 +655,6 @@ func limitOf(row map[string]any) string {
 		return num(row["limit_percent"])
 	case has(row, "limit_rps"):
 		return num(row["limit_rps"]) + " rps"
-	case has(row, "held_rps"):
-		return "held " + num(row["held_rps"]) + " rps"
 	}
 
 	return "-"
@@ -776,13 +689,13 @@ func methods(rows []any) string {
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Methods</h2>\n<table><caption>Per-method counters and latency percentiles. A zero is a "+
-		"measured zero; unavailable means the report holds no value for it.</caption><thead><tr>"+
-		"<th scope=\"col\">Method</th><th scope=\"col\">Row</th><th scope=\"col\" class=\"num\">Sent</th>"+
-		"<th scope=\"col\" class=\"num\">Failed</th><th scope=\"col\" class=\"num\">Aborted</th>"+
-		"<th scope=\"col\" class=\"num\">Not sent</th><th scope=\"col\" class=\"num\">Observations</th>"+
-		"<th scope=\"col\" class=\"num\">Censored</th><th scope=\"col\">min</th><th scope=\"col\">p50</th>"+
-		"<th scope=\"col\">p90</th><th scope=\"col\">p95</th><th scope=\"col\">p99</th><th scope=\"col\">p99.9</th>"+
+	b.WriteString("<h2>Methods</h2>\n<table><caption>Per-method counters and latency percentiles. A zero is a " +
+		"measured zero; unavailable means the report holds no value for it.</caption><thead><tr>" +
+		"<th scope=\"col\">Method</th><th scope=\"col\">Row</th><th scope=\"col\" class=\"num\">Sent</th>" +
+		"<th scope=\"col\" class=\"num\">Failed</th><th scope=\"col\" class=\"num\">Aborted</th>" +
+		"<th scope=\"col\" class=\"num\">Not sent</th><th scope=\"col\" class=\"num\">Observations</th>" +
+		"<th scope=\"col\" class=\"num\">Censored</th><th scope=\"col\">min</th><th scope=\"col\">p50</th>" +
+		"<th scope=\"col\">p90</th><th scope=\"col\">p95</th><th scope=\"col\">p99</th><th scope=\"col\">p99.9</th>" +
 		"<th scope=\"col\">max</th></tr></thead><tbody>\n")
 
 	for _, item := range rows {
@@ -826,6 +739,13 @@ func methods(rows []any) string {
 	return b.String()
 }
 
+// categories are the ways a scenario iteration ends, all of them: a column left
+// out would lose iterations silently.
+var categories = []string{
+	"success", "request_error", "overload", "failure", "timed_out", "cut_off",
+	"unreachable", "client_error", "bad_response", "aborted", "unclassified",
+}
+
 func scenarios(rows []any) string {
 	if len(rows) == 0 {
 		return ""
@@ -833,12 +753,14 @@ func scenarios(rows []any) string {
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Scenarios</h2>\n<table><caption>Scenario iterations split by how they ended."+
-		"</caption><thead><tr><th scope=\"col\">Scenario</th><th scope=\"col\" class=\"num\">Iterations</th>"+
-		"<th scope=\"col\" class=\"num\">Success</th><th scope=\"col\" class=\"num\">Request error</th>"+
-		"<th scope=\"col\" class=\"num\">Failure</th><th scope=\"col\" class=\"num\">Timed out</th>"+
-		"<th scope=\"col\" class=\"num\">Aborted</th><th scope=\"col\" class=\"num\">Unclassified</th>"+
-		"<th scope=\"col\">p50</th><th scope=\"col\">p99</th></tr></thead><tbody>\n")
+	b.WriteString("<h2>Scenarios</h2>\n<table><caption>Scenario iterations split by how they ended." +
+		"</caption><thead><tr><th scope=\"col\">Scenario</th><th scope=\"col\" class=\"num\">Iterations</th>")
+
+	for _, key := range categories {
+		b.WriteString("<th scope=\"col\" class=\"num\">" + esc(strings.ReplaceAll(key, "_", " ")) + "</th>")
+	}
+
+	b.WriteString("<th scope=\"col\">p50</th><th scope=\"col\">p99</th></tr></thead><tbody>\n")
 
 	for _, item := range rows {
 		row, ok := item.(map[string]any)
@@ -852,7 +774,7 @@ func scenarios(rows []any) string {
 		b.WriteString("<tr><td>" + esc(str(row, "name")) + "</td><td class=\"num\">" +
 			esc(count(row, "iterations")) + "</td>")
 
-		for _, key := range []string{"success", "request_error", "failure", "timed_out", "aborted", "unclassified"} {
+		for _, key := range categories {
 			b.WriteString("<td class=\"num\">" + esc(count(cats, key)) + "</td>")
 		}
 
@@ -865,14 +787,11 @@ func scenarios(rows []any) string {
 	return b.String()
 }
 
-// renderBreakpoint shows a cli.BreakpointReport: the search's own outcome and
+// renderBreakpointHTML shows a cli.BreakpointReport: the search's own outcome and
 // bounds live under "breakpoint", not at the top level. It states the bounds the
 // search actually reached and never invents an exact capacity.
-func renderBreakpoint(doc map[string]any) string {
+func renderBreakpointHTML(doc map[string]any) string {
 	bp := obj(doc, "breakpoint")
-	if bp == nil {
-		bp = doc
-	}
 
 	var b strings.Builder
 
@@ -882,6 +801,7 @@ func renderBreakpoint(doc map[string]any) string {
 	b.WriteString("<p>Mode <strong>" + esc(str(doc, "mode")) + "</strong>; outcome " +
 		badge(verdictClass(outcome), outcome) + ".</p>\n")
 	b.WriteString("<p>Name " + esc(dash(doc, "name")) + "</p>\n")
+	b.WriteString(origin(doc))
 
 	if method := str(doc, "method"); method != "" {
 		b.WriteString("<p>Method <strong>" + esc(method) + "</strong></p>\n")
@@ -901,18 +821,17 @@ func renderBreakpoint(doc map[string]any) string {
 	}
 
 	b.WriteString("<div class=\"dl\">\n")
-	b.WriteString(stat("Held rps", count(bp, "held_rps")))
-	b.WriteString(stat("Broke rps", count(bp, "broke_rps")))
+	b.WriteString(stat("Held rate", count(bp, "held_rps")))
+	b.WriteString(stat("Broke rate", count(bp, "broke_rps")))
 	b.WriteString(stat("errors_limit", dash(bp, "errors_limit")))
 	b.WriteString(stat("Why", dash(bp, "why")))
 	b.WriteString(stat("Rate unit", dash(bp, "rate_unit")))
-	b.WriteString(stat("Started at", dash(doc, "started_at")))
-	b.WriteString(stat("LeetTest version", dash(doc, "leettest_version")))
+	b.WriteString(stat("Broke step", brokeStep(bp)))
 	b.WriteString("</div>\n")
 
 	b.WriteString("<h2>Bounds</h2>\n<p>" + boundsSentence(bp) + "</p>\n")
 
-	if section := probes(arr(bp, "runs")); section != "" {
+	if section := probes(arr(bp, "runs"), outcome); section != "" {
 		b.WriteString(section)
 	}
 
@@ -920,76 +839,103 @@ func renderBreakpoint(doc map[string]any) string {
 		b.WriteString(section)
 	}
 
-	b.WriteString("<h2>What this page leaves out</h2>\n<p>The target address, the configuration passport, raw "+
-		"settings and free-form notes are not shown. A search that broke gives an upper bound and one that held "+
-		"gives a lower bound: neither is an exact capacity.</p>\n")
+	b.WriteString("<h2>What this page leaves out</h2>\n<p>The target address, the configuration passport, raw " +
+		"settings and free-form notes are not shown. A rate that broke and a rate that held " +
+		"are bounds: neither is an exact capacity.</p>\n")
 
 	return page("LeetTest breaking-point report", b.String())
 }
 
-// boundsSentence states what the search proved in words: which rate was held,
-// where it broke, and — when the search ran out of planned steps rather than out
-// of headroom — that it gave out before naming an upper bound.
+// boundsSentence states what the search proved, by its recorded outcome: only a
+// search that ended in a break names an upper bound.
 func boundsSentence(bp map[string]any) string {
-	held := count(bp, "held_rps")
-	broke := count(bp, "broke_rps")
-	outcome := str(bp, "outcome")
-
-	switch {
-	case outcome == "run_limit":
-		return "The search gave out at its own run limit before the system's capacity did: it held " + esc(held) +
-			" rps and the last step reached " + esc(broke) + " rps without proving a breaking point. No capacity " +
-			"is established."
-	case broke != "unavailable" && held != "unavailable":
-		return "The system held " + esc(held) + " rps and broke at " + esc(broke) +
-			" rps, so the capacity sits between those two rates."
-	case broke != "unavailable":
-		return "The system broke at " + esc(broke) + " rps and no lower rate is recorded as held, so the capacity " +
-			"has an upper bound only."
-	case held != "unavailable":
-		return "The system held " + esc(held) + " rps without breaking, so the capacity is at least that; the " +
-			"search never reached an upper bound."
+	unit := " rps"
+	if str(bp, "rate_unit") == "iterations" {
+		unit = " iterations/s"
 	}
 
-	return "The search produced no usable bound."
+	held := esc(count(bp, "held_rps")) + unit
+	broke := esc(count(bp, "broke_rps")) + unit
+
+	switch str(bp, "outcome") {
+	case "broke":
+		return "The search held " + held + " and broke at " + broke + ", so the limit lies between those two rates."
+	case "broke_at_first":
+		return "The search broke at the first step, " + broke + ": the limit is at or below it."
+	case "held_all":
+		return "The search held every step up to " + held + ": the limit is above it."
+	case "run_limit":
+		if !has(bp, "held_rps") {
+			return "The run gave out at the first step; nothing was learned about the target."
+		}
+
+		return "The run gave out at " + broke + ", not the target; the target held " + held +
+			". No breaking point is established."
+	case "stopped":
+		if !has(bp, "held_rps") {
+			return "The search was stopped with nothing held; no bound is established."
+		}
+
+		return "The search was stopped with " + held + " held so far; no breaking point is established."
+	case "invalid":
+		return "The search is invalid; no breaking point is reported."
+	}
+
+	return "This build does not know the recorded outcome, so no bound is stated."
 }
 
-func probes(rows []any) string {
+// stepResult is one step's verdict in the words of the text report: a step that
+// did not break is not thereby held.
+func stepResult(row map[string]any) (class, text string) {
+	why := str(row, "why")
+	broken, _ := row["broken"].(bool)
+	recovered, _ := row["recovered"].(bool)
+
+	switch {
+	case broken:
+		return "fail", "broke"
+	case why == "clock_step" || why == "request_errors":
+		return "unknown", "invalid"
+	case why != "":
+		return "unknown", "run limit"
+	case str(row, "kind") == "probe" && recovered:
+		return "pass", "recovered"
+	case str(row, "kind") == "probe":
+		return "unknown", "not recovered"
+	}
+
+	return "pass", "held"
+}
+
+func probes(rows []any, outcome string) string {
 	if len(rows) == 0 {
 		return ""
 	}
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Steps</h2>\n<table><caption>Each step of the search: the rate it planned, the rate it "+
-		"sent, whether it broke and what stopped it. The step column is the place in a scenario flow."+
-		"</caption><thead><tr><th scope=\"col\">Kind</th><th scope=\"col\" class=\"num\">Planned rps</th>"+
-		"<th scope=\"col\" class=\"num\">Sent rps</th><th scope=\"col\">Result</th><th scope=\"col\">Why</th>"+
-		"<th scope=\"col\">Broke step</th><th scope=\"col\">Recovered</th></tr></thead><tbody>\n")
+	b.WriteString("<h2>Steps</h2>\n<table><caption>Each step of the search: the rate it planned, the rate it " +
+		"sent, how it ended and why. Broke step is the place in a scenario flow." +
+		"</caption><thead><tr><th scope=\"col\">Kind</th><th scope=\"col\" class=\"num\">Planned rate</th>" +
+		"<th scope=\"col\" class=\"num\">Sent rate</th><th scope=\"col\">Result</th><th scope=\"col\">Why</th>" +
+		"<th scope=\"col\">Broke step</th><th scope=\"col\" class=\"num\">Sent</th>" +
+		"<th scope=\"col\" class=\"num\">Failed</th><th scope=\"col\">Invalid reasons</th></tr></thead><tbody>\n")
 
-	for _, item := range rows {
-		row, ok := item.(map[string]any)
-		if !ok {
-			continue
+	for i, item := range rows {
+		row, _ := item.(map[string]any)
+
+		class, result := stepResult(row)
+		if outcome == "stopped" && i == len(rows)-1 {
+			class, result = "unknown", "stopped"
 		}
 
-		result := "held"
-		class := "pass"
-
-		if broken, _ := row["broken"].(bool); broken {
-			result = "broke"
-			class = "fail"
-		}
-
-		recovered := "-"
-		if rec, ok := row["recovered"].(bool); ok {
-			recovered = strconv.FormatBool(rec)
-		}
+		rep := obj(row, "report")
 
 		b.WriteString("<tr><td>" + esc(dash(row, "kind")) + "</td><td class=\"num\">" +
 			esc(count(row, "planned_rps")) + "</td><td class=\"num\">" + esc(count(row, "sent_rps")) +
-			"</td><td>" + badge(class, result) + "</td><td>" + esc(dash(row, "why")) + "</td><td class=\"num\">" +
-			esc(brokeStep(row)) + "</td><td>" + esc(recovered) + "</td></tr>\n")
+			"</td><td>" + badge(class, result) + "</td><td>" + esc(dash(row, "why")) + "</td><td>" +
+			esc(brokeStep(row)) + "</td><td class=\"num\">" + esc(count(rep, "sent")) + "</td><td class=\"num\">" +
+			esc(count(rep, "failed")) + "</td><td>" + esc(list(rep, "invalid_reasons")) + "</td></tr>\n")
 	}
 
 	b.WriteString("</tbody></table>\n")
