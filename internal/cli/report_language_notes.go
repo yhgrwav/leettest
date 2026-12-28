@@ -83,6 +83,8 @@ var reportNoteTranslations = map[string]translations{
 	", each at most once":        {", каждый не более одного раза", ", jede höchstens einmal", "，每个最多一次"},
 	", quota %s":                 {", квота %s", ", Quote %s", "，配额 %s"},
 	", random order, seed %d":    {", случайный порядок, seed %d", ", zufällige Reihenfolge, Seed %d", "，随机顺序，种子 %d"},
+	"weighted":                   {"взвешенный порядок", "gewichtete Reihenfolge", "加权顺序"},
+	"zipf":                       {"порядок Ципфа", "Zipf-Reihenfolge", "Zipf 顺序"},
 	", response %.0f B":          {", ответ %.0f Б", ", Antwort %.0f B", "，响应 %.0f 字节"},
 	", since the end of warm-up": {", с конца прогрева", ", ab Ende des Aufwärmens", "，自预热结束起"},
 	", tail: %d generator / %d stream / %d connection calls":                                             {", в хвосте вызовов: генератор %d / поток %d / соединение %d", ", Tail: %d Generator- / %d Stream- / %d Verbindungsaufrufe", "，尾部：生成器 %d / 流 %d / 连接 %d 次调用"},

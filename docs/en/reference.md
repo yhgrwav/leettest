@@ -64,6 +64,9 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].data` | The request body, see [below](#request-body). Not set — an empty message |
 | `load.calls[].dataset` | A file with request bodies instead of `data`, see [below](#a-different-request-each-call-a-dataset). Not allowed together with `data` |
 | `load.calls[].dataset_order` | `file` (not set) or `random`: the order of requests from the file. Needs `dataset` |
+| `load.calls[].dataset_order: weighted` | Draws a record by weight instead of walking the file, with replacement. Needs `dataset`, `dataset_weights` and `dataset_reuse` left out or `true`; not released |
+| `load.calls[].dataset_order: zipf` | Draws a record so that the first line of the file is asked for most often and each next line less (rank 1 is the first line, the exponent is fixed at 1). Needs `dataset` and `dataset_reuse` left out or `true`; not released |
+| `load.calls[].dataset_weights` | A list of whole numbers from 0 to 9007199254740991, one per record of the file in the file's order — as `[3, 0, 1]`. Record `i` goes out `weight[i]` times as often as a record of weight 1; `0` keeps a record unused. The sum must be at least 1 and at most 9007199254740991. Needs `dataset_order: weighted`; not released |
 | `load.calls[].dataset_seed` | A whole number from 0 to 9007199254740991, fixes the random order. Needs `dataset_order: random`. Not set — chosen by itself and printed in the report |
 | `load.calls[].dataset_reuse` | `true` (not set) or `false`: with `false` no record goes out twice over the whole process. Needs `dataset` |
 | `load.calls[].templates` | `true` or `false` (not set — `false`; a key without a value is an error): turns on the substitutions `{{uuid}}` and `{{seq}}` in `data`, see [below](#a-request-that-changes-templates). Needs at least one placeholder — in its `data` or in the `data` of a step with `templates: true`; not together with `dataset` |
@@ -76,6 +79,7 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].steps[].templates` | `true` or `false` (a key without a value, and anything other than `true`/`false` — an error): `true` turns on `{{uuid}}` and `{{seq}}` in the step's `data`, see [below](#templates-in-a-step). Needs `templates: true` on the call and its own placeholder in the step's `data`. Not set: the body is plain, and braces in the `data` of a call with `templates: true` are an error — write `templates: true` on the step or `templates: false`, so that the braces go out as text |
 | `load.calls[].steps[].dataset` | A file with request bodies for the step instead of its `data`, see [below](#dataset-in-a-step). Read and checked as for a call, against the step's own method. Not allowed together with the step's `data` and with `templates: true` |
 | `load.calls[].steps[].dataset_order` | `file` (not set) or `random`: the order of the step's records. Needs the step's `dataset` |
+| `load.calls[].steps[].dataset_order: weighted`, `...: zipf` | Not supported in a step yet — an error naming the step, as `dataset_reuse` is; `dataset_weights` is refused there too (not released) |
 | `load.calls[].steps[].dataset_seed` | The seed of the random order, a whole number from 0 to 9007199254740991, like `load.calls[].dataset_seed`. Needs `dataset_order: random` on the step |
 | `load.calls[].steps[].extract` | Like `load.calls[].extract`, for the reply of the step itself: the next step reads the names as `{{extract.<name>}}`, see [below](#extract-a-value-from-an-earlier-reply). A name is taken in the scenario once: by the call or by one step |
 | `load.calls[].steps[].pass` | The limits of the step's own row, with the keys of `load.calls[].pass` (see [below](#pass-limits)); the call's own `pass` judges the first step and is not inherited by the steps. A latency limit must be below the step's timeout; `p999` takes `rps` and `duration` of the call |
@@ -542,6 +546,32 @@ and each connection take records from one count (two calls with one file are two
 with both numbers. A search that needs a record when the file has no more of them stops as on Ctrl+C (exit code 3): the running
 step is not judged, and the report names the file and the rate. Only one process: records are not shared between machines, and
 a stop leaves records unsent.
+
+### A record chosen by weight (not released)
+
+`dataset_order: weighted` and `dataset_order: zipf` draw a record for each request instead of walking the file, so one
+record can go out many times and another never. Both need `dataset_reuse` left out or `true`: with `false` every record is
+handed out at most once, which contradicts a draw. Neither is supported on a step yet.
+
+`dataset_weights` is the list of weights for `weighted`, one whole number per record, in the file's order. A record goes out
+as often as its weight divided by the sum of them all: `[3, 0, 1]` over three records sends the first in 3 of 4 requests,
+never the second, the third in 1 of 4. Weights that are all equal give the uniform order with replacement — unlike
+`random`, which hands every record out exactly once per pass.
+
+`zipf` needs no weights: rank 1 is the file's first line, and the share of a record falls with its rank (the exponent is
+fixed at 1). Over three records the shares are 6/11, 3/11 and 2/11. The file is never sorted by anything but the lines as
+they stand.
+
+Both orders use the same seed rules as `random`: `dataset_seed` fixes the draws (a whole number from 0 to
+9007199254740991), and if it is not set the seed is chosen at the start and printed. The same version, file, order, weights
+and seed give the same record at the same place in the sequence whatever the number of connections; one call keeps one
+sequence across the warm-up and the steps of the search, two calls keep their own. The line names the mode and the seed, as
+`, weighted order, seed 42`, next to the counts of what was used — how many records were drawn says nothing about how many
+of the file went out, and neither number says what the target received.
+
+A weight that is not a whole number, a list whose length differs from the file's, a list of nothing but zeros, weights
+without `dataset_order: weighted` or an order without weights stop the run before it starts, naming the call and the index
+of the weight — never a record's body.
 
 ## Scenario: steps after a call
 

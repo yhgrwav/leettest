@@ -50,8 +50,8 @@ var (
 	ErrEmptyDatasetPath    = errors.New("dataset must be the path of a file")
 	// ErrTimeoutTooLong is a timeout of 1h or more: the histogram keeps no longer latency.
 	ErrTimeoutTooLong = errors.New("the histogram keeps no longer latency")
-	// ErrDatasetOrder is a dataset_order that is neither file nor random.
-	ErrDatasetOrder = errors.New("dataset_order must be file or random")
+	// ErrDatasetOrder is a dataset_order that is not one of the orders below.
+	ErrDatasetOrder = errors.New("dataset_order must be file, random, weighted or zipf")
 	// ErrOrderWithoutDataset is dataset_order or dataset_seed on a call without a dataset.
 	ErrOrderWithoutDataset = errors.New("dataset_order and dataset_seed need a dataset")
 	// ErrSeedWithoutRandom is dataset_seed without dataset_order: random.
@@ -62,6 +62,20 @@ var (
 	ErrDatasetReuse = errors.New("dataset_reuse must be true or false")
 	// ErrReuseWithoutDataset is dataset_reuse on a call without a dataset.
 	ErrReuseWithoutDataset = errors.New("dataset_reuse needs a dataset")
+	// ErrDatasetWeights is dataset_weights written as none, or a list that is
+	// not one weight per record: a wrong length, a value that is not a whole
+	// number, a negative one, or a sum that is not between 1 and 2^53-1.
+	ErrDatasetWeights = errors.New("dataset_weights must be one whole number from 0 to 9007199254740991 per record, at least one of them above 0")
+	// ErrWeightsWithoutWeighted is dataset_weights without dataset_order: weighted.
+	ErrWeightsWithoutWeighted = errors.New("dataset_weights needs dataset_order: weighted")
+	// ErrWeightedNeedsWeights is dataset_order: weighted without dataset_weights.
+	ErrWeightedNeedsWeights = errors.New("dataset_order: weighted needs dataset_weights")
+	// ErrChoiceWithoutReuse is weighted or zipf with dataset_reuse: false: both
+	// draw with replacement, so a record can go out twice by design.
+	ErrChoiceWithoutReuse = errors.New("dataset_order: weighted and zipf need dataset_reuse left out or true")
+	// ErrStepChoice is dataset_order: weighted or zipf on a step of a scenario,
+	// which the first version does not take.
+	ErrStepChoice = errors.New("dataset_order: weighted and zipf are not supported in a step yet")
 	// ErrDuplicateAnchor is a YAML anchor name defined twice in the config.
 	ErrDuplicateAnchor = errors.New("anchor is already defined")
 	// ErrBreakpoint is a breakpoint section that cannot run as written.
@@ -432,11 +446,15 @@ func (c *ConnectionCount) UnmarshalYAML(raw []byte) error {
 }
 
 // The values of dataset_order, and the largest dataset_seed: 2^53-1, the
-// largest integer a JSON reader on float64 holds exactly.
+// largest integer a JSON reader on float64 holds exactly. weighted and zipf
+// pick each request on its own from the file's records; file and random hand
+// the records out in an order.
 const (
-	DatasetOrderFile   = "file"
-	DatasetOrderRandom = "random"
-	MaxDatasetSeed     = 1<<53 - 1
+	DatasetOrderFile     = "file"
+	DatasetOrderRandom   = "random"
+	DatasetOrderWeighted = "weighted"
+	DatasetOrderZipf     = "zipf"
+	MaxDatasetSeed       = 1<<53 - 1
 )
 
 type Call struct {
@@ -454,9 +472,14 @@ type Call struct {
 	Records    []DatasetRecord `yaml:"-"`
 	// DatasetSHA256 is the sha256 of the dataset file, hex, as it is on disk.
 	DatasetSHA256 string `yaml:"-"`
-	// DatasetOrder is file or random; DatasetSeed the seed of random. Nil when left out.
+	// DatasetOrder is file, random, weighted or zipf; DatasetSeed the seed of an
+	// order that draws at random. Nil when left out.
 	DatasetOrder *string `yaml:"dataset_order"`
 	DatasetSeed  *int64  `yaml:"dataset_seed"`
+	// DatasetWeights is dataset_weights as written: nil when left out. LoadFile
+	// checks its length against the records it read; Parse has no records to
+	// compare with and leaves it alone.
+	DatasetWeights *[]int64 `yaml:"dataset_weights"`
 	// DatasetReuse is dataset_reuse; nil when left out, which is true.
 	DatasetReuse *bool `yaml:"dataset_reuse"`
 	// Templates is templates; nil when left out, which is false.
@@ -809,30 +832,98 @@ func (c Call) Validate() error {
 	return errors.Join(errs...)
 }
 
-// validateDatasetOrder checks dataset_order and dataset_seed: the values, and
-// that they stand with a dataset and, for the seed, with the random order.
+// validateDatasetOrder checks dataset_order, dataset_seed and dataset_reuse: the
+// values, that they stand with a dataset, that the seed stands with an order
+// that draws, and that an order drawing from a file keeps its records reusable.
 func (c Call) validateDatasetOrder() []error {
-	errs := checkDatasetOrder(c.DatasetOrder, c.DatasetSeed, c.RawDataset != nil)
+	errs := checkDatasetOrder(c.DatasetOrder, c.DatasetSeed, c.RawDataset != nil, false)
 	if c.DatasetReuse != nil && c.RawDataset == nil {
 		errs = append(errs, ErrReuseWithoutDataset)
+	}
+	if c.RawDataset != nil && c.DatasetOrder != nil && c.DatasetReuse != nil && !*c.DatasetReuse &&
+		(*c.DatasetOrder == DatasetOrderWeighted || *c.DatasetOrder == DatasetOrderZipf) {
+		errs = append(errs, ErrChoiceWithoutReuse)
 	}
 
 	return errs
 }
 
-// checkDatasetOrder is the rule of dataset_order and dataset_seed for a call and
-// for a step: the values, and that they stand with a dataset and, for the seed,
-// with the random order.
-func checkDatasetOrder(order *string, seed *int64, hasDataset bool) []error {
+// ValidateDatasetWeights checks a call's dataset_weights against the records of
+// the file that was read: one weight per record, each a whole number from 0 to
+// 2^53-1, at least one above 0 and no sum above it. LoadFile calls it after
+// reading the datasets; Parse reads no file and cannot check a length. The
+// errors name the call's method and the index of the offending weight, never a
+// record's body.
+func ValidateDatasetWeights(cfg *MasterConfig) error {
 	var errs []error
 
-	random := false
+	for i := range cfg.Load.Calls {
+		call := &cfg.Load.Calls[i]
+		if err := validateCallWeights(call); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+func validateCallWeights(call *Call) error {
+	if call.DatasetWeights == nil {
+		if call.RawDataset != nil && call.DatasetOrder != nil && *call.DatasetOrder == DatasetOrderWeighted {
+			return fmt.Errorf("%s: %w", call.Method, ErrWeightedNeedsWeights)
+		}
+
+		return nil
+	}
+	if call.RawDataset == nil {
+		return fmt.Errorf("%s: %w", call.Method, ErrOrderWithoutDataset)
+	}
+	if call.DatasetOrder == nil || *call.DatasetOrder != DatasetOrderWeighted {
+		return fmt.Errorf("%s: %w", call.Method, ErrWeightsWithoutWeighted)
+	}
+
+	weights := *call.DatasetWeights
+	if len(weights) != len(call.Records) {
+		return fmt.Errorf("%s: dataset_weights has %d weights for %d records: %w",
+			call.Method, len(weights), len(call.Records), ErrDatasetWeights)
+	}
+
+	var sum int64
+
+	for k, w := range weights {
+		if w < 0 || w > MaxDatasetSeed {
+			return fmt.Errorf("%s: dataset_weights[%d] = %d: %w", call.Method, k, w, ErrDatasetWeights)
+		}
+		if sum > MaxDatasetSeed-w {
+			return fmt.Errorf("%s: dataset_weights sums above %d: %w", call.Method, MaxDatasetSeed, ErrDatasetWeights)
+		}
+		sum += w
+	}
+	if sum == 0 {
+		return fmt.Errorf("%s: dataset_weights are all 0: %w", call.Method, ErrDatasetWeights)
+	}
+
+	return nil
+}
+
+// checkDatasetOrder is the rule of dataset_order and dataset_seed for a call and
+// for a step: the values, and that they stand with a dataset and, for the seed,
+// with an order that draws at random. A step never takes weighted or zipf.
+func checkDatasetOrder(order *string, seed *int64, hasDataset bool, inStep bool) []error {
+	var errs []error
+
+	draws := false
 
 	if order != nil {
 		switch *order {
 		case DatasetOrderFile:
 		case DatasetOrderRandom:
-			random = true
+			draws = true
+		case DatasetOrderWeighted, DatasetOrderZipf:
+			draws = true
+			if inStep {
+				errs = append(errs, ErrStepChoice)
+			}
 		default:
 			errs = append(errs, fmt.Errorf("%w: %q", ErrDatasetOrder, *order))
 		}
@@ -844,7 +935,7 @@ func checkDatasetOrder(order *string, seed *int64, hasDataset bool) []error {
 		if *seed < 0 || *seed > MaxDatasetSeed {
 			errs = append(errs, fmt.Errorf("%w: %d", ErrDatasetSeed, *seed))
 		}
-		if !random && (order == nil || *order == DatasetOrderFile) {
+		if !draws {
 			errs = append(errs, ErrSeedWithoutRandom)
 		}
 	}
@@ -868,7 +959,7 @@ func (s Step) validateStepDataset(step string) []error {
 		errs = append(errs, fmt.Errorf("%s: %w: templates: true with a dataset; the records of a file are not templated",
 			step, ErrTemplatesWithDataset))
 	}
-	for _, err := range checkDatasetOrder(s.DatasetOrder, s.DatasetSeed, s.RawDataset != nil) {
+	for _, err := range checkDatasetOrder(s.DatasetOrder, s.DatasetSeed, s.RawDataset != nil, true) {
 		errs = append(errs, fmt.Errorf("%s: %w", step, err))
 	}
 

@@ -56,6 +56,9 @@ func (m *MasterConfig) readDatasets(dir string) error {
 			errs = append(errs, call.readStepDataset(dir, i, k)...)
 		}
 	}
+	if err := ValidateDatasetWeights(m); err != nil {
+		errs = append(errs, err)
+	}
 
 	return errors.Join(errs...)
 }

@@ -354,7 +354,8 @@ type jsonDataset struct {
 	Records int    `json:"records"`
 	Used    int    `json:"used"`
 	UsedMax int    `json:"used_max"`
-	// Order is "file" or "random"; Seed the seed of a random order, null for the file's.
+	// Order is "file", "random", "weighted" or "zipf"; Seed the seed of an order
+	// that draws, null for the file's.
 	Order string  `json:"order"`
 	Seed  *uint64 `json:"seed"`
 	// Reuse is false when the call sends each record at most once.
@@ -864,6 +865,9 @@ func jsonMethodOf(m *engine.MethodReport, warmup time.Duration) jsonMethod {
 		out.Dataset = &jsonDataset{File: d.File, SHA256: d.SHA256, Records: d.Records, Used: d.Used, UsedMax: d.UsedMax, Order: "file", Reuse: !d.Once}
 		if d.Random {
 			out.Dataset.Order, out.Dataset.Seed = "random", &d.Seed
+		}
+		if d.Choice != "" {
+			out.Dataset.Order, out.Dataset.Seed = d.Choice, &d.Seed
 		}
 	}
 	if t := m.Templates; t != nil {

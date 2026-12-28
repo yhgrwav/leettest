@@ -117,6 +117,10 @@ type DatasetReport struct {
 	// the seed of that order.
 	Random bool
 	Seed   uint64
+	// Choice names how every request picked its own record — "weighted" or
+	// "zipf"; empty when the records went out in an order. Seed is then the
+	// seed of the picking.
+	Choice string
 	// Once is set when the call's records go out at most once each.
 	Once bool
 }
