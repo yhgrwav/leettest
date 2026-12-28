@@ -69,7 +69,9 @@ func assertAvgField(t *testing.T, screen, label, value string, forbidden ...stri
 	padded := padRight(label, sparkLabelWidth)
 	found := false
 	for _, line := range strings.Split(screen, "\n") {
-		if i := strings.Index(line, label+" "); i >= 0 {
+		// The stat line carries "label value"; the gauge and the spark carry
+		// the padded label before their bar, the reading after it.
+		if i := strings.Index(line, label+" "); i >= 0 && !strings.Contains(line, padded) {
 			found = true
 			rest := line[i+len(label)+1:]
 			if !strings.HasPrefix(rest, value) {
@@ -83,6 +85,24 @@ func assertAvgField(t *testing.T, screen, label, value string, forbidden ...stri
 		}
 		if strings.Contains(line, padded) {
 			found = true
+			// The reading is after the bar; IndexAny counts bytes, so cut on
+			// runes to keep multibyte block glyphs out of the reading.
+			runes := []rune(line)
+			cut := 0
+			for i, r := range runes {
+				if strings.ContainsRune("░█▒▓.", r) {
+					cut = i + 1
+				}
+			}
+			reading := strings.TrimSpace(string(runes[cut:]))
+			if !strings.HasPrefix(reading, value) {
+				t.Errorf("the %s chart reads %q, want %s", label, reading, value)
+			}
+			for _, bad := range forbidden {
+				if strings.HasPrefix(reading, bad) {
+					t.Errorf("%s stands in the %s chart's place: %q", bad, label, line)
+				}
+			}
 		}
 	}
 	if !found {
@@ -184,21 +204,24 @@ func TestLiveAvg_SearchOverallPanelInheritsTheAverageLabel(t *testing.T) {
 }
 
 // Ground: contract — on a narrow frame the label and its value go together:
-// the whole avg rps field drops, never a clipped "avg" left behind.
+// when the line cannot hold them, the whole avg rps field drops, never a
+// clipped "avg" or a value without its label. Where it fits, it stays whole.
 func TestLiveAvg_NarrowFrameDropsTheWholeAverageField(t *testing.T) {
-	p := avgPanel(t, liveAvgSnapshot())
-	p.snapshot.InFlight = 1_000_000
+	for _, width := range []int{minWidth, 62, 80, 120} {
+		p := avgPanel(t, liveAvgSnapshot())
+		p.snapshot.Sent, p.snapshot.InFlight = 1_000_000, 1_000_000
 
-	body := p.summary(contentWidth(minWidth))
-	line := statLineWith(t, body, p.text.InFlight())
-	if strings.Contains(line, "avg") {
-		t.Errorf("a clipped average label survived the drop: %q", line)
-	}
-	if strings.Contains(line, "rps") && !strings.Contains(line, "avg rps") {
-		t.Errorf("the value stayed without its label: %q", line)
-	}
-	if w := lipgloss.Width(line); w > contentWidth(minWidth) {
-		t.Errorf("the stat line is %d wide, the frame leaves %d: %q", w, contentWidth(minWidth), line)
+		body := p.summary(contentWidth(width))
+		line := statLineWith(t, body, p.text.InFlight())
+		if strings.Contains(line, "rps") && !strings.Contains(line, "avg rps ") {
+			t.Errorf("width %d: the value stayed without its label: %q", width, line)
+		}
+		if strings.Contains(line, "avg") && !strings.Contains(line, "avg rps ") {
+			t.Errorf("width %d: a clipped average label survived the drop: %q", width, line)
+		}
+		if w := lipgloss.Width(line); w > contentWidth(width) {
+			t.Errorf("width %d: the stat line is %d wide, the frame leaves %d: %q", width, w, contentWidth(width), line)
+		}
 	}
 }
 
