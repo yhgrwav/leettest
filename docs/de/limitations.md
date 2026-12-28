@@ -149,6 +149,33 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
   die Latenzen enthalten dann den Proxy. LeetTest schreibt `via proxy host:port` in die Zeile `connecting to`; Benutzername und
   Passwort aus der Proxy-Adresse werden nicht gedruckt. Um den Dienst selbst zu messen, entfernen Sie die Variable oder tragen Sie die Adresse in `NO_PROXY` ein.
 
+## Terminologie
+
+Die Begriffe dieser Seite und des Berichts, wie sie in den vier Dokumentationssprachen lauten.
+Englisch ist die Quelle der Übersetzungen de und zh-CN; die russische Spalte hält die Formulierungen
+der ru-Seite.
+
+| Русский | English | Deutsch | 中文 |
+|---|---|---|---|
+| генератор | generator | Generator | 生成器 |
+| ёмкость | capacity | Kapazität | 容量 |
+| квота CPU | CPU quota | CPU-Quota | CPU 配额 |
+| расписание | schedule | Zeitplan | 调度 |
+| расписание вызовов | call schedule | Aufrufplan | 调用调度 |
+| паспорт прогона | run passport | Laufpass | 运行护照 |
+| опоздание старта | start lag | Startverspätung | 起始延迟 |
+| поиск точки отказа | breaking-point search | Suche nach dem Bruchpunkt | 断点搜索 |
+| держимая частота | held rate | gehaltenes Tempo | 撑住的频率 |
+| частота | rate | Tempo | 频率 |
+| недействительный прогон | invalid run | ungültiger Lauf | 无效运行 |
+| вердикт | verdict | Urteil | 判定 |
+| стенд (эталонный стенд) | stand (reference stand) | Stand (Referenzstand) | 测试服务（参考测试服务） |
+| замеры | measurements | Messungen | 测量 |
+| потолок вызовов в полёте | in-flight cap | Obergrenze für Aufrufe im Flug | 在途调用的上限 |
+| квота стримов | stream quota | Stream-Quota | 流配额 |
+| прогрев | warm-up | Warm-up | 预热 |
+| малая выборка | small sample | kleine Stichprobe | 样本太小 |
+
 ## Wohin als Nächstes
 
 - [Wie man den Bericht liest](../en/report.md#reading-the-report) (englisch) — Erwartungen auf

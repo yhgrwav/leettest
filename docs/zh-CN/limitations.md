@@ -110,6 +110,31 @@ LeetTest 只看得到客户端一侧：自己的机器（生成器）和返回�
   LeetTest 在 `connecting to` 行写出 `via proxy host:port`；代理地址里的用户名和密码不会打印。
   要测量服务本身，请取消该变量，或把地址加入 `NO_PROXY`。
 
+## 术语
+
+本页与报告中术语在四种文档语言里的写法。英文是 de 和 zh-CN 翻译的来源；俄语一列是 ru 页面的措辞。
+
+| Русский | English | Deutsch | 中文 |
+|---|---|---|---|
+| генератор | generator | Generator | 生成器 |
+| ёмкость | capacity | Kapazität | 容量 |
+| квота CPU | CPU quota | CPU-Quota | CPU 配额 |
+| расписание | schedule | Zeitplan | 调度 |
+| расписание вызовов | call schedule | Aufrufplan | 调用调度 |
+| паспорт прогона | run passport | Laufpass | 运行护照 |
+| опоздание старта | start lag | Startverspätung | 起始延迟 |
+| поиск точки отказа | breaking-point search | Suche nach dem Bruchpunkt | 断点搜索 |
+| держимая частота | held rate | gehaltenes Tempo | 撑住的频率 |
+| частота | rate | Tempo | 频率 |
+| недействительный прогон | invalid run | ungültiger Lauf | 无效运行 |
+| вердикт | verdict | Urteil | 判定 |
+| стенд (эталонный стенд) | stand (reference stand) | Stand (Referenzstand) | 测试服务（参考测试服务） |
+| замеры | measurements | Messungen | 测量 |
+| потолок вызовов в полёте | in-flight cap | Obergrenze für Aufrufe im Flug | 在途调用的上限 |
+| квота стримов | stream quota | Stream-Quota | 流配额 |
+| прогрев | warm-up | Warm-up | 预热 |
+| малая выборка | small sample | kleine Stichprobe | 样本太小 |
+
 ## 接下来看哪里
 
 - [如何阅读报告](../en/report.md#reading-the-report)（英文）——客户端一侧的等待、类别、时钟。

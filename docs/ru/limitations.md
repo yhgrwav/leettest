@@ -129,6 +129,32 @@ CPU), поэтому держат 86 750. Выше держимой частот
   в задержках есть прокси. LeetTest пишет `via proxy host:port` в строке `connecting to`; логин и пароль из адреса прокси
   не печатаются. Чтобы измерить сам сервис, уберите переменную или добавьте адрес в `NO_PROXY`.
 
+## Термины
+
+Словарь терминов этой страницы и отчёта: как они звучат в четырёх языках документации. Английский —
+источник переводов de и zh-CN; русская колонка — формулировки этой страницы.
+
+| Русский | English | Deutsch | 中文 |
+|---|---|---|---|
+| генератор | generator | Generator | 生成器 |
+| ёмкость | capacity | Kapazität | 容量 |
+| квота CPU | CPU quota | CPU-Quota | CPU 配额 |
+| расписание | schedule | Zeitplan | 调度 |
+| расписание вызовов | call schedule | Aufrufplan | 调用调度 |
+| паспорт прогона | run passport | Laufpass | 运行护照 |
+| опоздание старта | start lag | Startverspätung | 起始延迟 |
+| поиск точки отказа | breaking-point search | Suche nach dem Bruchpunkt | 断点搜索 |
+| держимая частота | held rate | gehaltenes Tempo | 撑住的频率 |
+| частота | rate | Tempo | 频率 |
+| недействительный прогон | invalid run | ungültiger Lauf | 无效运行 |
+| вердикт | verdict | Urteil | 判定 |
+| стенд (эталонный стенд) | stand (reference stand) | Stand (Referenzstand) | 测试服务（参考测试服务） |
+| замеры | measurements | Messungen | 测量 |
+| потолок вызовов в полёте | in-flight cap | Obergrenze für Aufrufe im Flug | 在途调用的上限 |
+| квота стримов | stream quota | Stream-Quota | 流配额 |
+| прогрев | warm-up | Warm-up | 预热 |
+| малая выборка | small sample | kleine Stichprobe | 样本太小 |
+
 ## Куда смотреть дальше
 
 - [Как читать отчёт](report.md#как-читать-отчёт) — ожидания на стороне клиента, категории, часы.
