@@ -54,9 +54,12 @@ type Call struct {
 	Dataset *DatasetRef
 	// Template is set for a call whose body is made per request; Payload and
 	// Payloads are not used with it.
-	Template     *Template
-	Timeout      time.Duration
-	Stages       []Stage
+	Template *Template
+	Timeout  time.Duration
+	Stages   []Stage
+	// Profile says Stages are a load profile the user wrote: the report then
+	// has a row for each stage (Report.Profiles). Not for a call with Next.
+	Profile      bool
 	KeepResponse bool
 	// Scenario names the scenario this call opens: a fixed sequence of calls
 	// run as one scheduled iteration. The call itself is step 1, Next are the

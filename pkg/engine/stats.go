@@ -418,6 +418,9 @@ type Report struct {
 	// WarmupNotSent counts the warmup's calls that timed out before going out.
 	WarmupNotSent int
 	Methods       []MethodReport
+	// Profiles is one entry per call with Call.Profile, in the order of the
+	// calls; nil without one.
+	Profiles []ProfileReport
 	// Scenarios is one entry per scenario of the run, in the order of the
 	// calls: the iteration as a unit, apart from the calls of its steps, which
 	// are in Methods.
