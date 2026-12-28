@@ -408,33 +408,36 @@ type jsonMethod struct {
 	// decompression; null when none succeeded.
 	ResponseBytes *float64 `json:"response_bytes"`
 	// Warmup is null when the warm-up left no observation.
-	Warmup                *jsonWarmup    `json:"warmup"`
-	Latency               jsonLatency    `json:"latency"`
-	P99WithoutClientWaits *jsonQuantile  `json:"p99_without_client_waits"`
-	Observations          int            `json:"observations"`
-	Censored              int            `json:"censored"`
-	InvalidLatencies      int            `json:"invalid_latencies"`
-	TimedOut              int            `json:"timed_out"`
-	TimedOutAfterWait     int            `json:"timed_out_after_wait"`
-	CutOff                int            `json:"cut_off"`
-	Unreachable           int            `json:"unreachable"`
-	Unclassified          int            `json:"unclassified"`
-	OutsideTimeline       int            `json:"outside_timeline"`
-	RequestError          jsonAnswers    `json:"request_error"`
-	Overload              jsonAnswers    `json:"overload"`
-	Failure               jsonAnswers    `json:"failure"`
-	BadResponse           jsonAnswers    `json:"bad_response"`
-	ClientError           int            `json:"client_error"`
-	FailureCodes          []jsonCode     `json:"failure_codes"`
-	SilentFromS           *int           `json:"silent_from_s"`
-	SilentSentRPS         *int           `json:"silent_sent_rps"`
-	SilentPlannedRPSLow   *int           `json:"silent_planned_rps_low"`
-	SilentPlannedRPSHigh  *int           `json:"silent_planned_rps_high"`
-	LastAnswerAtUS        *int64         `json:"last_answer_at_us"`
-	Dataset               *jsonDataset   `json:"dataset"`
-	Templates             *jsonTemplates `json:"templates"`
-	Seconds               []jsonSecond   `json:"seconds"`
-	Windows               []jsonWindow   `json:"windows"`
+	Warmup                *jsonWarmup   `json:"warmup"`
+	Latency               jsonLatency   `json:"latency"`
+	P99WithoutClientWaits *jsonQuantile `json:"p99_without_client_waits"`
+	Observations          int           `json:"observations"`
+	Censored              int           `json:"censored"`
+	InvalidLatencies      int           `json:"invalid_latencies"`
+	TimedOut              int           `json:"timed_out"`
+	TimedOutAfterWait     int           `json:"timed_out_after_wait"`
+	CutOff                int           `json:"cut_off"`
+	Unreachable           int           `json:"unreachable"`
+	Unclassified          int           `json:"unclassified"`
+	OutsideTimeline       int           `json:"outside_timeline"`
+	RequestError          jsonAnswers   `json:"request_error"`
+	Overload              jsonAnswers   `json:"overload"`
+	Failure               jsonAnswers   `json:"failure"`
+	BadResponse           jsonAnswers   `json:"bad_response"`
+	ClientError           int           `json:"client_error"`
+	FailureCodes          []jsonCode    `json:"failure_codes"`
+	// ErrorSamples is {} on a row without examples, and without
+	// -error-samples: no key of the report is ever left out.
+	ErrorSamples         map[string][]jsonErrorSample `json:"error_samples"`
+	SilentFromS          *int                         `json:"silent_from_s"`
+	SilentSentRPS        *int                         `json:"silent_sent_rps"`
+	SilentPlannedRPSLow  *int                         `json:"silent_planned_rps_low"`
+	SilentPlannedRPSHigh *int                         `json:"silent_planned_rps_high"`
+	LastAnswerAtUS       *int64                       `json:"last_answer_at_us"`
+	Dataset              *jsonDataset                 `json:"dataset"`
+	Templates            *jsonTemplates               `json:"templates"`
+	Seconds              []jsonSecond                 `json:"seconds"`
+	Windows              []jsonWindow                 `json:"windows"`
 }
 
 // jsonScenario is one scenario: Iterations counts the iterations that ended,
@@ -876,6 +879,7 @@ func jsonMethodOf(m *engine.MethodReport, warmup time.Duration) jsonMethod {
 		}
 		out.FailureCodes = append(out.FailureCodes, jsonCode{Code: name, Count: c.Count, FromTarget: c.FromTarget})
 	}
+	out.ErrorSamples = errorSamplesJSON(m.ErrorSamples)
 	for i := range m.Seconds {
 		s := &m.Seconds[i]
 		out.Seconds = append(out.Seconds, jsonSecond{

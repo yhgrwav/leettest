@@ -45,9 +45,11 @@ type searchSetup struct {
 	unchecked   []cli.Unchecked
 	maxInFlight int
 	// capSet: -max-in-flight was given; otherwise each step gets its own.
-	capSet  bool
-	connect time.Duration
-	json    bool
+	capSet bool
+	// errorSamples is every step's engine.Options.ErrorSamples; nil is off.
+	errorSamples func(error) string
+	connect      time.Duration
+	json         bool
 	// jsonFile is the -json-file path, empty when not given.
 	jsonFile    string
 	interactive bool
@@ -280,6 +282,7 @@ func (r *searchRunner) step(_ context.Context, rps int, settle, hold time.Durati
 	before := clockStep()
 	eng, err := engine.New(engine.Options{
 		Calls: calls, Sender: r.s.sender, MaxInFlight: need, Warmup: ramp + settle, WaitFloor: engine.WaitFloorFor(before), ClockStep: before,
+		ErrorSamples: r.s.errorSamples,
 	})
 	if err != nil {
 		return engine.Report{}, err

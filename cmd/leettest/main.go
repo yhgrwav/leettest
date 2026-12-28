@@ -370,6 +370,13 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 		return fitErr
 	}
 
+	// Chosen once, here: without the flag the engine gets no function at all.
+	var errorMessage func(error) string
+	if flags.errorSamples {
+		errorMessage = grpcsender.StatusMessage
+		opts.ErrorSamples = errorMessage
+	}
+
 	var refresh refreshSource
 	if grpcSender != nil {
 		refresh = grpcSender.MetadataRefresh
@@ -388,7 +395,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if search {
 		return runBreakpointSearch(ctx, abort, &stopper, flags.flagSet, flags.fake, flags.connectTimeout, searchSetup{
 			cfg: cfg, configPath: flags.configPath, target: target, sender: sender, calls: calls,
-			unchecked: unchecked, maxInFlight: flags.maxInFlight, json: flags.output == "json",
+			errorSamples: errorMessage, unchecked: unchecked, maxInFlight: flags.maxInFlight, json: flags.output == "json",
 			jsonFile: flags.jsonFile, interactive: flags.interactive, stepBefore: stepBefore,
 			source: source, passport: passport, refresh: refresh, dns: dns, closes: closes, language: flags.language,
 		}, stdout, stderr)
@@ -570,6 +577,8 @@ type runFlags struct {
 	fakeJitter     time.Duration
 	fakeFail       float64
 	dryRun         bool
+	// errorSamples is -error-samples.
+	errorSamples   bool
 	yes            bool
 	output         string
 	jsonFile       string
@@ -597,6 +606,7 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		fakeJitter     = flags.Duration("fake-jitter", 10*time.Millisecond, "random spread added to the fake latency, with -fake")
 		fakeFail       = flags.Float64("fake-fail-ratio", 0, "share of fake replies that fail, 0 to 1, with -fake")
 		dryRun         = flags.Bool("dry-run", false, "send one request per call, print the request and the reply, measure nothing")
+		errorSamples   = flags.Bool("error-samples", false, "add a few masked failure examples per method and category to the report")
 		yes            = flags.Bool("yes", false, "start a real-mode run without asking (app.mode: real asks on a terminal and needs this off one); changes nothing in local mode")
 		showVersion    = flags.Bool("version", false, "print the version and exit")
 		output         = flags.String("output", "text", "report format on stdout: text, or json for scripts")
@@ -657,6 +667,7 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		fakeFail:       *fakeFail,
 		dryRun:         *dryRun,
 		yes:            *yes,
+		errorSamples:   *errorSamples,
 		output:         *output,
 		jsonFile:       *jsonFile,
 		histogramsFile: *histogramsFile,

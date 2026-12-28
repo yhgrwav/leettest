@@ -876,6 +876,17 @@ func (s *Sender) Send(ctx context.Context, req engine.Request) (engine.Outcome, 
 	return outcome, nil
 }
 
+// StatusMessage is the status message of a failed call's error as Send gave
+// it, empty when the error is no gRPC status. It is the engine's
+// Options.ErrorSamples, which masks what it returns.
+func StatusMessage(err error) string {
+	if st, ok := status.FromError(err); ok {
+		return st.Message()
+	}
+
+	return ""
+}
+
 // echoOfOurDeadline reports whether a CANCELLED from the target is its answer
 // to our own cancel at the deadline: it arrived no earlier than the deadline.
 // The target sends one only after our RST, so no threshold short of the
