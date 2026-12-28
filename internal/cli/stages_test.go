@@ -35,7 +35,7 @@ func TestCallsFromConfig_Stages(t *testing.T) {
 }
 
 func stagedRun() cli.RunReport {
-	return cli.RunReport{Report: engine.Report{Profiles: []engine.ProfileReport{{
+	return cli.RunReport{Report: engine.Report{Methods: []engine.MethodReport{{Method: "/a.B/C"}, {Method: "/a.B/D"}}, Profiles: []engine.ProfileReport{{
 		CallIndex: 1, Method: "/a.B/C",
 		Stages: []engine.StageReport{
 			{Index: 1, Duration: 2 * time.Second, FromRPS: 10, ToRPS: 50, Planned: 60, Sent: 60, Failed: 3, Samples: 200,
@@ -45,7 +45,7 @@ func stagedRun() cli.RunReport {
 	}}}}
 }
 
-// Ground: contract — the JSON names and nulls of profiles.
+// Ground: contract — the JSON names and nulls of a profile.
 func TestJSON_Profiles(t *testing.T) {
 	var out bytes.Buffer
 	if err := cli.WriteJSON(&out, cli.JSONRun{Run: stagedRun()}); err != nil {
@@ -55,23 +55,24 @@ func TestJSON_Profiles(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := json.Marshal(got["profiles"])
+	methods, _ := got["methods"].([]any)
+	if len(methods) != 2 {
+		t.Fatalf("methods = %v", got["methods"])
+	}
+	first, _ := methods[0].(map[string]any)
+	second, _ := methods[1].(map[string]any)
+	if v, there := second["profile"]; !there || v != nil {
+		t.Errorf("a call without stages: profile = %v, present %v, want null", v, there)
+	}
+	raw, err := json.Marshal(first["profile"])
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"call_index":1,"method":"/a.B/C","stages":[` +
+	want := `{"call_index":1,"stages":[` +
 		`{"duration_us":2000000,"failed":3,"from_rps":10,"index":1,"p95_lower_bound":false,"p95_us":12000,"planned":60,"samples":200,"sent":60,"start_us":0,"state":"complete","to_rps":50},` +
-		`{"duration_us":1000000,"failed":0,"from_rps":50,"index":2,"p95_lower_bound":false,"p95_us":null,"planned":50,"samples":0,"sent":0,"start_us":2000000,"state":"pending","to_rps":50}]}]`
+		`{"duration_us":1000000,"failed":0,"from_rps":50,"index":2,"p95_lower_bound":false,"p95_us":null,"planned":50,"samples":0,"sent":0,"start_us":2000000,"state":"pending","to_rps":50}]}`
 	if string(raw) != want {
-		t.Errorf("profiles = %s\nwant %s", raw, want)
-	}
-
-	out.Reset()
-	if err := cli.WriteJSON(&out, cli.JSONRun{}); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(out.String(), `"profiles"`) {
-		t.Errorf("a run without a profile has a profiles key")
+		t.Errorf("profile = %s\nwant %s", raw, want)
 	}
 }
 
