@@ -128,6 +128,44 @@ func replace(t *testing.T, src, old, new string) string {
 	return strings.Replace(src, old, new, 1)
 }
 
+// spliceThresholds rebuilds the thresholds array of a fixture with the given
+// entries, so a test never has to guess how much whitespace follows it.
+func spliceThresholds(t *testing.T, src string, entries ...string) string {
+	t.Helper()
+	start := strings.Index(src, `"thresholds": [`)
+	if start < 0 {
+		t.Fatalf("fixture has no thresholds array")
+	}
+	// The array closes on its own line; the first "]" after it that is not a
+	// method-name index (those are always followed by ")").
+	end := -1
+	for i := start + len(`"thresholds": [`); i+1 < len(src); i++ {
+		if src[i] == ']' && src[i+1] != ')' {
+			end = i + 1
+			break
+		}
+	}
+	if end < 0 {
+		t.Fatalf("unterminated thresholds array")
+	}
+	built := `"thresholds": [`
+	for i, e := range entries {
+		if i > 0 {
+			built += ","
+		}
+		built += "\n    " + e
+	}
+	if len(entries) > 1 {
+		built += "\n  ]"
+	} else {
+		built += "]"
+	}
+	if len(entries) == 0 {
+		built = `"thresholds": []`
+	}
+	return src[:start] + built + src[end:]
+}
+
 // Ground: boundary — a failed limit on a complete run is still a success of
 // the summary: the verdict stands as fail, nothing is softened.
 func TestMarkdown_FailedLimitStaysFail(t *testing.T) {
@@ -531,14 +569,11 @@ func TestMarkdown_WhitespaceTolerated(t *testing.T) {
 // row shows no row number rather than a wrong one.
 func TestMarkdown_ThresholdOrderAndUnmatched(t *testing.T) {
 	// Swap the two threshold entries: errors (row 2) first, p99 (row 1) second.
-	start := strings.Index(runFixture, `"thresholds": [`)
-	end := strings.Index(runFixture, "],\n  \"notes\"")
-	body := runFixture[start+len(`"thresholds": [`) : end]
-	parts := strings.Split(body, "},")
-	if len(parts) != 2 {
-		t.Fatalf("fixture shape: %d parts", len(parts))
-	}
-	swapped := runFixture[:start] + `"thresholds": [` + parts[1] + "}," + parts[0] + runFixture[end:]
+	const p99Row = `{"method": "/pkg.Svc/Do", "key": "p99", "verdict": "fail", "reason": null,
+     "limit_us": 1000, "value": {"us": 1234, "ns": 1234567, "lower_bound": false}}`
+	const errorsRow = `{"method": "/pkg.Svc/Do (steps[2])", "key": "errors", "verdict": "pass", "reason": null,
+     "limit_percent": "1%", "bad": 0, "bad_client": 0, "total": 500}`
+	swapped := spliceThresholds(t, runFixture, errorsRow, p99Row)
 	out, err := Render([]byte(swapped))
 	if err != nil {
 		t.Fatalf("Render: %v", err)
@@ -567,12 +602,16 @@ func TestMarkdown_ThresholdOrderAndUnmatched(t *testing.T) {
 // rows, not an error and not a fabricated row.
 func TestMarkdown_EmptyMethods(t *testing.T) {
 	start := strings.Index(runFixture, `"methods": [`)
-	end := strings.Index(runFixture, "],\n  \"thresholds\"")
-	src := runFixture[:start] + `"methods": [],` + runFixture[end+2:]
-	// Thresholds now match no row; drop them to null to keep the case clean.
-	tStart := strings.Index(src, `"thresholds": [`)
-	tEnd := strings.Index(src, "],\n  \"notes\"")
-	src = src[:tStart] + `"thresholds": null,` + src[tEnd+2:]
+	if start < 0 {
+		t.Fatalf("fixture has no methods array")
+	}
+	end := strings.Index(runFixture[start:], "\n  ],")
+	if end < 0 {
+		t.Fatalf("unterminated methods array")
+	}
+	src := runFixture[:start] + `"methods": [],` + runFixture[start+end+len("\n  ],"):]
+	// Thresholds now match no row; drop them to an empty list to keep the case clean.
+	src = spliceThresholds(t, src)
 
 	out, err := Render([]byte(src))
 	if err != nil {
