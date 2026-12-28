@@ -25,7 +25,7 @@ import (
 )
 
 // callDatasetPath and callTimeoutPath match a key of a call or of a part of a flow.
-var callDatasetPath = regexp.MustCompile(`^\$\.load\.(?:calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.(dataset|dataset_order|dataset_seed|dataset_reuse|templates)$`)
+var callDatasetPath = regexp.MustCompile(`^\$\.load\.(?:calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.(dataset|dataset_order|dataset_seed|dataset_reuse|dataset_weights|templates)$`)
 
 var callTimeoutPath = regexp.MustCompile(`^\$\.load\.(calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.timeout$`)
 
@@ -41,12 +41,15 @@ var passPath = regexp.MustCompile(`^\$\.(load\.calls\[\d+\](\.steps\[\d+\])?|loa
 var (
 	scenarioKeyPath = regexp.MustCompile(`^\$\.load\.calls\[(\d+)\]\.(scenario|steps)$`)
 	stepKeyPath     = regexp.MustCompile(`^\$\.load\.calls\[(\d+)\]\.steps\[(\d+)\]\.([^.\[\]]+)$`)
+
+	// weightsItemPath is one entry of a call's dataset_weights list.
+	weightsItemPath = regexp.MustCompile(`^\$\.load\.(?:calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.dataset_weights\[\d+\]$`)
 )
 
 // stepKeysLater are the keys of a call that a step will take, and does not yet:
 // refused by name, so the user does not read them as typos.
 var stepKeysLater = map[string]bool{
-	"dataset_reuse": true, "rps": true, "duration": true,
+	"dataset_reuse": true, "rps": true, "duration": true, "dataset_weights": true,
 }
 
 // stepDatasetKeys are the dataset keys a step takes, as a call does.
@@ -58,11 +61,12 @@ const errorsLimitPath = "$.load.breakpoint.errors_limit"
 
 // emptyKeyErrors is the error of each key that must not be written with no value.
 var emptyKeyErrors = map[string]error{
-	"dataset":       ErrEmptyDatasetPath,
-	"dataset_order": ErrDatasetOrder,
-	"dataset_seed":  ErrDatasetSeed,
-	"dataset_reuse": ErrDatasetReuse,
-	"templates":     ErrTemplatesValue,
+	"dataset":         ErrEmptyDatasetPath,
+	"dataset_order":   ErrDatasetOrder,
+	"dataset_seed":    ErrDatasetSeed,
+	"dataset_reuse":   ErrDatasetReuse,
+	"dataset_weights": ErrDatasetWeights,
+	"templates":       ErrTemplatesValue,
 }
 
 // noValueRule is what is said of a key written with no value: the error it
@@ -195,6 +199,11 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 
 		return v
 	}
+	if weightsItemPath.MatchString(path) {
+		v.visitWeightsItem(pair, path)
+
+		return v
+	}
 	match := callDatasetPath.FindStringSubmatch(path)
 	errorsLimit := path == errorsLimitPath
 	if match == nil && !errorsLimit {
@@ -215,13 +224,43 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 
 		return v
 	}
-	// The decoder takes 1.5 and "42" for a whole number; a seed is neither.
+	// The decoder takes 1.5 and "42" for a whole number; a seed and a weight are
+	// neither.
 	_, whole := value.(*ast.IntegerNode)
-	if null || (match[1] == "dataset_seed" && !whole) {
+
+	switch {
+	case null:
 		v.errs = append(v.errs, fmt.Errorf("line %d: %w", pair.Key.GetToken().Position.Line, emptyKeyErrors[match[1]]))
+	case match[1] == "dataset_seed" && !whole:
+		v.errs = append(v.errs, fmt.Errorf("line %d: %w", pair.Key.GetToken().Position.Line, emptyKeyErrors[match[1]]))
+	case match[1] == "dataset_weights":
+		if _, list := value.(*ast.SequenceNode); !list {
+			v.errs = append(v.errs, fmt.Errorf("line %d: %w: dataset_weights must be a list of numbers, as [3, 0, 1]",
+				pair.Key.GetToken().Position.Line, ErrDatasetWeights))
+		}
 	}
 
 	return v
+}
+
+// visitWeightsItem refuses one entry of dataset_weights that is not a whole
+// number: null, a float, a string or a bool all decode into an int64 without a
+// word (or fail with the library's own message). The path names the index.
+func (v *treeVisitor) visitWeightsItem(pair *ast.MappingValueNode, path string) {
+	value, resolved := v.unwrap(pair.Value)
+	if !resolved {
+		return
+	}
+	if _, null := value.(*ast.NullNode); null {
+		v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s has no value",
+			pair.Key.GetToken().Position.Line, ErrDatasetWeights, strings.TrimPrefix(path, "$.")))
+
+		return
+	}
+	if _, whole := value.(*ast.IntegerNode); !whole {
+		v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s is not a whole number",
+			pair.Key.GetToken().Position.Line, ErrDatasetWeights, strings.TrimPrefix(path, "$.")))
+	}
 }
 
 // visitScenarioKey refuses a scenario, steps, method or timeout written with no

@@ -129,6 +129,9 @@ func (c *Call) payload() []byte {
 	}
 
 	counter := c.Dataset.Counter
+	if row, drawn := counter.drawnRow(); drawn {
+		return c.Payloads[row]
+	}
 	if counter.shuffle != nil {
 		return c.Payloads[counter.shuffle.current.Load()]
 	}
@@ -323,6 +326,9 @@ type RecordCounter struct {
 	n atomic.Int64
 	// shuffle is set for a random order; nil is the file's.
 	shuffle *shuffler
+	// choice is set when every request picks its record on its own (weighted or
+	// zipf); nil otherwise.
+	choice *chooser
 }
 
 // NewShuffledCounter is a counter for a dataset of n records handed out in a
@@ -342,6 +348,23 @@ func NewRecordCounter() *RecordCounter {
 	return &RecordCounter{}
 }
 
+// NewWeightedCounter is a counter for a dataset of n records where every
+// request picks its record on its own: record i with the weight of weights[i]
+// over their sum, with replacement. The weights are checked by pkg/config; here
+// they only build the table. seed (0 to MaxShuffleSeed) is the draw's, so the
+// same weights, n and number of requests give the same records.
+func NewWeightedCounter(n int, seed uint64, weights []int64) *RecordCounter {
+	return newChoiceCounter(newWeightedChooser(n, weights), seed)
+}
+
+// NewZipfCounter is a counter for a dataset of n records where every request
+// picks its record on its own by rank: rank 1 is the file's first record, and
+// record i has the weight 1/i over the sum of 1/j for all j in the file — a
+// Zipf with an exponent of 1. seed is the draw's, as in NewWeightedCounter.
+func NewZipfCounter(n int, seed uint64) *RecordCounter {
+	return newChoiceCounter(newZipfChooser(n), seed)
+}
+
 // Handed is how many requests have been handed out so far.
 func (c *RecordCounter) Handed() int {
 	if c == nil {
@@ -354,6 +377,9 @@ func (c *RecordCounter) Handed() int {
 // row is the record the next request takes of n: the one the shuffle stands
 // on, or S mod n. Reading S moves nothing.
 func (c *RecordCounter) row(n int) int {
+	if row, drawn := c.drawnRow(); drawn {
+		return row
+	}
 	if c.shuffle != nil {
 		return int(c.shuffle.current.Load())
 	}
@@ -366,6 +392,9 @@ func (c *RecordCounter) add() {
 		c.n.Add(1)
 		if c.shuffle != nil {
 			c.shuffle.step()
+		}
+		if c.choice != nil {
+			c.choice.step()
 		}
 	}
 }
@@ -688,8 +717,11 @@ func (e *Engine) datasetReport(key string, ref *DatasetRef, n int) *DatasetRepor
 		report.UsedMax = (s + n - 1) / n
 	}
 	report.Once = ref.Once
-	if shuffle := ref.Counter.shuffle; shuffle != nil {
-		report.Random, report.Seed = true, shuffle.seed
+	switch {
+	case ref.Counter.choice != nil:
+		report.Choice, report.Seed = ref.Counter.choice.name, ref.Counter.choice.seed
+	case ref.Counter.shuffle != nil:
+		report.Random, report.Seed = true, ref.Counter.shuffle.seed
 	}
 
 	return report

@@ -39,7 +39,10 @@ func (l ReportLanguage) datasetLine(d *engine.DatasetReport) string {
 	}
 
 	order := ""
-	if d.Random {
+	switch {
+	case d.Choice != "":
+		order = l.format(", %s order, seed %d", l.text(d.Choice), d.Seed)
+	case d.Random:
 		order = l.format(", random order, seed %d", d.Seed)
 	}
 

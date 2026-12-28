@@ -83,7 +83,7 @@ func CallsFromConfig(cfg *config.MasterConfig) ([]engine.Call, error) {
 			}
 
 			built.Payloads = make([][]byte, len(call.Records))
-			counter, err := datasetCounter(call.DatasetOrder, call.DatasetSeed, len(call.Records))
+			counter, err := datasetCounter(call.DatasetOrder, call.DatasetSeed, call.DatasetWeights, len(call.Records))
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", call.Method, err))
 
@@ -115,10 +115,27 @@ func ExcludedWindow(cfg *config.MasterConfig) time.Duration {
 	return cfg.Load.Ramp + cfg.Load.Warmup
 }
 
-// datasetCounter is the counter of a dataset call: the file's order, or a
-// random one. A random order without a seed in the config draws one here, once
-// per call, so that the report can name it.
-func datasetCounter(order *string, seed *int64, records int) (*engine.RecordCounter, error) {
+// datasetCounter is the counter of a dataset call: the file's order, a random
+// one, or a record picked for every request. An order or a pick that draws
+// without a seed in the config draws one here, once per call, so that the report
+// can name it.
+func datasetCounter(order *string, seed *int64, weights *[]int64, records int) (*engine.RecordCounter, error) {
+	if order != nil && (*order == config.DatasetOrderWeighted || *order == config.DatasetOrderZipf) {
+		at := uint64(0)
+		if seed == nil {
+			at = drawSeed()
+		} else {
+			at = uint64(*seed) //nolint:gosec // config validation keeps dataset_seed in 0 to 2^53-1 (ErrDatasetSeed)
+		}
+		if *order == config.DatasetOrderZipf {
+			return engine.NewZipfCounter(records, at), nil
+		}
+		if weights == nil {
+			return nil, config.ErrWeightedNeedsWeights
+		}
+
+		return engine.NewWeightedCounter(records, at, *weights), nil
+	}
 	if order == nil || *order != config.DatasetOrderRandom {
 		return engine.NewRecordCounter(), nil
 	}
@@ -127,12 +144,17 @@ func datasetCounter(order *string, seed *int64, records int) (*engine.RecordCoun
 		return engine.NewShuffledCounter(records, uint64(*seed)), nil //nolint:gosec // config validation keeps dataset_seed in 0 to 2^53-1 (ErrDatasetSeed)
 	}
 
+	return engine.NewShuffledCounter(records, drawSeed()), nil
+}
+
+// drawSeed is a seed of the largest range the report can print exactly.
+func drawSeed() uint64 {
 	var raw [8]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		return nil, fmt.Errorf("draw a seed: %w", err)
+		return 0
 	}
 
-	return engine.NewShuffledCounter(records, binary.LittleEndian.Uint64(raw[:])&engine.MaxShuffleSeed), nil
+	return binary.LittleEndian.Uint64(raw[:]) & engine.MaxShuffleSeed
 }
 
 // stepsFromConfig is the steps of a call as engine steps. A step with a dataset
@@ -158,7 +180,7 @@ func stepsFromConfig(call *config.Call) ([]engine.Step, error) {
 			continue
 		}
 
-		counter, err := datasetCounter(step.DatasetOrder, step.DatasetSeed, len(step.Records))
+		counter, err := datasetCounter(step.DatasetOrder, step.DatasetSeed, nil, len(step.Records))
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: steps[%d]: %w", call.Method, k, err))
 
