@@ -196,6 +196,14 @@ func (p *DryRunPrinter) Metadata(raw map[string]string) {
 	sort.Strings(keys)
 
 	for i, k := range keys {
+		if IsBinaryMetadataKey(k) {
+			// A "-bin" header carries bytes, and the mask is all the screen gets:
+			// neither the string as written nor what it decodes to.
+			keys[i] = k + ": " + BinaryMetadataMask
+
+			continue
+		}
+
 		keys[i] = k + ": " + raw[k]
 	}
 

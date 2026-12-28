@@ -505,6 +505,10 @@ func TestMetadata_BinaryAcceptedValues(t *testing.T) {
 func TestMetadata_BinaryRejectedValues(t *testing.T) {
 	const mark = "s3cret-base64-mark"
 
+	// A quote would end the YAML scalar written below, so this one is a single-quoted
+	// scalar of its own: a byte of no alphabet, and a printable secret marker.
+	const rejectedMark = "'A!B'"
+
 	rejected := []string{
 		"AQ",            // no padding where padding is needed
 		"AQ===",         // padding beyond one group
@@ -519,23 +523,27 @@ func TestMetadata_BinaryRejectedValues(t *testing.T) {
 		"A=A=",          // padding in the middle
 		"=AAA",          // padding at the start
 		"A===",          // one letter and three pads
-		"",              // placeholder replaced below
+		rejectedMark,    // a byte of no alphabet: the placeholder
 		"\u00e9",        // a non-ASCII byte
 		mark,            // letters that are not a multiple of four
 		"AAAAAAAAAAAAA", // fourteen letters: two over a group
 	}
-	rejected[len(rejected)-3] = mark + "="
 
 	for _, value := range rejected {
 		t.Run(strconv.Quote(value), func(t *testing.T) {
-			_, err := config.Parse(withApp("  metadata:\n    x-trace-bin: \"" + value + "\"\n"))
+			scalar := `"` + value + `"`
+			if strings.HasPrefix(value, "'") {
+				scalar = value
+			}
+
+			_, err := config.Parse(withApp("  metadata:\n    x-trace-bin: " + scalar + "\n"))
 			if !errors.Is(err, config.ErrInvalidMetadata) {
-				t.Fatalf("%q: err = %v, want ErrInvalidMetadata", value, err)
+				t.Fatalf("%s: err = %v, want ErrInvalidMetadata", scalar, err)
 			}
 			if !strings.Contains(err.Error(), "x-trace-bin") {
 				t.Errorf("error %q does not name the key", err)
 			}
-			if strings.Contains(err.Error(), mark) {
+			if strings.Contains(err.Error(), mark) || strings.Contains(err.Error(), "A!B") {
 				t.Errorf("error %q prints the value", err)
 			}
 		})

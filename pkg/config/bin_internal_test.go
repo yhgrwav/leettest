@@ -20,9 +20,18 @@ import (
 	"testing"
 )
 
-// base64Len is how many bytes n characters of canonical Base64 hold.
-func base64Len(n int) int {
-	return n / 4 * 3
+// lettersOf is the length of a value without the '=' that close its last group.
+func lettersOf(value string) int {
+	return len(strings.TrimRight(value, "="))
+}
+
+// base64Len is how many bytes a canonical Base64 value of letters characters
+// holds: three for each full group of four, and one or two more when the last
+// group is short. A value reaches this helper with its '=' cut off.
+func base64Len(letters int) int {
+	full, short := letters/4, letters%4
+
+	return full*3 + max(short-1, 0)
 }
 
 // Ground: signal — the decoder reads untrusted input from a config and must
@@ -34,11 +43,23 @@ func TestDecodeCanonicalBase64_NeverPanicsAndNamesNoValue(t *testing.T) {
 		strings.Repeat("A", 1<<16), "AP+" + strings.Repeat("A", 7),
 	} {
 		data, reason := decodeCanonicalBase64(value)
-		if reason == "" && len(data) != base64Len(len(value)) {
-			t.Errorf("%s decoded to %d bytes, want %d", strconv.Quote(value), len(data), base64Len(len(value)))
+		if reason != "" {
+			// Nothing of a refused value may come back: a caller must not be able to
+			// send half-decoded bytes. Only a value long enough to be a secret can be
+			// quoted back whole; the alphabet's own letters are named in words instead,
+			// and a one-character value would collide with them.
+			if len(data) != 0 {
+				t.Errorf("%s decoded to %d bytes with the reason %q, want none", strconv.Quote(value), len(data), reason)
+			}
+			if len(value) >= 8 && strings.Contains(reason, value) {
+				t.Errorf("the reason %q repeats the value", reason)
+			}
+
+			continue
 		}
-		if reason != "" && strings.Contains(reason, value) && value != "" {
-			t.Errorf("the reason %q repeats the value", reason)
+
+		if len(data) != base64Len(lettersOf(value)) {
+			t.Errorf("%s decoded to %d bytes, want %d", strconv.Quote(value), len(data), base64Len(lettersOf(value)))
 		}
 	}
 }

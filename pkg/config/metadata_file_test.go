@@ -107,7 +107,8 @@ func TestMetadataFile_AReferenceIsAssembledWithItsPrefix(t *testing.T) {
 
 // Ground: contract (spec §4) — a -bin header that reads a file keeps the deferred
 // read, the 64 KiB cap and the one trailing break cut; what is added is that the
-// assembled string must be canonical Base64. The empty file stays refused.
+// assembled string must be canonical Base64. An empty file is the one text rule a
+// -bin key loses: zero bytes are a legal value, so the key stays with them.
 func TestMetadataFile_ABinaryHeaderTakesTheFileRulesAndBase64(t *testing.T) {
 	const binHeader = "  metadata:\n    x-trace-bin: '${file:token.txt}'\n"
 
@@ -118,13 +119,13 @@ func TestMetadataFile_ABinaryHeaderTakesTheFileRulesAndBase64(t *testing.T) {
 		{name: "no break", content: "AQ==", want: "\x01"},
 		{name: "lf", content: "AP+A\n", want: "\x00\xff\x80"},
 		{name: "crlf", content: "Ag==\r\n", want: "\x02"},
-		{name: "empty value from an empty file", content: "", bad: true},
-		{name: "only a break", content: "\n", bad: true},
+		{name: "empty value from an empty file", content: "", want: ""},
+		{name: "only a break", content: "\n", want: ""},
 		{name: "not base64", content: "!", bad: true},
 		{name: "leftover bits", content: "AR==", bad: true},
 		{name: "url alphabet", content: "_w==", bad: true},
 		{name: "a space inside", content: "AQ ==", bad: true},
-		{name: "a second break", content: "AQ==\n", bad: true},
+		{name: "a second break", content: "AQ==\n\n", bad: true},
 		// A byte outside printable ASCII is judged by the alphabet rule now, not
 		// by the text rule: it is still refused.
 		{name: "a non-printable byte", content: "AQ=\x01", bad: true},
@@ -144,6 +145,9 @@ func TestMetadataFile_ABinaryHeaderTakesTheFileRulesAndBase64(t *testing.T) {
 				}
 				if got["x-trace-bin"] != tc.want {
 					t.Errorf("x-trace-bin = %s, want %s", clip(got["x-trace-bin"]), clip(tc.want))
+				}
+				if _, in := got["x-trace-bin"]; !in {
+					t.Errorf("map %v lost the key of an empty value", got)
 				}
 				if len(files) != 1 || files[0].Path != "token.txt" {
 					t.Errorf("files = %v, want one value read from token.txt", files)
@@ -488,9 +492,10 @@ func TestMetadataFile_OtherRulesOfTheKeyAndTheLiteralsHold(t *testing.T) {
 	for _, tc := range []struct{ name, lines, want string }{
 		{"content-type", "    content-type: '${file:t}'\n", "set by the gRPC transport"},
 		{"grpc prefix", "    grpc-x: '${file:t}'\n", "grpc- is reserved by gRPC"},
-		// A -bin key with a reference is legal now (spec §4): it is refused for
-		// the missing '}' of ${file:t}, not for the suffix.
-		{"binary", "    x-trace-bin: '${file:t}'\n", "${file: is not closed"},
+		// A -bin key with a reference is legal now (spec §4), so what is left to
+		// refuse here is the non-ASCII byte of the literal piece: the alphabet rule
+		// replaces the printable one only for the value as a whole, at its load.
+		{"binary", "    x-trace-bin: 'é${file:t}'\n", "the value must be printable ASCII"},
 		{"space in the key", "    \"x api\": '${file:t}'\n", "only letters, digits"},
 		{"twice by case", "    Authorization: '${file:a}'\n    authorization: '${file:b}'\n", `key "authorization" twice`},
 		{"literal outside ASCII", "    authorization: 'é ${file:t}'\n", `key "authorization": the value must be printable ASCII`},
