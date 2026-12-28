@@ -32,6 +32,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/encoding/gzip"
+	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/status"
 
 	"github.com/yhgrwav/leettest/pkg/engine"
@@ -110,6 +111,17 @@ type Options struct {
 	// timeout given in DialOptions is not seen by this check; with both set,
 	// this one is applied after DialOptions and wins.
 	IdleTimeout time.Duration
+	// Keepalive passes grpc.WithKeepaliveParams to every load connection when
+	// set; nil adds nothing: no observer, no timer, no per-call branch, exactly
+	// the behaviour of a sender without it. Only Time, Timeout and
+	// PermitWithoutStream go on the wire; a server_min_time hint is a local
+	// validation bound (pkg/config), never a dial option. Reflection shares the
+	// first connection, so its transport pings too; deadlines and the proto
+	// codec are untouched. Applied after DialOptions, like an explicit
+	// IdleTimeout: with both set, this one wins. A peer that refuses the ping
+	// policy answers GOAWAY ENHANCE_YOUR_CALM "too_many_pings";
+	// KeepaliveRejected reports whether that was read.
+	Keepalive *keepalive.ClientParameters
 	// DialOptions are passed through for cases the fields above do not cover,
 	// such as custom credentials or an in-process dialer in tests. Custom
 	// transport credentials replace the sender's own, which read the stream
@@ -337,10 +349,15 @@ func (s *Sender) setLimit(limit int) {
 // the same for every other. A non-empty authority is the :authority and the
 // name TLS verifies, placed before the caller's DialOptions so theirs win.
 func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, authority string) []grpc.DialOption {
+	var calmRejected *atomic.Bool
+	if s.opts.Keepalive != nil {
+		calmRejected = l.calmRejected
+	}
+
 	dialOpts := []grpc.DialOption{
 		grpc.WithTransportCredentials(trackingCreds{
 			TransportCredentials: creds, tracker: l.tracker, serverName: s.opts.ServerName,
-			watch: l.closes, idle: s.idleTimeout(),
+			watch: l.closes, idle: s.idleTimeout(), calmRejected: calmRejected,
 		}),
 		grpc.WithStatsHandler(handler{streams: l.streams}),
 		// A retry by a service config policy may follow an attempt the target
@@ -379,6 +396,11 @@ func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, au
 	dialOpts = append(dialOpts, s.opts.DialOptions...)
 	if s.opts.IdleTimeout > 0 {
 		dialOpts = append(dialOpts, grpc.WithIdleTimeout(s.opts.IdleTimeout))
+	}
+	if s.opts.Keepalive != nil {
+		// Only when configured: omitted adds no option at all. After the
+		// caller's DialOptions, like an explicit IdleTimeout, so ours wins.
+		dialOpts = append(dialOpts, grpc.WithKeepaliveParams(*s.opts.Keepalive))
 	}
 
 	return dialOpts
