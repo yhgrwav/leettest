@@ -120,41 +120,34 @@ func ExcludedWindow(cfg *config.MasterConfig) time.Duration {
 // without a seed in the config draws one here, once per call, so that the report
 // can name it.
 func datasetCounter(order *string, seed *int64, weights *[]int64, records int) (*engine.RecordCounter, error) {
-	if order != nil && (*order == config.DatasetOrderWeighted || *order == config.DatasetOrderZipf) {
-		at := uint64(0)
-		if seed == nil {
-			at = drawSeed()
-		} else {
-			at = uint64(*seed) //nolint:gosec // config validation keeps dataset_seed in 0 to 2^53-1 (ErrDatasetSeed)
+	if order == nil || *order == config.DatasetOrderFile {
+		return engine.NewRecordCounter(), nil
+	}
+
+	var at uint64
+	if seed != nil {
+		at = uint64(*seed) //nolint:gosec // config validation keeps dataset_seed in 0 to 2^53-1 (ErrDatasetSeed)
+	} else {
+		var raw [8]byte
+		if _, err := rand.Read(raw[:]); err != nil {
+			return nil, fmt.Errorf("draw a seed: %w", err)
 		}
-		if *order == config.DatasetOrderZipf {
-			return engine.NewZipfCounter(records, at), nil
-		}
-		if weights == nil {
-			return nil, config.ErrWeightedNeedsWeights
+		at = binary.LittleEndian.Uint64(raw[:]) & engine.MaxShuffleSeed
+	}
+
+	switch *order {
+	case config.DatasetOrderZipf:
+		return engine.NewZipfCounter(records, at), nil
+	case config.DatasetOrderWeighted:
+		// Without this check a counter with no table would walk the file.
+		if weights == nil || len(*weights) != records {
+			return nil, config.ErrDatasetWeights
 		}
 
 		return engine.NewWeightedCounter(records, at, *weights), nil
 	}
-	if order == nil || *order != config.DatasetOrderRandom {
-		return engine.NewRecordCounter(), nil
-	}
 
-	if seed != nil {
-		return engine.NewShuffledCounter(records, uint64(*seed)), nil //nolint:gosec // config validation keeps dataset_seed in 0 to 2^53-1 (ErrDatasetSeed)
-	}
-
-	return engine.NewShuffledCounter(records, drawSeed()), nil
-}
-
-// drawSeed is a seed of the largest range the report can print exactly.
-func drawSeed() uint64 {
-	var raw [8]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return 0
-	}
-
-	return binary.LittleEndian.Uint64(raw[:]) & engine.MaxShuffleSeed
+	return engine.NewShuffledCounter(records, at), nil
 }
 
 // stepsFromConfig is the steps of a call as engine steps. A step with a dataset

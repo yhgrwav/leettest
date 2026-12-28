@@ -15,7 +15,6 @@
 package engine
 
 import (
-	"math"
 	"math/rand/v2"
 	"sort"
 	"sync/atomic"
@@ -26,21 +25,27 @@ import (
 // must never mean two different sequences.
 const choiceStream = 0x63686f6963657374
 
-// chooser is the table a dataset call draws its record from: n records, each
-// standing on the interval [cuts[i-1], cuts[i]) of tickets 0..total-1, so a
-// ticket belongs to a record by its lower bound included and its upper bound
-// excluded. The table is built before the run; a draw costs one integer and one
-// binary search, and no weight ever becomes copies of a body.
+// chooser is the table a dataset call draws its record from: each record
+// stands on the interval [cuts[i-1], cuts[i]) of tickets 0..total-1, so a ticket
+// belongs to a record by its lower bound included and its upper bound excluded.
+// The table is built before the run; a draw costs one integer and one binary
+// search, and no weight ever becomes copies of a body.
 //
-// Only the goroutine that moves the counter calls step; current is read by any.
+// Only the goroutine that moves the counter calls drawn; current, distinct and
+// most are read by any.
 type chooser struct {
 	name    string
-	n       int
 	cuts    []uint64
 	total   uint64
 	seed    uint64
 	rng     *rand.Rand
 	current atomic.Int32
+	// times is how often each record was handed out; distinct how many records
+	// were at all, and most the largest of times. They are counted, not derived
+	// from the number of draws: a draw says nothing about coverage.
+	times    []int
+	distinct atomic.Int64
+	most     atomic.Int64
 }
 
 func newChoiceCounter(choice *chooser, seed uint64) *RecordCounter {
@@ -51,17 +56,7 @@ func newChoiceCounter(choice *chooser, seed uint64) *RecordCounter {
 	choice.rng = rand.New(rand.NewPCG(seed, choiceStream))
 	choice.place()
 
-	return &RecordCounter{choice: choice}
-}
-
-// drawnRow is the record the next request takes when each one picks for itself,
-// and whether this counter does that at all. Reading S moves nothing.
-func (c *RecordCounter) drawnRow() (int, bool) {
-	if c.choice == nil {
-		return 0, false
-	}
-
-	return int(c.choice.current.Load()), true
+	return &RecordCounter{choice: choice, picked: &choice.current}
 }
 
 // newWeightedChooser is the table of explicit weights: record i gets weight[i]
@@ -78,57 +73,78 @@ func newWeightedChooser(n int, weights []int64) *chooser {
 	}
 
 	var total int64
-	for _, w := range weights {
+	tickets := make([]uint64, n)
+	for i, w := range weights {
 		if total > MaxShuffleSeed-w {
 			return nil
 		}
 		total += w
+		tickets[i] = uint64(w) //nolint:gosec // checked above to be none negative
 	}
 	if total == 0 {
 		return nil
 	}
 
-	return buildChoice("weighted", n, weights, uint64(total)) //nolint:gosec // total is at most MaxShuffleSeed
+	return buildChoice("weighted", tickets)
 }
 
+// zipfExact bounds the common multiple of 1..n that makes every 1/i a whole
+// number of tickets. It also is the scale past that: the sum of n weights stays
+// far below 2^64.
+const zipfExact = 1 << 52
+
 // newZipfChooser is the table of ranks: rank 1 is the file's first record and
-// record i carries the weight 1/i, so its share is (1/i)/Σ(1/j). The cut of a
-// record is rounded up, which keeps every record at least one ticket: a single
-// record always wins, whatever the rounding.
+// record i carries the weight 1/i, so its share is (1/i)/Σ(1/j). While the
+// least common multiple of 1..n fits, the weights are exact; past that each is
+// rounded down by less than one ticket in 2^52/i, never to none.
 func newZipfChooser(n int) *chooser {
 	if n < 1 {
 		return nil
 	}
 
-	weights := make([]int64, n)
-	var sum float64
-	for i := range weights {
-		sum += 1 / float64(i+1)
-	}
-	var scaled int64
-	for i := range weights {
-		w := int64(math.Ceil(float64(n) * (1 / float64(i+1)) / sum))
-		weights[i] = w
-		scaled += w
+	scale := uint64(1)
+	for i := uint64(2); i <= uint64(n); i++ {
+		a, b := scale, i
+		for b != 0 {
+			a, b = b, a%b
+		}
+		if scale/a > zipfExact/i {
+			scale = zipfExact
+
+			break
+		}
+		scale = scale / a * i
 	}
 
-	return buildChoice("zipf", n, weights, uint64(scaled)) //nolint:gosec // n weights of at most n each
+	weights := make([]uint64, n)
+	for i := range weights {
+		weights[i] = scale / uint64(i+1) //nolint:gosec // i counts from 0
+	}
+
+	return buildChoice("zipf", weights)
 }
 
-func buildChoice(name string, n int, weights []int64, total uint64) *chooser {
-	c := &chooser{name: name, n: n, cuts: make([]uint64, n), total: total}
+func buildChoice(name string, weights []uint64) *chooser {
+	c := &chooser{name: name, cuts: make([]uint64, len(weights)), times: make([]int, len(weights))}
 
-	var acc uint64
 	for i, w := range weights {
-		acc += uint64(w)
-		c.cuts[i] = acc
+		c.total += w
+		c.cuts[i] = c.total
 	}
 
 	return c
 }
 
-// step draws the record of the next request.
-func (c *chooser) step() {
+// drawn counts the record that was just handed out and draws the next one.
+func (c *chooser) drawn() {
+	row := c.current.Load()
+	c.times[row]++
+	if c.times[row] == 1 {
+		c.distinct.Add(1)
+	}
+	if times := int64(c.times[row]); times > c.most.Load() {
+		c.most.Store(times)
+	}
 	c.place()
 }
 

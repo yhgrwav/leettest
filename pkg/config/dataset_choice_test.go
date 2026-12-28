@@ -16,6 +16,7 @@ package config_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,7 +25,7 @@ import (
 
 // choiceLines is a call's lines for weighted or zipf over a dataset of three
 // records; extra adds keys of its own.
-func choiceLines(order string, extra string) string {
+func choiceLines(order, extra string) string {
 	return orderLines("      dataset_order: " + order + "\n" + extra)
 }
 
@@ -64,13 +65,8 @@ func TestParse_DatasetChoiceKeys(t *testing.T) {
 			if call.DatasetWeights == nil {
 				t.Fatalf("DatasetWeights = nil, want %v", tc.wantWeights)
 			}
-			if got := *call.DatasetWeights; len(got) != len(tc.wantWeights) {
-				t.Fatalf("DatasetWeights = %v, want %v", got, tc.wantWeights)
-			}
-			for i := range got {
-				if got[i] != tc.wantWeights[i] {
-					t.Errorf("DatasetWeights[%d] = %d, want %d", i, got[i], tc.wantWeights[i])
-				}
+			if got := *call.DatasetWeights; !slices.Equal(got, tc.wantWeights) {
+				t.Errorf("DatasetWeights = %v, want %v", got, tc.wantWeights)
 			}
 		})
 	}
@@ -170,7 +166,7 @@ func TestParse_StepDatasetChoiceIsRefused(t *testing.T) {
 // dataset_weights is not a step key yet, so it is refused by name rather than
 // read as a typo.
 func TestParse_StepDatasetWeightsKeyIsRefused(t *testing.T) {
-	_, err := config.Parse([]byte(stepWith("      dataset_weights: [1, 2]\n")))
+	_, err := config.Parse([]byte(stepWith("          dataset_weights: [1, 2]\n")))
 	if !errors.Is(err, config.ErrScenario) {
 		t.Fatalf("error = %v, want %v", err, config.ErrScenario)
 	}
@@ -181,12 +177,12 @@ func TestParse_StepDatasetWeightsKeyIsRefused(t *testing.T) {
 
 // stepsYAML is a config whose single call has one step with the given order.
 func stepsYAML(order string) string {
-	return datasetYAML("      steps:\n        - method: wallet.v1.WalletService/GetBalance\n          dataset: users.jsonl\n          dataset_order: " + order + "\n")
+	return datasetYAML("      scenario: pay\n      steps:\n        - method: wallet.v1.WalletService/GetBalance\n          dataset: users.jsonl\n          dataset_order: " + order + "\n")
 }
 
 // stepWith is a config whose single call has one step with the given extra lines.
 func stepWith(extra string) string {
-	return datasetYAML("      steps:\n        - method: wallet.v1.WalletService/GetBalance\n" + extra)
+	return datasetYAML("      scenario: pay\n      steps:\n        - method: wallet.v1.WalletService/GetBalance\n" + extra)
 }
 
 // Ground: contract — nothing changes when no new order is asked for: the keys

@@ -129,11 +129,8 @@ func (c *Call) payload() []byte {
 	}
 
 	counter := c.Dataset.Counter
-	if row, drawn := counter.drawnRow(); drawn {
-		return c.Payloads[row]
-	}
-	if counter.shuffle != nil {
-		return c.Payloads[counter.shuffle.current.Load()]
+	if counter.picked != nil {
+		return c.Payloads[counter.picked.Load()]
 	}
 
 	return c.Payloads[counter.Handed()%len(c.Payloads)]
@@ -329,6 +326,9 @@ type RecordCounter struct {
 	// choice is set when every request picks its record on its own (weighted or
 	// zipf); nil otherwise.
 	choice *chooser
+	// picked is where shuffle or choice says which record is next; nil walks
+	// the file. One field, so that payload stays small enough to be inlined.
+	picked *atomic.Int32
 }
 
 // NewShuffledCounter is a counter for a dataset of n records handed out in a
@@ -340,7 +340,9 @@ func NewShuffledCounter(n int, seed uint64) *RecordCounter {
 		return &RecordCounter{}
 	}
 
-	return &RecordCounter{shuffle: newShuffler(n, seed)}
+	shuffle := newShuffler(n, seed)
+
+	return &RecordCounter{shuffle: shuffle, picked: &shuffle.current}
 }
 
 // NewRecordCounter is a counter at zero.
@@ -374,14 +376,11 @@ func (c *RecordCounter) Handed() int {
 	return int(c.n.Load())
 }
 
-// row is the record the next request takes of n: the one the shuffle stands
-// on, or S mod n. Reading S moves nothing.
+// row is the record the next request takes of n: the one the shuffle or the
+// draw stands on, or S mod n. Reading S moves nothing.
 func (c *RecordCounter) row(n int) int {
-	if row, drawn := c.drawnRow(); drawn {
-		return row
-	}
-	if c.shuffle != nil {
-		return int(c.shuffle.current.Load())
+	if c.picked != nil {
+		return int(c.picked.Load())
 	}
 
 	return c.Handed() % n
@@ -394,7 +393,7 @@ func (c *RecordCounter) add() {
 			c.shuffle.step()
 		}
 		if c.choice != nil {
-			c.choice.step()
+			c.choice.drawn()
 		}
 	}
 }
@@ -444,7 +443,7 @@ type Engine struct {
 	links []string
 	// handed is each dataset method's S as at the end of this run, set once at
 	// its end: the counter goes on with the next run, the report does not.
-	handed atomic.Pointer[map[string]int]
+	handed atomic.Pointer[map[string]runCount]
 }
 
 // CheckOptions validates everything about the calls and limits that New does,
@@ -702,15 +701,34 @@ func (e *Engine) Report() Report {
 	return report
 }
 
+// runCount is what a dataset or templated row had counted when its run ended.
+type runCount struct {
+	handed int
+	// distinct and most are those of a chooser; 0 without one.
+	distinct, most int
+}
+
+// countOf is what counter has counted now.
+func countOf(counter *RecordCounter) runCount {
+	count := runCount{handed: counter.Handed()}
+	if counter != nil && counter.choice != nil {
+		count.distinct = int(counter.choice.distinct.Load())
+		count.most = int(counter.choice.most.Load())
+	}
+
+	return count
+}
+
 // datasetReport is how the call or step of row key used its file of n records,
 // from S at the end of this run: the requests (for a step, iterations) handed
 // out in the process to that moment, warm-up included. While the run is on, S
 // is the counter's now.
 func (e *Engine) datasetReport(key string, ref *DatasetRef, n int) *DatasetReport {
-	s := ref.Counter.Handed()
+	count := countOf(ref.Counter)
 	if ended := e.handed.Load(); ended != nil {
-		s = (*ended)[key]
+		count = (*ended)[key]
 	}
+	s := count.handed
 
 	report := &DatasetReport{File: ref.File, SHA256: ref.SHA256, Records: n, Used: min(s, n)}
 	if n > 0 {
@@ -719,7 +737,9 @@ func (e *Engine) datasetReport(key string, ref *DatasetRef, n int) *DatasetRepor
 	report.Once = ref.Once
 	switch {
 	case ref.Counter.choice != nil:
+		// An order walks the file, so S tells how far it got; a draw does not.
 		report.Choice, report.Seed = ref.Counter.choice.name, ref.Counter.choice.seed
+		report.Draws, report.Used, report.UsedMax = s, count.distinct, count.most
 	case ref.Counter.shuffle != nil:
 		report.Random, report.Seed = true, ref.Counter.shuffle.seed
 	}
@@ -732,7 +752,7 @@ func (e *Engine) datasetReport(key string, ref *DatasetRef, n int) *DatasetRepor
 func (e *Engine) templatesReport(call Call) *TemplatesReport {
 	n := call.Template.Counter.Handed()
 	if ended := e.handed.Load(); ended != nil {
-		n = (*ended)[call.rowKey()]
+		n = (*ended)[call.rowKey()].handed
 	}
 
 	return &TemplatesReport{Placeholders: call.Template.Placeholders, LastSeq: uint64(n)} //nolint:gosec // n is Handed(), or a copy of it at the end: a count from zero, never negative
@@ -740,19 +760,19 @@ func (e *Engine) templatesReport(call Call) *TemplatesReport {
 
 // noteHanded keeps each dataset and templated call's count at the end of the run.
 func (e *Engine) noteHanded() {
-	ended := make(map[string]int)
+	ended := make(map[string]runCount)
 
 	for _, call := range e.opts.Calls {
 		switch {
 		case call.Dataset != nil:
-			ended[call.rowKey()] = call.Dataset.Counter.Handed()
+			ended[call.rowKey()] = countOf(call.Dataset.Counter)
 		case call.Template != nil:
-			ended[call.rowKey()] = call.Template.Counter.Handed()
+			ended[call.rowKey()] = runCount{handed: call.Template.Counter.Handed()}
 		}
 
 		for k := range call.Next {
 			if ref := call.Next[k].Dataset; ref != nil {
-				ended[call.Next[k].rowKey()] = ref.Counter.Handed()
+				ended[call.Next[k].rowKey()] = countOf(ref.Counter)
 			}
 		}
 	}

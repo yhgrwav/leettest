@@ -41,9 +41,6 @@ var passPath = regexp.MustCompile(`^\$\.(load\.calls\[\d+\](\.steps\[\d+\])?|loa
 var (
 	scenarioKeyPath = regexp.MustCompile(`^\$\.load\.calls\[(\d+)\]\.(scenario|steps)$`)
 	stepKeyPath     = regexp.MustCompile(`^\$\.load\.calls\[(\d+)\]\.steps\[(\d+)\]\.([^.\[\]]+)$`)
-
-	// weightsItemPath is one entry of a call's dataset_weights list.
-	weightsItemPath = regexp.MustCompile(`^\$\.load\.(?:calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.dataset_weights\[\d+\]$`)
 )
 
 // stepKeysLater are the keys of a call that a step will take, and does not yet:
@@ -199,11 +196,6 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 
 		return v
 	}
-	if weightsItemPath.MatchString(path) {
-		v.visitWeightsItem(pair, path)
-
-		return v
-	}
 	match := callDatasetPath.FindStringSubmatch(path)
 	errorsLimit := path == errorsLimitPath
 	if match == nil && !errorsLimit {
@@ -234,32 +226,32 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 	case match[1] == "dataset_seed" && !whole:
 		v.errs = append(v.errs, fmt.Errorf("line %d: %w", pair.Key.GetToken().Position.Line, emptyKeyErrors[match[1]]))
 	case match[1] == "dataset_weights":
-		if _, list := value.(*ast.SequenceNode); !list {
-			v.errs = append(v.errs, fmt.Errorf("line %d: %w: dataset_weights must be a list of numbers, as [3, 0, 1]",
-				pair.Key.GetToken().Position.Line, ErrDatasetWeights))
-		}
+		v.visitWeights(pair.Key.GetToken().Position.Line, value)
 	}
 
 	return v
 }
 
-// visitWeightsItem refuses one entry of dataset_weights that is not a whole
-// number: null, a float, a string or a bool all decode into an int64 without a
-// word (or fail with the library's own message). The path names the index.
-func (v *treeVisitor) visitWeightsItem(pair *ast.MappingValueNode, path string) {
-	value, resolved := v.unwrap(pair.Value)
-	if !resolved {
-		return
-	}
-	if _, null := value.(*ast.NullNode); null {
-		v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s has no value",
-			pair.Key.GetToken().Position.Line, ErrDatasetWeights, strings.TrimPrefix(path, "$.")))
+// visitWeights refuses dataset_weights that is not a list, and an entry that is
+// not a whole number: the decoder takes null, 1.5 and "1" for an int64 without a
+// word, or fails with the library's own message.
+func (v *treeVisitor) visitWeights(line int, value ast.Node) {
+	list, ok := value.(*ast.SequenceNode)
+	if !ok {
+		v.errs = append(v.errs, fmt.Errorf("line %d: %w: dataset_weights must be a list of numbers, as [3, 0, 1]",
+			line, ErrDatasetWeights))
 
 		return
 	}
-	if _, whole := value.(*ast.IntegerNode); !whole {
-		v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s is not a whole number",
-			pair.Key.GetToken().Position.Line, ErrDatasetWeights, strings.TrimPrefix(path, "$.")))
+	for k, item := range list.Values {
+		entry, resolved := v.unwrap(item)
+		if !resolved {
+			continue
+		}
+		if _, whole := entry.(*ast.IntegerNode); !whole {
+			v.errs = append(v.errs, fmt.Errorf("line %d: %w: dataset_weights[%d] is not a whole number",
+				item.GetToken().Position.Line, ErrDatasetWeights, k))
+		}
 	}
 }
 

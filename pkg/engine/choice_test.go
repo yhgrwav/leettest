@@ -22,7 +22,7 @@ import (
 
 // choiceOrder is the first count records a counter hands out, moved as the
 // dispatcher moves it.
-func choiceOrder(counter *RecordCounter, n int, count int) []int {
+func choiceOrder(counter *RecordCounter, n, count int) []int {
 	call := Call{Payloads: recordsOf(n), Dataset: &DatasetRef{Counter: counter}}
 
 	out := make([]int, 0, count)
@@ -51,8 +51,8 @@ func TestWeightedCounter_TicketsAreTheWeightsAddedUp(t *testing.T) {
 	if got := counter.choice.pick(3); got != 2 {
 		t.Errorf("ticket 3 = record %d, want 2: the record of weight 0 is unreachable", got)
 	}
-	if got := counter.choice.pick(4); got != 2 {
-		t.Errorf("ticket 4 = record %d, want 2: the upper bound belongs to no record", got)
+	if counter.choice.total != 4 {
+		t.Errorf("tickets = %d, want 4: ticket 3 is the last one drawn", counter.choice.total)
 	}
 }
 
@@ -121,6 +121,23 @@ func TestZipfCounter_ThreeRecordsCutAtSixEleventhsAndThreeElevenths(t *testing.T
 	}
 	if got := counter.choice.pick(10); got != 2 {
 		t.Errorf("ticket 10 = record %d, want 2: the last ticket", got)
+	}
+}
+
+// Ground: contract — zipf has exactly the shares (1/i)/Σ(1/j) for a small file,
+// and for a large one keeps every record at least one ticket, in falling order.
+func TestZipfCounter_Shares(t *testing.T) {
+	four := NewZipfCounter(4, goldenSeed).choice
+	if want := []uint64{12, 18, 22, 25}; !slices.Equal(four.cuts, want) {
+		t.Errorf("cuts of four records = %v, want %v", four.cuts, want)
+	}
+
+	big := NewZipfCounter(100_000, goldenSeed).choice
+	if first, second := big.cuts[0], big.cuts[1]-big.cuts[0]; first/2 != second {
+		t.Errorf("tickets of ranks 1 and 2 = %d and %d, want half", first, second)
+	}
+	if last := big.cuts[len(big.cuts)-1] - big.cuts[len(big.cuts)-2]; last == 0 {
+		t.Error("the last rank has no ticket")
 	}
 }
 
@@ -241,8 +258,9 @@ func TestChoiceCounter_CallsAreIndependent(t *testing.T) {
 	}
 }
 
-// Ground: contract — the report names the mode and the seed, and keeps Used and
-// UsedMax what S says: the draws of a file that returns do not claim coverage.
+// Ground: contract — the report names the mode and the seed, gives the draws,
+// and counts Used and UsedMax record by record: the number of draws says nothing
+// about how much of the file went out.
 func TestChoiceReport_NamesModeAndSeed(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -260,8 +278,14 @@ func TestChoiceReport_NamesModeAndSeed(t *testing.T) {
 			report := runEngine(t, datasetCall(tc.n, tc.make(tc.n, tc.seed), atRate(100, 7)), 0, answering())
 
 			got := report.Methods[0].Dataset
-			want := &DatasetReport{File: "data/users.jsonl", Records: tc.n, Used: tc.n, UsedMax: 3,
-				Choice: tc.choice, Seed: tc.seed}
+			times := map[int]int{}
+			most := 0
+			for _, r := range choiceOrder(tc.make(tc.n, tc.seed), tc.n, 7) {
+				times[r]++
+				most = max(most, times[r])
+			}
+			want := &DatasetReport{File: "data/users.jsonl", Records: tc.n, Used: len(times), UsedMax: most,
+				Choice: tc.choice, Seed: tc.seed, Draws: 7}
 			if got == nil || *got != *want {
 				t.Errorf("dataset report = %+v, want %+v", got, want)
 			}
@@ -282,4 +306,23 @@ func allSame(got []int, want int) bool {
 	}
 
 	return true
+}
+
+// The send path of one request: build it and count it, file order against draws.
+func BenchmarkHandedOut(b *testing.B) {
+	for _, bc := range []struct {
+		name    string
+		counter *RecordCounter
+	}{
+		{"file", NewRecordCounter()},
+		{"zipf", NewZipfCounter(1000, goldenSeed)},
+	} {
+		b.Run(bc.name, func(b *testing.B) {
+			call := Call{Payloads: recordsOf(1000), Dataset: &DatasetRef{Counter: bc.counter}}
+			for b.Loop() {
+				_ = call.payload()
+				call.handedOut()
+			}
+		})
+	}
 }

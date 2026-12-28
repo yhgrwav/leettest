@@ -60,9 +60,7 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].timeout` | Wie lange auf eine Antwort gewartet wird. Weggelassen — `2s`. Null schaltet es nicht ab, es ist ein Fehler. Unter einer Stunde: `59m59s` wird angenommen, `1h` ist ein Fehler, weil das Histogramm keine Latenz ab einer Stunde speichert |
 | `load.calls[].data` | Der Anfrage-Body, siehe [unten](#anfrage-body). Weggelassen — eine leere Nachricht |
 | `load.calls[].dataset` | Eine Datei mit Anfrage-Bodies statt `data`, siehe [unten](#bei-jedem-aufruf-eine-andere-anfrage-dataset). Zusammen mit `data` nicht erlaubt |
-| `load.calls[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Anfragen aus der Datei. Braucht `dataset` |
-| `load.calls[].dataset_order: weighted` | Zieht einen Datensatz nach Gewicht statt die Datei durchzugehen, mit Zurücklegen. Braucht `dataset`, `dataset_weights` und ein weggelassenes oder `true` gelassenes `dataset_reuse`; nicht veröffentlicht |
-| `load.calls[].dataset_order: zipf` | Zieht einen Datensatz so, dass die erste Zeile der Datei am häufigsten gefragt ist und jede nächste seltener (Rang 1 ist die erste Zeile, der Exponent steht auf 1). Braucht `dataset` und ein weggelassenes oder `true` gelassenes `dataset_reuse`; nicht veröffentlicht |
+| `load.calls[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Anfragen aus der Datei; die Reihenfolgen, die pro Anfrage einen Datensatz ziehen, stehen weiter unten. Braucht `dataset` |
 | `load.calls[].dataset_weights` | Eine Liste ganzer Zahlen von 0 bis 9007199254740991, eine pro Datensatz der Datei in ihrer Reihenfolge — wie `[3, 0, 1]`. Datensatz `i` geht `weight[i]`-mal so oft raus wie einer mit Gewicht 1; `0` lässt ihn ungenutzt. Die Summe liegt zwischen 1 und 9007199254740991. Braucht `dataset_order: weighted`; nicht veröffentlicht |
 | `load.calls[].dataset_seed` | Eine ganze Zahl von 0 bis 9007199254740991, legt eine zufällige Reihenfolge fest. Braucht `dataset_order: random`. Weggelassen — wird selbst gewählt und im Bericht ausgegeben |
 | `load.calls[].dataset_reuse` | `true` (weggelassen) oder `false`: bei `false` geht kein Datensatz im ganzen Prozess zweimal raus. Braucht `dataset` |
@@ -76,7 +74,6 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].steps[].templates` | `true` oder `false` (ein Schlüssel ohne Wert und alles außer `true`/`false` ist ein Fehler): `true` schaltet `{{uuid}}` und `{{seq}}` im `data` des Schritts ein, siehe [unten](#templates-im-schritt). Braucht `templates: true` am Aufruf und einen eigenen Platzhalter im `data` des Schritts. Weggelassen: der Body ist gewöhnlich, und Klammern im `data` eines Aufrufs mit `templates: true` sind ein Fehler: schreiben Sie `templates: true` am Schritt oder `templates: false`, damit die Klammern als Text rausgehen |
 | `load.calls[].steps[].dataset` | Eine Datei mit Anfrage-Bodies für den Schritt statt seines `data`, siehe [unten](#dataset-im-schritt). Wird gelesen und geprüft wie beim Aufruf, gegen die eigene Methode des Schritts. Zusammen mit `data` des Schritts und mit `templates: true` nicht erlaubt |
 | `load.calls[].steps[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Datensätze des Schritts. Braucht `dataset` des Schritts |
-| `load.calls[].steps[].dataset_order: weighted`, `...: zipf` | Im Schritt noch nicht unterstützt — ein Fehler mit dem Namen des Schritts, wie `dataset_reuse`; `dataset_weights` wird dort ebenso abgelehnt (nicht veröffentlicht) |
 | `load.calls[].steps[].dataset_seed` | Seed der zufälligen Reihenfolge, eine ganze Zahl von 0 bis 9007199254740991, wie `load.calls[].dataset_seed`. Braucht `dataset_order: random` am Schritt |
 | `load.calls[].steps[].extract` | Wie `load.calls[].extract`, für die Antwort des Schritts selbst: Der nächste Schritt liest die Namen als `{{extract.<name>}}`, siehe [unten](#extract-ein-wert-aus-einer-früheren-antwort). Ein Name wird im Szenario einmal vergeben: vom Aufruf oder von einem Schritt |
 | `load.calls[].steps[].pass` | Die Grenzen der eigenen Zeile des Schritts, mit den Schlüsseln von `load.calls[].pass` (siehe [unten](#grenzen-pass)); das `pass` des Aufrufs selbst beurteilt den ersten Schritt und wird nicht vererbt. Eine Latenzgrenze liegt unter dem Timeout des Schritts, `p999` nimmt `rps` und `duration` des Aufrufs |
@@ -630,9 +627,11 @@ Beide Reihenfolgen nutzen die Seed-Regeln von `random`: `dataset_seed` legt die 
 0 bis 9007199254740991), weggelassen — der Seed wird beim Start gewählt und ausgegeben. Dieselbe Version, Datei,
 Reihenfolge, Gewichte und Seed ergeben an derselben Stelle der Folge denselben Datensatz, unabhängig von der
 Anzahl der Verbindungen; ein Aufruf behält eine Folge über Warm-up und die Schritte der Suche, zwei Aufrufe je
-ihre eigene. Die Zeile nennt den Modus und den Seed, als `, weighted order, seed 42`, neben der Zählung des
-Genutzten — wie viele Datensätze gezogen wurden, sagt nicht, wie viele Zeilen der Datei rausgingen, und keine der
-beiden Zahlen sagt, was das Ziel empfangen hat.
+ihre eigene. Die Zeile nennt die Anfragen, die
+einen Datensatz gezogen haben (Warm-up mitgezählt), die Größe der Datei, den Modus und den Seed:
+`Daten: 1200 Anfragen mit Zurücklegen gezogen aus wallets.jsonl (Einträge in der Datei: 4), Reihenfolge weighted, Seed 42`.
+Sie sagt nicht, wie viel der Datei rausging und was das Ziel empfangen hat; in JSON werden `methods[].dataset.used`
+und `used_max` Datensatz für Datensatz gezählt. In JSON ist `methods[].dataset.order` dann `weighted` oder `zipf` und `seed` der Seed der Züge.
 
 Ein Gewicht, das keine ganze Zahl ist, eine Liste anderer Länge als die Datei, eine Liste nur aus Nullen, Gewichte
 ohne `dataset_order: weighted` oder eine Reihenfolge ohne Gewichte halten den Lauf vor dem Start auf, mit dem Namen

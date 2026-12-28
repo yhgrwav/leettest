@@ -121,6 +121,9 @@ type DatasetReport struct {
 	// "zipf"; empty when the records went out in an order. Seed is then the
 	// seed of the picking.
 	Choice string
+	// Draws is how many requests picked a record, with Choice; Used and UsedMax
+	// are then counted record by record.
+	Draws int
 	// Once is set when the call's records go out at most once each.
 	Once bool
 }

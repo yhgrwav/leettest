@@ -38,11 +38,15 @@ func (l ReportLanguage) datasetLine(d *engine.DatasetReport) string {
 		rule = l.text(", each at most once")
 	}
 
+	// A drawn record says nothing about how much of the file went out, so the
+	// line gives the draws and the size of the file, each as what it is.
+	if d.Choice != "" {
+		return l.format("  data: %d %s drawn with replacement from %s (records in the file: %d), %s order, seed %d",
+			d.Draws, l.noun(d.Draws, "request"), name, d.Records, d.Choice, d.Seed)
+	}
+
 	order := ""
-	switch {
-	case d.Choice != "":
-		order = l.format(", %s order, seed %d", l.text(d.Choice), d.Seed)
-	case d.Random:
+	if d.Random {
 		order = l.format(", random order, seed %d", d.Seed)
 	}
 

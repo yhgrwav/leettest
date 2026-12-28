@@ -33,6 +33,19 @@ type DatasetRecord struct {
 	JSON json.RawMessage
 }
 
+var (
+	// ErrReadDataset is a dataset file that could not be read.
+	ErrReadDataset = errors.New("cannot read the dataset")
+	// ErrEmptyDataset is a dataset file with no request in it.
+	ErrEmptyDataset = errors.New("no requests")
+)
+
+// readError marks a file system error as ErrReadDataset and leaves its text.
+type readError struct{ err error }
+
+func (e *readError) Error() string   { return e.err.Error() }
+func (e *readError) Unwrap() []error { return []error{ErrReadDataset, e.err} }
+
 // readDatasets reads the file of every call and every step that names one, from
 // dir when its path is relative. A dataset's error names the call or the step and the path as the config
 // wrote it, never the joined one and never the content of a line: it may be a
@@ -49,15 +62,15 @@ func (m *MasterConfig) readDatasets(dir string) error {
 			} else {
 				call.Records = records
 				call.DatasetSHA256 = sum
+				if err := call.checkWeightCount(); err != nil {
+					errs = append(errs, fmt.Errorf("%s: %w", call.where(i), err))
+				}
 			}
 		}
 
 		for k := range call.Steps {
 			errs = append(errs, call.readStepDataset(dir, i, k)...)
 		}
-	}
-	if err := ValidateDatasetWeights(m); err != nil {
-		errs = append(errs, err)
 	}
 
 	return errors.Join(errs...)
@@ -120,7 +133,7 @@ func readDataset(path, written string) (records []DatasetRecord, sum string, err
 			err = pathErr.Err
 		}
 
-		return nil, "", fmt.Errorf("%s: %w", written, err)
+		return nil, "", &readError{fmt.Errorf("%s: %w", written, err)}
 	}
 
 	digest := sha256.Sum256(raw)
@@ -143,7 +156,7 @@ func readDataset(path, written string) (records []DatasetRecord, sum string, err
 	}
 
 	if len(records) == 0 {
-		return nil, "", fmt.Errorf("%s: no requests", written)
+		return nil, "", fmt.Errorf("%s: %w", written, ErrEmptyDataset)
 	}
 
 	return records, sum, nil

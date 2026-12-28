@@ -75,7 +75,7 @@ var (
 	ErrChoiceWithoutReuse = errors.New("dataset_order: weighted and zipf need dataset_reuse left out or true")
 	// ErrStepChoice is dataset_order: weighted or zipf on a step of a scenario,
 	// which the first version does not take.
-	ErrStepChoice = errors.New("dataset_order: weighted and zipf are not supported in a step yet")
+	ErrStepChoice = fmt.Errorf("%w: dataset_order: weighted and zipf are not supported in a step yet", ErrScenario)
 	// ErrDuplicateAnchor is a YAML anchor name defined twice in the config.
 	ErrDuplicateAnchor = errors.New("anchor is already defined")
 	// ErrBreakpoint is a breakpoint section that cannot run as written.
@@ -477,8 +477,7 @@ type Call struct {
 	DatasetOrder *string `yaml:"dataset_order"`
 	DatasetSeed  *int64  `yaml:"dataset_seed"`
 	// DatasetWeights is dataset_weights as written: nil when left out. LoadFile
-	// checks its length against the records it read; Parse has no records to
-	// compare with and leaves it alone.
+	// also checks that there is one per record; Parse reads no file.
 	DatasetWeights *[]int64 `yaml:"dataset_weights"`
 	// DatasetReuse is dataset_reuse; nil when left out, which is true.
 	DatasetReuse *bool `yaml:"dataset_reuse"`
@@ -827,6 +826,7 @@ func (c Call) Validate() error {
 		errs = append(errs, ErrDataAndDataset)
 	}
 	errs = append(errs, c.validateDatasetOrder()...)
+	errs = append(errs, c.validateDatasetWeights())
 	errs = append(errs, c.validateTemplates()...)
 
 	return errors.Join(errs...)
@@ -848,68 +848,54 @@ func (c Call) validateDatasetOrder() []error {
 	return errs
 }
 
-// ValidateDatasetWeights checks a call's dataset_weights against the records of
-// the file that was read: one weight per record, each a whole number from 0 to
-// 2^53-1, at least one above 0 and no sum above it. LoadFile calls it after
-// reading the datasets; Parse reads no file and cannot check a length. The
-// errors name the call's method and the index of the offending weight, never a
-// record's body.
-func ValidateDatasetWeights(cfg *MasterConfig) error {
-	var errs []error
-
-	for i := range cfg.Load.Calls {
-		call := &cfg.Load.Calls[i]
-		if err := validateCallWeights(call); err != nil {
-			errs = append(errs, err)
-		}
-	}
-
-	return errors.Join(errs...)
-}
-
-func validateCallWeights(call *Call) error {
-	if call.DatasetWeights == nil {
-		if call.RawDataset != nil && call.DatasetOrder != nil && *call.DatasetOrder == DatasetOrderWeighted {
-			return fmt.Errorf("%s: %w", call.Method, ErrWeightedNeedsWeights)
-		}
-
+// validateDatasetWeights checks what dataset_weights says on its own: that it
+// stands with a dataset and dataset_order: weighted, and its values. That there
+// is one weight per record is checked once the file is read (checkWeightCount).
+func (c Call) validateDatasetWeights() error {
+	weighted := c.DatasetOrder != nil && *c.DatasetOrder == DatasetOrderWeighted
+	switch {
+	case c.DatasetWeights == nil && weighted && c.RawDataset != nil:
+		return ErrWeightedNeedsWeights
+	case c.DatasetWeights == nil:
 		return nil
-	}
-	if call.RawDataset == nil {
-		return fmt.Errorf("%s: %w", call.Method, ErrOrderWithoutDataset)
-	}
-	if call.DatasetOrder == nil || *call.DatasetOrder != DatasetOrderWeighted {
-		return fmt.Errorf("%s: %w", call.Method, ErrWeightsWithoutWeighted)
-	}
-
-	weights := *call.DatasetWeights
-	if len(weights) != len(call.Records) {
-		return fmt.Errorf("%s: dataset_weights has %d weights for %d records: %w",
-			call.Method, len(weights), len(call.Records), ErrDatasetWeights)
+	case c.RawDataset == nil:
+		return fmt.Errorf("dataset_weights: %w", ErrOrderWithoutDataset)
+	case !weighted:
+		return ErrWeightsWithoutWeighted
 	}
 
 	var sum int64
 
-	for k, w := range weights {
+	for k, w := range *c.DatasetWeights {
 		if w < 0 || w > MaxDatasetSeed {
-			return fmt.Errorf("%s: dataset_weights[%d] = %d: %w", call.Method, k, w, ErrDatasetWeights)
+			return fmt.Errorf("dataset_weights[%d] = %d: %w", k, w, ErrDatasetWeights)
 		}
 		if sum > MaxDatasetSeed-w {
-			return fmt.Errorf("%s: dataset_weights sums above %d: %w", call.Method, MaxDatasetSeed, ErrDatasetWeights)
+			return fmt.Errorf("dataset_weights[%d]: the sum goes above %d: %w", k, MaxDatasetSeed, ErrDatasetWeights)
 		}
 		sum += w
 	}
 	if sum == 0 {
-		return fmt.Errorf("%s: dataset_weights are all 0: %w", call.Method, ErrDatasetWeights)
+		return fmt.Errorf("dataset_weights has no weight above 0: %w", ErrDatasetWeights)
 	}
 
 	return nil
 }
 
+// checkWeightCount is that dataset_weights has one weight per record read.
+func (c Call) checkWeightCount() error {
+	if c.DatasetWeights == nil || len(*c.DatasetWeights) == len(c.Records) {
+		return nil
+	}
+
+	return fmt.Errorf("dataset_weights has %d weights for %d records: %w",
+		len(*c.DatasetWeights), len(c.Records), ErrDatasetWeights)
+}
+
 // checkDatasetOrder is the rule of dataset_order and dataset_seed for a call and
 // for a step: the values, and that they stand with a dataset and, for the seed,
 // with an order that draws at random. A step never takes weighted or zipf.
-func checkDatasetOrder(order *string, seed *int64, hasDataset bool, inStep bool) []error {
+func checkDatasetOrder(order *string, seed *int64, hasDataset, inStep bool) []error {
 	var errs []error
 
 	draws := false

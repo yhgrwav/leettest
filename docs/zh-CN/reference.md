@@ -60,9 +60,7 @@ load:
 | `load.calls[].timeout` | 等待应答的时长。省略时为 `2s`。零不会关闭超时，而是错误。短于一小时：`59m59s` 被接受，`1h` 是错误，因为直方图不存一小时及以上的延迟 |
 | `load.calls[].data` | 请求体，见[下文](#请求体)。省略时为空消息 |
 | `load.calls[].dataset` | 用请求体文件代替 `data`，见[下文](#每次调用不同的请求dataset)。不能与 `data` 同时使用 |
-| `load.calls[].dataset_order` | `file`（省略时）或 `random`：文件中请求的顺序。需要 `dataset` |
-| `load.calls[].dataset_order: weighted` | 按权重抽取记录，而不是逐行遍历文件，抽后放回。需要 `dataset`、`dataset_weights`，且 `dataset_reuse` 省略或为 `true`；未发布 |
-| `load.calls[].dataset_order: zipf` | 抽取记录，使文件的第一行被要得最多、其后每行递减（rank 1 就是第一行，指数固定为 1）。需要 `dataset`，且 `dataset_reuse` 省略或为 `true`；未发布 |
+| `load.calls[].dataset_order` | `file`（省略时）或 `random`：文件中请求的顺序；为每个请求抽取一条记录的顺序见下文。需要 `dataset` |
 | `load.calls[].dataset_weights` | 0 到 9007199254740991 的整数列表，按文件顺序每条记录一个数字——如 `[3, 0, 1]`。第 `i` 条记录发出的次数是权重为 1 的记录之 `weight[i]` 倍；`0` 让该记录不被使用。总和须在 1 到 9007199254740991 之间。需要 `dataset_order: weighted`；未发布 |
 | `load.calls[].dataset_seed` | 0 到 9007199254740991 的整数，固定随机顺序。需要 `dataset_order: random`。省略时自行选取并在报告中输出 |
 | `load.calls[].dataset_reuse` | `true`（省略时）或 `false`：为 `false` 时，整个进程中没有任何一条记录会发出两次。需要 `dataset` |
@@ -76,7 +74,6 @@ load:
 | `load.calls[].steps[].templates` | `true` 或 `false`（键没有值，以及除 `true`/`false` 之外的任何值，都是错误）：`true` 在步骤的 `data` 中启用 `{{uuid}}` 和 `{{seq}}`，见[下文](#步骤中的模板)。需要调用有 `templates: true`，且步骤的 `data` 中有自己的占位符。省略时：请求体是普通的，而带 `templates: true` 的调用的 `data` 中的花括号是错误：在步骤上写 `templates: true`，或写 `templates: false` 让花括号按文本发出 |
 | `load.calls[].steps[].dataset` | 用请求体文件代替步骤的 `data`，见[下文](#步骤中的-dataset)。读取和检查方式与调用相同，按步骤自己的方法。不能与步骤的 `data` 以及 `templates: true` 同用 |
 | `load.calls[].steps[].dataset_order` | `file`（省略时）或 `random`：步骤中记录的顺序。需要步骤的 `dataset` |
-| `load.calls[].steps[].dataset_order: weighted`、`...: zipf` | 步骤中暂不支持——是错误，并写出步骤的名字，与 `dataset_reuse` 相同；步骤上的 `dataset_weights` 同样被拒绝（未发布） |
 | `load.calls[].steps[].dataset_seed` | 随机顺序的 seed，0 到 9007199254740991 的整数，同 `load.calls[].dataset_seed`。需要步骤上有 `dataset_order: random` |
 | `load.calls[].steps[].extract` | 同 `load.calls[].extract`，针对步骤自己的应答：下一个步骤把这些名称读作 `{{extract.<name>}}`，见[下文](#extract较早应答中的值)。一个名称在场景内只取一次：由调用或某一个步骤取 |
 | `load.calls[].steps[].pass` | 步骤自己那一行的限值，键同 `load.calls[].pass`（见[下文](#pass-限值)）；调用自己的 `pass` 评判第一个步骤，不会传给其他步骤。延迟限值须低于该步骤的超时，`p999` 取调用的 `rps` 和 `duration` |
@@ -525,8 +522,11 @@ seed 在启动时选取，每个调用各有一个。
 
 两种顺序沿用 `random` 的 seed 规则：`dataset_seed` 固定抽取序列（0 到 9007199254740991 的整数），省略时在启动时
 选取并打印出来。相同的版本、文件、顺序、权重和 seed，无论连接数多少，都在序列的同一位置给出同一条记录；一个调用
-在预热和搜索的每一级之间保持同一个序列，两个调用各自独立。这一行会写出模式和 seed，形如 `, weighted order, seed 42`，
-与实际使用的计数并列——抽取出多少条记录并不能说明文件中有多少条发了出去，这两个数字也都不代表目标收到了什么。
+在预热和搜索的每一级之间保持同一个序列，两个调用各自独立。这一行给出抽取过记录的请求数
+（含预热）、文件大小、模式和 seed：
+`数据：1200 个请求为有放回抽取，来自 wallets.jsonl（文件记录数：4），顺序 weighted，种子 42`。
+它不说明文件中有多少内容发了出去，也不代表目标收到了什么；JSON 中的 `methods[].dataset.used` 和 `used_max`
+按记录逐条计数。此时 JSON 中的 `methods[].dataset.order` 为 `weighted` 或 `zipf`，`seed` 为抽取所用的 seed。
 
 权重不是整数、列表长度与文件记录数不符、全为 0 的列表、没有 `dataset_order: weighted` 却写了权重，或者写了模式
 却没有权重，都会在发送前终止运行，并指出调用的方法与出错的索引——绝不引用记录的内容。
