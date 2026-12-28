@@ -66,3 +66,27 @@ func TestParse_StagesRefused(t *testing.T) {
 		})
 	}
 }
+
+// Ground: boundary — a staged call has no rps: the pass checks count the plan,
+// and the number of stages has a limit, each one holding two histograms.
+func TestParse_StagesPassAndLimit(t *testing.T) {
+	pass := "      pass: {p999: 500ms, errors: 1%}\n"
+	long := "      stages:\n        - {duration: 100s, from: 10, to: 10}\n        - {duration: 100s, from: 0, to: 0}\n"
+	long = strings.Replace(long, "from: 0, to: 0", "from: 0, to: 2", 1)
+	if _, err := config.Parse([]byte(stagesConfig("", "", long+pass))); err != nil {
+		t.Errorf("1100 planned calls with a p999 limit: %v", err)
+	}
+	if _, err := config.Parse([]byte(stagesConfig("", "", goodStages+pass))); err == nil || !strings.Contains(err.Error(), "pass.p999") {
+		t.Errorf("70 planned calls with a p999 limit: err = %v, want one naming pass.p999", err)
+	}
+
+	many := func(n int) string {
+		return "      stages:\n" + strings.Repeat("        - {duration: 1s, from: 1, to: 1}\n", n)
+	}
+	if _, err := config.Parse([]byte(stagesConfig("", "", many(100)))); err != nil {
+		t.Errorf("100 stages: %v", err)
+	}
+	if _, err := config.Parse([]byte(stagesConfig("", "", many(101)))); !errors.Is(err, config.ErrStages) {
+		t.Errorf("101 stages: err = %v, want ErrStages", err)
+	}
+}
