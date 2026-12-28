@@ -665,7 +665,7 @@ The report prints a block per flow: `pool wallets: 40 put, 76 taken, 0 replaced,
 | `-fake` | Load a built-in stub instead of the service from the config — to look at the tool without a service. The report is marked `fake target` |
 | `-fake-delay`, `-fake-jitter`, `-fake-fail-ratio` | The stub's behaviour. Only together with `-fake` |
 | `-version` | Print the version and exit. A build from source prints the commit |
-| `-report-html` | The path to a JSON report of a finished run: its offline HTML page is printed to stdout, code 0. Reads no config, contacts no target, sends no request and needs no credentials, so no other flag applies with it (code 1). Details — [the report](report.md#html-page) |
+| `-report-html` | Print the offline HTML page of a saved JSON report to stdout and exit. Reads no config and sends no request; no other flag applies with it (code 1). Details — [the report](report.md#html-page) (not released) |
 
 ## Prometheus metrics
 

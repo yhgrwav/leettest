@@ -513,32 +513,23 @@ ein Fehler, keine falschen Zahlen. Aus eigenem Go-Code lesen: `metrics.Unmarshal
 
 ## HTML-Seite
 
-Ein JSON-Bericht ist für Skripte leicht und für Menschen schwer zu lesen. Um denselben Lauf an
-einen Kollegen zu übergeben, wandeln Sie ihn mit `-report-html` in eine offline HTML-Seite:
+Das Flag `-report-html` (nicht veröffentlicht) macht aus einem gespeicherten JSON-Bericht eine einzige
+offline HTML-Seite, um ihn ohne LeetTest im Browser zu lesen:
 
 ```sh
 leettest -report-html run.json > run.html
 ```
 
-Die Seite wiederholt den normalen Bericht: Ergebnis, Summen, Schwellen mit ihren Grenzen, Latenzen
-je Methode, Szenarios und die Stopp-Evidenz. Sie öffnet ohne Server, lädt keine Skripte, kontaktiert
-nichts und funktioniert in jedem Browser. Die Eingabe ist jede Berichtsdatei aus `-json-file`, auch
-eine zusammengeführte; an das Ziel geht keine Anfrage, Konfiguration, Pass und Zugangsdaten werden
-nicht gelesen.
+Die Seite zeigt Ergebnis oder Suchgrenzen, Summen, Schwellen, Latenzen je Methode, Szenarios und die Stopp-Evidenz.
+Sie lädt keine Skripte und nichts aus dem Netz. Eingabe ist ein mit `-json-file` geschriebener Bericht eines Laufs
+oder einer Suche nach der Belastungsgrenze.
 
-Der Exit-Code beschreibt die Wandlung, nie die Messung. Code 0 heißt: Die Seite wurde gedruckt —
-auch wenn der Lauf darin seine Grenzen verfehlt oder ungültig ist; das Urteil steht auf der Seite.
-Code 1 heißt: Es gibt keine Seite — stdout bleibt leer, und stderr nennt die Datei und den Grund
-(unlesbar, kein JSON, kein Bericht von leettest, beschädigt). Ein Lauf-Flag neben `-report-html` —
-ein Ziel, `-c`, `-yes`, jedes davon — wird mit Code 1 abgelehnt: Eine Wandlung sendet keine Anfrage,
-die Flags widersprechen einander, statt sich stillschweigend zu übergehen.
+Der Exit-Code beschreibt die Wandlung, nicht die Messung. Code 0: Die Seite wurde gedruckt, auch wenn der Lauf darin
+eine Schwelle verfehlt oder ungültig ist. Code 1: Es gibt keine Seite oder, bei einem Schreibfehler, nur einen Teil;
+stderr nennt den Grund. Jedes andere Flag neben `-report-html` (nicht veröffentlicht) wird mit Code 1 abgelehnt.
 
-Vor dem Teilen zählt, was die Seite verschweigt. Das HTML enthält Methodennamen, Szenarionamen, Raten
-und Zeiten; es enthält nicht die Zieladresse, den Pass, die Einstellungsdatei oder Ihre Notizen.
-Schon Methodennamen können den Dienst erkennen lassen, also behandeln Sie die Seite wie den JSON:
-Veröffentlichen Sie nur Läufe, die Sie zu dokumentieren bereit sind. Perzentile, die der Bericht als
-nicht verfügbar markiert, bleiben auf der Seite nicht verfügbar — eine fehlende Beobachtungszahl wird
-niemals als Null gezeichnet.
+Vor dem Teilen: Die Seite enthält den Laufnamen, Methoden- und Szenarionamen, Raten und Zeiten, und schon daran lässt
+sich der Dienst erkennen. Zieladresse, Pass, Einstellungen und Notizen enthält sie nicht.
 
 ## Weiter
 

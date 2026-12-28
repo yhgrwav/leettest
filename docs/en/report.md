@@ -485,29 +485,23 @@ the file from your own Go code, use `metrics.UnmarshalHistograms` and `metrics.M
 
 ## HTML page
 
-A JSON report is easy for a script to read and hard for a person. To hand the same run to a colleague,
-convert it into an offline HTML page with the `-report-html` flag:
+The `-report-html` flag (not released) turns a saved JSON report into one offline HTML page, to read it in a browser
+without LeetTest:
 
 ```sh
 leettest -report-html run.json > run.html
 ```
 
-The page reproduces the plain report: the outcome, the totals, the thresholds with their limits, the per-method
-latencies, the scenarios and the stop evidence. It opens without a server, loads no scripts, contacts nothing and
-works in any browser. The input can be any report file written by `-json-file`, including a merged one; nothing is
-sent to the target and no config, passport or credentials are read.
+The page shows the outcome or the search bounds, the totals, the thresholds, the per-method latencies, the scenarios
+and the stop evidence. It loads no scripts and nothing from the network. The input is a report written by
+`-json-file`, of a run or of a breaking-point search.
 
-The exit code describes the conversion, never the measurement. Code 0 means the page was printed — even when the
-run inside it failed its limits or is invalid; read the page itself for the verdict. Code 1 means there is no page:
-stdout stays empty and stderr names the file and the reason (unreadable, not JSON, not a report leettest wrote,
-or damaged). A run flag alongside `-report-html` — a target, `-c`, `-yes`, any of them — is refused with code 1:
-a conversion sends no request, so the flags contradict each other rather than silently ignore one another.
+The exit code describes the conversion, not the measurement. Code 0: the page was printed, even if the run in it
+missed a limit or is invalid. Code 1: there is no page, or only part of it if writing failed; stderr says why. Any
+other flag next to `-report-html` (not released) is refused with code 1.
 
-What the page hides matters before sharing it. The HTML carries the method names, the scenario names, the rates and
-the timings; it does not carry the target address, the passport, the settings file or your notes. Method names alone
-can still identify the service, so treat the page as you would treat the JSON: publish the runs you are ready to
-document. Percentiles that the report marks as unavailable stay unavailable on the page — a missing sample count is
-never drawn as a zero.
+Before sharing the page: it carries the run name, the method and scenario names, the rates and the timings, and these
+alone can identify the service. It does not carry the target address, the passport, the settings or the notes.
 
 ## Next
 
