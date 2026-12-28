@@ -39,6 +39,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"golang.org/x/net/http/httpproxy"
+	"google.golang.org/grpc/keepalive"
 
 	"github.com/yhgrwav/leettest/internal/cli"
 	"github.com/yhgrwav/leettest/pkg/clock"
@@ -919,7 +920,7 @@ func closesOf(src closesSource, idle, connect time.Duration) *cli.CloseStats {
 	return &cli.CloseStats{
 		IdleOurs: st.IdleOurs, IdlePeer: st.IdlePeer, Busy: st.Busy,
 		PeerIdleMin: st.PeerIdleMin, IdleTimeout: idle, IdleDefault: left,
-		ConnectTimeout: connect,
+		ConnectTimeout: connect, PingRejected: st.PingRejected,
 	}
 }
 
@@ -1122,6 +1123,12 @@ func senderOptions(app *config.App, dryRun bool) (grpcsender.Options, []config.F
 		Connections:      app.Connections,
 		Compression:      app.Compression,
 		IdleTimeout:      app.IdleTimeout,
+	}
+
+	if k := app.Keepalive; k != nil {
+		opts.Keepalive = &keepalive.ClientParameters{
+			Time: k.Time, Timeout: k.Timeout, PermitWithoutStream: k.PermitWithoutStream,
+		}
 	}
 
 	if app.MetadataRefresh > 0 && !dryRun {
