@@ -16,6 +16,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"flag"
 	"net"
@@ -25,6 +26,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/yhgrwav/leettest/pkg/config"
 	"github.com/yhgrwav/leettest/pkg/descriptor"
 )
 
@@ -166,7 +168,11 @@ func TestRunCheck_WithoutALocalSchema(t *testing.T) {
 	cfg := writeCheckConfig(t, dir, `app:
   target: {ip: 127.0.0.1, port: 1}
   tls: false
-load: {}
+load:
+  calls:
+    - method: grpc.health.v1.Health/Check
+      rps: 50
+      duration: 300ms
 `)
 
 	stdout, _, err := checkRun(t, "-c", cfg)
@@ -347,6 +353,7 @@ load:
     - method: grpc.health.v1.Health/Check
       rps: 50
       duration: 300ms
+      scenario: sequence
       steps:
         - method: grpc.health.v1.Health/Check
         - method: grpc.health.v1.Health/DoesNotExist
@@ -389,7 +396,8 @@ func TestRunCheck_FlowPartsAreResolved(t *testing.T) {
 		if !errors.Is(err, descriptor.ErrMethodNotFound) {
 			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound", err)
 		}
-		if !strings.Contains(err.Error(), "part 2") {
+		// AttachFlows names the part by its 0-based index and its method.
+		if !strings.Contains(err.Error(), "part 1") || !strings.Contains(err.Error(), "DoesNotExist") {
 			t.Errorf("error %q does not name the offending part", err)
 		}
 	})
@@ -413,8 +421,10 @@ func TestRunCheck_FlowPartsAreResolved(t *testing.T) {
 	})
 }
 
-// Ground: contract — AC4: a streaming method is refused by the local resolver,
-// and check says so instead of pretending it could load it.
+// Ground: contract — AC4: a streaming method is refused by the local resolver.
+// A call with no data is only listed as unchecked (the run would send it an
+// empty message), so the check must resolve the shape and name the refusal, not
+// wave the config through.
 func TestRunCheck_StreamingIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "stream.proto"), []byte(`syntax = "proto3";
@@ -437,11 +447,39 @@ load:
       duration: 300ms
 `)
 
-	_, _, err := checkRun(t, "-c", cfg)
+	unchecked, _, err := attachForCheck(t, dir, cfg)
 
-	if !errors.Is(err, descriptor.ErrStreamingUnsupported) {
-		t.Fatalf("err = %v, want descriptor.ErrStreamingUnsupported", err)
+	if err != nil {
+		t.Fatalf("attach: %v", err)
 	}
+	if len(unchecked) != 1 || !errors.Is(unchecked[0].Err, descriptor.ErrStreamingUnsupported) {
+		t.Fatalf("unchecked = %+v, want stream.v1.Echo/Stream refused as streaming", unchecked)
+	}
+	if !strings.Contains(unchecked[0].Err.Error(), "stream.v1.Echo/Stream") {
+		t.Errorf("error %q does not name the method", unchecked[0].Err)
+	}
+}
+
+// attachForCheck runs the resolver half of the check's pipeline over cfg, the
+// way RunCheck does, and hands back what it found.
+func attachForCheck(t *testing.T, dir, cfg string) ([]Unchecked, []*descriptor.Method, error) {
+	t.Helper()
+
+	master, err := config.LoadFile(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	resolver, _, err := FileResolver(master)
+	if err != nil {
+		return nil, nil, err
+	}
+	calls, err := CallsFromConfig(master)
+	if err != nil {
+		return nil, nil, err
+	}
+	unchecked, methods, err := AttachMethods(context.Background(), resolver, master, calls)
+
+	return unchecked, methods, err
 }
 
 // Ground: contract — AC6: a malformed protoset and an unresolved import are

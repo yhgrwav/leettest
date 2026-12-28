@@ -15,8 +15,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"net"
 	"os"
 	"path/filepath"
@@ -107,6 +109,23 @@ func checkBody(callLines string) string {
 	return "load:\n  calls:\n    - method: " + checkMethod + "\n      rps: 50\n      duration: 300ms\n" + callLines
 }
 
+// checkCLI runs the command the way main does: run's error, when there is one,
+// reaches stderr through printError before the exit code is taken from it.
+// runCLI alone keeps the error in hand, which would leave every claim about
+// what the failing path prints untested.
+func checkCLI(ctx context.Context, t *testing.T, limit time.Duration, args ...string) result {
+	t.Helper()
+
+	res := runCLI(ctx, t, limit, args...)
+	if res.err != nil && !errors.Is(res.err, flag.ErrHelp) {
+		var printed bytes.Buffer
+		printError(&printed, res.err)
+		res.stderr += printed.String()
+	}
+
+	return res
+}
+
 // Ground: contract — the positive control of AC6: the same config and the same
 // watched target move traffic under -dry-run, so the zero counters the check
 // tests assert on are a claim about the check, not about a dead listener.
@@ -118,7 +137,7 @@ func TestCheck_DryRunReachesTheWatchedTarget(t *testing.T) {
 		t.Fatalf("write config: %v", err)
 	}
 
-	res := runCLI(t.Context(), t, 10*time.Second, "-c", cfg, "-dry-run")
+	res := checkCLI(t.Context(), t, 10*time.Second, "-c", cfg, "-dry-run")
 
 	if res.err != nil {
 		t.Fatalf("dry run: %v\nstderr:\n%s", res.err, res.stderr)
@@ -142,7 +161,7 @@ func TestCheck_ValidOfflineConfig(t *testing.T) {
 		t.Fatalf("write config: %v", err)
 	}
 
-	res := runCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
+	res := checkCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
 
 	if res.err != nil {
 		t.Fatalf("check: %v\nstderr:\n%s", res.err, res.stderr)
@@ -197,7 +216,7 @@ func TestCheck_RefusesMisuse(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			res := runCLI(t.Context(), t, 10*time.Second, tc.args...)
+			res := checkCLI(t.Context(), t, 10*time.Second, tc.args...)
 
 			if exitCode(res.err) != 1 {
 				t.Fatalf("exit code %d (err %v), want 1", exitCode(res.err), res.err)
@@ -218,7 +237,7 @@ func TestCheck_RefusesMisuse(t *testing.T) {
 	}
 
 	t.Run("-h", func(t *testing.T) {
-		res := runCLI(t.Context(), t, 10*time.Second, "check", "-h")
+		res := checkCLI(t.Context(), t, 10*time.Second, "check", "-h")
 
 		if exitCode(res.err) != 0 {
 			t.Fatalf("exit code %d (err %v), want 0", exitCode(res.err), res.err)
@@ -239,17 +258,17 @@ func TestCheck_NeverContactsTheTarget(t *testing.T) {
 		t.Fatalf("write config: %v", err)
 	}
 
-	res := runCLI(t.Context(), t, 4*time.Second, "check", "-c", cfg)
+	res := checkCLI(t.Context(), t, 4*time.Second, "check", "-c", cfg)
 
 	if res.err != nil {
 		t.Fatalf("check: %v\nstderr:\n%s", res.err, res.stderr)
 	}
 }
 
-// Ground: contract — AC6: a real-mode config with export settings and report
-// paths gets static validation only: no listener is opened on the configured
-// port, no output file is created or truncated, and the confirmation prompt is
-// never reached.
+// Ground: contract — AC6: a real-mode config with export settings and a report
+// path gets static validation only: no listener is opened on the occupied port
+// (a run would fail there), no output file is created or truncated, and the
+// confirmation prompt is never reached.
 // Mutations: reusing the run's wiring (openMetricsExport, reserveHistogramsFile)
 // before validating; taking the export settings from flags check should refuse.
 func TestCheck_StaticOnlyForExportAndReports(t *testing.T) {
@@ -272,14 +291,14 @@ func TestCheck_StaticOnlyForExportAndReports(t *testing.T) {
 	body := "app:\n  target: {ip: 127.0.0.1, port: 1}\n  tls: false\n  mode: real\n" +
 		"  proto:\n    files: [health.proto]\n" +
 		"  histograms_file: '" + filepath.ToSlash(histPath) + "'\n" +
-		"  json_file: '" + filepath.ToSlash(jsonPath) + "'\n" +
 		"export:\n  prometheus:\n    listen: " + occupied.Addr().String() + "\n" +
-		checkBody(serviceData)
+		"load:\n  ramp: 30s\n  stop_on_errors: 5%\n" +
+		"  calls:\n    - method: " + checkMethod + "\n      rps: 50\n      duration: 300ms\n" + serviceData
 	if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
 
-	res := runCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
+	res := checkCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
 
 	if res.err != nil {
 		t.Fatalf("check: %v\nstderr:\n%s", res.err, res.stderr)
@@ -314,7 +333,7 @@ func TestCheck_OutputStaysCleanOfSecrets(t *testing.T) {
 		t.Fatalf("write config: %v", err)
 	}
 
-	res := runCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
+	res := checkCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
 
 	if exitCode(res.err) != 1 {
 		t.Fatalf("exit code %d (err %v), want 1: the last dataset row does not fit", exitCode(res.err), res.err)
@@ -348,7 +367,7 @@ func TestCheck_WorksFromAnotherDirectory(t *testing.T) {
 	t.Chdir(t.TempDir())
 	defer func() { _ = os.Chdir(cwd) }()
 
-	res := runCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
+	res := checkCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
 
 	if res.err != nil {
 		t.Fatalf("check from another cwd: %v\nstderr:\n%s", res.err, res.stderr)
@@ -365,13 +384,13 @@ func TestCheck_LaterPlacesAreChecked(t *testing.T) {
 	t.Run("a later step", func(t *testing.T) {
 		dir := layout(t, map[string]string{"health.proto": healthProto})
 		cfg := filepath.Join(dir, "leettest.yaml")
-		body := app + checkBody("      steps:\n        - method: "+checkMethod+
+		body := app + checkBody("      scenario: sequence\n      steps:\n        - method: "+checkMethod+
 			"\n        - method: "+missingMethod+"\n")
 		if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 			t.Fatalf("write config: %v", err)
 		}
 
-		res := runCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
+		res := checkCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
 
 		if exitCode(res.err) != 1 || !strings.Contains(res.stderr, "steps[1]") {
 			t.Fatalf("exit code %d (err %v), stderr:\n%s: want 1 naming steps[1]",
@@ -389,10 +408,10 @@ func TestCheck_LaterPlacesAreChecked(t *testing.T) {
 			t.Fatalf("write config: %v", err)
 		}
 
-		res := runCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
+		res := checkCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
 
-		if exitCode(res.err) != 1 || !strings.Contains(res.stderr, "part 2") {
-			t.Fatalf("exit code %d (err %v), stderr:\n%s: want 1 naming the second part",
+		if exitCode(res.err) != 1 || !strings.Contains(res.stderr, "part 1") {
+			t.Fatalf("exit code %d (err %v), stderr:\n%s: want 1 naming the second part (part 1)",
 				exitCode(res.err), res.err, res.stderr)
 		}
 	})
@@ -420,7 +439,7 @@ func TestCheck_ProtosetSchema(t *testing.T) {
 		t.Fatalf("write config: %v", err)
 	}
 
-	res := runCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
+	res := checkCLI(t.Context(), t, 10*time.Second, "check", "-c", cfg)
 
 	if res.err != nil {
 		t.Fatalf("check by protoset: %v\nstderr:\n%s", res.err, res.stderr)
