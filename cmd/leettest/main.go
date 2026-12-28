@@ -275,7 +275,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	}
 	parsedConfig()
 
-	sender, grpcSender, target, files, err := buildSender(cfg, flags)
+	sender, grpcSender, target, held, err := buildSender(cfg, flags)
 	if err != nil {
 		return err
 	}
@@ -286,7 +286,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	}
 
 	if flags.dryRun {
-		return runDryRun(ctx, stdout, stderr, cfg, sender, grpcSender, files, flags)
+		return runDryRun(ctx, stdout, stderr, cfg, sender, grpcSender, held, flags)
 	}
 
 	// Measure, run, measure: the floor of "waited" is set by the step before
@@ -664,11 +664,17 @@ func loadConfig(path string, flagLabels map[string]string) (*config.MasterConfig
 	return cfg, passport, nil
 }
 
+// startMetadata is what app.metadata held when the sender was made: the values
+// read from its files and the headers as they go out, for the dry run's redactor.
+type startMetadata struct {
+	files []config.FileValue
+	sent  map[string]string
+}
+
 // buildSender makes the sender a run sends with, fake or real, and the target
-// the report names. files are the values read from app.metadata's files at the
-// start, for the dry run's redactor.
+// the report names.
 func buildSender(cfg *config.MasterConfig, flags runFlags,
-) (sender engine.Sender, grpcSender *grpcsender.Sender, target string, files []config.FileValue, err error) {
+) (sender engine.Sender, grpcSender *grpcsender.Sender, target string, start startMetadata, err error) {
 	target = string(cfg.App.Address)
 
 	if flags.fake {
@@ -677,20 +683,21 @@ func buildSender(cfg *config.MasterConfig, flags runFlags,
 	} else {
 		// A config error, as the key's own minimum is: no connection is made.
 		if idle := cfg.App.IdleTimeout; idle > 0 && idle < flags.connectTimeout {
-			return nil, nil, "", nil, fmt.Errorf("app.idle_timeout %s is shorter than -connect-timeout %s: "+
+			return nil, nil, "", start, fmt.Errorf("app.idle_timeout %s is shorter than -connect-timeout %s: "+
 				"the idle timer would cut the first connection; raise app.idle_timeout or lower -connect-timeout",
 				idle, flags.connectTimeout)
 		}
 
 		var senderOpts grpcsender.Options
-		if senderOpts, files, err = senderOptions(&cfg.App, flags.dryRun); err != nil {
-			return nil, nil, "", nil, err
+		if senderOpts, start.files, err = senderOptions(&cfg.App, flags.dryRun); err != nil {
+			return nil, nil, "", start, err
 		}
+		start.sent = senderOpts.Metadata
 		grpcSender = grpcsender.New(senderOpts)
 		sender = grpcSender
 	}
 
-	return sender, grpcSender, target, files, nil
+	return sender, grpcSender, target, start, nil
 }
 
 // engineOptions builds the engine's options and checks them before the network.

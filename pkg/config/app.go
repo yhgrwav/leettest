@@ -164,9 +164,7 @@ func (a *App) resolveMetadata() error {
 		binary := strings.HasSuffix(key, "-bin")
 
 		if len(problems) == 0 && !printableASCII(literal.String()) {
-			// Where the value came from is named, not what it holds. A "-bin" key is
-			// judged by the base64 rule below as well: an alphabet byte is printable,
-			// so nothing that reaches the wire gets a control character by accident.
+			// Where the value came from is named, not what it holds.
 			problems = append(problems, fmt.Errorf("%w: key %q: the value must be printable ASCII (%%x20-%%x7E)", ErrInvalidMetadata, key))
 		}
 

@@ -21,6 +21,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -56,6 +57,19 @@ type fileHeader struct {
 	// value is decoded before it is sent.
 	binary bool
 	parts  []valuePart
+}
+
+// paths are the files the header reads, as written, each named once.
+func (h fileHeader) paths() string {
+	var paths []string
+
+	for _, p := range h.parts {
+		if p.path != "" && !slices.Contains(paths, p.path) {
+			paths = append(paths, p.path)
+		}
+	}
+
+	return strings.Join(paths, ", ")
 }
 
 // splitFileRefs cuts value into literal text and ${file:PATH} references. A
@@ -146,7 +160,7 @@ func (a *App) ReadMetadata() (map[string]string, []FileValue, error) {
 				continue
 			}
 
-			content, reason := readMetadataFile(p.from, h.binary)
+			content, reason := readMetadataFile(p.from)
 			if reason != "" {
 				return nil, nil, fmt.Errorf("%w: key %q: file %s: %s", ErrInvalidMetadata, h.key, p.path, reason)
 			}
@@ -161,7 +175,7 @@ func (a *App) ReadMetadata() (map[string]string, []FileValue, error) {
 			// the headers it had.
 			data, reason := decodeCanonicalBase64(value.String())
 			if reason != "" {
-				return nil, nil, fmt.Errorf("%w: key %q: %s", ErrInvalidMetadata, h.key, reason)
+				return nil, nil, fmt.Errorf("%w: key %q: file %s: %s", ErrInvalidMetadata, h.key, h.paths(), reason)
 			}
 
 			out[h.key] = string(data)
@@ -176,10 +190,8 @@ func (a *App) ReadMetadata() (map[string]string, []FileValue, error) {
 }
 
 // readMetadataFile returns the value a file holds, or the reason it cannot be
-// one. The reason carries neither the path nor the content. A binary header's
-// file is Base64: the printable-ASCII rule becomes the base64 one, so an empty
-// file is allowed and holds zero bytes.
-func readMetadataFile(path string, binary bool) (value, reason string) {
+// one. The reason carries neither the path nor the content.
+func readMetadataFile(path string) (value, reason string) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", osReason(err)
@@ -212,12 +224,6 @@ func readMetadataFile(path string, binary bool) (value, reason string) {
 	}
 
 	switch {
-	case binary:
-		// An empty file is zero bytes, which a "-bin" header may carry; the
-		// base64 rule of ReadMetadata judges the value itself.
-		if strings.ContainsAny(text, "\r\n") {
-			return "", "has a line break inside the value (one at the end is cut)"
-		}
 	case text == "":
 		return "", "is empty"
 	case strings.ContainsAny(text, "\r\n"):

@@ -28,21 +28,59 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/health/grpc_health_v1"
 	testgrpc "google.golang.org/grpc/interop/grpc_testing"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/reflection"
+	"google.golang.org/grpc/status"
 
 	"github.com/yhgrwav/leettest/pkg/config"
 )
 
 // The three sources of a binary header's value carry three different printable
-// markers (spec Приёмка): finding any of them in the output can only be a leak.
+// secrets (spec Приёмка): each is Base64 in the config and text once decoded, and
+// finding either form in the output can only be a leak.
 const (
-	binLiteralMark = "AP+LitMark7"
-	binEnvMark     = "AQ==EnvMark9"
-	binFileMark    = "Ag==FileMark5"
+	binLiteralSecret = "lit-secret-7"
+	binEnvSecret     = "env-secret-9"
+	binFileSecret    = "file-secret-5"
 )
+
+var (
+	binLiteral = base64.StdEncoding.EncodeToString([]byte(binLiteralSecret))
+	binEnv     = base64.StdEncoding.EncodeToString([]byte(binEnvSecret))
+	binFile    = base64.StdEncoding.EncodeToString([]byte(binFileSecret))
+)
+
+// binEcho gives the decoded binary headers back, as bytes read and as Base64: in
+// a reply field from UnaryCall, in the message of the error from EmptyCall.
+type binEcho struct {
+	testgrpc.UnimplementedTestServiceServer
+}
+
+func (binEcho) headers(ctx context.Context) string {
+	md, _ := metadata.FromIncomingContext(ctx)
+
+	var b strings.Builder
+
+	for _, key := range []string{"x-trace-bin", "x-env-bin", "x-file-bin"} {
+		for _, v := range md.Get(key) {
+			b.WriteString(v + " " + base64.StdEncoding.EncodeToString([]byte(v)) + " " +
+				base64.RawStdEncoding.EncodeToString([]byte(v)) + ";")
+		}
+	}
+
+	return b.String()
+}
+
+func (e binEcho) UnaryCall(ctx context.Context, _ *testgrpc.SimpleRequest) (*testgrpc.SimpleResponse, error) {
+	return &testgrpc.SimpleResponse{Username: e.headers(ctx)}, nil
+}
+
+func (e binEcho) EmptyCall(ctx context.Context, _ *testgrpc.Empty) (*testgrpc.Empty, error) {
+	return nil, status.Errorf(codes.Unauthenticated, "got %s", e.headers(ctx))
+}
 
 // binTarget is a plaintext target that keeps every x-trace-bin it received, as
 // bytes, next to the authorization of the same call.
@@ -87,7 +125,9 @@ func startBinTarget(t *testing.T) *binTarget {
 
 			return h(ctx, req)
 		}))
-	grpc_health_v1.RegisterHealthServer(srv, &health{})
+	// The answer is held back: on a bare loopback the generator's own lag decides
+	// p99 on Windows, and the run is reported invalid.
+	grpc_health_v1.RegisterHealthServer(srv, &health{delay: 20 * time.Millisecond})
 	testgrpc.RegisterTestServiceServer(srv, &testgrpc.UnimplementedTestServiceServer{})
 	reflection.Register(srv)
 
@@ -153,7 +193,7 @@ func TestRun_BadBinaryValueFailsBeforeConnecting(t *testing.T) {
 		{"no padding", "AQ"},
 		{"url alphabet", "_w=="},
 		{"a space inside", "AP A"},
-		{"a letter outside the alphabet", binLiteralMark},
+		{"a letter outside the alphabet", binLiteral + "!"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -171,7 +211,7 @@ func TestRun_BadBinaryValueFailsBeforeConnecting(t *testing.T) {
 			if strings.Contains(res.stderr, "connecting to") {
 				t.Errorf("it tried to connect first:\n%s", res.stderr)
 			}
-			if strings.Contains(res.stdout+res.stderr+res.err.Error(), binLiteralMark) && tc.value == binLiteralMark {
+			if strings.Contains(res.stdout+res.stderr+res.err.Error(), binLiteral) {
 				t.Errorf("the value is in the output:\n%s", res.stderr)
 			}
 			if !strings.Contains(res.err.Error(), "x-trace-bin") {
@@ -282,7 +322,7 @@ func TestMetadataRefresh_ABadBinaryFileKeepsTheLastGoodPair(t *testing.T) {
 	if doc.MetadataRefresh == nil {
 		t.Fatal("the report has no metadata_refresh block")
 	}
-	if failed, ok := doc.MetadataRefresh["failed"].(float64); !ok || failed < 1 {
+	if failed, ok := doc.MetadataRefresh["failures"].(float64); !ok || failed < 1 {
 		t.Errorf("metadata_refresh = %v, want at least one failed read", doc.MetadataRefresh)
 	}
 
@@ -321,44 +361,59 @@ func TestRun_AnInvalidBinaryFileAtTheStartSendsNothing(t *testing.T) {
 	}
 }
 
-// Ground: contract (spec §6, Приёмка) — none of the three sources' secrets, in
-// either form (as written and as the transport would show it), appears in
-// stdout, stderr or the JSON report, including what the target echoes back;
-// the key name stays in the diagnostics of a failure.
+// Ground: contract (spec §6, Приёмка) — none of the three sources' secrets, as
+// written or decoded, appears on the screen, including what the target echoes
+// back in a reply and in an error; a failing value names the key only.
 func TestRun_ABinaryValueIsNeverPrinted(t *testing.T) {
-	t.Setenv("LEETTEST_BIN_CONTEXT", binEnvMark)
-	_ = mrDir(t, binFileMark)
+	t.Setenv("LEETTEST_BIN_CONTEXT", binEnv)
 
-	app := "  metadata:\n    x-trace-bin: '" + binLiteralMark + "'\n    authorization: '" + binEnvMark + "'\n    x-file-bin: '${file:token.txt}'\n"
-
-	echoAddr, _ := startEchoTarget(t, "")
-	res := runCLI(t.Context(), t, 10*time.Second, "-dry-run", "-c",
-		dryConfig(t, echoAddr, app, dryCall(unaryCallMethod, "")))
-	if res.err != nil {
-		t.Fatalf("dry run: %v\nstderr:\n%s", res.err, res.stderr)
+	lis, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
 	}
 
-	for _, mark := range []string{binLiteralMark, binEnvMark, binFileMark} {
-		for _, out := range []string{res.stdout, res.stderr} {
-			if strings.Contains(out, mark) {
-				t.Errorf("the marker %s is in the dry-run output:\n%s", mark, out)
-			}
-			if esc := jsonEscape(mark); esc != mark && strings.Contains(out, esc) {
-				t.Errorf("the escaped marker %s is in the dry-run output:\n%s", esc, out)
+	srv := grpc.NewServer()
+	testgrpc.RegisterTestServiceServer(srv, binEcho{})
+	reflection.Register(srv)
+
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+
+	app := "  metadata:\n    x-trace-bin: '" + binLiteral + "'\n    x-env-bin: '${LEETTEST_BIN_CONTEXT}'\n" +
+		"    x-file-bin: '${file:token.txt}'\n"
+	cfg := dryConfig(t, lis.Addr().String(), app, dryCall(unaryCallMethod, "")+dryCall(emptyCallMethod, ""))
+	if err = os.WriteFile(filepath.Join(filepath.Dir(cfg), "token.txt"), []byte(binFile+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	res := runCLI(t.Context(), t, 10*time.Second, "-dry-run", "-c", cfg)
+	if res.err == nil {
+		t.Fatal("dry run succeeded, want EmptyCall refused")
+	}
+
+	all := res.stdout + res.stderr + res.err.Error()
+	for _, want := range []string{"response: ", "message: got "} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("the target's echo %q is not on the screen:\n%s", want, all)
+		}
+	}
+
+	for _, secret := range []string{binLiteralSecret, binEnvSecret, binFileSecret} {
+		raw := base64.RawStdEncoding.EncodeToString([]byte(secret))
+		for _, mark := range []string{secret, raw} {
+			if strings.Contains(all, mark) {
+				t.Errorf("the marker %s is in the dry-run output:\n%s", mark, all)
 			}
 		}
 	}
 
-	// The same through a run whose report the target's echo could fill: a bad
-	// value appended with '!' must name the key, not the value.
-	dir2 := t.TempDir()
 	resBad := runCLI(t.Context(), t, 5*time.Second, "-c",
-		guardedConfig(t, dir2, closedPort(t), "  tls: false\n  metadata:\n    x-trace-bin: '"+binLiteralMark+"!'\n", ""))
+		guardedConfig(t, t.TempDir(), closedPort(t), "  tls: false\n  metadata:\n    x-trace-bin: '"+binLiteral+"!'\n", ""))
 	if resBad.err == nil {
 		t.Fatal("run succeeded with a value that is not base64")
 	}
-	all := resBad.stdout + resBad.stderr + resBad.err.Error()
-	for _, mark := range []string{binLiteralMark, binEnvMark, binFileMark} {
+	all = resBad.stdout + resBad.stderr + resBad.err.Error()
+	for _, mark := range []string{binLiteralSecret, binLiteral} {
 		if strings.Contains(all, mark) {
 			t.Errorf("the marker %s is in the output of a failing run:\n%s", mark, all)
 		}
@@ -368,16 +423,6 @@ func TestRun_ABinaryValueIsNeverPrinted(t *testing.T) {
 	}
 }
 
-// jsonEscape is the form encoding/json writes for s inside a string.
-func jsonEscape(s string) string {
-	raw, err := json.Marshal(s)
-	if err != nil {
-		return s
-	}
-
-	return strings.TrimSuffix(strings.TrimPrefix(string(raw), `"`), `"`)
-}
-
 // Ground: contract (spec §6) — the metadata line of a dry run masks a binary
 // header even when its value is a literal, and prints the text headers as
 // written; the echoed reply holds no decoded secret either.
@@ -385,7 +430,7 @@ func TestRun_DryRunMasksABinaryHeader(t *testing.T) {
 	echoAddr, _ := startEchoTarget(t, "")
 
 	cfg := dryConfig(t, echoAddr,
-		"  metadata:\n    x-trace-bin: '"+binLiteralMark+"'\n    x-tenant: acme\n", dryCall(unaryCallMethod, ""))
+		"  metadata:\n    x-trace-bin: '"+binLiteral+"'\n    x-tenant: acme\n", dryCall(unaryCallMethod, ""))
 	res := runCLI(t.Context(), t, 10*time.Second, "-dry-run", "-c", cfg)
 	if res.err != nil {
 		t.Fatalf("dry run: %v\nstderr:\n%s", res.err, res.stderr)
@@ -403,7 +448,7 @@ func TestRun_DryRunMasksABinaryHeader(t *testing.T) {
 	if !strings.Contains(line, "x-trace-bin") {
 		t.Errorf("the line %q lost the name of the binary key", line)
 	}
-	if strings.Contains(line, binLiteralMark) {
+	if strings.Contains(line, binLiteral) {
 		t.Errorf("the line %q prints the value", line)
 	}
 	if !strings.Contains(line, "x-tenant: acme") {
@@ -441,7 +486,7 @@ func TestRun_ABinaryHeaderFromTheEnvironment(t *testing.T) {
 
 	res := runCLI(t.Context(), t, 10*time.Second, "-c",
 		guardedConfig(t, dir, target.addr,
-			"  tls: false\n  metadata:\n    x-context-bin: '${LEETTEST_TRACE_CONTEXT}'\n", ""))
+			"  tls: false\n  metadata:\n    x-trace-bin: '${LEETTEST_TRACE_CONTEXT}'\n", ""))
 	if res.err != nil {
 		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
 	}
@@ -451,7 +496,7 @@ func TestRun_ABinaryHeaderFromTheEnvironment(t *testing.T) {
 		t.Fatal("the target received no call")
 	}
 	if got[0].trace != "\x01" {
-		t.Errorf("x-context-bin = %v, want the byte 01", []byte(got[0].trace))
+		t.Errorf("x-trace-bin = %v, want the byte 01", []byte(got[0].trace))
 	}
 }
 

@@ -16,9 +16,8 @@ package cli
 
 import "strings"
 
-// BinaryMetadataMask stands in a dry run for the value of a "-bin" header. The
-// raw map is what the config holds before it is decoded, so there is nothing
-// here worth printing: the bytes may be a secret, and they are not printable.
+// BinaryMetadataMask stands in a dry run for the value of a "-bin" header: the
+// bytes may be a secret, and they are not printable.
 const BinaryMetadataMask = "<binary>"
 
 // IsBinaryMetadataKey reports whether a metadata key carries decoded bytes, so

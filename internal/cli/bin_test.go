@@ -3,7 +3,7 @@
 // Licensed under the Apache License, Version 2.0, subject to the
 // Commons Clause License Condition v1.0. See LICENSE in this repository
 // for the full terms, including the restriction on selling the software.
-// You may not use this file except in compliance with those rules.
+// You may not use this file except in compliance with those terms.
 //
 //
 // Unless required by applicable law or agreed to in writing, software

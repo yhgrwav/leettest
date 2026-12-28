@@ -107,8 +107,8 @@ func TestMetadataFile_AReferenceIsAssembledWithItsPrefix(t *testing.T) {
 
 // Ground: contract (spec §4) — a -bin header that reads a file keeps the deferred
 // read, the 64 KiB cap and the one trailing break cut; what is added is that the
-// assembled string must be canonical Base64. An empty file is the one text rule a
-// -bin key loses: zero bytes are a legal value, so the key stays with them.
+// assembled string must be canonical Base64. An empty file stays an error: the
+// spec keeps that rule, and a file caught mid-rotation must not send zero bytes.
 func TestMetadataFile_ABinaryHeaderTakesTheFileRulesAndBase64(t *testing.T) {
 	const binHeader = "  metadata:\n    x-trace-bin: '${file:token.txt}'\n"
 
@@ -119,15 +119,13 @@ func TestMetadataFile_ABinaryHeaderTakesTheFileRulesAndBase64(t *testing.T) {
 		{name: "no break", content: "AQ==", want: "\x01"},
 		{name: "lf", content: "AP+A\n", want: "\x00\xff\x80"},
 		{name: "crlf", content: "Ag==\r\n", want: "\x02"},
-		{name: "empty value from an empty file", content: "", want: ""},
-		{name: "only a break", content: "\n", want: ""},
+		{name: "an empty file", content: "", bad: true},
+		{name: "only a break", content: "\n", bad: true},
 		{name: "not base64", content: "!", bad: true},
 		{name: "leftover bits", content: "AR==", bad: true},
 		{name: "url alphabet", content: "_w==", bad: true},
 		{name: "a space inside", content: "AQ ==", bad: true},
 		{name: "a second break", content: "AQ==\n\n", bad: true},
-		// A byte outside printable ASCII is judged by the alphabet rule now, not
-		// by the text rule: it is still refused.
 		{name: "a non-printable byte", content: "AQ=\x01", bad: true},
 		{name: "byte order mark", content: "\xef\xbb\xbfAQ==", bad: true},
 		{name: "exactly 64 KiB", content: strings.Repeat("A", 64<<10), want: strings.Repeat("\x00", (64<<10)/4*3)},

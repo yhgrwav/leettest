@@ -691,7 +691,7 @@ func TestBuildSender_TheRefreshFollowsTheMode(t *testing.T) {
 		{"fake", runFlags{fake: true}, false, 0, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, gs, _, files, buildErr := buildSender(cfg, c.flags)
+			_, gs, _, start, buildErr := buildSender(cfg, c.flags)
 			if buildErr != nil {
 				t.Fatal(buildErr)
 			}
@@ -700,8 +700,8 @@ func TestBuildSender_TheRefreshFollowsTheMode(t *testing.T) {
 				t.Fatalf("gRPC sender present = %v, want %v", gs != nil, c.wantSender)
 			}
 
-			if len(files) != c.wantFiles {
-				t.Errorf("files = %v, want %d", files, c.wantFiles)
+			if len(start.files) != c.wantFiles {
+				t.Errorf("files = %v, want %d", start.files, c.wantFiles)
 			}
 
 			if gs == nil {

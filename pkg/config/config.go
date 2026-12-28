@@ -163,7 +163,8 @@ type App struct {
 	ServerName string `yaml:"server_name"`
 	// RawMetadata is the field as written. Metadata is what every call
 	// carries: keys lowercased, ${NAME} replaced from the environment; nil
-	// when there is none. A header with a ${file:PATH} is not in it: its value
+	// when there is none. Of a "-bin" key it holds the decoded bytes of its
+	// Base64. A header with a ${file:PATH} is not in it: its value
 	// is known only when the file is read, by ReadMetadata.
 	RawMetadata map[string]string `yaml:"metadata"`
 	fileHeaders []fileHeader

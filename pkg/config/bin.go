@@ -19,51 +19,26 @@ import (
 	"strings"
 )
 
-// binEncoding is canonical Base64: '+' and '/' rather than the URL-safe '-' and
-// '_', and padding that does not fit a whole group is refused. Strict matters:
-// without it "AR==" would decode to 0xff, dropping bits the writer meant.
+// binEncoding is Base64 with '+', '/' and required padding. Strict matters:
+// without it "AR==" would decode, dropping bits the writer set.
 var binEncoding = base64.StdEncoding.Strict()
 
-// binAlphabet is every character a canonical Base64 value may hold: the standard
-// letters, digits, '+' and '/', plus the '=' that pads a short final group. A
-// space, CR or LF is outside it, so the decoder refuses them even though Go's
-// base64 would skip them — spec §3 forbids whitespace inside a -bin value.
-const binAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
+// notBase64 is the whole reason for a refusal: it names no position and repeats
+// nothing of the value, which may be a secret.
+const notBase64 = "the value is not canonical Base64: letters A to Z, a to z, 0 to 9, + and / with padding"
 
 // decodeCanonicalBase64 returns the bytes of a canonical Base64 string, or a
-// reason why it is not one. It never returns half-decoded data, and a reason
-// names no position and repeats no part of the value: the value may be a secret,
-// and the reason goes into an error message.
-func decodeCanonicalBase64(value string) ([]byte, string) {
-	if value == "" {
-		return nil, ""
-	}
-
-	// Go's base64 skips CR/LF/space; canonical Base64 as the spec defines it does
-	// not carry them, so refuse any character outside the alphabet before decoding.
-	if !isBinAlphabet(value) {
-		return nil, "the value is not canonical Base64: letters A to Z, a to z, 0 to 9, + and / with padding"
+// reason why it is not one, never half-decoded data.
+func decodeCanonicalBase64(value string) (data []byte, reason string) {
+	// The standard decoder skips CR and LF; a canonical value holds none.
+	if strings.ContainsAny(value, "\r\n") {
+		return nil, notBase64
 	}
 
 	data, err := binEncoding.DecodeString(value)
 	if err != nil {
-		// The words of the alphabet are spelled out, and no part of the value is
-		// quoted back: it may be a secret.
-		return nil, "the value is not canonical Base64: letters A to Z, a to z, 0 to 9, + and / with padding"
+		return nil, notBase64
 	}
 
 	return data, ""
-}
-
-// isBinAlphabet reports whether every byte of value is a canonical Base64
-// character. It runs before decoding so that whitespace and any stray byte are
-// refused rather than silently skipped by the standard decoder.
-func isBinAlphabet(value string) bool {
-	for i := 0; i < len(value); i++ {
-		if !strings.ContainsRune(binAlphabet, rune(value[i])) {
-			return false
-		}
-	}
-
-	return true
 }
