@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -228,6 +229,41 @@ func (a *App) resolveIdleTimeout() error {
 	}
 
 	a.IdleTimeout = *a.RawIdleTimeout
+
+	return nil
+}
+
+// resolveDNSRefresh reads app.dns_refresh_interval. Left out or zero it stays
+// 0: the addresses are fixed, today's rules. A positive one needs a bare
+// hostname with connections >= 2: an IP literal never changes, a scheme names
+// its own resolver, and one connection is grpc-go's own resolver's.
+func (a *App) resolveDNSRefresh() error {
+	if a.RawDNSRefresh == nil {
+		return nil
+	}
+
+	d := *a.RawDNSRefresh
+	if d < 0 {
+		return fmt.Errorf("%w: %s must be positive; leave the key out or write 0 to keep the addresses fixed", ErrInvalidDNSRefresh, d)
+	}
+	if d == 0 {
+		return nil
+	}
+
+	if strings.Contains(a.Target.IP, "://") {
+		return fmt.Errorf("%w: the target has a scheme, which names its own resolver; use a bare hostname or leave the key out", ErrInvalidDNSRefresh)
+	}
+
+	host := strings.TrimSuffix(strings.TrimPrefix(a.Target.IP, "["), "]")
+	if _, err := netip.ParseAddr(host); err == nil {
+		return fmt.Errorf("%w: %q is an IP literal, which never changes; use a hostname or leave the key out", ErrInvalidDNSRefresh, a.Target.IP)
+	}
+
+	if a.Connections < 2 {
+		return fmt.Errorf("%w: a refresh needs app.connections of at least 2; raise it or leave the key out", ErrInvalidDNSRefresh)
+	}
+
+	a.DNSRefresh = d
 
 	return nil
 }

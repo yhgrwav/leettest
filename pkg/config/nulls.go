@@ -76,11 +76,12 @@ type noValueRule struct {
 // each read by the decoder as left out. The message does not repeat the path:
 // the sentinel names the key.
 var noValueKeys = map[string]noValueRule{
-	"$.app.mode":             {ErrInvalidMode, "no value"},
-	"$.load.stop_on_errors":  {ErrInvalidStopOnErrors, "has no value: write a percent such as 5%, or leave the key out"},
-	"$.app.metadata_refresh": {ErrInvalidMetadataRefresh, "has no value: write a duration such as 5m, or leave the key out"},
-	"$.app.idle_timeout":     {ErrInvalidIdleTimeout, "has no value: write a duration such as 5m, or leave the key out"},
-	"$.app.histograms_file":  {ErrInvalidHistogramsFile, "has no value: write a path, or leave the key out"},
+	"$.app.mode":                 {ErrInvalidMode, "no value"},
+	"$.load.stop_on_errors":      {ErrInvalidStopOnErrors, "has no value: write a percent such as 5%, or leave the key out"},
+	"$.app.metadata_refresh":     {ErrInvalidMetadataRefresh, "has no value: write a duration such as 5m, or leave the key out"},
+	"$.app.idle_timeout":         {ErrInvalidIdleTimeout, "has no value: write a duration such as 5m, or leave the key out"},
+	"$.app.dns_refresh_interval": {ErrInvalidDNSRefresh, "has no value: write a duration such as 5m, or leave the key out"},
+	"$.app.histograms_file":      {ErrInvalidHistogramsFile, "has no value: write a path, or leave the key out"},
 }
 
 // noValueRuleOf is the rule for a path refused with no value: a key of
@@ -116,8 +117,8 @@ func emptyDurationErrorOf(path string) error {
 // collectAnchors), so every alias has one anchor. Then, all errors in file
 // order, it refuses:
 //   - a key written with no value, which the decoder reads as left out:
-//     app.mode, app.metadata_refresh, app.idle_timeout and load.stop_on_errors
-//     (noValueKeys); a pass of a call, of a step or of the search and each
+//     app.mode, app.metadata_refresh, app.idle_timeout, app.dns_refresh_interval
+//     and load.stop_on_errors (noValueKeys); a pass of a call, of a step or of the search and each
 //     limit inside it (a threshold that would never be judged); the search's
 //     breakpoint.errors_limit; a call's dataset, dataset_order, dataset_seed,
 //     dataset_reuse and templates; the templates of a part of a flow;
