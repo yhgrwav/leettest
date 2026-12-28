@@ -620,6 +620,7 @@ load:
 | `-fake` | 用内置的桩代替配置中的服务施压——无需服务即可查看工具。报告会标记为 `fake target` |
 | `-fake-delay`、`-fake-jitter`、`-fake-fail-ratio` | 桩的行为。只能与 `-fake` 一起使用 |
 | `-version` | 输出版本并退出。从源码构建时输出提交哈希 |
+| `-report-html` | 已结束的压测 JSON 报告的路径：把它的离线 HTML 页面打印到 stdout，退出码 0。不读取配置、不接触目标、不发送请求、不需要凭据，因此不能与任何其他标志同时使用（退出码 1）。详见[报告](report.md#html-page) |
 
 ## Prometheus 指标
 
