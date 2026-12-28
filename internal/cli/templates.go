@@ -392,7 +392,7 @@ func (c *templateCompiler) number(kfd protoreflect.FieldDescriptor, v any, path 
 
 	if name := firstExtract(parts); name != "" {
 		if len(parts) != 1 {
-			c.fail(path, "a %s field takes only a whole {{extract.%s}}, not %q", kfd.Kind(), name, text) // lang:en: an error
+			c.fail(path, "a %s field takes only a whole %s, not %q", kfd.Kind(), readPlaceholder(name), text) // lang:en: an error
 
 			return v
 		}
@@ -400,7 +400,7 @@ func (c *templateCompiler) number(kfd protoreflect.FieldDescriptor, v any, path 
 		src, known := c.extract[name]
 		if known {
 			if why := extractFit(src.leaf.Kind(), kfd.Kind()); why != "" {
-				c.fail(path, "{{extract.%s}} is %s", name, why)
+				c.fail(path, "%s is %s", readPlaceholder(name), why)
 			}
 		}
 
@@ -515,7 +515,18 @@ func (c *templateCompiler) compileParts(parts []config.TemplatePart) []tplPart {
 	return out
 }
 
-// firstExtract is the name of the first {{extract.<name>}} in parts, "" if none.
+// readPlaceholder is the placeholder that reads name, as the user wrote it: a
+// name with a dot is a field of a record a part of a flow took.
+func readPlaceholder(name string) string {
+	if strings.Contains(name, ".") {
+		return config.TakePrefix + name + "}}"
+	}
+
+	return config.ExtractPrefix + name + "}}"
+}
+
+// firstExtract is the name the first {{extract.<name>}} or
+// {{take.<name>.<field>}} in parts reads, "" if none.
 func firstExtract(parts []config.TemplatePart) string {
 	for _, p := range parts {
 		if p.Extract != "" {

@@ -716,8 +716,9 @@ erfolgreichen Antwort einen Eintrag hinzu, ein Teil mit `take` liest Einträge d
 - **Ein fehlgeschlagener Aufruf eines `put`-Teils** legt nichts ab (ein Fehler, eine Antwort ohne das Feld oder ein Wert über
   256 Bytes: die letzten beiden zählen als `bad_response`).
 - **Leerer Pool.** Ein Tick eines `take`-Teils, der zu wenige Einträge findet, wird übersprungen, nicht abgewartet, und in der
-  Pool-Zeile des Berichts (`ticks skipped (no record)`) und im JSON-Feld `empty` gezählt. Bekam ein Pool nie einen Eintrag, ist
-  der Lauf ungültig (Exit-Code 2).
+  Pool-Zeile des Berichts (`ticks skipped (no record)`) und im JSON-Feld `empty` gezählt. Bekam ein Pool nie einen Eintrag
+  oder fand ein Teil bei keinem Tick genug Einträge und sendete nichts, ist der Lauf ungültig (Exit-Code 2, `flow_starved` in
+  `invalid_reasons`).
 - **Noch nicht unterstützt:** ein verzögerter Start eines Teils (`start_after`; ein Teil mit `take` beginnt vor der ersten Antwort
   mit übersprungenen Ticks); die Bruchpunkt-Suche mit Flows (`load.breakpoint` zusammen mit `flows` ist ein Fehler).
 - `-dry-run` prüft Methoden und Bodies der Teile gegen das Schema und sendet keinen davon. `-fake` führt Flows ohne Pools aus.
@@ -1008,7 +1009,7 @@ unten den Typ „percentile?" hat.
 | `name` | string | Der Name des Laufs: `name` aus der Konfiguration, sonst der Dienstname, sonst der Name der Konfigurationsdatei; immer ein String |
 | `methods_source` | string? | Woher die Methoden stammen: `reflection`, `proto` (die Dateien aus `app.proto`) oder `protoset`; `null` mit `-fake` |
 | `outcome` | string | `complete`, `invalid`, `incomplete` — entspricht Exit-Code `0`, `2`, `3`; ein beendeter Lauf, der eine `pass`-Grenze verfehlt hat, ist `complete` mit Code `4`; bei `-json-file` und fehlgeschlagenem Schreiben ist der Code `1`, und `outcome` bleibt der des Laufs |
-| `invalid_reasons` | []string | Warum der Lauf ungültig ist: `in_flight_cap`, `nothing_measured`, `clock_step`, `generator_late` (der Generator blieb hinter dem Plan zurück, seit v0.7; siehe „Wo man es ausführt“), `thresholds_undecided` (eine `pass`-Grenze lässt sich nicht entscheiden, und nicht, weil der Lauf angehalten oder schon ungültig war). Leer — gültig |
+| `invalid_reasons` | []string | Warum der Lauf ungültig ist: `in_flight_cap`, `nothing_measured`, `clock_step`, `generator_late` (der Generator blieb hinter dem Plan zurück, seit v0.7; siehe „Wo man es ausführt“), `flow_starved` (ein Teil eines Flows fand nie einen Eintrag zum Senden, seit v1.1), `thresholds_undecided` (eine `pass`-Grenze lässt sich nicht entscheiden, und nicht, weil der Lauf angehalten oder schon ungültig war). Leer — gültig |
 | `tail_wait_cause` | string? | Die Wartezeit auf Client-Seite, die das Ende der Verteilung bestimmt hat: `generator`, `stream`, `connection`; `null` — kein Urteil |
 | `generator_limit` | string? | An welche eigene Grenze der Generator in einem `generator_late`-Lauf stieß: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — der Lauf ist nicht `generator_late` |
 | `clock_step_ns` | int | Der Uhrenschritt des Hosts, ns: Jede Latenz und Wartezeit ist ± dieser Wert |

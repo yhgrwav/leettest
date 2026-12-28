@@ -435,6 +435,11 @@ func (c Call) validateTemplates() []error {
 		scan.errs = append(scan.errs, scan.refuseTake("data")...)
 	}
 
+	// The reads of a scenario are checked with its steps (validateExtract).
+	if c.RawSteps == nil {
+		scan.errs = append(scan.errs, scan.refuseExtract("data")...)
+	}
+
 	return scan.errs
 }
 
@@ -446,6 +451,20 @@ func (s *templateScan) refuseTake(path string) []error {
 	for _, name := range s.readNames() {
 		if strings.Contains(name, ".") {
 			errs = append(errs, fmt.Errorf("%w: %s has {{take.%s}}, which only a part of a flow can read", ErrTemplatesUnknown, path, name))
+		}
+	}
+
+	return errs
+}
+
+// refuseExtract is an error for each {{extract.<name>}} the walk saw: it reads
+// the reply of an earlier step of a scenario, and a call without steps has none.
+func (s *templateScan) refuseExtract(path string) []error {
+	var errs []error
+
+	for _, name := range s.readNames() {
+		if !strings.Contains(name, ".") {
+			errs = append(errs, fmt.Errorf("%w: %s has {{extract.%s}}, which only a later step of a scenario can read", ErrTemplatesUnknown, path, name))
 		}
 	}
 
