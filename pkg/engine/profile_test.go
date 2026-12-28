@@ -89,3 +89,23 @@ func TestEngine_TargetRateOfAFallingStage(t *testing.T) {
 		t.Errorf("target = %d, want 50", got)
 	}
 }
+
+// Ground: contract — with a warm-up the stages would count less than planned:
+// no breakdown rather than one that reads as unsent requests.
+func TestEngine_NoProfileRowsWithWarmup(t *testing.T) {
+	for _, warmup := range []time.Duration{0, 50 * time.Millisecond} {
+		e, err := New(Options{
+			Calls:  []Call{{Method: "m", Timeout: time.Second, Profile: true, Stages: []Stage{{StartRPS: 20, TargetRPS: 20, Duration: 200 * time.Millisecond}}}},
+			Sender: &FakeSender{}, MaxInFlight: 100, Warmup: warmup,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(e.Report().Profiles); got != map[bool]int{true: 1, false: 0}[warmup == 0] {
+			t.Errorf("warm-up %v: %d profiles", warmup, got)
+		}
+	}
+}
