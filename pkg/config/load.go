@@ -134,6 +134,9 @@ func (m *MasterConfig) resolve() error {
 	if err := m.App.resolveConnections(); err != nil {
 		return err
 	}
+	if err := m.App.resolveDNSRefresh(); err != nil {
+		return err
+	}
 	if m.App.RawMode == nil {
 		m.App.Mode = ModeLocal
 	} else if v := *m.App.RawMode; v == ModeLocal || v == ModeReal {

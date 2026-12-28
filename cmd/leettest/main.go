@@ -374,6 +374,11 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 		refresh = grpcSender.MetadataRefresh
 	}
 
+	var dns dnsSource
+	if grpcSender != nil {
+		dns = grpcSender.DNSRefresh
+	}
+
 	var closes closesSource
 	if grpcSender != nil {
 		closes = grpcSender.Closes
@@ -384,7 +389,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 			cfg: cfg, configPath: flags.configPath, target: target, sender: sender, calls: calls,
 			unchecked: unchecked, maxInFlight: flags.maxInFlight, json: flags.output == "json",
 			jsonFile: flags.jsonFile, interactive: flags.interactive, stepBefore: stepBefore,
-			source: source, passport: passport, refresh: refresh, closes: closes, language: flags.language,
+			source: source, passport: passport, refresh: refresh, dns: dns, closes: closes, language: flags.language,
 		}, stdout, stderr)
 	}
 
@@ -502,7 +507,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 		report := buildReport(reportParts{
 			eng: eng, stepBefore: stepBefore, stepAfter: &stepAfter, meter: meter, cores: cores,
 			cfg: cfg, configPath: flags.configPath, passport: passport, maxInFlight: flags.maxInFlight,
-			unchecked: unchecked, source: source, flows: flows, tripped: &tripped, calls: calls, refresh: refresh,
+			unchecked: unchecked, source: source, flows: flows, tripped: &tripped, calls: calls, refresh: refresh, dns: dns,
 			closes: closes, connect: flags.connectTimeout,
 		})
 		report.Language = settings.EffectiveReportLanguage()
@@ -883,6 +888,8 @@ type reportParts struct {
 	// refresh is the sender's counters of the metadata refresh; nil without a
 	// sender (-fake).
 	refresh refreshSource
+	// dns is the sender's counters of the DNS refresh; nil under -fake.
+	dns dnsSource
 	// closes is the sender's count of how its connections were closed; nil
 	// without a sender (-fake).
 	closes closesSource
@@ -904,6 +911,27 @@ func metadataRefreshOf(src refreshSource, every time.Duration) *cli.MetadataRefr
 
 	return &cli.MetadataRefresh{
 		Every: every, Reads: st.Reads, Changed: st.Changed, Failures: st.Failures,
+		FailingAtEnd: st.FailingAtEnd, LastError: st.LastError,
+	}
+}
+
+// dnsSource is the sender's counters of the DNS refresh.
+type dnsSource func() (grpcsender.DNSRefreshStats, bool)
+
+// dnsRefreshOf is the report's part about the refresh of the addresses: nil
+// when the sender does not refresh.
+func dnsRefreshOf(src dnsSource, every time.Duration) *cli.DNSRefresh {
+	if src == nil {
+		return nil
+	}
+
+	st, ok := src()
+	if !ok {
+		return nil
+	}
+
+	return &cli.DNSRefresh{
+		Every: every, Lookups: st.Lookups, Changed: st.Changed, Failures: st.Failures, Replaced: st.Replaced,
 		FailingAtEnd: st.FailingAtEnd, LastError: st.LastError,
 	}
 }
@@ -977,6 +1005,7 @@ func buildReport(p reportParts) cli.RunReport {
 			StopOnErrors: p.cfg.Load.StopOnErrors.Text, IdleTimeout: p.cfg.App.IdleTimeout,
 		},
 		MetadataRefresh: metadataRefreshOf(p.refresh, p.cfg.App.MetadataRefresh),
+		DNSRefresh:      dnsRefreshOf(p.dns, p.cfg.App.DNSRefresh),
 		Closes:          closesOf(p.closes, p.cfg.App.IdleTimeout, p.connect),
 	}
 	if p.tripped != nil {
@@ -1134,6 +1163,10 @@ func senderOptions(app *config.App, dryRun bool) (grpcsender.Options, []config.F
 		Connections:      app.Connections,
 		Compression:      app.Compression,
 		IdleTimeout:      app.IdleTimeout,
+	}
+
+	if app.DNSRefresh > 0 && !dryRun {
+		opts.DNSRefresh = &grpcsender.DNSRefresh{Interval: app.DNSRefresh}
 	}
 
 	if app.MetadataRefresh > 0 && !dryRun {

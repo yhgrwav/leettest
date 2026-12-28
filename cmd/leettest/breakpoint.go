@@ -60,6 +60,8 @@ type searchSetup struct {
 	passport *cli.Passport
 	// refresh is the sender's counters of the metadata refresh; nil under -fake.
 	refresh refreshSource
+	// dns is the sender's counters of the DNS refresh; nil under -fake.
+	dns dnsSource
 	// closes is the sender's count of how its connections were closed; nil
 	// under -fake.
 	closes closesSource
@@ -371,6 +373,7 @@ func newBreakpointRun(s searchSetup, method string, started time.Time, plan brea
 		MethodsSource: s.source, Connections: s.cfg.App.Connections, Mode: s.cfg.App.Mode, Ramp: s.cfg.Load.Ramp,
 		Compression: s.cfg.App.Compression, Passport: s.passport,
 		MetadataRefresh: metadataRefreshOf(s.refresh, s.cfg.App.MetadataRefresh),
+		DNSRefresh:      dnsRefreshOf(s.dns, s.cfg.App.DNSRefresh),
 		Closes:          closesOf(s.closes, s.cfg.App.IdleTimeout, s.connect),
 	}
 	if b := s.cfg.Load.Breakpoint; b != nil && b.RawPass != nil {

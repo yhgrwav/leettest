@@ -439,6 +439,7 @@ func (l ReportLanguage) runNotes(run RunReport) []string {
 	notes = append(notes, l.stopNotes(run)...)
 	notes = append(notes, l.connectionNotes(run.Target, run.Connections)...)
 	notes = append(notes, l.closesNotes(run.Closes)...)
+	notes = append(notes, l.dnsRefreshNotes(run.DNSRefresh)...)
 
 	if line := l.cpuNote(run.GeneratorCPU); line != "" {
 		notes = append(notes, line)

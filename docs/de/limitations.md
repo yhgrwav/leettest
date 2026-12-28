@@ -131,7 +131,14 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
   erhalten keine Last, und der Bericht weist darauf nicht hin. Bei einer Verbindung löst grpc-go
   den Namen auf und alles geht an ein Backend. Bei einem `target` mit Schema (`dns:///host:443`)
   löst der Generator den Namen nicht auf: Jede Verbindung nutzt ihren eigenen Resolver, und alle
-  können auf demselben Backend landen.
+  können auf demselben Backend landen. `app.dns_refresh_interval` (nicht veröffentlicht) hebt das
+  für zwei oder mehr Verbindungen zu einem nackten `host:port` auf: Der Name wird jeden Intervall
+  erneut gesucht, und die Slots wechseln einzeln auf die neuen Adressen. Der Cache des
+  Systemresolvers gilt weiterhin, eine Änderung erreicht den Pool also nicht früher, als der
+  Resolver sie sieht; eine fehlgeschlagene Auflösung behält den letzten Pool, und bereits laufende
+  Aufrufe enden auf ihrer ursprünglichen Verbindung, die bis zu ihrer Rückkehr auf ein entferntes
+  Backend routen kann. Ein Resolver, der rotierend nur einen Teil einer längeren Liste liefert, macht
+  jede solche Antwort zur Änderung, und die Verbindungen werden in jedem Intervall ersetzt.
 - **Keine gRPC-Retry-Policy.** Sie ist deaktiviert, weil sie die Last ändern würde.
   Transparente grpc-go-Wiederholungen sind bei Versuchen möglich, die das Ziel nicht verarbeitet hat.
 - **Keepalive** (Pings auf der Verbindung) — noch nicht. Der Schutz gegen Leerlauf ist
