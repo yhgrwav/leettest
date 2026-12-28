@@ -77,6 +77,14 @@ var (
 	ErrInvalidConnections = errors.New("app.connections must be a whole number from 1 to 256")
 	// ErrInvalidCompression is app.compression with a value but gzip.
 	ErrInvalidCompression = errors.New("app.compression must be gzip, or left out")
+	// ErrInvalidAuthority is an app.authority that cannot be an HTTP/2
+	// :authority: not a host, nor a host with a port. The message names the key
+	// and never prints the value.
+	ErrInvalidAuthority = errors.New("invalid app.authority: must be a host name, an IPv4 or a bracketed IPv6 address, optionally with a port")
+	// ErrAuthorityNeedsServerName is an app.authority under TLS without an
+	// explicit app.server_name: which certificate to trust stays server_name's
+	// decision and is never taken from the route.
+	ErrAuthorityNeedsServerName = errors.New("app.authority needs app.server_name when TLS is on: the certificate is checked against server_name alone")
 	// ErrProtoSource is app.proto or app.protoset that cannot be used as written.
 	ErrProtoSource = errors.New("invalid proto source")
 	// ErrInvalidLabel is a label that breaks the rules of CheckLabel or is not a string.
@@ -159,8 +167,15 @@ type App struct {
 	Key  string `yaml:"key"`
 	// ServerName is the name the target's certificate is checked against and
 	// sent as SNI, for a target reached by an address its certificate does not
-	// name. It changes nothing else: :authority stays the address.
+	// name. It changes nothing else: :authority stays the address, or Authority.
 	ServerName string `yaml:"server_name"`
+	// Authority replaces the HTTP/2 :authority of every call, so an ingress can
+	// route on a hostname the address does not carry. It changes nothing else:
+	// the address dialed, the name SNI checks and the count of connections
+	// stay as they are. Empty leaves :authority the address's host. Under TLS
+	// it is allowed only together with ServerName, which alone decides which
+	// certificate is trusted.
+	Authority string `yaml:"authority"`
 	// RawMetadata is the field as written. Metadata is what every call
 	// carries: keys lowercased, ${NAME} replaced from the environment; nil
 	// when there is none. A header with a ${file:PATH} is not in it: its value
