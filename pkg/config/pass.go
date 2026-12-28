@@ -124,7 +124,7 @@ type passPlan struct {
 
 func (c *Call) resolvePass(warmup time.Duration) (threshold.Limits, error) {
 	return readLimits(map[string]any(*c.RawPass),
-		passPlan{timeout: c.Timeout, rps: c.RPS, duration: c.Duration, warmup: warmup, row: "call", runs: "call", planned: c.plannedByStages()})
+		passPlan{timeout: c.Timeout, rps: c.RPS, duration: c.Duration, warmup: warmup, row: "call", runs: "call", planned: plannedByStages(c)})
 }
 
 // resolveStepsPass reads the pass of each step of call i, an error of a step

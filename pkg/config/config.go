@@ -368,7 +368,7 @@ const maxStages = 100
 
 // plannedByStages is the requests the stages plan, 0 without stages. Only for a
 // validated call.
-func (c *Call) plannedByStages() uint64 {
+func plannedByStages(c *Call) uint64 {
 	if c.Stages == nil {
 		return 0
 	}
