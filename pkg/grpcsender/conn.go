@@ -115,19 +115,22 @@ func (s *goawayScan) feed(p []byte) bool {
 			p = p[frameHeaderLen:]
 		}
 
-		s.skip = int(header[0])<<16 | int(header[1])<<8 | int(header[2])
+		if header[3] != typeGoaway {
+			s.skip = int(header[0])<<16 | int(header[1])<<8 | int(header[2])
 
-		if header[3] == typeGoaway {
-			first = first || !s.found
-			s.found = true
-
-			if !s.evidence {
-				return first
-			}
-
-			s.capture = s.skip == calmPayloadLen
-			s.pay, s.matched, s.code = 0, 0, 0
+			continue
 		}
+
+		first = first || !s.found
+		s.found = true
+
+		if !s.evidence {
+			return first
+		}
+
+		s.skip = int(header[0])<<16 | int(header[1])<<8 | int(header[2])
+		s.capture = s.skip == calmPayloadLen
+		s.pay, s.matched, s.code = 0, 0, 0
 	}
 
 	return first
