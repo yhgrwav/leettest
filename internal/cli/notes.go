@@ -531,10 +531,10 @@ func (l ReportLanguage) invalidNote(m *engine.MethodReport, maxResponse string) 
 		}
 		switch {
 		case missed == bad:
-			return l.format("invalid run: every reply of %s lacked the value a later step extracts from it:\n"+
-				"the target answered OK and the path of an extract leads to nothing in the reply\n"+
-				"(a field the target left out or set to zero is not there). Nothing about the load\n"+
-				"was tested there; fix the extract path or the target and run again.", name)
+			return l.format("invalid run: no reply of %s gave a value an extract or a put reads from it:\n"+
+				"the target answered OK, and the path leads to nothing in the reply (a field the\n"+
+				"target left out or set to zero is not there) or a value of a put is over 256 bytes.\n"+
+				"Nothing about the load was tested there; fix the path or the target and run again.", name)
 		case oversized == bad && maxResponse != "":
 			return l.format("invalid run: every response of %s was larger than max_response_size (%s):\n"+
 				"raise it.", name, maxResponse)

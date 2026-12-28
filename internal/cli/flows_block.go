@@ -32,6 +32,10 @@ func printFlowBlocks(w io.Writer, run RunReport) {
 				reportf(w, "  invalid run: nothing was ever put into pool %s, so the parts that take from it sent nothing\n", p.Name)
 			}
 		}
+
+		for _, part := range flow.Starved {
+			reportf(w, "  invalid run: part %d (%s) found too few records at every tick and sent nothing\n", part.Part, part.Method)
+		}
 	}
 }
 
@@ -40,9 +44,13 @@ func printFlowBlocks(w io.Writer, run RunReport) {
 func (p PoolReport) starved() bool { return p.Put == 0 && p.Empty > 0 }
 
 // FlowsStarved says a pool of the run was asked for records and never given
-// one: the numbers of the parts that take from it describe nothing.
+// one, or a part never found enough of them: its numbers describe nothing.
 func FlowsStarved(run RunReport) bool {
 	for _, flow := range run.Flows {
+		if len(flow.Starved) > 0 {
+			return true
+		}
+
 		for _, p := range flow.Pools {
 			if p.starved() {
 				return true

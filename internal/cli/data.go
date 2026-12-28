@@ -182,7 +182,7 @@ func AttachMethods(
 			resolved = true
 
 			if resolveErr == nil {
-				extract, extractErrs := extractSources(method, fmt.Sprintf("load.calls[%d]", i), call.Extract, sources)
+				extract, extractErrs := extractSources(method, fmt.Sprintf("load.calls[%d].extract", i), call.Extract, sources)
 				errs = append(errs, extractErrs...)
 
 				// The call's reply is kept for the extract, and for nothing else.
@@ -205,7 +205,7 @@ func AttachMethods(
 				continue
 			}
 			if len(step.Extract) > 0 {
-				extract, extractErrs := extractSources(stepMethod, fmt.Sprintf("load.calls[%d].steps[%d]", i, k), step.Extract, sources)
+				extract, extractErrs := extractSources(stepMethod, fmt.Sprintf("load.calls[%d].steps[%d].extract", i, k), step.Extract, sources)
 				errs = append(errs, extractErrs...)
 				calls[i].Next[k].Extract = extract
 			}

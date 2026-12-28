@@ -121,6 +121,7 @@ var reportTranslations = map[string]translations{
 	"\nflow %s\n":     {"\nпоток %s\n", "\nFlow %s\n", "\n流程 %s\n"},
 	"  pool %s: %d put, %d taken, %d replaced, %d ticks skipped (no record), most held %d of %d\n":    {"  пул %s: положено %d, взято %d, вытеснено %d, пропущено тиков без записи %d, максимум в пуле %d из %d\n", "  Pool %s: %d abgelegt, %d entnommen, %d ersetzt, %d Takte ohne Eintrag übersprungen, höchstens %d von %d gehalten\n", "  池 %s：放入 %d，取出 %d，被替换 %d，因无记录跳过 %d 个节拍，最多同时保存 %d / %d\n"},
 	"  invalid run: nothing was ever put into pool %s, so the parts that take from it sent nothing\n": {"  недействительный прогон: в пул %s ни разу ничего не положили, поэтому этапы, которые берут из него, ничего не отправили\n", "  Ungültiger Lauf: In den Pool %s wurde nie etwas abgelegt, daher haben die Teile, die daraus entnehmen, nichts gesendet\n", "  运行无效：从未向池 %s 放入任何内容，因此从中取值的部分没有发送任何请求\n"},
+	"  invalid run: part %d (%s) found too few records at every tick and sent nothing\n":              {"  недействительный прогон: часть %d (%s) ни на одном тике не нашла нужных записей и ничего не отправила\n", "  Ungültiger Lauf: Teil %d (%s) fand bei keinem Takt genug Einträge und hat nichts gesendet\n", "  运行无效：部分 %d（%s）在每个节拍都没有取到足够的记录，没有发送任何请求\n"},
 	"iteration":                       {"итерация", "Durchlauf", "次迭代"},
 	"iterations":                      {"итераций", "Durchläufe", "次迭代"},
 	", started at %s/s":               {", запусков в секунду: %s", ", gestartet mit %s/s", "，启动速率 %s/秒"},
