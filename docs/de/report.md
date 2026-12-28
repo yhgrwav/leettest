@@ -511,6 +511,35 @@ versioniert und mit einer Prüfsumme geschützt: eine beschädigte Datei oder ei
 ein Fehler, keine falschen Zahlen. Aus eigenem Go-Code lesen: `metrics.UnmarshalHistograms` und
 `metrics.Merge` in `pkg/metrics`.
 
+## HTML-Seite
+
+Ein JSON-Bericht ist für Skripte leicht und für Menschen schwer zu lesen. Um denselben Lauf an
+einen Kollegen zu übergeben, wandeln Sie ihn mit `-report-html` in eine offline HTML-Seite:
+
+```sh
+leettest -report-html run.json > run.html
+```
+
+Die Seite wiederholt den normalen Bericht: Ergebnis, Summen, Schwellen mit ihren Grenzen, Latenzen
+je Methode, Szenarios und die Stopp-Evidenz. Sie öffnet ohne Server, lädt keine Skripte, kontaktiert
+nichts und funktioniert in jedem Browser. Die Eingabe ist jede Berichtsdatei aus `-json-file`, auch
+eine zusammengeführte; an das Ziel geht keine Anfrage, Konfiguration, Pass und Zugangsdaten werden
+nicht gelesen.
+
+Der Exit-Code beschreibt die Wandlung, nie die Messung. Code 0 heißt: Die Seite wurde gedruckt —
+auch wenn der Lauf darin seine Grenzen verfehlt oder ungültig ist; das Urteil steht auf der Seite.
+Code 1 heißt: Es gibt keine Seite — stdout bleibt leer, und stderr nennt die Datei und den Grund
+(unlesbar, kein JSON, kein Bericht von leettest, beschädigt). Ein Lauf-Flag neben `-report-html` —
+ein Ziel, `-c`, `-yes`, jedes davon — wird mit Code 1 abgelehnt: Eine Wandlung sendet keine Anfrage,
+die Flags widersprechen einander, statt sich stillschweigend zu übergehen.
+
+Vor dem Teilen zählt, was die Seite verschweigt. Das HTML enthält Methodennamen, Szenarionamen, Raten
+und Zeiten; es enthält nicht die Zieladresse, den Pass, die Einstellungsdatei oder Ihre Notizen.
+Schon Methodennamen können den Dienst erkennen lassen, also behandeln Sie die Seite wie den JSON:
+Veröffentlichen Sie nur Läufe, die Sie zu dokumentieren bereit sind. Perzentile, die der Bericht als
+nicht verfügbar markiert, bleiben auf der Seite nicht verfügbar — eine fehlende Beobachtungszahl wird
+niemals als Null gezeichnet.
+
 ## Weiter
 
 [Referenz](../en/reference.md) (englisch) — jedes Feld der Konfiguration und jedes Flag. [Prometheus-Metriken](../en/reference.md#prometheus-metrics)
