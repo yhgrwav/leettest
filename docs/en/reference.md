@@ -236,8 +236,7 @@ can be read half-done; half a token is printable ASCII, the target answers `Unau
 visible in the report.
 
 **Headers.** Names are lowercased, as HTTP/2 carries them. A config error before the start: a key starting
-with `grpc-` (gRPC reserves it), pseudo-headers such as `:path`, a key ending in `-bin` (binary headers are
-not supported yet), `content-type` and `te` (the transport writes them itself), `connection`, `keep-alive`,
+with `grpc-` (gRPC reserves it), pseudo-headers such as `:path`, `content-type` and `te` (the transport writes them itself), `connection`, `keep-alive`,
 `proxy-connection`, `transfer-encoding`, `upgrade` (HTTP/2 has none of them), a value outside printable ASCII.
 `user-agent` is allowed: the target sees one header, your value followed by ` grpc-go/<version>`. The same
 headers and certificate go into the method check before the start. If the target answered `Unauthenticated`
@@ -245,6 +244,23 @@ there and headers are set, the run will not start: "target rejected credentials"
 stop the run: the token was accepted and may work for calls while not admitting to reflection; the methods are
 marked unchecked. `Unauthenticated` without headers does not stop it either, and a note says: "target requires
 credentials; app.metadata is not set".
+
+**Binary headers** (not released). A key ending in `-bin` (in any letter case) takes its value as Base64: the
+standard alphabet with padding, no spaces or line breaks; the target receives the decoded bytes. An empty
+string is a header with zero bytes.
+
+```yaml
+app:
+  metadata:
+    X-Trace-Bin: "AP+A"
+    x-context-bin: "${TRACE_CONTEXT}"
+```
+
+The whole value is assembled first (text, `${NAME}`, `${file:PATH}`) and decoded once. Anything else, such as
+`AQ` without padding, `_w==` or a space, is a config error naming the key before the connection; with
+`metadata_refresh` it is a failed read, and the last good headers stay in use. The rules of a file stay: an
+empty file is an error. In `-dry-run` the metadata line shows `x-trace-bin: <binary>`, and a reply or message
+that echoes the value, decoded or in Base64, shows `<binary>` or the `${NAME}` in its place.
 
 **Certificates.** `ca` replaces the system roots rather than being added to them. Checking the target's
 certificate cannot be switched off by anything. `server_name` changes only the name the certificate is checked

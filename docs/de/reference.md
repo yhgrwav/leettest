@@ -250,7 +250,7 @@ was der Bericht zeigt.
 
 **Header.** Namen werden kleingeschrieben, wie HTTP/2 sie ohnehin trägt. Ein Konfigurationsfehler
 vor dem Start: ein Schlüssel, der mit `grpc-` beginnt (von gRPC reserviert), Pseudo-Header wie
-`:path`, ein Schlüssel, der auf `-bin` endet (binäre Header werden noch nicht unterstützt), `content-type` und `te` (die schreibt der Transport
+`:path`, `content-type` und `te` (die schreibt der Transport
 selbst), `connection`, `keep-alive`, `proxy-connection`, `transfer-encoding`, `upgrade` (in HTTP/2
 gibt es sie nicht), ein Wert außerhalb von druckbarem ASCII. `user-agent` ist erlaubt: Das Ziel sieht
 einen Header, Ihren Wert und danach ` grpc-go/<Version>`. Dieselben Header und dasselbe Zertifikat gehen in die Methodenprüfung
@@ -259,6 +259,24 @@ Lauf nicht: „target rejected credentials". `PermissionDenied` hält den Lauf n
 angenommen und kann für Aufrufe gelten, ohne in die Reflection zu lassen; die Methoden werden als
 ungeprüft markiert. `Unauthenticated` ohne Header hält ihn auch nicht an, und ein Hinweis sagt:
 „target requires credentials; app.metadata is not set".
+
+**Binäre Header** (nicht veröffentlicht). Ein Schlüssel, der auf `-bin` endet (Groß- und Kleinschreibung
+egal), nimmt seinen Wert als Base64: Standardalphabet mit Padding, ohne Leerzeichen und Zeilenumbrüche; das
+Ziel empfängt die dekodierten Bytes. Eine leere Zeichenkette ist ein Header mit null Bytes.
+
+```yaml
+app:
+  metadata:
+    X-Trace-Bin: "AP+A"
+    x-context-bin: "${TRACE_CONTEXT}"
+```
+
+Zuerst wird der ganze Wert zusammengesetzt (Text, `${NAME}`, `${file:PATH}`) und dann einmal dekodiert.
+Alles andere, etwa `AQ` ohne Padding, `_w==` oder ein Leerzeichen, ist vor dem Verbindungsaufbau ein
+Konfigurationsfehler, der den Schlüssel nennt; bei `metadata_refresh` ist es ein fehlgeschlagenes Lesen, und
+die letzten guten Header bleiben in Gebrauch. Die Regeln für Dateien gelten weiter: Eine leere Datei ist ein
+Fehler. Bei `-dry-run` zeigt die Metadatenzeile `x-trace-bin: <binary>`, und in einer Antwort oder Meldung, die
+den Wert zurückspiegelt (dekodiert oder in Base64), steht an seiner Stelle `<binary>` oder `${NAME}`.
 
 **Zertifikate.** `ca` ersetzt die System-Wurzeln, statt sie zu ergänzen. Die Prüfung des
 Ziel-Zertifikats lässt sich durch nichts abschalten. `server_name` ändert nur den Namen, gegen den

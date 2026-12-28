@@ -220,7 +220,7 @@ gcloud 那样原子地写入 token（rename）：就地改写的文件可能被�
 ASCII，目标会回答 `Unauthenticated`，这会显示在报告里。
 
 **请求头。** 名称转为小写，HTTP/2 本来也是这样传输的。以下是启动前的配置错误：以 `grpc-` 开头的
-键（gRPC 保留）、`:path` 之类的伪请求头、以 `-bin` 结尾的键（暂不支持二进制请求头）、`content-type` 和 `te`（由传输层自己写入）、
+键（gRPC 保留）、`:path` 之类的伪请求头、`content-type` 和 `te`（由传输层自己写入）、
 `connection`、`keep-alive`、`proxy-connection`、`transfer-encoding`、`upgrade`（HTTP/2 中没有这些）、
 超出可打印 ASCII 的值。`user-agent` 是允许的：目标只会看到一个请求头，即你的值，后面跟着
 ` grpc-go/<版本>`。启动前的方法检查也会带上同样的请求头和证书。如果设置了请求头而目标对检查返回
@@ -228,6 +228,21 @@ ASCII，目标会回答 `Unauthenticated`，这会显示在报告里。
 token 已被接受，可能可以用于调用，只是不允许访问 reflection；这些方法会被标记为未检查。没有请求头时
 返回 `Unauthenticated` 也不会阻止运行，并有提示：“target requires credentials; app.metadata is not
 set”。
+
+**二进制请求头** (未发布)。以 `-bin` 结尾的键（大小写不限）的值写作 Base64：标准字母表，带 `=` 填充，
+不含空格和换行；目标收到解码后的字节。空字符串表示零字节的请求头。
+
+```yaml
+app:
+  metadata:
+    X-Trace-Bin: "AP+A"
+    x-context-bin: "${TRACE_CONTEXT}"
+```
+
+先拼出完整的值（文本、`${NAME}`、`${file:PATH}`），再解码一次。其他写法，例如缺少填充的 `AQ`、`_w==`
+或带空格的值，是连接之前就报出的配置错误，并指明键名；启用 `metadata_refresh` 时则算一次读取失败，继续使用
+上一组正确的请求头。文件规则保持不变：空文件是错误。`-dry-run` 的元数据行显示 `x-trace-bin: <binary>`；
+回显该值（解码后或 Base64 形式）的响应或消息中，该处显示 `<binary>` 或 `${NAME}`。
 
 **证书。** `ca` 替换系统根证书，而不是追加。对目标证书的校验无法以任何方式关闭。`server_name`
 只改变用来校验证书并写入 SNI 的名称；`:authority` 仍是 `target` 中的地址。不支持带密码的私钥：

@@ -51,9 +51,11 @@ leettest -c leettest.yaml
 - 替换只在 `metadata` 中生效。请求头没有命令行标志，所以令牌不会出现在 `ps` 和 shell 历史里。
 - 请求头的值在任何地方都不会打印：报告、进度和错误里都没有。
 - 要字面写出 `${`，把美元符号写两遍：`$${`。
-- 请求头名称会转为小写。以下属于配置错误：带 `grpc-` 的键、形如 `:path` 的伪请求头、带 `-bin` 的键、
+- 请求头名称会转为小写。以下属于配置错误：带 `grpc-` 的键、形如 `:path` 的伪请求头、
   `content-type`、`te`、`connection`、`keep-alive`、`proxy-connection`、`transfer-encoding`、`upgrade`，
   以及超出可打印 ASCII 的值。
+- 以 `-bin` 结尾的键取 Base64 值，目标收到字节 (未发布)，见
+  [参考](../reference.md)。
 
 ## 需要知道的
 

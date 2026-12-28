@@ -117,9 +117,6 @@ func (a *App) resolveMetadata() error {
 		case notInHTTP2[key]:
 			errs = append(errs, fmt.Errorf("%w: key %q: not allowed in HTTP/2", ErrInvalidMetadata, key))
 			continue
-		case strings.HasSuffix(key, "-bin"):
-			errs = append(errs, fmt.Errorf("%w: key %q: binary metadata is not supported", ErrInvalidMetadata, raw))
-			continue
 		}
 
 		if seen[key] {
@@ -167,6 +164,8 @@ func (a *App) resolveMetadata() error {
 			literal.WriteString(parts[i].text)
 		}
 
+		binary := strings.HasSuffix(key, "-bin")
+
 		if len(problems) == 0 && !printableASCII(literal.String()) {
 			// Where the value came from is named, not what it holds.
 			problems = append(problems, fmt.Errorf("%w: key %q: the value must be printable ASCII (%%x20-%%x7E)", ErrInvalidMetadata, key))
@@ -178,7 +177,20 @@ func (a *App) resolveMetadata() error {
 		}
 
 		if readsFile {
-			files = append(files, fileHeader{key: key, parts: parts})
+			files = append(files, fileHeader{key: key, parts: parts, binary: binary})
+			continue
+		}
+
+		if binary {
+			// The whole assembled string is decoded once: a piece of it may be too
+			// short for a group on its own.
+			data, reason := decodeCanonicalBase64(literal.String())
+			if reason != "" {
+				errs = append(errs, fmt.Errorf("%w: key %q: %s", ErrInvalidMetadata, key, reason))
+				continue
+			}
+
+			out[key] = string(data)
 			continue
 		}
 
