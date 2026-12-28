@@ -29,7 +29,6 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
@@ -398,24 +397,49 @@ func TestInspect_ReflectionUnavailableIsAnError(t *testing.T) {
 	}
 }
 
+// silentConn accepts every write and never answers, standing in for a target
+// that takes the connection but never replies to reflection.
+type silentConn struct{ closed chan struct{} }
+
+func (c *silentConn) Read([]byte) (int, error) {
+	<-c.closed
+
+	return 0, io.EOF
+}
+
+func (c *silentConn) Write(b []byte) (int, error) { return len(b), nil }
+func (c *silentConn) Close() error {
+	select {
+	case <-c.closed:
+	default:
+		close(c.closed)
+	}
+
+	return nil
+}
+func (c *silentConn) LocalAddr() net.Addr                { return silentAddr{} }
+func (c *silentConn) RemoteAddr() net.Addr               { return silentAddr{} }
+func (c *silentConn) SetDeadline(time.Time) error        { return nil }
+func (c *silentConn) SetReadDeadline(time.Time) error    { return nil }
+func (c *silentConn) SetWriteDeadline(time.Time) error   { return nil }
+
+type silentAddr struct{}
+
+func (silentAddr) Network() string { return "silent" }
+func (silentAddr) String() string  { return "silent" }
+
 // Ground: boundary — a lookup that outlives the deadline fails instead of
 // hanging; stdout stays empty.
 func TestInspect_LookupDeadlineFails(t *testing.T) {
-	lis := bufconn.Listen(1024 * 1024)
-	srv := grpc.NewServer()
-	reflection.Register(srv)
-	go func() { _ = srv.Serve(lis) }()
-	t.Cleanup(func() { srv.Stop(); _ = lis.Close() })
-
-	conn := inspectDial(t, "passthrough:///bufnet", grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
-		return lis.DialContext(ctx)
+	conn := inspectDial(t, "passthrough:///silent", grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) {
+		return &silentConn{closed: make(chan struct{})}, nil
 	}))
 
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 
 	var stdout, stderr bytes.Buffer
-	err := cli.RunInspectWithConn(ctx, conn, &stdout, &stderr, []string{"-target", "passthrough:///bufnet"})
+	err := cli.RunInspectWithConn(ctx, conn, &stdout, &stderr, []string{"-target", "passthrough:///silent"})
 	if err == nil {
 		t.Fatal("err = nil, want a deadline error")
 	}
@@ -431,6 +455,7 @@ package detail.v1;
 import "google/protobuf/any.proto";
 
 enum Color {
+  option allow_alias = true;
   COLOR_UNSPECIFIED = 0;
   RED = 1;
   CRIMSON = 1;

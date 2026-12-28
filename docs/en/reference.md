@@ -1230,3 +1230,37 @@ The causes of `unknown` are a closed list; of the first six, the first matching 
 - `not_measured` — the capacity of one side was not measured;
 - `broke_at_first` — the search broke on the first step, the fall is not visible;
 - `lower_bound` — the search ended before a break, the capacity is a lower bound.
+
+## Inspecting a schema: `leettest inspect` (not released)
+
+`leettest inspect [flags]` reads a schema and prints its methods, or one method with its types. The
+command calls nothing: neither the service's methods nor the load generator; it writes no config.
+The schema source is exactly one: repeatable `-proto` (with optional repeatable `-import-path`), or
+one `-protoset`, or one `-target` for reflection. Sources cannot be mixed; there is no implicit
+`-target`.
+
+| Flag | What it does |
+|---|---|
+| `-proto` | A `.proto` file; repeat for several. Imports are looked up in `-import-path`; services of imported files are listed too (not released) |
+| `-import-path` | A directory imports are looked up in; repeat for several. `google/protobuf/…` needs no path (not released) |
+| `-protoset` | A descriptor set, as `protoc --include_imports --descriptor_set_out` writes it (not released) |
+| `-target` | A gRPC address to reflect over; reflection RPCs only, the service's methods are never called (not released) |
+| `-tls` | TLS for `-target`, minimum version 1.2; without `-tls` the connection is insecure. Only with `-target` (not released) |
+| `-method` | One method `package.Service/Method`: its signature and reachable type definitions instead of the listing (not released) |
+
+Without `-method` each method is one line in lexical order of the full name:
+`package.Service/Method input -> output kind`, where kind is `unary`, `server-streaming`,
+`client-streaming` or `bidirectional`. An empty schema prints `no methods found`. The reflection
+services themselves (`grpc.reflection.v1.ServerReflection`, `grpc.reflection.v1alpha.ServerReflection`)
+are left out of the listing.
+
+With `-method` the signature and the definitions of every reachable type are printed: types by full
+name, fields by number (number, proto name, JSON name, type, repetition, requiredness, explicit
+presence, real oneof membership). Maps print as `map<key, value>` without the synthetic entry
+message; enums in declaration order, aliases included. Each type is defined once; cycles and shared
+types print as references. `google.protobuf.Any` is not expanded. Comments, default values and
+custom options are not printed.
+
+Exit codes: `0` — a complete result, `1` — an error (unknown method, malformed name, missing import,
+reflection off, timeout, write failure); on an error stdout is empty and the diagnostic goes to
+stderr. A reflection lookup is bounded by 3 seconds, as `init`'s is.

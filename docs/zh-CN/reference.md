@@ -1174,3 +1174,32 @@ p99 的增长按打印的 `ns` 计算和判定——即直方图桶的上沿，�
 - `not_measured` — 一侧的容量未测量；
 - `broke_at_first` — 搜索在第一级就崩溃了，看不到下降；
 - `lower_bound` — 搜索在崩溃前就结束了，容量是下界。
+
+## 查看 schema：`leettest inspect`（未发布）
+
+`leettest inspect [参数]` 读取 schema 并打印它的方法，或一个方法及其类型。该命令不调用任何东西：既不调用
+服务方法，也不调用负载生成器；不写配置。schema 来源恰好一个：可重复的 `-proto`（配合可选的可重复
+`-import-path`），或一个 `-protoset`，或一个用于 reflection 的 `-target`。来源不能混用，也没有隐式的
+`-target`。
+
+| 参数 | 作用 |
+|---|---|
+| `-proto` | 一个 `.proto` 文件；多个就重复该参数。导入在 `-import-path` 中查找，被导入文件的服务也会出现在列表里（未发布） |
+| `-import-path` | 查找导入的目录；多个就重复该参数。`google/protobuf/…` 不需要路径（未发布） |
+| `-protoset` | 描述符集合，即 `protoc --include_imports --descriptor_set_out` 写出的那种（未发布） |
+| `-target` | 用于 reflection 的 gRPC 服务地址；只发 reflection RPC，不调用服务方法（未发布） |
+| `-tls` | 为 `-target` 启用 TLS，最低版本 1.2；不带 `-tls` 时连接不加密。只能与 `-target` 一起用（未发布） |
+| `-method` | 一个方法 `package.Service/Method`：打印签名和可达的类型定义，而不是列表（未发布） |
+
+不带 `-method` 时，每个方法按全名的字典序各占一行：
+`package.Service/Method 输入 -> 输出 类型`，其中类型为 `unary`、`server-streaming`、`client-streaming`
+或 `bidirectional`。空 schema 打印 `no methods found`。reflection 服务
+（`grpc.reflection.v1.ServerReflection`、`grpc.reflection.v1alpha.ServerReflection`）不出现在列表中。
+
+带 `-method` 时，打印签名和所有可达类型的定义：类型按全名排序，字段按编号排序（编号、proto 名、JSON 名、
+类型、重复性、必填性、显式 presence、真实 oneof 成员身份）。map 打印为 `map<键, 值>`，不带合成的 entry
+条目；enum 按声明顺序打印，包括别名。每个类型只定义一次；循环和共享类型以引用形式出现。
+`google.protobuf.Any` 不展开。注释、默认值和 custom options 不打印。
+
+退出码：`0` — 结果完整，`1` — 出错（未知方法、名字不合法、缺少导入、reflection 关闭、超时、写入失败）；
+出错时 stdout 为空，诊断信息在 stderr。reflection 查找限时 3 秒，与 `init` 相同。
