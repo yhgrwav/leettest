@@ -1313,20 +1313,20 @@ Die übrigen sind einfache Zähler.
 | `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | Niedrigste und höchste geplante Rate des gemessenen Teils des Plans, nach dem ausgeschlossenen Fenster: Ein Aufruf mit Anlauf gibt sein `rps` zweimal |
 | `methods[].planned_duration_us` | int | Wie lange die Methode gehen sollte, wie konfiguriert, der Anlauf eingeschlossen. `0` bei der Methode eines Szenario-Schritts (und `0` in `planned_rps_low`/`planned_rps_high`): sie hat keinen eigenen Plan, die Schritte stehen in `scenarios[].steps[].method` |
 | `methods[].profile` | object? | Stufen des Aufrufs dieser Zeile (nicht veröffentlicht); `null` ohne `load.calls[].stages` |
-| `methods[].profile.call_index` | int | Nummer des Aufrufs in der Konfiguration, ab 1 |
-| `methods[].profile.stages` | []object | Ein Objekt je Stufe, der Reihe nach |
-| `methods[].profile.stages[].index` | int | Nummer der Stufe, ab 1 |
-| `methods[].profile.stages[].start_us` | int | Beginn ab Laufstart |
-| `methods[].profile.stages[].duration_us` | int | Dauer |
-| `methods[].profile.stages[].from_rps` | int | Geplante Rate am Anfang |
-| `methods[].profile.stages[].to_rps` | int | Geplante Rate am Ende |
-| `methods[].profile.stages[].planned` | int | Darin geplante Anfragen |
-| `methods[].profile.stages[].sent` | int | Davon gesendet |
-| `methods[].profile.stages[].failed` | int | Von den gesendeten fehlgeschlagen |
-| `methods[].profile.stages[].samples` | int | Latenzen hinter `p95_us` |
-| `methods[].profile.stages[].p95_us` | int? | `null` ohne Messungen |
-| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: das p95 liegt über `p95_us` |
-| `methods[].profile.stages[].state` | string | `complete`, `partial` oder `pending` |
+| `methods[].profile.call_index` | int | Nummer des Aufrufs in der Konfiguration, ab 1 (nicht veröffentlicht) |
+| `methods[].profile.stages` | []object | Ein Objekt je Stufe, der Reihe nach (nicht veröffentlicht) |
+| `methods[].profile.stages[].index` | int | Nummer der Stufe, ab 1 (nicht veröffentlicht) |
+| `methods[].profile.stages[].start_us` | int | Beginn ab Laufstart (nicht veröffentlicht) |
+| `methods[].profile.stages[].duration_us` | int | Dauer (nicht veröffentlicht) |
+| `methods[].profile.stages[].from_rps` | int | Geplante Rate am Anfang (nicht veröffentlicht) |
+| `methods[].profile.stages[].to_rps` | int | Geplante Rate am Ende (nicht veröffentlicht) |
+| `methods[].profile.stages[].planned` | int | Darin geplante Anfragen (nicht veröffentlicht) |
+| `methods[].profile.stages[].sent` | int | Davon gesendet (nicht veröffentlicht) |
+| `methods[].profile.stages[].failed` | int | Von den gesendeten fehlgeschlagen (nicht veröffentlicht) |
+| `methods[].profile.stages[].samples` | int | Latenzen hinter `p95_us` (nicht veröffentlicht) |
+| `methods[].profile.stages[].p95_us` | int? | `null` ohne Messungen (nicht veröffentlicht) |
+| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: das p95 liegt über `p95_us` (nicht veröffentlicht) |
+| `methods[].profile.stages[].state` | string | `complete`, `partial` oder `pending` (nicht veröffentlicht) |
 | `methods[].request_bytes` | object? | Der Anfragekörper, Mittel über die gemessenen Aufrufe, die hinausgingen; `null` ohne Kompression |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | Bytes vor der Kompression und auf der Leitung (ohne den 5-Byte-Rahmen) |
 | `methods[].response_bytes` | float? | Antwortkörper, Mittel über die gemessenen erfolgreichen Aufrufe, nach dem Entpacken; `0` bei leeren Antworten, `null`, wenn keiner erfolgreich war |

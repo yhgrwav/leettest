@@ -1095,20 +1095,20 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].planned_rps_low`、`methods[].planned_rps_high` | int | 计划中被测量部分（被排除的窗口之后）最低和最高的计划速率：带爬升的调用会给出两次它的 `rps` |
 | `methods[].planned_duration_us` | int | 该方法计划运行多久，按配置，包括爬升。场景步骤的方法为 `0`（`planned_rps_low`/`planned_rps_high` 中也为 `0`）：它没有自己的计划，步骤列在 `scenarios[].steps[].method` 中 |
 | `methods[].profile` | object? | 该行调用的阶段（未发布）；没有 `load.calls[].stages` 时为 `null` |
-| `methods[].profile.call_index` | int | 调用在配置中的序号，从 1 起 |
-| `methods[].profile.stages` | []object | 按顺序每个阶段一个对象 |
-| `methods[].profile.stages[].index` | int | 阶段序号，从 1 起 |
-| `methods[].profile.stages[].start_us` | int | 从运行开始计的起始时间 |
-| `methods[].profile.stages[].duration_us` | int | 持续时间 |
-| `methods[].profile.stages[].from_rps` | int | 开始时的计划速率 |
-| `methods[].profile.stages[].to_rps` | int | 结束时的计划速率 |
-| `methods[].profile.stages[].planned` | int | 计划的请求数 |
-| `methods[].profile.stages[].sent` | int | 其中已发送 |
-| `methods[].profile.stages[].failed` | int | 已发送中失败的 |
-| `methods[].profile.stages[].samples` | int | `p95_us` 依据的延迟样本数 |
-| `methods[].profile.stages[].p95_us` | int? | 没有样本时为 `null` |
-| `methods[].profile.stages[].p95_lower_bound` | bool | `true`：p95 高于 `p95_us` |
-| `methods[].profile.stages[].state` | string | `complete`、`partial` 或 `pending` |
+| `methods[].profile.call_index` | int | 调用在配置中的序号，从 1 起 （未发布） |
+| `methods[].profile.stages` | []object | 按顺序每个阶段一个对象 （未发布） |
+| `methods[].profile.stages[].index` | int | 阶段序号，从 1 起 （未发布） |
+| `methods[].profile.stages[].start_us` | int | 从运行开始计的起始时间 （未发布） |
+| `methods[].profile.stages[].duration_us` | int | 持续时间 （未发布） |
+| `methods[].profile.stages[].from_rps` | int | 开始时的计划速率 （未发布） |
+| `methods[].profile.stages[].to_rps` | int | 结束时的计划速率 （未发布） |
+| `methods[].profile.stages[].planned` | int | 计划的请求数 （未发布） |
+| `methods[].profile.stages[].sent` | int | 其中已发送 （未发布） |
+| `methods[].profile.stages[].failed` | int | 已发送中失败的 （未发布） |
+| `methods[].profile.stages[].samples` | int | `p95_us` 依据的延迟样本数 （未发布） |
+| `methods[].profile.stages[].p95_us` | int? | 没有样本时为 `null` （未发布） |
+| `methods[].profile.stages[].p95_lower_bound` | bool | `true`：p95 高于 `p95_us` （未发布） |
+| `methods[].profile.stages[].state` | string | `complete`、`partial` 或 `pending` （未发布） |
 | `methods[].request_bytes` | object? | 已发出的被测调用的请求体平均大小；无压缩时为 `null` |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | 压缩前与线上的字节数（不含 5 字节帧头） |
 | `methods[].response_bytes` | float? | 已测成功调用的响应体平均大小，解压后；空响应为 `0`，无成功时为 `null` |

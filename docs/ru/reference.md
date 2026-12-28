@@ -1224,20 +1224,20 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | Наименьший и наибольший плановый темп измеряемой части плана, после исключённого окна: вызов с разгоном даёт свой `rps` дважды |
 | `methods[].planned_duration_us` | int | Сколько метод должен был идти, как задано, разгон включён. `0` у метода шага сценария (и `0` в `planned_rps_low`/`planned_rps_high`): своего плана у него нет, шаги названы в `scenarios[].steps[].method` |
 | `methods[].profile` | object? | Этапы вызова этой строки (не выпущено); `null` без `load.calls[].stages` |
-| `methods[].profile.call_index` | int | Номер вызова в конфиге, с 1 |
-| `methods[].profile.stages` | []object | По объекту на этап, по порядку |
-| `methods[].profile.stages[].index` | int | Номер этапа, с 1 |
-| `methods[].profile.stages[].start_us` | int | Когда начинается, от старта прогона |
-| `methods[].profile.stages[].duration_us` | int | Сколько длится |
-| `methods[].profile.stages[].from_rps` | int | Запланированный темп в начале |
-| `methods[].profile.stages[].to_rps` | int | Запланированный темп в конце |
-| `methods[].profile.stages[].planned` | int | Сколько запросов запланировано |
-| `methods[].profile.stages[].sent` | int | Из них отправлено |
-| `methods[].profile.stages[].failed` | int | Из отправленных неудачных |
-| `methods[].profile.stages[].samples` | int | Замеров за `p95_us` |
-| `methods[].profile.stages[].p95_us` | int? | `null` без замеров |
-| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: p95 выше `p95_us` |
-| `methods[].profile.stages[].state` | string | `complete`, `partial` или `pending` |
+| `methods[].profile.call_index` | int | Номер вызова в конфиге, с 1 (не выпущено) |
+| `methods[].profile.stages` | []object | По объекту на этап, по порядку (не выпущено) |
+| `methods[].profile.stages[].index` | int | Номер этапа, с 1 (не выпущено) |
+| `methods[].profile.stages[].start_us` | int | Когда начинается, от старта прогона (не выпущено) |
+| `methods[].profile.stages[].duration_us` | int | Сколько длится (не выпущено) |
+| `methods[].profile.stages[].from_rps` | int | Запланированный темп в начале (не выпущено) |
+| `methods[].profile.stages[].to_rps` | int | Запланированный темп в конце (не выпущено) |
+| `methods[].profile.stages[].planned` | int | Сколько запросов запланировано (не выпущено) |
+| `methods[].profile.stages[].sent` | int | Из них отправлено (не выпущено) |
+| `methods[].profile.stages[].failed` | int | Из отправленных неудачных (не выпущено) |
+| `methods[].profile.stages[].samples` | int | Замеров за `p95_us` (не выпущено) |
+| `methods[].profile.stages[].p95_us` | int? | `null` без замеров (не выпущено) |
+| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: p95 выше `p95_us` (не выпущено) |
+| `methods[].profile.stages[].state` | string | `complete`, `partial` или `pending` (не выпущено) |
 | `methods[].request_bytes` | object? | Тело запроса в среднем по измеренным вызовам, ушедшим к цели; `null` без сжатия |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | Байт до сжатия и на проводе (без 5-байтовой рамки) |
 | `methods[].response_bytes` | float? | Тело ответа в среднем по измеренным успешным вызовам, после распаковки; `0` для пустых ответов, `null` — успехов не было |
