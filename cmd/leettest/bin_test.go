@@ -1,0 +1,486 @@
+// Copyright 2026 yhgrwav
+//
+// Licensed under the Apache License, Version 2.0, subject to the
+// Commons Clause License Condition v1.0. See LICENSE in this repository
+// for the full terms, including the restriction on selling the software.
+// You may not use this file except in compliance with those terms.
+//
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/health/grpc_health_v1"
+	testgrpc "google.golang.org/grpc/interop/grpc_testing"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/reflection"
+
+	"github.com/yhgrwav/leettest/pkg/config"
+)
+
+// The three sources of a binary header's value carry three different printable
+// markers (spec Приёмка): finding any of them in the output can only be a leak.
+const (
+	binLiteralMark = "AP+LitMark7"
+	binEnvMark     = "AQ==EnvMark9"
+	binFileMark    = "Ag==FileMark5"
+)
+
+// binTarget is a plaintext target that keeps every x-trace-bin it received, as
+// bytes, next to the authorization of the same call.
+type binTarget struct {
+	addr string
+
+	mu     sync.Mutex
+	pairs  []binPair
+	callsn int
+}
+
+type binPair struct {
+	trace string // the raw bytes of x-trace-bin, joined as one string
+	auth  string
+	n     int
+}
+
+func startBinTarget(t *testing.T) *binTarget {
+	t.Helper()
+
+	lis, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+
+	target := &binTarget{addr: lis.Addr().String()}
+
+	srv := grpc.NewServer(grpc.UnaryInterceptor(
+		func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {
+			md, _ := metadata.FromIncomingContext(ctx)
+			values := md.Get("x-trace-bin")
+
+			target.mu.Lock()
+			target.callsn++
+			n := target.callsn
+			for range values {
+				target.pairs = append(target.pairs, binPair{
+					trace: strings.Join(values, ""), auth: strings.Join(md.Get("authorization"), ","), n: n,
+				})
+			}
+			target.mu.Unlock()
+
+			return h(ctx, req)
+		}))
+	grpc_health_v1.RegisterHealthServer(srv, &health{})
+	testgrpc.RegisterTestServiceServer(srv, &testgrpc.UnimplementedTestServiceServer{})
+	reflection.Register(srv)
+
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+
+	return target
+}
+
+// sequence is what the target saw, in the order the calls arrived.
+func (b *binTarget) sequence() []binPair {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return append([]binPair(nil), b.pairs...)
+}
+
+// calls is how many RPCs reached the target.
+func (b *binTarget) calls() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.callsn
+}
+
+// binApp is the app.metadata of a run with a binary header and an ordinary one
+// beside it, so that a change to one rule cannot hide the other.
+const binApp = "  tls: false\n  metadata:\n    x-trace-bin: \"AP+A\"\n    x-tenant: acme\n"
+
+// Ground: contract (spec §1, §5) — the decoded bytes reach the target under the
+// lowercased name, exactly: "AP+A" is the three bytes 00 ff 80, and an ordinary
+// header goes out unchanged in the same call. No per-call re-encoding happens:
+// every call carries the same bytes.
+func TestRun_ABinaryHeaderReachesTheTargetAsBytes(t *testing.T) {
+	dir := t.TempDir()
+	target := startBinTarget(t)
+
+	res := runCLI(t.Context(), t, 10*time.Second, "-c", guardedConfig(t, dir, target.addr, binApp, ""))
+	if res.err != nil {
+		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
+	}
+
+	got := target.sequence()
+	if len(got) == 0 {
+		t.Fatal("the target received no call")
+	}
+	for i, p := range got {
+		if p.trace != "\x00\xff\x80" {
+			t.Fatalf("call %d carried x-trace-bin %v, want the bytes [00 ff 80]", i, []byte(p.trace))
+		}
+	}
+	if got[0].auth != "" {
+		t.Errorf("call 0 carried authorization %q, want none", got[0].auth)
+	}
+}
+
+// Ground: contract (spec §3, §6) — a -bin value that is not canonical Base64 is
+// a config error before connecting: exit 1, ErrInvalidMetadata, nothing about a
+// connection on stderr, and no RPC; the key stays named, the value never.
+func TestRun_BadBinaryValueFailsBeforeConnecting(t *testing.T) {
+	for _, tc := range []struct{ name, value string }{
+		{"leftover bits", "AR=="},
+		{"no padding", "AQ"},
+		{"url alphabet", "_w=="},
+		{"a space inside", "AP A"},
+		{"a letter outside the alphabet", binLiteralMark},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			res := runCLI(t.Context(), t, 5*time.Second, "-c",
+				guardedConfig(t, dir, closedPort(t), "  tls: false\n  metadata:\n    x-trace-bin: \""+tc.value+"\"\n", ""))
+			if res.err == nil {
+				t.Fatal("run succeeded")
+			}
+			if code := exitCode(res.err); code != 1 {
+				t.Errorf("exit code %d, want 1", code)
+			}
+			if !errors.Is(res.err, config.ErrInvalidMetadata) {
+				t.Errorf("err = %v, want ErrInvalidMetadata", res.err)
+			}
+			if strings.Contains(res.stderr, "connecting to") {
+				t.Errorf("it tried to connect first:\n%s", res.stderr)
+			}
+			if strings.Contains(res.stdout+res.stderr+res.err.Error(), binLiteralMark) && tc.value == binLiteralMark {
+				t.Errorf("the value is in the output:\n%s", res.stderr)
+			}
+			if !strings.Contains(res.err.Error(), "x-trace-bin") {
+				t.Errorf("the error does not name the key: %v", res.err)
+			}
+		})
+	}
+}
+
+// Ground: contract (spec §3) — an empty value is zero bytes and the key is kept:
+// the target sees the header present and empty, not missing.
+func TestRun_AnEmptyBinaryHeaderIsSentPresent(t *testing.T) {
+	dir := t.TempDir()
+	target := startBinTarget(t)
+
+	res := runCLI(t.Context(), t, 10*time.Second, "-c",
+		guardedConfig(t, dir, target.addr, "  tls: false\n  metadata:\n    x-trace-bin: \"\"\n", ""))
+	if res.err != nil {
+		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
+	}
+
+	got := target.sequence()
+	if len(got) == 0 {
+		t.Fatal("the target received no call: an empty binary header was dropped")
+	}
+	for i, p := range got {
+		if p.trace != "" {
+			t.Fatalf("call %d carried x-trace-bin %q, want the key present and empty", i, p.trace)
+		}
+	}
+}
+
+// Ground: contract (spec §4, Приёмка) — the file sequence AQ== → ! → Ag== with a
+// second header changing at the same time reaches the target only in whole
+// pairs: every call carries one of the two good states, never a mix of an old
+// byte with a new tenant; the invalid file in between is never sent.
+func TestRun_ABinaryFileSequenceReachesTheTargetInWholePairs(t *testing.T) {
+	dir := mrDir(t, "AQ==\n")
+	if err := os.WriteFile(filepath.Join(dir, "tenant.txt"), []byte("one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	app := "  metadata_refresh: 1s\n  metadata:\n    x-trace-bin: '${file:token.txt}'\n    authorization: '${file:tenant.txt}'\n"
+	target := startBinTarget(t)
+	cfgPath := mrConfig(t, dir, target.addr, app, "2s")
+
+	token := filepath.Join(dir, "token.txt")
+	tenant := filepath.Join(dir, "tenant.txt")
+	done1 := mrReplace(t, token, 500*time.Millisecond, "Ag==\n")
+	done1t := mrReplace(t, tenant, 500*time.Millisecond, "two\n")
+	done2 := mrReplace(t, token, 1200*time.Millisecond, "!")
+	done2t := mrReplace(t, tenant, 1200*time.Millisecond, "three\n")
+
+	res := runCLI(t.Context(), t, 15*time.Second, "-c", cfgPath)
+	for _, d := range []<-chan struct{}{done1, done1t, done2, done2t} {
+		<-d
+	}
+	if res.err != nil {
+		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
+	}
+
+	whole := map[string]string{"\x01": "one", "\x02": "two"}
+	states := map[string]bool{}
+
+	for _, p := range target.sequence() {
+		wantAuth, known := whole[p.trace]
+		if !known {
+			t.Fatalf("the target saw x-trace-bin %v with authorization %q: not a whole state", []byte(p.trace), p.auth)
+		}
+		if p.auth != wantAuth {
+			t.Fatalf("the target saw the pair (%v, %q): a half-replaced set went out", []byte(p.trace), p.auth)
+		}
+		states[p.trace] = true
+	}
+
+	if !states["\x01"] || !states["\x02"] {
+		t.Errorf("the target saw only %v, want both complete pairs of the sequence", states)
+	}
+}
+
+// Ground: contract (spec §4) — a refresh that fails on a bad -bin file keeps the
+// last good pair entirely and counts as reads in the report; the broken content
+// never reaches the target.
+func TestMetadataRefresh_ABadBinaryFileKeepsTheLastGoodPair(t *testing.T) {
+	dir := mrDir(t, "AQ==\n")
+	if err := os.WriteFile(filepath.Join(dir, "tenant.txt"), []byte("one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	app := "  metadata_refresh: 1s\n  metadata:\n    x-trace-bin: '${file:token.txt}'\n    authorization: '${file:tenant.txt}'\n"
+	target := startBinTarget(t)
+	cfgPath := mrConfig(t, dir, target.addr, app, "2s")
+
+	done := mrReplace(t, filepath.Join(dir, "token.txt"), 500*time.Millisecond, "!")
+
+	res := runCLI(t.Context(), t, 15*time.Second, "-output", "json", "-c", cfgPath)
+	<-done
+	if res.err != nil {
+		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
+	}
+
+	var doc struct {
+		MetadataRefresh map[string]any `json:"metadata_refresh"`
+	}
+	if err := json.Unmarshal([]byte(res.stdout), &doc); err != nil {
+		t.Fatalf("stdout is not one JSON document: %v\n%s", err, res.stdout)
+	}
+	if doc.MetadataRefresh == nil {
+		t.Fatal("the report has no metadata_refresh block")
+	}
+	if failed, ok := doc.MetadataRefresh["failed"].(float64); !ok || failed < 1 {
+		t.Errorf("metadata_refresh = %v, want at least one failed read", doc.MetadataRefresh)
+	}
+
+	for i, p := range target.sequence() {
+		if p.trace != "\x01" || p.auth != "one" {
+			t.Fatalf("call %d carried (%v, %q), want the last good pair (01, one)", i, []byte(p.trace), p.auth)
+		}
+	}
+}
+
+// Ground: contract (spec §4) — an invalid file at the start is a config error:
+// exit 1, ErrInvalidMetadata naming the key and the file, and no RPC at all.
+func TestRun_AnInvalidBinaryFileAtTheStartSendsNothing(t *testing.T) {
+	dir := mrDir(t, "!")
+	target := startBinTarget(t)
+
+	res := runCLI(t.Context(), t, 5*time.Second, "-c",
+		mrConfig(t, dir, target.addr, "  metadata:\n    x-trace-bin: '${file:token.txt}'\n", "300ms"))
+	if res.err == nil {
+		t.Fatal("run succeeded")
+	}
+	if code := exitCode(res.err); code != 1 {
+		t.Errorf("exit code %d, want 1", code)
+	}
+	if !errors.Is(res.err, config.ErrInvalidMetadata) {
+		t.Errorf("err = %v, want ErrInvalidMetadata", res.err)
+	}
+	if !strings.Contains(res.err.Error(), `key "x-trace-bin": file token.txt:`) {
+		t.Errorf("error %q does not name the key and the file", res.err)
+	}
+	if strings.Contains(res.stderr, "connecting to") {
+		t.Errorf("it tried to connect first:\n%s", res.stderr)
+	}
+	if n := target.calls(); n != 0 {
+		t.Errorf("target received %d calls, want none", n)
+	}
+}
+
+// Ground: contract (spec §6, Приёмка) — none of the three sources' secrets, in
+// either form (as written and as the transport would show it), appears in
+// stdout, stderr or the JSON report, including what the target echoes back;
+// the key name stays in the diagnostics of a failure.
+func TestRun_ABinaryValueIsNeverPrinted(t *testing.T) {
+	t.Setenv("LEETTEST_BIN_CONTEXT", binEnvMark)
+	_ = mrDir(t, binFileMark)
+
+	app := "  metadata:\n    x-trace-bin: '" + binLiteralMark + "'\n    authorization: '" + binEnvMark + "'\n    x-file-bin: '${file:token.txt}'\n"
+
+	echoAddr, _ := startEchoTarget(t, "")
+	res := runCLI(t.Context(), t, 10*time.Second, "-dry-run", "-c",
+		dryConfig(t, echoAddr, app, dryCall(unaryCallMethod, "")))
+	if res.err != nil {
+		t.Fatalf("dry run: %v\nstderr:\n%s", res.err, res.stderr)
+	}
+
+	for _, mark := range []string{binLiteralMark, binEnvMark, binFileMark} {
+		for _, out := range []string{res.stdout, res.stderr} {
+			if strings.Contains(out, mark) {
+				t.Errorf("the marker %s is in the dry-run output:\n%s", mark, out)
+			}
+			if esc := jsonEscape(mark); esc != mark && strings.Contains(out, esc) {
+				t.Errorf("the escaped marker %s is in the dry-run output:\n%s", esc, out)
+			}
+		}
+	}
+
+	// The same through a run whose report the target's echo could fill: a bad
+	// value appended with '!' must name the key, not the value.
+	dir2 := t.TempDir()
+	resBad := runCLI(t.Context(), t, 5*time.Second, "-c",
+		guardedConfig(t, dir2, closedPort(t), "  tls: false\n  metadata:\n    x-trace-bin: '"+binLiteralMark+"!'\n", ""))
+	if resBad.err == nil {
+		t.Fatal("run succeeded with a value that is not base64")
+	}
+	all := resBad.stdout + resBad.stderr + resBad.err.Error()
+	for _, mark := range []string{binLiteralMark, binEnvMark, binFileMark} {
+		if strings.Contains(all, mark) {
+			t.Errorf("the marker %s is in the output of a failing run:\n%s", mark, all)
+		}
+	}
+	if !strings.Contains(resBad.err.Error(), "x-trace-bin") {
+		t.Errorf("the error lost the name of the key: %v", resBad.err)
+	}
+}
+
+// jsonEscape is the form encoding/json writes for s inside a string.
+func jsonEscape(s string) string {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return s
+	}
+
+	return strings.TrimSuffix(strings.TrimPrefix(string(raw), `"`), `"`)
+}
+
+// Ground: contract (spec §6) — the metadata line of a dry run masks a binary
+// header even when its value is a literal, and prints the text headers as
+// written; the echoed reply holds no decoded secret either.
+func TestRun_DryRunMasksABinaryHeader(t *testing.T) {
+	echoAddr, _ := startEchoTarget(t, "")
+
+	cfg := dryConfig(t, echoAddr,
+		"  metadata:\n    x-trace-bin: '"+binLiteralMark+"'\n    x-tenant: acme\n", dryCall(unaryCallMethod, ""))
+	res := runCLI(t.Context(), t, 10*time.Second, "-dry-run", "-c", cfg)
+	if res.err != nil {
+		t.Fatalf("dry run: %v\nstderr:\n%s", res.err, res.stderr)
+	}
+
+	line := ""
+	for l := range strings.Lines(res.stdout) {
+		if strings.HasPrefix(l, "metadata:") {
+			line = strings.TrimSpace(l)
+		}
+	}
+	if line == "" {
+		t.Fatalf("no metadata line on screen:\n%s", res.stdout)
+	}
+	if !strings.Contains(line, "x-trace-bin") {
+		t.Errorf("the line %q lost the name of the binary key", line)
+	}
+	if strings.Contains(line, binLiteralMark) {
+		t.Errorf("the line %q prints the value", line)
+	}
+	if !strings.Contains(line, "x-tenant: acme") {
+		t.Errorf("the line %q lost the text header", line)
+	}
+}
+
+// Ground: boundary — a byte sequence that is not valid UTF-8 travels unchanged:
+// /w== is the single byte ff, and the header the target reads is that byte.
+func TestRun_ABinaryHeaderCarriesNonUTF8Bytes(t *testing.T) {
+	dir := t.TempDir()
+	target := startBinTarget(t)
+
+	res := runCLI(t.Context(), t, 10*time.Second, "-c",
+		guardedConfig(t, dir, target.addr, "  tls: false\n  metadata:\n    x-trace-bin: \"/w==\"\n", ""))
+	if res.err != nil {
+		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
+	}
+
+	got := target.sequence()
+	if len(got) == 0 {
+		t.Fatal("the target received no call")
+	}
+	if []byte(got[0].trace) == nil || got[0].trace != "\xff" {
+		t.Errorf("x-trace-bin = %v, want the single byte ff", []byte(got[0].trace))
+	}
+}
+
+// Ground: contract (spec §2) — ${NAME} inside a -bin value is filled from the
+// environment and the whole string is decoded once: the target sees the byte 01.
+func TestRun_ABinaryHeaderFromTheEnvironment(t *testing.T) {
+	t.Setenv("LEETTEST_TRACE_CONTEXT", "AQ==")
+	dir := t.TempDir()
+	target := startBinTarget(t)
+
+	res := runCLI(t.Context(), t, 10*time.Second, "-c",
+		guardedConfig(t, dir, target.addr,
+			"  tls: false\n  metadata:\n    x-context-bin: '${LEETTEST_TRACE_CONTEXT}'\n", ""))
+	if res.err != nil {
+		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
+	}
+
+	got := target.sequence()
+	if len(got) == 0 {
+		t.Fatal("the target received no call")
+	}
+	if got[0].trace != "\x01" {
+		t.Errorf("x-context-bin = %v, want the byte 01", []byte(got[0].trace))
+	}
+}
+
+// Ground: contract — the library surface passes the decoded bytes through
+// unchanged (spec §5): what senderOptions hands grpcsender.Options.Metadata is
+// the string of those bytes, and pkg/grpcsender needs no change for it.
+func TestSenderOptions_CarriesDecodedBytes(t *testing.T) {
+	mrWorkDir(t, "AP+A\n")
+
+	cfg, err := config.Parse([]byte("app:\n  target:\n    ip: localhost\n    port: 50051\n" +
+		"  tls: false\n  metadata:\n    x-trace-bin: '${file:token.txt}'\n    x-tenant: acme\n" +
+		"load:\n  calls:\n    - method: a.B/C\n      rps: 1\n      duration: 1s\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	opts, _, err := senderOptions(&cfg.App, false)
+	if err != nil {
+		t.Fatalf("senderOptions: %v", err)
+	}
+	if opts.Metadata["x-trace-bin"] != "\x00\xff\x80" {
+		t.Errorf("Options.Metadata[x-trace-bin] = %q, want the three bytes 00 ff 80", opts.Metadata["x-trace-bin"])
+	}
+	if opts.Metadata["x-tenant"] != "acme" {
+		t.Errorf("Options.Metadata[x-tenant] = %q, want acme", opts.Metadata["x-tenant"])
+	}
+	// What the wire encoder of grpc-go does with it is its own; the reference
+	// here is only that the string is the decoded bytes.
+	if enc := base64.StdEncoding.EncodeToString([]byte(opts.Metadata["x-trace-bin"])); enc != "AP+A" {
+		t.Errorf("re-encoded = %s, want AP+A", enc)
+	}
+}
