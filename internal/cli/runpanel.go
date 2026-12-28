@@ -96,9 +96,11 @@ func (m *runPanel) summary(width int) string {
 
 	var b strings.Builder
 
+	// Ground: contract — the reading is the average over the sending window
+	// since start; every surface of it says avg, the target keeps its place.
 	b.WriteString(fitStatLine(m.styles, width,
 		countField(m.text.Sent(), s.Sent, 1),
-		statField{label: "rps", value: fmt.Sprintf("%.0f", s.RPS), drop: 2},
+		statField{label: "avg rps", value: fmt.Sprintf("%.0f", s.RPS), drop: 2},
 		countField(m.text.InFlight(), s.InFlight, 0),
 		statField{label: m.text.Errors(), value: m.errorShare(s.Sent, s.Failed)},
 	))
@@ -110,12 +112,12 @@ func (m *runPanel) summary(width int) string {
 	))
 	b.WriteString("\n" + m.notSentLine(width, s.NotSent) + "\n")
 
-	b.WriteString(m.gaugeRow("rps", s.RPS, m.totalTarget(), fmt.Sprintf("%.0f", s.RPS)))
+	b.WriteString(m.gaugeRow("avg rps", s.RPS, m.totalTarget(), fmt.Sprintf("%.0f", s.RPS)))
 	b.WriteString("\n")
 	b.WriteString(m.gaugeRow(m.text.InFlight(), float64(s.InFlight), float64(max(s.InFlight, 1)*2), formatCount(s.InFlight)))
 	b.WriteString("\n\n")
 
-	b.WriteString(m.sparkRow(m.text.Rate(), m.overall.rps, "", func(v float64) string {
+	b.WriteString(m.sparkRow(m.text.AvgRate(), m.overall.rps, "", func(v float64) string {
 		return fmt.Sprintf("%.0f", v)
 	}))
 	b.WriteString("\n")
@@ -148,7 +150,7 @@ func (m *runPanel) method(width, index int) string {
 
 	b.WriteString(fitStatLine(m.styles, width,
 		countField(m.text.Sent(), method.Sent, 1),
-		statField{label: "rps", value: fmt.Sprintf("%.0f", method.RPS), drop: 2},
+		statField{label: "avg rps", value: fmt.Sprintf("%.0f", method.RPS), drop: 2},
 		statField{label: m.text.Errors(), value: m.errorShare(method.Sent, method.Failed)},
 	))
 	b.WriteString("\n")
@@ -159,7 +161,7 @@ func (m *runPanel) method(width, index int) string {
 	))
 	b.WriteString("\n\n")
 
-	b.WriteString(m.gaugeRow("rps", method.RPS, float64(method.TargetRPS), fmt.Sprintf("%.0f / %d", method.RPS, method.TargetRPS)))
+	b.WriteString(m.gaugeRow("avg rps", method.RPS, float64(method.TargetRPS), fmt.Sprintf("%.0f / %d", method.RPS, method.TargetRPS)))
 	b.WriteString("\n\n")
 
 	h := m.perMethod[method.Method]
@@ -167,7 +169,7 @@ func (m *runPanel) method(width, index int) string {
 		h = &history{}
 	}
 
-	b.WriteString(m.sparkRow(m.text.Rate(), h.rps, "", func(v float64) string {
+	b.WriteString(m.sparkRow(m.text.AvgRate(), h.rps, "", func(v float64) string {
 		return fmt.Sprintf("%.0f", v)
 	}))
 	b.WriteString("\n")

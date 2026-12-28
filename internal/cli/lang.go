@@ -55,7 +55,11 @@ func (Text) Latency() string { return "latency" }
 // same number under "latency" would read as a measurement of the target.
 func (Text) Duration() string { return "duration" }
 
-func (Text) Rate() string     { return "rate" }
+func (Text) Rate() string { return "rate" }
+
+// AvgRate labels the live rate charts: every point is the average over the
+// sending window since start, not the last second's rate.
+func (Text) AvgRate() string  { return "avg rps" }
 func (Text) HintTabs() string { return "<- -> tabs" }
 func (Text) HintHelp() string { return "? help" }
 func (Text) HintQuit() string { return "q quit" }
