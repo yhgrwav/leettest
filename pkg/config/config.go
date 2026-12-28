@@ -533,12 +533,26 @@ type Call struct {
 	// after it, resolved; empty and nil for a plain call.
 	RawScenario *string `yaml:"scenario"`
 	RawSteps    *[]Step `yaml:"steps"`
-	Scenario    string  `yaml:"-"`
-	Steps       []Step  `yaml:"-"`
+	// Stages is the call's load profile, in place of rps and duration; nil when
+	// left out.
+	Stages   *[]LoadStage `yaml:"stages"`
+	Scenario string       `yaml:"-"`
+	Steps    []Step       `yaml:"-"`
 	// Flow is set for a call made from a part of a flow; nil for a call written
 	// under calls.
 	Flow *FlowRef `yaml:"-"`
 }
+
+// LoadStage is one stage of a call's profile: the rate moves linearly from From
+// to To over Duration. Every field is required; nil is one left out.
+type LoadStage struct {
+	Duration *time.Duration `yaml:"duration"`
+	From     *Rate          `yaml:"from"`
+	To       *Rate          `yaml:"to"`
+}
+
+// ErrStages is a load.calls[].stages a run cannot be made of.
+var ErrStages = errors.New("invalid stages")
 
 // Step is one call of a scenario after the first. Timeout is RawTimeout or the
 // default, never the timeout of the call.
