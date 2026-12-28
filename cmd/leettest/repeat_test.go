@@ -28,7 +28,7 @@ import (
 // Ground: contract — a refused -repeat sends nothing and exits 1.
 func TestRepeat_RefusedBeforeTraffic(t *testing.T) {
 	srv := startServer(t, 0, true)
-	cfg := writeConfig(t, srv.addr, checkMethod, "")
+	cfg := writeConfig(t, srv.addr, checkMethod, plaintext)
 	dir := t.TempDir()
 
 	for name, args := range map[string][]string{
@@ -43,26 +43,31 @@ func TestRepeat_RefusedBeforeTraffic(t *testing.T) {
 		"histograms":      {"-repeat", "2", "-histograms-file", filepath.Join(dir, "h")},
 		"dry run":         {"-repeat", "2", "-dry-run"},
 		"metrics":         {"-repeat", "2", "-metrics-listen", "127.0.0.1:0"},
-		"report html":     {"-repeat", "2", "-report-html", filepath.Join(dir, "r.json")},
 		"config on stdin": {"-repeat", "2", "-c", "/dev/stdin"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := runCLI(t.Context(), t, 20*time.Second, append([]string{"-c", cfg}, args...)...)
-			if exitCode(res.err) != 1 || !strings.Contains(res.err.Error(), "repeat") {
+			if exitCode(res.err) != 1 || !strings.Contains(res.err.Error()+res.stderr, "repeat") {
 				t.Errorf("exit %d, %v; want 1 with an error about -repeat", exitCode(res.err), res.err)
 			}
 		})
 	}
 
-	real := writeConfig(t, srv.addr, checkMethod, "  mode: real\n")
-	raw, err := os.ReadFile(real)
+	// Without -c: a conversion names the first run flag it meets.
+	conv := runCLI(t.Context(), t, 20*time.Second, "-report-html", filepath.Join(dir, "r.json"), "-repeat", "2")
+	if exitCode(conv.err) != 1 || !strings.Contains(conv.stderr, "-repeat with -report-html") {
+		t.Errorf("-report-html: exit %d\n%s", exitCode(conv.err), conv.stderr)
+	}
+
+	realCfg := writeConfig(t, srv.addr, checkMethod, plaintext+"\n  mode: real")
+	raw, err := os.ReadFile(realCfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(real, append(raw, []byte("  ramp: 1s\n  stop_on_errors: 50%\n")...), 0o600); err != nil {
+	if err := os.WriteFile(realCfg, append(raw, []byte("  ramp: 1s\n  stop_on_errors: 50%\n")...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res := runCLI(t.Context(), t, 20*time.Second, "-c", real, "-repeat", "2", "-yes")
+	res := runCLI(t.Context(), t, 20*time.Second, "-c", realCfg, "-repeat", "2", "-yes")
 	if exitCode(res.err) != 1 || !strings.Contains(res.err.Error(), "repeat") {
 		t.Errorf("app.mode real: %v, want an error about -repeat", res.err)
 	}
@@ -75,7 +80,8 @@ func TestRepeat_RefusedBeforeTraffic(t *testing.T) {
 // Ground: signal — N full runs of the same plan, labelled, then the ranges.
 func TestRepeat_RunsThePlanThreeTimes(t *testing.T) {
 	srv := startServer(t, 0, true)
-	cfg := writeConfig(t, srv.addr, checkMethod, "")
+	cfg := writeConfigWith(t, srv.addr, checkMethod, plaintext,
+		"      templates: true\n      data:\n        service: \"{{seq}}\"\n")
 
 	one := runCLI(t.Context(), t, 20*time.Second, "-c", cfg, "-repeat", "1")
 	if one.err != nil || strings.Contains(one.stdout, "run 1/1") || strings.Contains(one.stdout, "spread") {
@@ -89,6 +95,11 @@ func TestRepeat_RunsThePlanThreeTimes(t *testing.T) {
 	}
 	if got := srv.health.calls.Load() - single; got != 3*single {
 		t.Errorf("three runs sent %d calls, want 3 x %d", got, single)
+	}
+	// The counters start again in every run: each one's last seq is the same.
+	last := regexp.MustCompile(`last seq \d+`).FindAllString(res.stdout, -1)
+	if len(last) != 3 || last[0] != last[1] || last[1] != last[2] {
+		t.Errorf("template lines %q, want three equal ones", last)
 	}
 	for _, w := range []string{"run 1/3", "run 2/3", "run 3/3", "spread of 3 runs", "p99: ", "sent/s: "} {
 		if !strings.Contains(res.stdout, w) {
@@ -104,7 +115,7 @@ func TestRepeat_SameSeed(t *testing.T) {
 	if err := os.WriteFile(data, []byte("{\"service\":\"\"}\n{\"service\":\"\"}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg := writeConfigWith(t, srv.addr, checkMethod, "",
+	cfg := writeConfigWith(t, srv.addr, checkMethod, plaintext,
 		"      dataset: "+filepath.ToSlash(data)+"\n      dataset_order: random\n")
 
 	res := runCLI(t.Context(), t, 30*time.Second, "-c", cfg, "-repeat", "2")
@@ -116,19 +127,19 @@ func TestRepeat_SameSeed(t *testing.T) {
 
 // Ground: contract — a missed limit does not end the series and exits 4.
 func TestRepeat_MissedLimitGoesOn(t *testing.T) {
-	srv := startServer(t, time.Millisecond, true)
-	cfg := writeExportConfig(t, 200, "600ms", "0s", "", "pass:\n  p99: 1us\n")
+	// The fake target answers in 25 ms, over the limit; p99 is judged from a
+	// hundred calls.
+	cfg := writeConfigWith(t, "127.0.0.1:1", checkMethod, plaintext,
+		"      pass:\n        p99: 1ms\n        errors: 100%\n")
 	raw, err := os.ReadFile(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := strings.Replace(string(raw), "ip: localhost\n    port: 1\n",
-		"ip: 127.0.0.1\n    port: "+srv.addr[strings.LastIndex(srv.addr, ":")+1:]+"\n", 1)
-	if err := os.WriteFile(cfg, []byte(host), 0o600); err != nil {
+	if err := os.WriteFile(cfg, []byte(strings.Replace(string(raw), "rps: 50", "rps: 500", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	res := runCLI(t.Context(), t, 30*time.Second, "-c", cfg, "-repeat", "2")
+	res := runCLI(t.Context(), t, 30*time.Second, "-fake", "-c", cfg, "-repeat", "2")
 	if exitCode(res.err) != 4 || !strings.Contains(res.stdout, "run 2/2") || !strings.Contains(res.stdout, "spread of 2 runs") {
 		t.Errorf("exit %d, %v\n%s%s", exitCode(res.err), res.err, res.stdout, res.stderr)
 	}
@@ -137,12 +148,17 @@ func TestRepeat_MissedLimitGoesOn(t *testing.T) {
 // Ground: concurrency — a stop during a run or between runs starts no other
 // run, keeps the reports and omits the ranges.
 func TestRepeat_Stop(t *testing.T) {
-	for _, between := range []bool{false, true} {
-		name := "during a run"
-		if between {
-			name = "between runs"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		between, fake bool
+	}{
+		{name: "during a run"},
+		{name: "between runs", between: true},
+		// Nothing to connect to: only the check before a start holds it back.
+		{name: "between runs of the fake target", between: true, fake: true},
+	} {
+		between := tc.between
+		t.Run(tc.name, func(t *testing.T) {
 			stops := make(chan struct{})
 			// The second send returns only once the first press was handled.
 			press := func() { stops <- struct{}{}; stops <- struct{}{} }
@@ -168,8 +184,11 @@ func TestRepeat_Stop(t *testing.T) {
 
 			srv := startServer(t, 0, true)
 			var stdout, stderr syncBuffer
-			err := run(t.Context(), stops, nil,
-				[]string{"-c", writeConfig(t, srv.addr, checkMethod, ""), "-repeat", "3"}, &stdout, &stderr)
+			args := []string{"-c", writeConfig(t, srv.addr, checkMethod, plaintext), "-repeat", "3"}
+			if tc.fake {
+				args = append(args, "-fake")
+			}
+			err := run(t.Context(), stops, nil, args, &stdout, &stderr)
 
 			out := stdout.String()
 			if exitCode(err) != 3 || starts != 1 || !strings.Contains(out, "run 1/3") ||
@@ -177,6 +196,19 @@ func TestRepeat_Stop(t *testing.T) {
 				t.Errorf("exit %d, %d starts, %v\n%s", exitCode(err), starts, err, out)
 			}
 		})
+	}
+}
+
+// Ground: contract — a run whose numbers are not valid ends the series with
+// its own code.
+func TestRepeat_InvalidRunEndsTheSeries(t *testing.T) {
+	srv := startServer(t, 0, false)
+	cfg := writeConfig(t, srv.addr, missingMethod, plaintext)
+
+	res := runCLI(t.Context(), t, 20*time.Second, "-c", cfg, "-repeat", "3")
+	if exitCode(res.err) != 2 || !strings.Contains(res.stdout, "run 1/3") ||
+		strings.Contains(res.stdout, "run 2/3") || strings.Contains(res.stdout, "spread") {
+		t.Errorf("exit %d, %v\n%s", exitCode(res.err), res.err, res.stdout)
 	}
 }
 

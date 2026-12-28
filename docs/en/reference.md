@@ -760,6 +760,7 @@ The report prints a block per flow: `pool wallets: 40 put, 76 taken, 0 replaced,
 |---|---|
 | `-c` | The path to the config |
 | `-output` | The report's format on stdout: `text` (the default) or `json` for scripts and CI |
+| `-repeat` | How many times to run the same plan, one run after another: a whole number from 1 (the default) to 100, see [below](#repeat-a-run-not-released) (not released) |
 | `-json-file` | The path to a new file: the JSON report (the same object as `-output json`) is written to it, and stdout stays as `-output` sets it. An existing file or a missing directory — code 1 before the start. A run without a report leaves no file. A failed write — code 1 |
 | `-histograms-file` | The path to a new file: after the run the latency histograms of each row and of each scenario's iterations are written to it, without the warm-up — what the report's percentiles are computed from. Overrides `app.histograms_file`. An existing file or a missing directory — code 1 before the start; it is written also on a Ctrl-C stop (code 3); a run without a report leaves no file. With the breaking-point search and with `-dry-run` — code 1. The format and merging are in the [report](report.md#save-and-merge-histograms) |
 | `-label` | A `key=value` label for the report's passport; repeat it for several. Overrides the same key from the config's `labels`. A key given twice, or one that breaks the rules for a key or value — code 1 before the start |
@@ -775,6 +776,22 @@ The report prints a block per flow: `pool wallets: 40 put, 76 taken, 0 replaced,
 | `-fake-delay`, `-fake-jitter`, `-fake-fail-ratio` | The stub's behaviour. Only together with `-fake` |
 | `-version` | Print the version and exit. A build from source prints the commit |
 | `-report-html` | Print the offline HTML page of a saved JSON report to stdout and exit. Reads no config and sends no request; no other flag applies with it (code 1). Details — [the report](report.md#html-page) (not released) |
+
+## Repeat a run (not released)
+
+How far do p99 and sent/s move between runs of one plan on this machine:
+
+```sh
+leettest -c leettest.yaml -repeat 5
+```
+
+Every run prints its ordinary report under `run 1/5`, `run 2/5` and so on; then for each method the lowest and the highest p99 and sent/s of the runs. A value some run does not have (too few calls for a p99, a p99 known only as a lower bound, no such method) makes that line unavailable and names the run.
+
+The range is what these runs showed, not a bound on the next one: more runs can only widen it. The runs share the config read at the start, the schema and the dataset order; the target is not reset between them.
+
+The series stops at the first run that is not complete, with that run's exit code and no ranges; a stop between runs is exit 3. A missed `pass:` limit does not stop it, and the exit code is then 4.
+
+With `-repeat` above 1 there is no live screen, only progress lines. Not with `-output json`, `-json-file`, `-histograms-file` or `app.histograms_file`, `-dry-run`, the metrics export, `load.breakpoint`, `app.mode: real` or input from stdin: exit code 1 before any call.
 
 ## Prometheus metrics
 
