@@ -1389,3 +1389,36 @@ passt:
 - `not_measured` — die Kapazität einer Seite ist nicht gemessen;
 - `broke_at_first` — die Suche brach auf der ersten Stufe, ein Rückgang ist nicht zu sehen;
 - `lower_bound` — die Suche endete vor dem Bruch, die Kapazität ist eine Untergrenze.
+
+## Schema prüfen: `leettest inspect` (nicht veröffentlicht)
+
+`leettest inspect [Flags]` liest ein Schema und druckt seine Methoden oder eine Methode mit ihren Typen.
+Der Befehl ruft nichts auf: weder Service-Methoden noch den Lastgenerator; er schreibt keine Konfiguration.
+Es gibt genau eine Schema-Quelle: wiederholbares `-proto` (mit optionalem wiederholbarem `-import-path`),
+oder ein `-protoset`, oder ein `-target` für Reflection. Quellen lassen sich nicht mischen, ein implizites
+`-target` gibt es nicht.
+
+| Flag | Wirkung |
+|---|---|
+| `-proto` | Eine `.proto`-Datei; für mehrere wiederholen. Importe werden in `-import-path` gesucht, Dienste importierter Dateien erscheinen ebenfalls in der Liste (nicht veröffentlicht) |
+| `-import-path` | Verzeichnis, in dem Importe gesucht werden; für mehrere wiederholen. Für `google/protobuf/…` ist kein Pfad nötig (nicht veröffentlicht) |
+| `-protoset` | Deskriptor-Set, wie `protoc --include_imports --descriptor_set_out` es schreibt (nicht veröffentlicht) |
+| `-target` | Adresse eines gRPC-Dienstes für Reflection; nur Reflection-RPCs, Service-Methoden werden nicht aufgerufen (nicht veröffentlicht) |
+| `-tls` | TLS für `-target`, Mindestversion 1.2; ohne `-tls` ist die Verbindung unverschlüsselt. Nur mit `-target` (nicht veröffentlicht) |
+| `-method` | Eine Methode `package.Service/Method`: Signatur und erreichbare Typdefinitionen statt der Liste (nicht veröffentlicht) |
+
+Ohne `-method` wird jede Methode in einer Zeile in lexikalischer Reihenfolge des vollen Namens gedruckt:
+`package.Service/Method Eingang -> Ausgang Art`, wobei Art `unary`, `server-streaming`, `client-streaming`
+oder `bidirectional` ist. Ein leeres Schema druckt `no methods found`. Reflection-Dienste
+(`grpc.reflection.v1.ServerReflection`, `grpc.reflection.v1alpha.ServerReflection`) erscheinen nicht in der Liste.
+
+Mit `-method` werden die Signatur und die Definitionen aller erreichbaren Typen gedruckt: Typen nach vollem
+Namen, Felder nach Nummer (Nummer, Proto-Name, JSON-Name, Typ, Wiederholung, Pflicht, explizite Präsenz,
+Mitgliedschaft in einem echten oneof). Maps werden als `map<Schlüssel, Wert>` ohne synthetischen
+Entry-Eintrag gedruckt; Enums in Deklarationsreihenfolge einschließlich Aliase. Jeder Typ wird einmal
+definiert; Zyklen und gemeinsame Typen erscheinen als Verweise. `google.protobuf.Any` wird nicht aufgelöst.
+Kommentare, Standardwerte und Custom Options werden nicht gedruckt.
+
+Exit-Codes: `0` — vollständiges Ergebnis, `1` — Fehler (unbekannte Methode, ungültiger Name, fehlender
+Import, Reflection ausgeschaltet, Timeout, Schreibfehler); bei einem Fehler ist stdout leer, die Diagnose
+steht in stderr. Die Reflection-Suche ist auf 3 Sekunden begrenzt, wie bei `init`.

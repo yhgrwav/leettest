@@ -221,6 +221,9 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if len(args) > 0 && args[0] == "summary" {
 		return runSummary(args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "inspect" {
+		return runInspect(ctx, stops, aborts, args[1:], stdout, stderr)
+	}
 
 	ctx, abort := context.WithCancel(ctx)
 	defer abort()
