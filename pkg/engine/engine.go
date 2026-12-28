@@ -383,6 +383,11 @@ type Options struct {
 	// Windows asks for the report's time windows over the measured part of the
 	// run. Off, a run holds none: a step of a breakpoint search leaves it off.
 	Windows bool
+	// ErrorSamples, when set, keeps the first distinct masked failure examples
+	// per row and category for the report. It returns the status message of a
+	// failed call's error, empty when there is none; the result is masked
+	// before anything keeps it. nil collects nothing.
+	ErrorSamples func(error) string
 }
 
 type Engine struct {
@@ -507,6 +512,7 @@ func New(opts Options) (*Engine, error) {
 	if opts.WaitFloor > 0 {
 		e.stats.SetWaitFloor(opts.WaitFloor)
 	}
+	e.stats.errorMessage = opts.ErrorSamples
 	e.targets = e.targetRates()
 
 	// The sender has connected by now: it is asked for its connections once.

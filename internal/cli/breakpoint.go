@@ -436,6 +436,7 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 	for i := range run.Runs {
 		printRampBlocksIn(w, run.Runs[i], run.Language.rateUnit(scenario))
 	}
+	printSearchErrorSamples(w, run)
 
 	if notes := reportLang(w).searchNotes(res, run.Closes); len(notes) > 0 {
 		fmt.Fprintln(w, "\n"+run.Language.text("notes:"))

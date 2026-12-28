@@ -182,6 +182,9 @@ type MethodReport struct {
 	// set it: the category says whose fault a failure is, the code is what the
 	// target's logs call it. A call whose transport gives no code is not listed.
 	FailureCodes []CodeCount
+	// ErrorSamples holds the masked failure examples by category, in the order
+	// they were accepted; nil without Options.ErrorSamples or without failures.
+	ErrorSamples map[Category][]ErrorSample
 	// The percentiles above are the service time: successes, with timeouts and
 	// aborted calls as lower bounds of it. Refusals — the other end answering it
 	// will not serve — are a different quantity, often far faster, and are in
@@ -521,6 +524,8 @@ type Stats struct {
 	// a call was done in; reserved with the timeline, never grown.
 	lag      []lagSecond
 	byMethod map[string]*methodStats
+	// errorMessage is Options.ErrorSamples, set before the run; nil is off.
+	errorMessage func(error) string
 	// windowWidth and windowCount are the shared axis of the windows; 0 when
 	// nobody asked for them. windowPlans is where each method's own measured
 	// plan ends, absent for a method that keeps the whole measured part.
@@ -663,6 +668,8 @@ type methodStats struct {
 	// codes counts failed calls by the transport's code and its source; nil
 	// until one fails.
 	codes map[codeKey]int
+	// samples is nil until a failure is offered to it.
+	samples errorSamples
 	// lastAnswer is the latest send among the calls the target was heard on,
 	// as an offset from the start of the run; -1 until one is.
 	lastAnswer time.Duration
@@ -1062,6 +1069,12 @@ func (s *Stats) Record(r Result) {
 			}
 			method.codes[codeKey{r.Code, r.CodeFromTarget}]++
 		}
+		if s.errorMessage != nil {
+			if method.samples == nil {
+				method.samples = make(errorSamples)
+			}
+			method.samples.offer(r, s.errorMessage)
+		}
 	}
 
 	var win *window
@@ -1235,6 +1248,7 @@ type methodView struct {
 	rejected    *metrics.Snapshot
 	waited      [3]*metrics.Snapshot
 	codes       []CodeCount
+	samples     map[Category][]ErrorSample
 	// warmupLat is the warm-up distribution, nil without a warm-up; warmup its
 	// snapshot.
 	warmupLat *metrics.Latencies
@@ -1259,7 +1273,7 @@ func (s *Stats) views() (elapsed, measured time.Duration, sent, failed int, out 
 		out = append(out, methodView{
 			name: name, window: s.methodWindow(name, measured), sent: method.sent, failed: method.failed, unanswered: method.unanswered, cutOff: method.cutOff,
 			unknown: method.unknown, clientError: method.clientError, lastAnswer: method.lastAnswer,
-			codes: failureCodes(method.codes), warmupLat: method.warmupLat,
+			codes: failureCodes(method.codes), warmupLat: method.warmupLat, samples: method.samples.cloned(),
 		})
 		sources = append(sources, method)
 	}
@@ -1517,6 +1531,7 @@ func (s *Stats) Report() Report {
 
 			P99WithoutClientWaits: v.served.Percentile(0.99),
 			FailureCodes:          v.codes,
+			ErrorSamples:          v.samples,
 			Overload:              refusalOf(v.overload),
 			Failure:               refusalOf(v.failure),
 			BadResponse:           refusalOf(v.badResponse),
