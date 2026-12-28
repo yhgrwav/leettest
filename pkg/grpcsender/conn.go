@@ -146,6 +146,8 @@ type connTracker struct {
 	first   handshake
 	last    handshake
 	changes int
+	// planned are the handshakes of a DNS refresh, which are no reconnects.
+	planned int
 }
 
 func (c *connTracker) connected() {
@@ -164,6 +166,14 @@ func (c *connTracker) handshookSilently() bool {
 	return c.handshakes > 0 && c.heard == 0
 }
 
+// discount takes n handshakes of a DNS refresh out of the reconnects.
+func (c *connTracker) discount(n int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.planned += n
+}
+
 func (c *connTracker) announced(h handshake) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -180,6 +190,7 @@ func (c *connTracker) announced(h handshake) {
 // trackerView is a copy of what a connTracker has counted.
 type trackerView struct {
 	handshakes, heard int
+	planned           int
 	first, last       handshake
 	changes           int
 }
@@ -188,7 +199,7 @@ func (c *connTracker) view() trackerView {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	return trackerView{handshakes: c.handshakes, heard: c.heard, first: c.first, last: c.last, changes: c.changes}
+	return trackerView{planned: c.planned, handshakes: c.handshakes, heard: c.heard, first: c.first, last: c.last, changes: c.changes}
 }
 
 func (c *connTracker) report() (engine.Connections, bool) {
@@ -200,7 +211,7 @@ func (c *connTracker) report() (engine.Connections, bool) {
 	// grpc-go's default pick_first balancer keeps one connection per target.
 	return engine.Connections{
 		Open:              1,
-		Reconnects:        v.handshakes - 1,
+		Reconnects:        v.handshakes - 1 - v.planned,
 		LimitAnnounced:    v.last.announced,
 		FirstLimit:        v.first.limit,
 		LastLimit:         v.last.limit,
@@ -239,7 +250,7 @@ func mergeLinks(links []*link, resolved []string) (engine.Connections, bool) {
 		}
 
 		if v.handshakes > 0 {
-			c.Reconnects += v.handshakes - 1
+			c.Reconnects += max(v.handshakes-1-v.planned, 0)
 		}
 
 		c.LimitChanges += v.changes
@@ -268,10 +279,14 @@ func mergeLinks(links []*link, resolved []string) (engine.Connections, bool) {
 type link struct {
 	// address is what the connection dials; set when there are several.
 	address string
-	// client is set once, before the link is used, and never changed.
-	client  *grpc.ClientConn
-	tracker *connTracker
-	ready   readyWindow
+	// client is set before the link is used; a DNS refresh swaps it for a
+	// ready replacement under Sender.mu, so Send reads it atomically.
+	client atomic.Pointer[grpc.ClientConn]
+	// dialled is the gate of the connection dialled last, gate of the one in
+	// use; both nil without a DNS refresh.
+	dialled, gate *callGate
+	tracker       *connTracker
+	ready         readyWindow
 	// streams tells a wait for a stream from a delay on our side.
 	streams *streamGauge
 	// closes counts the closes of the connection's transports.
@@ -305,6 +320,9 @@ type settingsConn struct {
 	watch   *closeWatch
 	idle    time.Duration
 	counted atomic.Bool
+	// gate is the connection's in a refreshing pool: a retired one's close is
+	// planned and not counted.
+	gate *callGate
 	// heard is set once a byte came from the target: before it the connection
 	// was never up, whatever closed it. drained is set when the first GOAWAY was
 	// read with a stream open: the target told a connection with a call on it to
@@ -365,7 +383,7 @@ func (c *settingsConn) closed(byClose bool) {
 	// Closed before the target said a byte: a refusal, a proxy in front of a dead
 	// backend, our own connect timeout. Never idle; the run shows it as failed
 	// calls.
-	if !c.heard.Load() {
+	if !c.heard.Load() || c.gate != nil && c.gate.retired.Load() {
 		return
 	}
 
@@ -438,6 +456,8 @@ type trackingCreds struct {
 	// what tells our own timer's close from a reply to the target's GOAWAY.
 	watch *closeWatch
 	idle  time.Duration
+	// gate is set only in a refreshing pool.
+	gate *callGate
 }
 
 func (c trackingCreds) ClientHandshake(ctx context.Context, authority string, raw net.Conn) (
@@ -454,13 +474,16 @@ func (c trackingCreds) ClientHandshake(ctx context.Context, authority string, ra
 
 	c.tracker.connected()
 
-	return newSettingsConn(conn, c.tracker, c.watch, c.idle), info, nil
+	tracked := newSettingsConn(conn, c.tracker, c.watch, c.idle)
+	tracked.gate = c.gate
+
+	return tracked, info, nil
 }
 
 func (c trackingCreds) Clone() credentials.TransportCredentials {
 	return trackingCreds{
 		TransportCredentials: c.TransportCredentials.Clone(), tracker: c.tracker, serverName: c.serverName,
-		watch: c.watch, idle: c.idle,
+		watch: c.watch, idle: c.idle, gate: c.gate,
 	}
 }
 
@@ -502,11 +525,14 @@ func (w *readyWindow) throughout(begun time.Time) bool {
 // of the caller's in DialOptions. See engine.ConnectionReporter.
 func (s *Sender) Connections() (engine.Connections, bool) {
 	s.mu.RLock()
-	links, resolved := s.links, s.resolved
-	s.mu.RUnlock()
+	defer s.mu.RUnlock()
 
-	if len(links) > 1 {
-		return mergeLinks(links, resolved)
+	// Under the lock: a DNS refresh changes the addresses and resolved.
+	if links := s.links; len(links) > 1 {
+		c, ok := mergeLinks(links, s.resolved)
+		c.Refreshed = s.opts.DNSRefresh != nil
+
+		return c, ok
 	}
 
 	return s.tracker.report()

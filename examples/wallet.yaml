@@ -8,6 +8,7 @@ app:
     port: 50051
   tls: false
   connections: 2
+  dns_refresh_interval: 0s          # not released: 0 keeps the addresses fixed; above 0 looks a hostname up again during the run
   metadata:
     x-request-source: leettest
   max_response_size: 1MiB

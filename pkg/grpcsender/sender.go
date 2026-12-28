@@ -190,6 +190,14 @@ type Sender struct {
 	// are published; counters are its numbers, under a lock of their own.
 	refresh  *refresher
 	counters refreshCounters
+	// creds are the transport credentials Connect built, kept so a DNS
+	// refresh dials a replacement with the same ones.
+	creds credentials.TransportCredentials
+	// dns is the goroutine that looks the target's name up again and moves
+	// the connections, started once they are published; dnsCounters are its
+	// numbers, under a lock of their own.
+	dns         *dnsRefresher
+	dnsCounters dnsCounters
 }
 
 // checkIdle refuses an idle timeout shorter than the time ctx leaves Connect:
@@ -271,9 +279,16 @@ func (s *Sender) Connect(ctx context.Context) error {
 		return err
 	}
 
+	dns, err := s.newDNSRefresher()
+	if err != nil {
+		return err
+	}
+
 	if refresh != nil {
 		s.meta = refresh.meta
 	}
+
+	s.creds = creds
 
 	if err = s.connect(ctx, creds, limit); err != nil {
 		s.meta = nil
@@ -285,6 +300,11 @@ func (s *Sender) Connect(ctx context.Context) error {
 	if refresh != nil {
 		s.refresh = refresh
 		refresh.begin()
+	}
+
+	if dns != nil {
+		s.dns = dns
+		dns.begin()
 	}
 
 	return nil
@@ -343,10 +363,16 @@ func (s *Sender) setLimit(limit int) {
 // the same for every other. A non-empty authority is the :authority and the
 // name TLS verifies, placed before the caller's DialOptions so theirs win.
 func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, authority string) []grpc.DialOption {
+	var gate *callGate
+	if s.opts.DNSRefresh != nil {
+		gate = &callGate{}
+		l.dialled = gate
+	}
+
 	dialOpts := []grpc.DialOption{
 		grpc.WithTransportCredentials(trackingCreds{
 			TransportCredentials: creds, tracker: l.tracker, serverName: s.opts.ServerName,
-			watch: l.closes, idle: s.idleTimeout(),
+			watch: l.closes, idle: s.idleTimeout(), gate: gate,
 		}),
 		grpc.WithStatsHandler(handler{streams: l.streams}),
 		// A retry by a service config policy may follow an attempt the target
@@ -381,6 +407,9 @@ func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, au
 		// Said out loud, before the caller's options so theirs win: our own idle
 		// close is then told from the other side's.
 		dialOpts = append(dialOpts, grpc.WithIdleTimeout(defaultIdle))
+	}
+	if gate != nil {
+		dialOpts = append(dialOpts, grpc.WithChainUnaryInterceptor(gate.intercept(l)))
 	}
 	dialOpts = append(dialOpts, s.opts.DialOptions...)
 	if s.opts.IdleTimeout > 0 {
@@ -500,7 +529,8 @@ func (s *Sender) connectionError(l *link, i, n int, cause error) error {
 
 // start makes conn the link's and begins to watch it.
 func (s *Sender) start(l *link, conn *grpc.ClientConn) {
-	l.client = conn
+	l.client.Store(conn)
+	l.gate = l.dialled
 
 	// Recorded here, not by the watcher: the run starts the moment Connect
 	// returns, before the watcher's goroutine may have run.
@@ -586,6 +616,16 @@ func transportCause(ctx context.Context, conn *grpc.ClientConn) error {
 
 // Close releases every connection. Calling it twice is safe.
 func (s *Sender) Close() error {
+	// The DNS refresh ends first and outside the lock, which it takes to
+	// publish: nothing is swapped in or left draining after this.
+	s.mu.RLock()
+	dns := s.dns
+	s.mu.RUnlock()
+
+	if dns != nil {
+		dns.stop()
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -612,7 +652,7 @@ func (s *Sender) Close() error {
 	for _, l := range links {
 		// The first error as it is, so that one connection reports what it
 		// always did.
-		if cerr := l.client.Close(); err == nil {
+		if cerr := l.client.Load().Close(); err == nil {
 			err = cerr
 		} else if cerr != nil {
 			err = errors.Join(err, cerr)
@@ -654,7 +694,7 @@ func (s *Sender) Send(ctx context.Context, req engine.Request) (engine.Outcome, 
 	l, index := s.link, 0
 	if len(links) > 1 {
 		index = int((s.next.Add(1) - 1) % uint64(len(links))) //nolint:gosec // the remainder is below len(links), which is an int
-		l, conn = links[index], links[index].client
+		l, conn = links[index], links[index].client.Load()
 	}
 
 	// A deadline already in the past is a timeout without touching the network:

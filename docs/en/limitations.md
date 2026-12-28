@@ -125,7 +125,13 @@ Run, command, and raw numbers — [measurements](../measurements.md#throughput-b
   receive no load, and the report does not say so. With one connection grpc-go resolves the name
   and everything goes to one backend. A `target` with a scheme (`dns:///host:443`) is not
   resolved by the generator: every connection uses its own resolver, and all of them may land on
-  one backend.
+  one backend. `app.dns_refresh_interval` (not released) lifts this for two or more connections to
+  a bare `host:port`: the name is looked up again every interval and the slots move to the new
+  addresses one at a time. The system resolver's own cache still applies, so a change reaches
+  the pool no sooner than the resolver sees it; a failed lookup keeps the last pool, and calls
+  already in flight finish on their original connection, which may route to a removed backend
+  until they return. A resolver that answers with a rotating part of a longer list makes every
+  such answer a change, and the connections are replaced each interval.
 - **No gRPC retry policy.** It is disabled because it would change the load.
   Transparent grpc-go retries are possible for attempts the target did not process.
 - **Keepalive** (pings on the connection) — not yet. The cure for idle is `app.idle_timeout`:

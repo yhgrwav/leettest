@@ -25,10 +25,10 @@ import (
 
 // dnsYAML is validYAML with the target's host replaced: the refresh needs a
 // bare hostname, which localhost already is, but a test names its own.
-func dnsYAML(host string, appLines string) []byte {
+func dnsYAML(host, appLines string) []byte {
 	raw := strings.Replace(validYAML, "ip: localhost", "ip: "+host, 1)
 
-	return []byte(strings.Replace(string(raw), "app:\n", "app:\n"+appLines, 1))
+	return []byte(strings.Replace(raw, "app:\n", "app:\n"+appLines, 1))
 }
 
 // Ground: contract (spec criterion 2) — a positive duration on a bare hostname

@@ -21,6 +21,7 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -307,13 +308,17 @@ func TestDNSRefresh_AnInFlightCallFinishesOnItsOriginalConnection(t *testing.T) 
 	sender := mustConnect(t, 2, []*backend{a, b}, Options{Lookup: src.lookup, DNSRefresh: src.every(20 * time.Millisecond)})
 
 	var held sync.WaitGroup
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(hold.release) }) }
 	t.Cleanup(func() {
-		close(hold.release)
+		release()
 		held.Wait()
 	})
 
-	// Two calls: slot 0 goes to A and is held there; slot 1 goes to A too
-	// (both slots start on A) and is held as well — release covers both.
+	// Two calls, one per slot, both held on A. The worker replaces slot 1
+	// first (it has no survivor to keep), swaps it to B, then waits for its
+	// held call to return before closing the old connection. Slot 0's call
+	// stays in flight on its original connection throughout.
 	hold.entered = make(chan struct{}, 2)
 	held.Go(func() { _, _ = sender.Send(context.Background(), request(time.Now())) })
 	held.Go(func() { _, _ = sender.Send(context.Background(), request(time.Now())) })
@@ -325,19 +330,15 @@ func TestDNSRefresh_AnInFlightCallFinishesOnItsOriginalConnection(t *testing.T) 
 		}
 	}
 
-	// The replacement of slot 1 proceeds while slot 0's call is in flight.
+	// Slot 1 is swapped to B while both calls are still in flight on A.
 	eventually(t, "the pool at A/B", func() bool {
 		return slices.Equal(sender.Links(), []string{a.addr, b.addr})
 	})
 
-	// A new call on slot 1 (index 1: next is 2) reaches B.
-	sendOne(t, sender)
-	if b.calls.Load() == 0 {
-		t.Error("no call reached B after the replacement")
-	}
-
-	// Slot 0's old connection is not closed under the in-flight call.
-	for _, c := range a.lis.accepted() {
+	// Held for several intervals: a drain is bounded by the calls, not by the
+	// refresh interval. Neither original connection to A is closed meanwhile.
+	time.Sleep(150 * time.Millisecond)
+	for _, c := range a.lis.accepted()[:2] {
 		select {
 		case <-c.closed:
 			t.Fatal("a connection to A closed while a call was in flight on it")
@@ -345,15 +346,24 @@ func TestDNSRefresh_AnInFlightCallFinishesOnItsOriginalConnection(t *testing.T) 
 		}
 	}
 
-	close(hold.release)
+	release()
 	held.Wait()
 
-	// Now the drain completes and slot 0 moves too.
-	eventually(t, "the pool at A/B with slot 0 replaced after the drain", func() bool {
-		st := dnsStatsOf(t, sender)
+	// Both held calls finished on their original connections to A.
+	if got := a.calls.Load(); got != 2 {
+		t.Errorf("%d calls answered by A, want the two held ones", got)
+	}
 
-		return st.Replaced >= 1 && a.calls.Load() >= 2
+	// The drain completes; new calls reach B through the replacement. Two
+	// calls cover both slots whatever the round-robin position is.
+	eventually(t, "the replacement drained", func() bool {
+		return dnsStatsOf(t, sender).Replaced >= 1
 	})
+	sendOne(t, sender)
+	sendOne(t, sender)
+	if b.calls.Load() == 0 {
+		t.Error("no call reached B after the replacement")
+	}
 	checkNoOpenStreams(t, sender)
 }
 
@@ -473,5 +483,83 @@ func TestDNSRefresh_CloseCancelsAndPublishesNothingLate(t *testing.T) {
 	}
 	for _, b := range bs {
 		b.allClosed(t)
+	}
+}
+
+// Ground: contract (criteria 4, 5) — the assignment for a changed answer.
+func TestDNSRefresh_SelectSlots(t *testing.T) {
+	const a, b, c, d, e = "10.0.0.1:1", "10.0.0.2:1", "10.0.0.3:1", "10.0.0.10:1", "[fd00::1]:1"
+
+	for _, tc := range []struct {
+		name                          string
+		current, previous, next, want []string
+	}{
+		{"newcomer takes a duplicate", []string{a, a}, []string{a}, []string{a, b}, []string{a, b}},
+		{"removed destination", []string{a, b}, []string{a, b}, []string{b}, []string{b, b}},
+		{"survivor keeps its slot", []string{b, a}, []string{a, b}, []string{a, b, c}, []string{b, c}},
+		{"numeric, not textual, order", []string{a, a}, []string{a}, []string{d, c, a}, []string{d, c}},
+		{"newcomer before the highest survivor", []string{a, b}, []string{a, b}, []string{a, b, c}, []string{a, c}},
+		{"duplicate first, then the highest survivor", []string{a, a, b}, []string{a, b}, []string{a, b, c, d}, []string{a, c, d}},
+		{"old discarded address is no newcomer", []string{a, b}, []string{a, b, c}, []string{a, b, c, d}, []string{a, d}},
+		{"removed slot refilled without newcomers", []string{a, b}, []string{a, b, c, d}, []string{b, c, d}, []string{c, b}},
+		{"free slots spread over uncovered addresses", []string{a, a, a, a}, []string{a}, []string{a, b, c}, []string{a, b, c, a}},
+		{"ipv6", []string{a, a}, []string{a}, []string{a, e}, []string{a, e}},
+	} {
+		if got := selectSlots(tc.current, tc.previous, tc.next); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Ground: contract (criteria 6, 7) — calls running through a replacement all
+// succeed, and the planned swap is neither a reconnect nor a counted close.
+func TestDNSRefresh_AReplacementUnderLoadFailsNoCallAndCountsNoClose(t *testing.T) {
+	a := newBackend(t, "10.0.0.1:443", slowTarget{delay: time.Millisecond})
+	b := newBackend(t, "10.0.0.2:443", slowTarget{delay: time.Millisecond})
+
+	var moved atomic.Bool
+	src := &dnsSource{first: []string{a.addr}, script: func(int) ([]string, error) {
+		if moved.Load() {
+			return []string{b.addr}, nil
+		}
+
+		return []string{a.addr}, nil
+	}}
+	sender := mustConnect(t, 2, []*backend{a, b}, Options{Lookup: src.lookup, DNSRefresh: src.every(10 * time.Millisecond)})
+
+	var load sync.WaitGroup
+	var done atomic.Bool
+	var failed atomic.Int64
+	for range 8 {
+		load.Go(func() {
+			for !done.Load() {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				out, err := sender.Send(ctx, request(time.Now().Add(5*time.Second)))
+				cancel()
+				if err != nil || out.Code != "OK" {
+					failed.Add(1)
+				}
+			}
+		})
+	}
+	t.Cleanup(func() {
+		done.Store(true)
+		load.Wait()
+	})
+
+	moved.Store(true)
+	eventually(t, "both slots moved under load", func() bool { return dnsStatsOf(t, sender).Replaced == 2 })
+	done.Store(true)
+	load.Wait()
+
+	if n := failed.Load(); n != 0 {
+		t.Errorf("%d calls failed across the replacement", n)
+	}
+	conns, ok := sender.Connections()
+	if !ok || conns.Reconnects != 0 || !conns.Refreshed {
+		t.Errorf("connections %+v, want no reconnect and Refreshed", conns)
+	}
+	if got := sender.Closes(); got != (CloseStats{}) {
+		t.Errorf("closes %+v, want the planned ones not counted", got)
 	}
 }
