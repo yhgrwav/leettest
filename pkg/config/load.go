@@ -196,6 +196,13 @@ func (m *MasterConfig) Validate() error {
 			errs = append(errs, ErrRealNeedsRamp)
 		}
 	}
+	if m.App.Mode == ModeReal {
+		for i := range m.Load.Calls {
+			if call := &m.Load.Calls[i]; call.Stages != nil {
+				errs = append(errs, fmt.Errorf("%s: %w: stages with app.mode: real is not supported", call.where(i), ErrStages))
+			}
+		}
+	}
 	if m.App.Mode == ModeReal && m.Load.Breakpoint == nil && m.Load.StopOnErrors.Thousandths == 0 {
 		errs = append(errs, ErrRealNeedsStop)
 	}

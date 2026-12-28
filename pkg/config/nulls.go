@@ -32,6 +32,12 @@ var callTimeoutPath = regexp.MustCompile(`^\$\.load\.(calls\[\d+\]|flows\[\d+\]\
 // callExtractPath matches the extract of a call.
 var callExtractPath = regexp.MustCompile(`^\$\.load\.calls\[\d+\]\.extract$`)
 
+// callStagesPath matches the stages of a call.
+var callStagesPath = regexp.MustCompile(`^\$\.load\.calls\[\d+\]\.stages$`)
+
+// callRateKeyPath matches stages and the keys it stands in place of.
+var callRateKeyPath = regexp.MustCompile(`^(\$\.load\.calls\[\d+\])\.(rps|duration|stages)$`)
+
 // passPath matches a pass section of a call, of a step or of the search and,
 // when the match has a key, a limit inside it.
 var passPath = regexp.MustCompile(`^\$\.(load\.calls\[\d+\](\.steps\[\d+\])?|load\.breakpoint)\.pass(\.[A-Za-z0-9_]+)?$`)
@@ -94,6 +100,9 @@ func noValueRuleOf(path string) (noValueRule, bool) {
 	if rule, ok := noValueKeys[path]; ok {
 		return rule, true
 	}
+	if callStagesPath.MatchString(path) {
+		return noValueRule{ErrStages, strings.TrimPrefix(path, "$.") + " has no value: write the stages or leave the key out"}, true
+	}
 	if passPath.MatchString(path) {
 		return noValueRule{ErrThreshold, strings.TrimPrefix(path, "$.") + " has no value: write the limit or leave it out"}, true
 	}
@@ -152,6 +161,7 @@ func checkTree(raw []byte) error {
 
 	v := treeVisitor{anchors: anchors}
 	walkDocs(file, &v)
+	v.refuseBesideStages()
 
 	return errors.Join(v.errs...)
 }
@@ -160,6 +170,30 @@ func checkTree(raw []byte) error {
 type treeVisitor struct {
 	anchors map[string]ast.Node
 	errs    []error
+	// rateKeys are the rps, duration and stages keys seen, in file order.
+	rateKeys []rateKey
+}
+
+type rateKey struct {
+	call, key string
+	line      int
+}
+
+// refuseBesideStages refuses rps or duration written beside stages: a zero or
+// an empty one decodes as left out.
+func (v *treeVisitor) refuseBesideStages() {
+	staged := map[string]bool{}
+	for _, k := range v.rateKeys {
+		if k.key == "stages" {
+			staged[k.call] = true
+		}
+	}
+	for _, k := range v.rateKeys {
+		if k.key != "stages" && staged[k.call] {
+			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s.%s beside stages: leave it out",
+				k.line, ErrStages, strings.TrimPrefix(k.call, "$."), k.key))
+		}
+	}
 }
 
 func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
@@ -168,6 +202,9 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 		return v
 	}
 	path := pair.GetPath()
+	if m := callRateKeyPath.FindStringSubmatch(path); m != nil {
+		v.rateKeys = append(v.rateKeys, rateKey{call: m[1], key: m[2], line: pair.Key.GetToken().Position.Line})
+	}
 	if rule, ok := noValueRuleOf(path); ok {
 		if value, resolved := v.unwrap(pair.Value); resolved {
 			if _, null := value.(*ast.NullNode); null {

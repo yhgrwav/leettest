@@ -99,7 +99,10 @@ func CheckDatasetsFit(calls []engine.Call) error {
 		need := engine.ScheduledAfter(call.Stages, 0)
 		if have := len(call.Payloads); have < need {
 			included := "warm-up" // lang:en: an error
-			if hasRamp(call.Stages) {
+			switch {
+			case call.Profile:
+				included = "all stages" // lang:en: an error
+			case hasRamp(call.Stages):
 				included = "ramp and warm-up" // lang:en: an error
 			}
 			errs = append(errs, fmt.Errorf("call %q: dataset %s has %d records, the run hands out %d (%s included); "+

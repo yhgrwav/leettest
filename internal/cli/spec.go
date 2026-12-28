@@ -50,6 +50,15 @@ func CallsFromConfig(cfg *config.MasterConfig) ([]engine.Call, error) {
 				Duration:  call.Duration,
 			}},
 		}
+		if call.Stages != nil {
+			stages, err := profileStages(*call.Stages)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", call.Method, err))
+
+				continue
+			}
+			built.Stages, built.Profile = stages, true
+		}
 		if len(call.Steps) > 0 {
 			// The call is step 1; the steps carry no stages: the iteration is the
 			// unit of the schedule, so the ramp and the warm-up stay on the call.
@@ -106,6 +115,20 @@ func CallsFromConfig(cfg *config.MasterConfig) ([]engine.Call, error) {
 	}
 
 	return calls, nil
+}
+
+// profileStages compiles a call's stages; a config that was not validated and
+// lacks a field is an error.
+func profileStages(written []config.LoadStage) ([]engine.Stage, error) {
+	stages := make([]engine.Stage, len(written))
+	for k, s := range written {
+		if s.Duration == nil || s.From == nil || s.To == nil {
+			return nil, fmt.Errorf("%w: stages[%d] needs duration, from and to", config.ErrStages, k)
+		}
+		stages[k] = engine.Stage{StartRPS: int(*s.From), TargetRPS: int(*s.To), Duration: *s.Duration}
+	}
+
+	return stages, nil
 }
 
 // ExcludedWindow is the time from the start of a run that its statistics leave

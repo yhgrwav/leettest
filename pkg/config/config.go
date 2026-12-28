@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/yhgrwav/leettest/pkg/breakpoint"
+	"github.com/yhgrwav/leettest/pkg/engine"
 	"github.com/yhgrwav/leettest/pkg/metrics"
 	"github.com/yhgrwav/leettest/pkg/share"
 	"github.com/yhgrwav/leettest/pkg/threshold"
@@ -361,6 +362,104 @@ func (b Breakpoint) validate() error {
 	return fmt.Errorf("%w: breakpoint.%s: %w", ErrBreakpoint, key, err)
 }
 
+// maxStages is the most stages a run may have over all its calls: each holds two
+// latency histograms, about half a megabyte.
+const maxStages = 100
+
+// plannedByStages is the requests the stages plan, 0 without stages. Only for a
+// validated call.
+func (c *Call) plannedByStages() uint64 {
+	if c.Stages == nil {
+		return 0
+	}
+	var n uint64
+	for _, s := range *c.Stages {
+		n += engine.Stage{StartRPS: int(*s.From), TargetRPS: int(*s.To), Duration: *s.Duration}.Ticks()
+	}
+
+	return n
+}
+
+// validateStages refuses a profile a run cannot be made of, and what a profile
+// cannot stand with.
+func (l Load) validateStages(call *Call, i int) []error {
+	var errs []error
+	fail := func(format string, args ...any) {
+		errs = append(errs, fmt.Errorf("%s: %w: %s", call.where(i), ErrStages, fmt.Sprintf(format, args...)))
+	}
+
+	if call.RPS != 0 {
+		fail("rps beside stages: the stages set the rate")
+	}
+	if call.Duration != 0 {
+		fail("duration beside stages: the stages set the length")
+	}
+	if l.Breakpoint != nil {
+		fail("stages with load.breakpoint: the search sets the rates")
+	}
+	if l.Ramp != 0 {
+		fail("stages with load.ramp: write the rise as a stage")
+	}
+	if l.Warmup != 0 {
+		fail("stages with load.warmup is not supported")
+	}
+	if call.isScenario() {
+		fail("stages on a scenario call is not supported yet")
+	}
+	if len(*call.Stages) == 0 {
+		fail("stages must not be empty")
+	}
+
+	var total time.Duration
+	var ticks uint64
+	for k, s := range *call.Stages {
+		at := fmt.Sprintf("stages[%d]", k)
+		valid := true
+		if s.Duration == nil {
+			fail("%s.duration is required", at)
+			valid = false
+		} else if *s.Duration <= 0 {
+			fail("%s.duration must be positive: %s", at, *s.Duration)
+			valid = false
+		}
+		for _, end := range []struct {
+			key  string
+			rate *Rate
+		}{{"from", s.From}, {"to", s.To}} {
+			switch {
+			case end.rate == nil:
+				fail("%s.%s is required", at, end.key)
+				valid = false
+			case *end.rate < 0:
+				fail("%s.%s must not be negative: %d", at, end.key, *end.rate)
+				valid = false
+			}
+		}
+		if !valid {
+			continue
+		}
+		if *s.From == 0 && *s.To == 0 {
+			fail("%s: from and to are both 0: such a stage sends nothing", at)
+		}
+		if *s.Duration > math.MaxInt64-total {
+			fail("%s: the total duration of the stages is too long", at)
+
+			break
+		}
+		total += *s.Duration
+
+		count := engine.Stage{StartRPS: int(*s.From), TargetRPS: int(*s.To), Duration: *s.Duration}.Ticks()
+		if count > math.MaxInt-ticks {
+			fail("%s: the stages plan more requests than a run can count", at)
+
+			break
+		}
+		ticks += count
+	}
+
+	return errs
+}
+
 // windowCalls is the calls rps sends in window, rounded down. A product that
 // would overflow int64 saturates at MaxInt64/2 instead: the count only feeds an
 // "enough calls for a percentile" check, where any huge value passes. Whole
@@ -695,9 +794,23 @@ func (l Load) Validate() error {
 		errs = append(errs, l.validateSearch()...)
 	}
 	names := newReportNames(len(l.Calls))
+	stages := 0
+	for i := range l.Calls {
+		if s := l.Calls[i].Stages; s != nil {
+			stages += len(*s)
+		}
+	}
+	if stages > maxStages {
+		errs = append(errs, fmt.Errorf("%w: %d stages in load.calls, at most %d", ErrStages, stages, maxStages))
+	}
 	for i := range l.Calls {
 		call := &l.Calls[i]
 		checked := *call
+		if call.Stages != nil {
+			errs = append(errs, l.validateStages(call, i)...)
+			// The stages stand in for rps and duration; the rest is checked as always.
+			checked.RPS, checked.Duration = 1, time.Second
+		}
 		if l.Breakpoint != nil {
 			// The search sets rps and duration; the rest is checked as always.
 			checked.RPS, checked.Duration = 1, time.Second

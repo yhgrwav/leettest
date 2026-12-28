@@ -117,11 +117,14 @@ type passPlan struct {
 	duration  time.Duration
 	warmup    time.Duration
 	row, runs string
+	// planned is the requests of a staged call, which has no rps and duration;
+	// 0 otherwise.
+	planned uint64
 }
 
 func (c *Call) resolvePass(warmup time.Duration) (threshold.Limits, error) {
 	return readLimits(map[string]any(*c.RawPass),
-		passPlan{timeout: c.Timeout, rps: c.RPS, duration: c.Duration, warmup: warmup, row: "call", runs: "call"})
+		passPlan{timeout: c.Timeout, rps: c.RPS, duration: c.Duration, warmup: warmup, row: "call", runs: "call", planned: c.plannedByStages()})
 }
 
 // resolveStepsPass reads the pass of each step of call i, an error of a step
@@ -225,7 +228,11 @@ func (p passPlan) latencyLimit(key threshold.Key, v any) (time.Duration, error) 
 		return 0, passErr("pass.%s %s is not below %s: the histogram keeps no longer latency", key, text, maxLatencyLimit)
 	}
 
-	if key == threshold.P999 {
+	if key == threshold.P999 && p.planned > 0 {
+		if p.planned < minP999Calls {
+			return 0, passErr("pass.p999 needs %d calls measured: the stages plan %d", minP999Calls, p.planned)
+		}
+	} else if key == threshold.P999 {
 		// ceil(1000s / rps) in whole nanoseconds: rps x duration would
 		// overflow int64 for a long run at a high rate.
 		rps := time.Duration(p.rps)

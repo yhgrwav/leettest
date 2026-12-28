@@ -60,6 +60,10 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].method` | The full method name: `package.Service/Method` |
 | `load.calls[].rps` | Requests per second for this method |
 | `load.calls[].duration` | How long to load it: `30s`, `5m`, `1h` |
+| `load.calls[].stages` | A load profile instead of `rps` and `duration`: a list of `{duration, from, to}`, all three required. See "Load profile: stages"; not released |
+| `load.calls[].stages[].duration` | How long the stage lasts; required, above 0; not released |
+| `load.calls[].stages[].from` | The planned rate at the start of the stage, a whole number from 0; required; not released |
+| `load.calls[].stages[].to` | The planned rate at its end, a whole number from 0; `from` and `to` cannot both be 0; required; not released |
 | `load.calls[].timeout` | How long to wait for a reply. Not set — `2s`. Zero does not disable it, it is an error. Shorter than an hour: `59m59s` is accepted, `1h` is an error, because the histogram does not hold latency of an hour or more |
 | `load.calls[].data` | The request body, see [below](#request-body). Not set — an empty message |
 | `load.calls[].dataset` | A file with request bodies instead of `data`, see [below](#a-different-request-each-call-a-dataset). Not allowed together with `data` |
@@ -573,6 +577,27 @@ A weight that is not a whole number, a list whose length differs from the file's
 without `dataset_order: weighted` or an order without weights stop the run before it starts, naming the call and the index
 of the weight — never a record's body.
 
+## Load profile: stages (not released)
+
+```yaml
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      stages:
+        - {duration: 2s, from: 10, to: 10}
+        - {duration: 1s, from: 50, to: 50}
+        - {duration: 2s, from: 50, to: 10}
+        - {duration: 2s, from: 10, to: 10}
+```
+
+Equal `from` and `to` hold a rate, unequal ones move it linearly; a next stage that starts at another rate jumps to it at once. The example sends 150 requests in 7 s. Each call has its own stages, all calls start together. A stage sends `duration × (from + to) / 2` requests rounded up, and every stage starts with a request: many short stages therefore send more than the written rates add up to — read `planned`.
+
+Refused with exit 1 before anything is sent: an empty list, a missing or unknown key, `from` and `to` both 0, a negative or fractional rate, a `duration` of 0 or less, more than 100 stages in the run, `rps` or `duration` beside `stages`, `load.ramp`, `load.warmup`, `load.breakpoint`, `scenario`, `app.mode: real`. `pass` limits judge all the stages together.
+
+The report has a row for each stage. A request belongs to the stage it was planned in, even if it went out or was answered later. `planned - sent` is what did not go out in that stage. `samples` is the latencies behind `p95`: refusals and calls that got no answer are not among them. `*` marks a `p95` of fewer than 20 samples, `-` none, `>` a lower bound. `state`: `complete` — the run did not stop inside the stage or before it (it says nothing about delivery or the target), `partial` — stopped inside it, `pending` — stopped before it. The method's `sent/s` is an average over the run, not a rate that was held.
+
+JSON (not released): `methods[].profile`, see "JSON fields".
+
 ## Scenario: steps after a call
 
 ```yaml
@@ -1060,6 +1085,21 @@ The others are plain counters.
 | `methods[].timeout_us` | int | The method's timeout |
 | `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | The lowest and the highest planned rate of the measured part of the plan, after the excluded window: a call with a ramp gives its `rps` twice |
 | `methods[].planned_duration_us` | int | How long the method should have gone, as set, the ramp included. `0` for a scenario's step method (and `0` in `planned_rps_low`/`planned_rps_high`): it has no plan of its own; the steps are named in `scenarios[].steps[].method` |
+| `methods[].profile` | object? | The stages of the row's call (not released); `null` without `load.calls[].stages` |
+| `methods[].profile.call_index` | int | The call's number in the config, from 1 |
+| `methods[].profile.stages` | []object | One per stage, in order |
+| `methods[].profile.stages[].index` | int | The stage's number, from 1 |
+| `methods[].profile.stages[].start_us` | int | When it starts, from the start of the run |
+| `methods[].profile.stages[].duration_us` | int | How long it lasts |
+| `methods[].profile.stages[].from_rps` | int | Planned rate at its start |
+| `methods[].profile.stages[].to_rps` | int | Planned rate at its end |
+| `methods[].profile.stages[].planned` | int | Requests planned in it |
+| `methods[].profile.stages[].sent` | int | Of them sent |
+| `methods[].profile.stages[].failed` | int | Of those sent, failed |
+| `methods[].profile.stages[].samples` | int | Latencies behind `p95_us` |
+| `methods[].profile.stages[].p95_us` | int? | `null` without samples |
+| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: the p95 is above `p95_us` |
+| `methods[].profile.stages[].state` | string | `complete`, `partial` or `pending` |
 | `methods[].request_bytes` | object? | The request body on average over the measured calls that went to the target; `null` without compression |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | Bytes before compression and on the wire (without the 5-byte frame) |
 | `methods[].response_bytes` | float? | The reply body on average over the measured successful calls, after decompression; `0` for empty replies, `null` — there were no successes |

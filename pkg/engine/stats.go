@@ -540,6 +540,8 @@ type Stats struct {
 	windowOmitted []string
 	// methodStages is each method's load plan, for the planned rate per second.
 	methodStages map[string][]Stage
+	// profiles is by row key; nil without a profile call.
+	profiles map[string]*profileTally
 	// windowMeasured is the planned measured part the windows were cut for;
 	// planDone says the schedule walked all of it.
 	windowMeasured time.Duration
@@ -979,6 +981,16 @@ func (s *Stats) Record(r Result) {
 		return
 	}
 
+	// The stage is the one of the planned tick, whenever it went or ended.
+	var stage *stageTally
+	if s.profiles != nil {
+		if profile := s.profiles[r.Method]; profile != nil {
+			if stage = profile.of(r.ScheduledAt.Sub(s.startedAt)); stage != nil {
+				stage.seen++
+			}
+		}
+	}
+
 	// Only with links: a result's Link means nothing to a run of one
 	// connection.
 	var link *linkStats
@@ -1051,6 +1063,12 @@ func (s *Stats) Record(r Result) {
 	}
 
 	method.sent++
+	if stage != nil {
+		stage.sent++
+		if failed {
+			stage.failed++
+		}
+	}
 	if r.Category == CategorySuccess {
 		method.replies++
 		method.replyBytes += int64(r.ResponseBytes)
@@ -1157,6 +1175,9 @@ func (s *Stats) Record(r Result) {
 	if (r.Category == CategoryTimeout || r.Category == CategoryAborted) && !early {
 		threshold := r.CensorThreshold()
 		method.latency.RecordCensored(threshold)
+		if stage != nil {
+			stage.latency.RecordCensored(threshold)
+		}
 		if win != nil {
 			win.latency.RecordCensored(threshold)
 		}
@@ -1184,6 +1205,9 @@ func (s *Stats) Record(r Result) {
 	switch r.Category {
 	case CategorySuccess, CategoryTimeout:
 		method.latency.Record(r.Latency())
+		if stage != nil {
+			stage.latency.Record(r.Latency())
+		}
 		if win != nil {
 			win.latency.Record(r.Latency())
 		}

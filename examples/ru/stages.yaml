@@ -1,0 +1,20 @@
+# Профиль нагрузки (не выпущено): 2s на 10 зап/с, скачок до 50 на 1s, плавный
+# спуск обратно до 10 за 2s, 2s на 10. 150 запросов за 7s. Против эталонного
+# стенда, из корня репозитория:
+#   go run ./test/stand/cmd/stand -delay 20ms
+#   leettest -c examples/ru/stages.yaml
+
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      stages:
+        - {duration: 2s, from: 10, to: 10}
+        - {duration: 1s, from: 50, to: 50}
+        - {duration: 2s, from: 50, to: 10}
+        - {duration: 2s, from: 10, to: 10}

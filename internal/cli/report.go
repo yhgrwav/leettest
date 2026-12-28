@@ -138,6 +138,7 @@ func PrintReport(w io.Writer, target string, run RunReport) {
 	printScenarioBlocks(w, run)
 	printFlowBlocks(w, run)
 	printRampBlocks(w, run)
+	printProfiles(w, run.Profiles)
 	printWindowsBlocks(w, run)
 	printRunNotes(w, run)
 	printConnectionsBlock(w, target, run.Connections)
