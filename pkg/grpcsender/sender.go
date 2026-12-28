@@ -142,6 +142,12 @@ type Options struct {
 	// Compression is "gzip" to compress every request body, empty for none.
 	// One call option is built at Connect; empty adds nothing to a call.
 	Compression string
+	// DNSRefresh looks the target's name up again every Interval during the
+	// run and moves the connections to the addresses it stands for now, one
+	// slot at a time. nil keeps the addresses fixed, with nothing added to a
+	// call or to the process. Only for two or more connections to a bare
+	// hostname:port; anything else fails Connect with ErrDNSRefresh.
+	DNSRefresh *DNSRefresh
 	// Lookup resolves Target (host:port) to host:port addresses, in the order
 	// to use them; none or an error fails Connect. nil resolves by DNS, each
 	// address once, in the resolver's order. It is asked once, and only for two
