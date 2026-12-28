@@ -188,8 +188,8 @@ type App struct {
 	// RawKeepalive is app.keepalive as written, nil when the block was left
 	// out. Keepalive is it resolved with the defaults filled; nil keeps the
 	// sender's existing dial options, with no keepalive pings at all.
-	RawKeepalive *Keepalive          `yaml:"keepalive"`
-	Keepalive    *ResolvedKeepalive  `yaml:"-"`
+	RawKeepalive *Keepalive         `yaml:"keepalive"`
+	Keepalive    *ResolvedKeepalive `yaml:"-"`
 	// RawMaxResponseSize is the field as written, such as 16MiB; the unit is
 	// required. MaxResponseBytes is it in bytes, 0 when left out: the
 	// transport's own limit of 4 MiB.

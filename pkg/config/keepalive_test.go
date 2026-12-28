@@ -127,6 +127,17 @@ func TestKeepalive_NoValueIsRefusedWithTheLine(t *testing.T) {
 	}
 }
 
+// Ground: contract (spec AC2) — a key inside the block with no value is refused
+// too: the decoder would silently take the default.
+func TestKeepalive_NoValueInsideTheBlockIsRefused(t *testing.T) {
+	for _, key := range []string{"timeout", "permit_without_stream", "server_min_time"} {
+		_, err := config.Parse(withApp("  keepalive:\n    time: 6m\n    " + key + ": ~\n"))
+		if !errors.Is(err, config.ErrInvalidKeepalive) || !strings.Contains(err.Error(), key+" has no value") {
+			t.Errorf("%s: error %v, want ErrInvalidKeepalive naming the key", key, err)
+		}
+	}
+}
+
 // Ground: contract (spec AC2) — an unknown key inside the block is refused
 // before a connection is opened, like every other unknown key of the config.
 func TestKeepalive_UnknownKeyIsRefused(t *testing.T) {
