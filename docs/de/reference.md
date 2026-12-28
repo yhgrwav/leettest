@@ -784,6 +784,7 @@ Der Bericht druckt einen Block pro Flow: `pool wallets: 40 put, 76 taken, 0 repl
 | `-fake` | Statt des Dienstes aus der Konfiguration einen eingebauten Platzhalter belasten — um das Werkzeug ohne Dienst anzusehen. Der Bericht ist als `fake target` markiert |
 | `-fake-delay`, `-fake-jitter`, `-fake-fail-ratio` | Das Verhalten des Platzhalters. Nur zusammen mit `-fake` |
 | `-version` | Version ausgeben und beenden. Ein Build aus dem Quellcode gibt den Commit aus |
+| `-report-html` | Die offline HTML-Seite eines gespeicherten JSON-Berichts nach stdout ausgeben und beenden. Liest keine Konfiguration, sendet keine Anfrage; mit keinem anderen Flag kombinierbar (Code 1). Details — [im Bericht](report.md#html-seite) (nicht veröffentlicht) |
 
 ## Prometheus-Metriken
 
