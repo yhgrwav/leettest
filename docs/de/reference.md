@@ -1294,6 +1294,23 @@ obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoin
 | `breakpoint.runs[].broke_step.method` | string | Methode der Zeile des Schritts |
 | `breakpoint.runs[].report` | object | Vollständiger Bericht dieses Laufs, dasselbe Objekt wie das JSON eines gewöhnlichen Laufs (Felder oben) |
 
+## Markdown-Zusammenfassung: `leettest summary` (nicht veröffentlicht)
+
+`leettest summary report.json` liest einen `-json-file`-Bericht und gibt seine Markdown-Zusammenfassung
+nach stdout — für die Seite des Build-Jobs selbst, wo sich ein Build-Log schwer liest. Die Datei ist das
+einzige Argument; alles andere ist Exit-Code `1`, die Datei wird dann nicht gelesen.
+
+| Exit-Code | Was passiert ist |
+|---|---|
+| `0` | Die Zusammenfassung wurde geschrieben, egal was der Bericht sagt: ein verfehlter Grenzwert oder ein ungültiger Lauf ist hier Text auf der Seite, keine Fehlermeldung |
+| `1` | Die Datei war nicht lesbar oder ist kein UTF-8-JSON, das dieses LeetTest zusammenfassen kann (ein anderer `schema_version`, ein `mode` außer `run` oder `breakpoint`, ein Feld vom falschen Typ) |
+
+Die Ausgabe ist deterministisch: dieselbe Datei ergibt immer dieselben Bytes. Sie enthält nur, was der
+Bericht enthält — Methodennamen, Ziel, Notizen und sonstiger Freitext werden nie gedruckt, sodass außer
+den Zahlen nichts vom Lauf auf die Seite gelangt. Ein der Zusammenfassung unbekannter Grundcode erscheint
+als `unrecognized`; die Zusammenfassung erfindet keinen Grund. Meldungen nennen weder die Datei noch
+ihren Inhalt.
+
 ## Berichte vergleichen: `leettest compare`
 
 `leettest compare [Flags] vorher.json nachher.json` liest zwei `-json-file`-Berichte derselben Art —

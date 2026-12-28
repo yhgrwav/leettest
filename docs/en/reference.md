@@ -1145,6 +1145,22 @@ and there are no ordinary-run fields at the top level. Each run lies in `breakpo
 | `breakpoint.runs[].broke_step.method` | string | The step row's method |
 | `breakpoint.runs[].report` | object | The full report of this run, the same object as the ordinary run's JSON (the fields above) |
 
+## Markdown summary: `leettest summary` (not released)
+
+`leettest summary report.json` reads one `-json-file` report and prints a Markdown summary of it to
+stdout — for a CI job's own page, where the build log is hard to read. The file is the only argument;
+anything else is exit code `1`, and the file is not read.
+
+| Exit code | What happened |
+|---|---|
+| `0` | The summary was written, whatever the report says: a missed limit or an invalid run is text on the page, not an error here |
+| `1` | The file could not be read, or is not UTF-8 JSON that this LeetTest summarizes (a wrong `schema_version`, a `mode` other than `run` or `breakpoint`, a type that does not match) |
+
+The output is deterministic: the same file always gives the same bytes. It holds only what the report
+holds — method names, targets, notes and any other free text are never printed, so nothing of the run
+reaches the page beyond the numbers. A reason code the summary does not know is printed as
+`unrecognized`; the summary never invents a reason. Diagnostics name neither the file nor its content.
+
 ## Comparing reports: `leettest compare`
 
 `leettest compare [flags] before.json after.json` reads two `-json-file` reports of one kind — two searches or two runs — and prints what changed.
