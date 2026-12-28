@@ -120,12 +120,12 @@ func TestMarkdown_DeterministicBytes(t *testing.T) {
 
 // replace swaps one exact substring of the fixture; the test fails if it is
 // not there, so a renamed field cannot turn a check off silently.
-func replace(t *testing.T, src, old, new string) string {
+func replace(t *testing.T, src, old, repl string) string {
 	t.Helper()
 	if !strings.Contains(src, old) {
 		t.Fatalf("fixture has no %q", old)
 	}
-	return strings.Replace(src, old, new, 1)
+	return strings.Replace(src, old, repl, 1)
 }
 
 // spliceThresholds rebuilds the thresholds array of a fixture with the given
@@ -244,14 +244,13 @@ func TestMarkdown_StopReasons(t *testing.T) {
 // thresholds key (an older report) means unavailable; the two never read the
 // same and neither reads as all-pass.
 func TestMarkdown_ThresholdsNullAndAbsent(t *testing.T) {
-	nullSrc := replace(t, runFixture, `"thresholds": [`, `"thresholds": null || [`)
 	// Build the null variant cleanly: cut the array out.
 	start := strings.Index(runFixture, `"thresholds": [`)
 	end := strings.Index(runFixture, "],\n  \"notes\"")
 	if start < 0 || end < 0 {
 		t.Fatal("fixture shape changed")
 	}
-	nullSrc = runFixture[:start] + `"thresholds": null,` + runFixture[end+2:]
+	nullSrc := runFixture[:start] + `"thresholds": null,` + runFixture[end+2:]
 	absentSrc := runFixture[:start] + runFixture[end+2:]
 
 	out, err := Render([]byte(nullSrc))

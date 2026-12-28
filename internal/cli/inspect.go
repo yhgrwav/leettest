@@ -105,21 +105,21 @@ func RunInspect(ctx context.Context, stdout, stderr io.Writer, args []string) er
 	if err != nil {
 		return err
 	}
-	if err := flags.checkSource(); err != nil {
-		return err
+	if badSource := flags.checkSource(); badSource != nil {
+		return badSource
 	}
 
 	if flags.target != "" {
-		conn, err := dialInspect(flags.target, flags.useTLS)
-		if err != nil {
-			return err
+		conn, dialErr := dialInspect(flags.target, flags.useTLS)
+		if dialErr != nil {
+			return dialErr
 		}
 		defer conn.Close()
 
-		ctx, cancel := context.WithTimeout(ctx, inspectLookupTimeout)
+		lookupCtx, cancel := context.WithTimeout(ctx, inspectLookupTimeout)
 		defer cancel()
 
-		return inspectWithConn(ctx, descriptor.NewReflectionResolver(conn), flags.method, flags.methodGiven, stdout)
+		return inspectWithConn(lookupCtx, descriptor.NewReflectionResolver(conn), flags.method, flags.methodGiven, stdout)
 	}
 
 	resolver, err := inspectFileResolver(flags)
@@ -138,8 +138,8 @@ func RunInspectWithConn(ctx context.Context, conn *grpc.ClientConn, stdout, stde
 	if err != nil {
 		return err
 	}
-	if err := flags.checkSource(); err != nil {
-		return err
+	if badSource := flags.checkSource(); badSource != nil {
+		return badSource
 	}
 	if flags.target == "" {
 		return errors.New("inspect: -target is required with a connection")

@@ -69,11 +69,11 @@ func inspectAt(dir string, names ...string) []string {
 
 // runInspect runs leettest inspect over args and returns stdout, stderr and
 // the error the command would exit on.
-func runInspect(t *testing.T, ctx context.Context, args ...string) (string, string, error) {
+func runInspect(ctx context.Context, t *testing.T, args ...string) (out, errOut string, err error) {
 	t.Helper()
 
 	var stdout, stderr bytes.Buffer
-	err := cli.RunInspect(ctx, &stdout, &stderr, args)
+	err = cli.RunInspect(ctx, &stdout, &stderr, args)
 
 	return stdout.String(), stderr.String(), err
 }
@@ -135,7 +135,7 @@ func TestInspect_RequiresExactlyOneSource(t *testing.T) {
 
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {
-			stdout, _, err := runInspect(t, t.Context(), args...)
+			stdout, _, err := runInspect(t.Context(), t, args...)
 			if err == nil {
 				t.Fatalf("args %v: err = nil, want a refusal", args)
 			}
@@ -150,7 +150,7 @@ func TestInspect_RequiresExactlyOneSource(t *testing.T) {
 // could be tried: no implicit target, no fallback.
 func TestInspect_MissingProtoFileIsAnErrorWithEmptyStdout(t *testing.T) {
 	dir := t.TempDir()
-	stdout, _, err := runInspect(t, t.Context(), "-proto", filepath.Join(dir, "absent.proto"), "-import-path", dir)
+	stdout, _, err := runInspect(t.Context(), t, "-proto", filepath.Join(dir, "absent.proto"), "-import-path", dir)
 	if err == nil {
 		t.Fatal("err = nil, want a compile/read error")
 	}
@@ -197,7 +197,7 @@ func TestInspect_ListsEveryKindOnceInLexicalOrder(t *testing.T) {
 		"dep.proto":    inspectDepProto,
 	})
 
-	stdout, _, err := runInspect(t, t.Context(),
+	stdout, _, err := runInspect(t.Context(), t,
 		"-proto", inspectAt(dir, "entry.proto")[0],
 		"-proto", inspectAt(dir, "shapes.proto")[0],
 		"-import-path", dir)
@@ -233,14 +233,14 @@ func TestInspect_ShuffledFileOrderGivesTheSameListing(t *testing.T) {
 		"dep.proto":    inspectDepProto,
 	})
 
-	first, _, err := runInspect(t, t.Context(),
+	first, _, err := runInspect(t.Context(), t,
 		"-proto", inspectAt(dir, "entry.proto")[0],
 		"-proto", inspectAt(dir, "shapes.proto")[0],
 		"-import-path", dir)
 	if err != nil {
 		t.Fatalf("inspect: %v", err)
 	}
-	second, _, err := runInspect(t, t.Context(),
+	second, _, err := runInspect(t.Context(), t,
 		"-proto", inspectAt(dir, "shapes.proto")[0],
 		"-proto", inspectAt(dir, "entry.proto")[0],
 		"-import-path", dir)
@@ -260,7 +260,7 @@ package empty.v1;
 message Nothing { string id = 1; }
 `})
 
-	stdout, _, err := runInspect(t, t.Context(), "-proto", inspectAt(dir, "empty.proto")[0], "-import-path", dir)
+	stdout, _, err := runInspect(t.Context(), t, "-proto", inspectAt(dir, "empty.proto")[0], "-import-path", dir)
 	if err != nil {
 		t.Fatalf("inspect: %v", err)
 	}
@@ -283,7 +283,7 @@ func inspectProtosetBytes(t *testing.T, name string) string {
 		MessageType: []*descriptorpb.DescriptorProto{
 			{Name: proto.String("Req"), Field: []*descriptorpb.FieldDescriptorProto{{
 				Name: proto.String("id"), Number: proto.Int32(1),
-				Type: descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+				Type:  descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
 				Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
 			}}},
 			{Name: proto.String("Resp")},
@@ -313,7 +313,7 @@ func inspectProtosetBytes(t *testing.T, name string) string {
 func TestInspect_ProtosetListsItsMethods(t *testing.T) {
 	set := inspectProtosetBytes(t, "set.proto")
 
-	stdout, _, err := runInspect(t, t.Context(), "-protoset", set)
+	stdout, _, err := runInspect(t.Context(), t, "-protoset", set)
 	if err != nil {
 		t.Fatalf("inspect: %v", err)
 	}
@@ -334,11 +334,11 @@ func TestInspect_ProtosetMissingDependencyIsAnError(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 	path := filepath.Join(t.TempDir(), "partial.protoset")
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatalf("write: %v", err)
+	if writeErr := os.WriteFile(path, raw, 0o600); writeErr != nil {
+		t.Fatalf("write: %v", writeErr)
 	}
 
-	stdout, _, err := runInspect(t, t.Context(), "-protoset", path)
+	stdout, _, err := runInspect(t.Context(), t, "-protoset", path)
 	if !errors.Is(err, descriptor.ErrMissingDependency) {
 		t.Fatalf("err = %v, want ErrMissingDependency", err)
 	}
@@ -417,11 +417,11 @@ func (c *silentConn) Close() error {
 
 	return nil
 }
-func (c *silentConn) LocalAddr() net.Addr                { return silentAddr{} }
-func (c *silentConn) RemoteAddr() net.Addr               { return silentAddr{} }
-func (c *silentConn) SetDeadline(time.Time) error        { return nil }
-func (c *silentConn) SetReadDeadline(time.Time) error    { return nil }
-func (c *silentConn) SetWriteDeadline(time.Time) error   { return nil }
+func (c *silentConn) LocalAddr() net.Addr              { return silentAddr{} }
+func (c *silentConn) RemoteAddr() net.Addr             { return silentAddr{} }
+func (c *silentConn) SetDeadline(time.Time) error      { return nil }
+func (c *silentConn) SetReadDeadline(time.Time) error  { return nil }
+func (c *silentConn) SetWriteDeadline(time.Time) error { return nil }
 
 type silentAddr struct{}
 
@@ -493,7 +493,7 @@ service DetailService { rpc Show(Detail) returns (Ack); }
 func TestInspect_MethodPrintsSignatureAndDefinitions(t *testing.T) {
 	dir := inspectTree(t, map[string]string{"detail.proto": inspectDetailProto})
 
-	stdout, _, err := runInspect(t, t.Context(),
+	stdout, _, err := runInspect(t.Context(), t,
 		"-proto", inspectAt(dir, "detail.proto")[0], "-import-path", dir,
 		"-method", "detail.v1.DetailService/Show")
 	if err != nil {
@@ -590,7 +590,7 @@ func TestInspect_MethodPrintsSignatureAndDefinitions(t *testing.T) {
 func TestInspect_UnknownMethodIsAnError(t *testing.T) {
 	dir := inspectTree(t, map[string]string{"detail.proto": inspectDetailProto})
 
-	stdout, _, err := runInspect(t, t.Context(),
+	stdout, _, err := runInspect(t.Context(), t,
 		"-proto", inspectAt(dir, "detail.proto")[0], "-import-path", dir,
 		"-method", "detail.v1.DetailService/Absent")
 	if !errors.Is(err, descriptor.ErrMethodNotFound) {
@@ -606,7 +606,7 @@ func TestInspect_MalformedMethodIsAnError(t *testing.T) {
 	dir := inspectTree(t, map[string]string{"detail.proto": inspectDetailProto})
 
 	for _, method := range []string{"Show", "detail.v1.DetailService.Show", "/Show", "detail.v1.DetailService/", ""} {
-		stdout, _, err := runInspect(t, t.Context(),
+		stdout, _, err := runInspect(t.Context(), t,
 			"-proto", inspectAt(dir, "detail.proto")[0], "-import-path", dir,
 			"-method", method)
 		if !errors.Is(err, descriptor.ErrMalformedMethod) {
@@ -623,7 +623,7 @@ func TestInspect_MalformedMethodIsAnError(t *testing.T) {
 func TestInspect_AmbiguousShortNameIsRefused(t *testing.T) {
 	dir := inspectTree(t, map[string]string{"detail.proto": inspectDetailProto})
 
-	stdout, _, err := runInspect(t, t.Context(),
+	stdout, _, err := runInspect(t.Context(), t,
 		"-proto", inspectAt(dir, "detail.proto")[0], "-import-path", dir,
 		"-method", "DetailService/Show")
 	if err == nil {
@@ -708,7 +708,7 @@ func TestInspect_ReferenceStandWalletMatchesTheProtoAndProtoset(t *testing.T) {
 
 	// The same signature from the shipped protoset, with no network at all.
 	root := repoRoot(t)
-	setOut, _, err := runInspect(t, t.Context(),
+	setOut, _, err := runInspect(t.Context(), t,
 		"-protoset", filepath.Join(root, "examples", "wallet.protoset"),
 		"-method", "wallet.v1.WalletService/GetBalance")
 	if err != nil {
@@ -726,7 +726,7 @@ func TestInspect_ReferenceStandWalletMatchesTheProtoAndProtoset(t *testing.T) {
 	}
 
 	// And from the .proto file itself.
-	protoOut, _, err := runInspect(t, t.Context(),
+	protoOut, _, err := runInspect(t.Context(), t,
 		"-proto", filepath.Join(root, "test", "stand", "proto", "wallet", "v1", "wallet.proto"),
 		"-import-path", filepath.Join(root, "test", "stand", "proto"),
 		"-method", "wallet.v1.WalletService/GetBalance")
@@ -770,7 +770,7 @@ func TestInspect_LocalModesWorkWithoutReflection(t *testing.T) {
 		{"-proto", filepath.Join(root, "test", "stand", "proto", "wallet", "v1", "wallet.proto"),
 			"-import-path", filepath.Join(root, "test", "stand", "proto")},
 	} {
-		stdout, _, err := runInspect(t, t.Context(), args...)
+		stdout, _, err := runInspect(t.Context(), t, args...)
 		if err != nil {
 			t.Fatalf("args %v: %v", args, err)
 		}
@@ -788,7 +788,7 @@ func TestInspect_LocalModesWorkWithoutReflection(t *testing.T) {
 func TestInspect_StreamingMethodIsInspectable(t *testing.T) {
 	dir := inspectTree(t, map[string]string{"shapes.proto": inspectShapesProto})
 
-	stdout, _, err := runInspect(t, t.Context(),
+	stdout, _, err := runInspect(t.Context(), t,
 		"-proto", inspectAt(dir, "shapes.proto")[0], "-import-path", dir,
 		"-method", "shapes.v1.Shapes/ServerStream")
 	if err != nil {

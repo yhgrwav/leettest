@@ -140,8 +140,6 @@ type mdField struct {
 	items  *mdField
 }
 
-func one(k mdKind) []mdKind { return []mdKind{k} }
-
 func accepts(kinds []mdKind, k mdKind) bool {
 	for _, want := range kinds {
 		if want == k {

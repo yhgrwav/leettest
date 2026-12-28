@@ -38,7 +38,6 @@ type countingListener struct {
 	net.Listener
 
 	accepts atomic.Int64
-	calls   atomic.Int64
 }
 
 func (l *countingListener) Accept() (net.Conn, error) {
