@@ -80,6 +80,7 @@ var noValueKeys = map[string]noValueRule{
 	"$.load.stop_on_errors":  {ErrInvalidStopOnErrors, "has no value: write a percent such as 5%, or leave the key out"},
 	"$.app.metadata_refresh": {ErrInvalidMetadataRefresh, "has no value: write a duration such as 5m, or leave the key out"},
 	"$.app.idle_timeout":     {ErrInvalidIdleTimeout, "has no value: write a duration such as 5m, or leave the key out"},
+	"$.app.keepalive":        {ErrInvalidKeepalive, "has no value: write time and the rest, or leave the key out"},
 	"$.app.histograms_file":  {ErrInvalidHistogramsFile, "has no value: write a path, or leave the key out"},
 }
 

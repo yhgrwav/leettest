@@ -90,6 +90,9 @@ var (
 	// ErrInvalidMetadataRefresh is an app.metadata_refresh below 1s, with no
 	// value, or with no ${file:PATH} in app.metadata to read again.
 	ErrInvalidMetadataRefresh = errors.New("invalid app.metadata_refresh")
+	// ErrInvalidKeepalive is an app.keepalive block that cannot run as written:
+	// no time, a nonpositive duration, or a time below max(10s, server_min_time).
+	ErrInvalidKeepalive = errors.New("invalid app.keepalive")
 	// ErrInvalidStopOnErrors is a load.stop_on_errors that is not a percent
 	// above 0 and up to 100, or has no value.
 	ErrInvalidStopOnErrors = errors.New("invalid load.stop_on_errors")
@@ -182,6 +185,11 @@ type App struct {
 	// client closes it, at least 1s; 0 is grpc-go's own 30 minutes.
 	RawIdleTimeout *time.Duration `yaml:"idle_timeout"`
 	IdleTimeout    time.Duration  `yaml:"-"`
+	// RawKeepalive is app.keepalive as written, nil when the block was left
+	// out. Keepalive is it resolved with the defaults filled; nil keeps the
+	// sender's existing dial options, with no keepalive pings at all.
+	RawKeepalive *Keepalive          `yaml:"keepalive"`
+	Keepalive    *ResolvedKeepalive  `yaml:"-"`
 	// RawMaxResponseSize is the field as written, such as 16MiB; the unit is
 	// required. MaxResponseBytes is it in bytes, 0 when left out: the
 	// transport's own limit of 4 MiB.
