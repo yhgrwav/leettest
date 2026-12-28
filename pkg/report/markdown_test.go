@@ -294,6 +294,19 @@ func TestMarkdown_UnknownReasonUnrecognized(t *testing.T) {
 	if strings.Contains(s, "| 1 | p99 | pass") {
 		t.Error("unknown turned into pass")
 	}
+
+	// Positive control for the same mapping: a reason the writer really does
+	// emit must show its own code, not "unrecognized". Without this case a
+	// lookup that always misses would pass the assertions above.
+	known := replace(t, runFixture, `"verdict": "fail", "reason": null`,
+		`"verdict": "unknown", "reason": "few_observations"`)
+	out, err = Render([]byte(known))
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if !strings.Contains(string(out), "| 1 | p99 | unknown | few_observations |") {
+		t.Errorf("a known reason was not recognized:\n%s", out)
+	}
 }
 
 // Ground: boundary — a null rps and a null p99 display as dashes, zeros stay

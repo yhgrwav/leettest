@@ -1087,6 +1087,20 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `breakpoint.runs[].broke_step.method` | string | 该步骤所在行的方法 |
 | `breakpoint.runs[].report` | object | 这次运行的完整报告，与普通运行的 JSON 是同一种对象（字段见上） |
 
+## Markdown 摘要：`leettest summary`（未发布）
+
+`leettest summary report.json` 读取一份 `-json-file` 报告，把它的 Markdown 摘要打印到 stdout——供构建
+任务自己的页面使用，那里读构建日志很不方便。文件是唯一的参数；其他参数个数都是退出码 `1`，文件不会被读取。
+
+| 退出码 | 发生了什么 |
+|---|---|
+| `0` | 摘要已写出，无论报告里是什么：没达到的限值或无效的这次运行在这里只是页面上的文字，不是错误 |
+| `1` | 文件读不出来，或者它不是这个 LeetTest 能生成摘要的 UTF-8 JSON（`schema_version` 不对、`mode` 不是 `run` 也不是 `breakpoint`、某个字段类型不对） |
+
+输出是确定的：同一份文件永远给出同样的字节。里面只有报告本来就有的东西——方法名、目标地址、备注以及任何
+自由文本都不会被打印，所以除了数字之外关于这次运行的内容不会上页面。摘要不认识的起因代码印成
+`unrecognized`；摘要从不编造起因。出错信息既不点名文件也不点名其内容。
+
 ## 比较报告：`leettest compare`
 
 `leettest compare [参数] before.json after.json` 读取两份同类的 `-json-file` 报告——两次搜索或两次

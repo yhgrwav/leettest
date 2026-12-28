@@ -363,12 +363,19 @@ var thresholdKeys = map[string]bool{
 
 var thresholdVerdicts = map[string]bool{"pass": true, "fail": true, "unknown": true}
 
+// thresholdReasonLabels names the reasons pkg/threshold can attach to an
+// unknown verdict (see pkg/threshold/threshold.go). A code outside this set
+// stays "unrecognized": the summary never guesses at a reason it does not know.
 var thresholdReasonLabels = map[string]string{
-	"no_data":          "no_data",
-	"no_requests":      "no_requests",
-	"not_measured":     "not_measured",
-	"undefined_p99":    "undefined_p99",
-	"clock_too_coarse": "clock_too_coarse",
+	"incomplete":       "incomplete",
+	"invalid":          "invalid",
+	"few_observations": "few_observations",
+	"run_limit":        "run_limit",
+	"generator":        "generator",
+	"stream":           "stream",
+	"client_errors":    "client_errors",
+	"nothing_sent":     "nothing_sent",
+	"censored":         "censored",
 }
 
 func labelOrUnrecognized(code string, known map[string]string) string {
