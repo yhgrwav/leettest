@@ -128,7 +128,7 @@ Run, command, and raw numbers — [measurements](../measurements.md#throughput-b
   one backend.
 - **No gRPC retry policy.** It is disabled because it would change the load.
   Transparent grpc-go retries are possible for attempts the target did not process.
-- **Keepalive** (pings on the connection) — not yet. The cure for idle is `app.idle_timeout`:
+- **Keepalive** (pings on the connection) is off unless `app.keepalive` is set (not released). The client cannot learn the other side's ping policy in advance: `server_min_time` is your own statement. The cure for idle remains `app.idle_timeout`:
   the client closes an idle connection itself, before the proxy does, and opens a new one at the
   next call.
 - **Every call of a method goes out with the same body** unless a `dataset` is set. With a

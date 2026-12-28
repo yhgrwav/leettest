@@ -46,6 +46,11 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `app.connections` | Wie viele Verbindungen zum Ziel geöffnet werden, eine ganze Zahl von 1 bis 256. Weggelassen — 1. Die Aufrufe nehmen die Verbindungen reihum, der Bericht druckt einen Block `Connections:`, eine Zeile je Verbindung |
 | `app.compression` | Anfragekörper komprimieren: `gzip`. Weggelassen — keine. Der Bericht druckt unter der Methode `bytes: <raw> -> <wire> per call` |
 | `app.idle_timeout` | Nach wie viel Zeit ohne einen einzigen Aufruf auf einer Verbindung der Client sie schließt: `50s`, `1m30s`, mindestens `1s` und mindestens `-connect-timeout`. Weggelassen — 30 Minuten, der Standard von grpc-go. Der nächste Aufruf öffnet die Verbindung erneut. Setzen Sie ihn unter das Leerlauf-Limit des Proxys oder Balancers vor dem Ziel. Der Wert wird in der Zeile `settings:` gedruckt. Mehr unter „Leerlauf einer Verbindung" unten |
+| `app.keepalive` | HTTP/2-Keepalive-Pings auf den Lastverbindungen, siehe „Keepalive“ unten. Weggelassen — keine Pings (nicht veröffentlicht) |
+| `app.keepalive.time` | Nach wie viel Zeit ohne gelesene Daten auf einer Verbindung ein Ping gesendet wird; im Block Pflicht, mindestens `10s` und mindestens `server_min_time` (nicht veröffentlicht) |
+| `app.keepalive.timeout` | Wie lange auf die Bestätigung des Pings gewartet wird, bevor die Verbindung geschlossen wird; Standard `20s` (nicht veröffentlicht) |
+| `app.keepalive.permit_without_stream` | `true` pingt auch eine Verbindung ohne Aufruf; Standard `false` (nicht veröffentlicht) |
+| `app.keepalive.server_min_time` | Das kürzeste Ping-Intervall, das die Gegenseite nach Ihrem Wissen erlaubt; Standard `5m`. Dient nur der Prüfung von `time` beim Start (nicht veröffentlicht) |
 | `app.histograms_file` | Dasselbe wie `-histograms-file`, der Pfad relativ zur Konfigurationsdatei; das Flag gewinnt. Der Schlüssel ohne Wert ist Exit 1 |
 | `app.mode` | `local` oder `real`, genau so geschrieben (`Real` ist ein Fehler, ebenso ein Schlüssel ohne Wert). Weggelassen — `local`. `real` kennzeichnet einen Lauf gegen ein System, das Menschen nutzen, und verlangt vor dem ersten Aufruf `load.ramp` (einen Anlauf von 0 auf `rps`), sonst Exit 1; mit `load.breakpoint` ist der Anlauf ebenso nötig: Er geht vor dem ersten Schritt der Suche von 0 auf `breakpoint.from`, und ohne ihn startet die Suche nicht (Exit 1). Der Bericht druckt den Modus unter `name`, auch bei `local`. Ein Flag dafür gibt es nicht, aber ein Lauf `real` fragt vor dem ersten Aufruf (siehe `-yes`). Verlangt auch `load.stop_on_errors`, außer bei einer Suche. |
 | `app.proto.files` | `.proto`-Dateien, aus denen die Dienste genommen werden, für einen Dienst ohne Reflection. Pfade gelten ab dem Verzeichnis der Konfigurationsdatei. Jede Datei muss in einem der `import_paths` liegen |
@@ -304,6 +309,23 @@ unser eigenes `app.idle_timeout` steht nicht schon darunter; sonst gibt es keine
 abgerundet, damit der Rat das Limit nie zu hoch ansetzt. Dieselben Zähler liegen im JSON:
 `connections.closed_*` bei einem Lauf, das oberste `closes` bei einer Suche (eine Zählung für die
 ganze Suche, keine in ihren `breakpoint.runs`).
+
+**Keepalive** (nicht veröffentlicht). Ein Aufruf kann minutenlang keine Daten erhalten; Pings lassen den Client in dieser Stille eine tote Verbindung bemerken. Pings erzeugen zusätzlichen Verkehr, und die Gegenseite kann eine Verbindung schließen, die zu oft pingt.
+
+```yaml
+app:
+  keepalive:
+    time: 6m
+    timeout: 20s
+    permit_without_stream: false
+    server_min_time: 5m
+```
+
+Ohne den Block ändert sich nichts. `time` ist im Block Pflicht; Dauern haben eine Einheit und sind positiv; `time` unter `10s` oder unter `server_min_time` ist ein Fehler vor dem Start, auch bei `-dry-run`, und die Meldung nennt das angewandte Minimum. `server_min_time` ist Ihre Angabe über die Richtlinie des Dienstes oder Proxys: Er wird nie gesendet und lässt sich nicht überprüfen. Der Standard `5m` ist der Standard eines grpc-go-Servers.
+
+Standardmäßig wird eine Verbindung ohne Aufruf nicht angepingt. Bevor Sie `permit_without_stream: true` setzen, stellen Sie sicher, dass die Gegenseite Pings ohne Aufrufe erlaubt: Ein grpc-go-Server tut das standardmäßig nicht. `app.idle_timeout` gilt weiterhin und kann eine Verbindung vor dem ersten Ping schließen. `app.keepalive` gilt für jede Verbindung, die Last trägt; Reflection-Anfragen über eine solche Verbindung teilen sie.
+
+Antwortet die Gegenseite mit GOAWAY `ENHANCE_YOUR_CALM` und `too_many_pings`, sagt der Textbericht einmal, dass sie die Ping-Richtlinie abgelehnt hat (im JSON der Suche auch in `notes`), selbst wenn der Client neu verbunden hat. Nach einer solchen Ablehnung verdoppelt grpc-go das Ping-Intervall für die folgenden Verbindungen, der Lauf hält also nicht das geschriebene `time` ein. Erhöhen Sie `time`, schalten Sie `permit_without_stream` aus oder entfernen Sie den Block. Andere Schließungsgründe und ein Ping-Timeout erzeugen diese Zeile nicht.
 
 **Fehler vor dem Start.** Alles, was sich vor dem Lauf wissen lässt, heißt Exit-Code 1 und kein
 einziger Aufruf ans Ziel: eine Datei nicht gefunden oder kein PEM, ein Zertifikat, das nicht zu
