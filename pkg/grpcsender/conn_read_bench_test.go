@@ -85,7 +85,7 @@ func BenchmarkSettingsConnRead(b *testing.B) {
 		b.Run(tc.name+"/wrapped", func(b *testing.B) {
 			tracker := &connTracker{}
 			conn := newSettingsConn(&replayConn{data: src}, tracker,
-				&closeWatch{streams: &streamGauge{limit: tracker.limit}}, 0)
+				&closeWatch{streams: &streamGauge{limit: tracker.limit}}, 0, nil)
 
 			b.SetBytes(int64(len(buf)))
 			b.ResetTimer()

@@ -42,22 +42,55 @@ const (
 	settingEntryLength = 6
 )
 
+// calmDebug is the exact debug data grpc-go's server writes with GOAWAY
+// ENHANCE_YOUR_CALM when it refuses the client's ping policy (v1.86.0
+// internal/transport/http2_server.go). The bytes are matched as they stream;
+// nothing of the peer's debug data is kept or printed.
+const calmDebug = "too_many_pings"
+
+// enhanceYourCalm is HTTP/2 error code 0xb, ENHANCE_YOUR_CALM (RFC 9113 §7).
+const enhanceYourCalm = 0xb
+
+// calmPayloadLen is the whole payload of that GOAWAY: the last stream id, the
+// error code and calmDebug. A frame of any other length is not the signal.
+const calmPayloadLen = 8 + len(calmDebug)
+
 // goawayScan finds the first GOAWAY in the bytes the target sent, however the
 // reads cut them: it keeps the frame header it is part way through and skips
 // each payload by its length, so a body is never read byte by byte.
+//
+// With evidence set (keepalive configured) it walks on until a GOAWAY carries
+// both ENHANCE_YOUR_CALM and exactly calmDebug: the refusal may follow a
+// graceful GOAWAY on the same transport. Only a payload of calmPayloadLen is
+// examined, as it streams, and none of its bytes are kept.
 type goawayScan struct {
 	header [frameHeaderLen]byte
 	have   int
 	// skip is how much of the current frame's payload is still to come.
 	skip int
+	// evidence turns on the examination of GOAWAY payloads.
+	evidence bool
+	// found is set by the first GOAWAY header, rejected by a whole GOAWAY that
+	// refused the ping policy.
+	found, rejected bool
+	// capture is set while the payload being skipped is examined; pay, code
+	// and matched are how far it got.
+	capture      bool
+	pay, matched int
+	code         uint32
 }
 
-// feed takes the next bytes and reports whether a GOAWAY header was seen in
-// them. After true it is not called again.
+// feed takes the next bytes and reports whether the first GOAWAY header was
+// seen in them. It reports true once; it is not called after done.
 func (s *goawayScan) feed(p []byte) bool {
+	first := false
+
 	for len(p) > 0 {
 		if s.skip > 0 {
 			n := min(s.skip, len(p))
+			if s.capture {
+				s.calmPayload(p[:n])
+			}
 			s.skip -= n
 			p = p[n:]
 
@@ -73,7 +106,7 @@ func (s *goawayScan) feed(p []byte) bool {
 			p = p[n:]
 
 			if s.have < frameHeaderLen {
-				return false
+				return first
 			}
 
 			s.have = 0
@@ -82,14 +115,54 @@ func (s *goawayScan) feed(p []byte) bool {
 			p = p[frameHeaderLen:]
 		}
 
-		if header[3] == typeGoaway {
-			return true
+		if header[3] != typeGoaway {
+			s.skip = int(header[0])<<16 | int(header[1])<<8 | int(header[2])
+
+			continue
+		}
+
+		first = first || !s.found
+		s.found = true
+
+		if !s.evidence {
+			return first
 		}
 
 		s.skip = int(header[0])<<16 | int(header[1])<<8 | int(header[2])
+		s.capture = s.skip == calmPayloadLen
+		s.pay, s.matched, s.code = 0, 0, 0
 	}
 
-	return false
+	return first
+}
+
+// calmPayload examines the next bytes of a GOAWAY of calmPayloadLen: bytes
+// 0..3 are the last stream id, 4..7 the error code, the rest the debug data.
+func (s *goawayScan) calmPayload(p []byte) {
+	for _, b := range p {
+		switch {
+		case s.pay < 4:
+		case s.pay < 8:
+			s.code = s.code<<8 | uint32(b)
+		case b == calmDebug[s.pay-8]:
+			s.matched++
+		}
+		s.pay++
+	}
+
+	if s.pay == calmPayloadLen {
+		s.capture = false
+		s.rejected = s.code == enhanceYourCalm && s.matched == len(calmDebug)
+	}
+}
+
+// done reports that the scan has nothing left to look for.
+func (s *goawayScan) done() bool {
+	if s.evidence {
+		return s.rejected
+	}
+
+	return s.found
 }
 
 // settingsReader picks the stream limit out of the target's first HTTP/2
@@ -291,6 +364,11 @@ type link struct {
 	streams *streamGauge
 	// closes counts the closes of the connection's transports.
 	closes *closeWatch
+	// calmRejected is set when a transport of this connection read GOAWAY
+	// ENHANCE_YOUR_CALM "too_many_pings": the peer refused our ping policy.
+	// Shared by every transport of the connection, so a reconnect does not
+	// lose it. Only written with keepalive configured.
+	calmRejected *atomic.Bool
 	// stopWatch ends the connection watcher; watched closes when it has.
 	stopWatch context.CancelFunc
 	watched   chan struct{}
@@ -300,7 +378,10 @@ func newLink(address string) *link {
 	tracker := &connTracker{}
 	streams := &streamGauge{limit: tracker.limit}
 
-	return &link{address: address, tracker: tracker, streams: streams, closes: &closeWatch{streams: streams}}
+	return &link{
+		address: address, tracker: tracker, streams: streams,
+		closes: &closeWatch{streams: streams}, calmRejected: &atomic.Bool{},
+	}
 }
 
 // settingsConn reads the target's first frame as it passes, and looks for its
@@ -312,9 +393,13 @@ type settingsConn struct {
 	reader  settingsReader
 	done    bool
 	tracker *connTracker
-	// scan looks for the first GOAWAY; scanning is false once it was found.
+	// scan looks for the first GOAWAY, and with keepalive configured for the
+	// ping-policy refusal; scanning is false once the scan is done.
 	scan     goawayScan
 	scanning bool
+	// calmRejected is the connection's flag, set when this transport read the
+	// ping-policy refusal; nil with keepalive omitted.
+	calmRejected *atomic.Bool
 	// watch and idle say what a close of this transport is counted as; counted
 	// is set by whichever of the read error and our Close comes first.
 	watch   *closeWatch
@@ -331,8 +416,17 @@ type settingsConn struct {
 	drained atomic.Bool
 }
 
-func newSettingsConn(conn net.Conn, tracker *connTracker, watch *closeWatch, idle time.Duration) *settingsConn {
-	return &settingsConn{Conn: conn, tracker: tracker, watch: watch, idle: idle, scanning: true}
+// newSettingsConn wraps a transport. calmRejected non-nil turns on the bounded
+// examination of GOAWAY payloads (keepalive configured); nil keeps the
+// scan exactly as it was.
+func newSettingsConn(conn net.Conn, tracker *connTracker, watch *closeWatch, idle time.Duration, calmRejected *atomic.Bool) *settingsConn {
+	c := &settingsConn{
+		Conn: conn, tracker: tracker, watch: watch, idle: idle, scanning: true,
+		calmRejected: calmRejected,
+	}
+	c.scan.evidence = calmRejected != nil
+
+	return c
 }
 
 func (c *settingsConn) Read(p []byte) (int, error) {
@@ -348,11 +442,19 @@ func (c *settingsConn) Read(p []byte) (int, error) {
 			c.tracker.announced(handshake{limit: c.reader.limit, announced: c.reader.announced})
 		}
 
-		if c.scanning && c.scan.feed(p[:n]) {
-			c.scanning = false
+		if c.scanning {
+			if c.scan.feed(p[:n]) {
+				if open, _ := c.watch.streams.idleState(); open > 0 {
+					c.drained.Store(true)
+				}
+			}
 
-			if open, _ := c.watch.streams.idleState(); open > 0 {
-				c.drained.Store(true)
+			if c.scan.done() {
+				c.scanning = false
+
+				if c.calmRejected != nil && c.scan.rejected {
+					c.calmRejected.Store(true)
+				}
 			}
 		}
 	}
@@ -458,6 +560,9 @@ type trackingCreds struct {
 	idle  time.Duration
 	// gate is set only in a refreshing pool.
 	gate *callGate
+	// calmRejected is the connection's ping-policy refusal flag; nil with
+	// keepalive omitted, so no transport examines a GOAWAY's payload.
+	calmRejected *atomic.Bool
 }
 
 func (c trackingCreds) ClientHandshake(ctx context.Context, authority string, raw net.Conn) (
@@ -474,7 +579,7 @@ func (c trackingCreds) ClientHandshake(ctx context.Context, authority string, ra
 
 	c.tracker.connected()
 
-	tracked := newSettingsConn(conn, c.tracker, c.watch, c.idle)
+	tracked := newSettingsConn(conn, c.tracker, c.watch, c.idle, c.calmRejected)
 	tracked.gate = c.gate
 
 	return tracked, info, nil
@@ -483,7 +588,7 @@ func (c trackingCreds) ClientHandshake(ctx context.Context, authority string, ra
 func (c trackingCreds) Clone() credentials.TransportCredentials {
 	return trackingCreds{
 		TransportCredentials: c.TransportCredentials.Clone(), tracker: c.tracker, serverName: c.serverName,
-		watch: c.watch, idle: c.idle, gate: c.gate,
+		watch: c.watch, idle: c.idle, gate: c.gate, calmRejected: c.calmRejected,
 	}
 }
 
@@ -559,6 +664,8 @@ func (s *Sender) Links() []string {
 // CloseStats counts the transports that closed during the run, by what the
 // connection was doing when it closed.
 type CloseStats struct {
+	// PingRejected is what KeepaliveRejected reports.
+	PingRejected bool
 	// IdleOurs closed with no call on them, by our own idle timer.
 	IdleOurs int
 	// IdlePeer closed with no call on them, by the other side or the network, or
@@ -583,7 +690,7 @@ func (s *Sender) Closes() CloseStats {
 		links = []*link{s.link}
 	}
 
-	var total CloseStats
+	total := CloseStats{PingRejected: s.KeepaliveRejected()}
 	for _, l := range links {
 		got := l.closes.read()
 		total.IdleOurs += got.IdleOurs
@@ -595,6 +702,30 @@ func (s *Sender) Closes() CloseStats {
 	}
 
 	return total
+}
+
+// KeepaliveRejected reports whether a transport of any connection read GOAWAY
+// ENHANCE_YOUR_CALM with the exact debug bytes "too_many_pings": the peer
+// refused our keepalive ping policy. False with keepalive omitted and with the
+// caller's credentials in DialOptions: no transport passes through the
+// sender's own. The flag survives reconnects; it says what happened during the
+// run, not what is happening now.
+func (s *Sender) KeepaliveRejected() bool {
+	s.mu.RLock()
+	links := s.links
+	s.mu.RUnlock()
+
+	if len(links) < 2 {
+		links = []*link{s.link}
+	}
+
+	for _, l := range links {
+		if l.calmRejected.Load() {
+			return true
+		}
+	}
+
+	return false
 }
 
 // limit is the stream limit of the last handshake heard; MaxUint32, the

@@ -76,12 +76,17 @@ type noValueRule struct {
 // each read by the decoder as left out. The message does not repeat the path:
 // the sentinel names the key.
 var noValueKeys = map[string]noValueRule{
-	"$.app.mode":                 {ErrInvalidMode, "no value"},
-	"$.load.stop_on_errors":      {ErrInvalidStopOnErrors, "has no value: write a percent such as 5%, or leave the key out"},
-	"$.app.metadata_refresh":     {ErrInvalidMetadataRefresh, "has no value: write a duration such as 5m, or leave the key out"},
-	"$.app.idle_timeout":         {ErrInvalidIdleTimeout, "has no value: write a duration such as 5m, or leave the key out"},
-	"$.app.dns_refresh_interval": {ErrInvalidDNSRefresh, "has no value: write a duration such as 5m, or leave the key out"},
-	"$.app.histograms_file":      {ErrInvalidHistogramsFile, "has no value: write a path, or leave the key out"},
+	"$.app.mode":                            {ErrInvalidMode, "no value"},
+	"$.load.stop_on_errors":                 {ErrInvalidStopOnErrors, "has no value: write a percent such as 5%, or leave the key out"},
+	"$.app.metadata_refresh":                {ErrInvalidMetadataRefresh, "has no value: write a duration such as 5m, or leave the key out"},
+	"$.app.idle_timeout":                    {ErrInvalidIdleTimeout, "has no value: write a duration such as 5m, or leave the key out"},
+	"$.app.keepalive":                       {ErrInvalidKeepalive, "has no value: write time and the rest, or leave the key out"},
+	"$.app.keepalive.time":                  {ErrInvalidKeepalive, "time has no value: write a duration such as 6m, or leave the key out"},
+	"$.app.keepalive.timeout":               {ErrInvalidKeepalive, "timeout has no value: write a duration such as 20s, or leave the key out"},
+	"$.app.keepalive.permit_without_stream": {ErrInvalidKeepalive, "permit_without_stream has no value: write true or false, or leave the key out"},
+	"$.app.keepalive.server_min_time":       {ErrInvalidKeepalive, "server_min_time has no value: write a duration such as 5m, or leave the key out"},
+	"$.app.histograms_file":                 {ErrInvalidHistogramsFile, "has no value: write a path, or leave the key out"},
+	"$.app.dns_refresh_interval":            {ErrInvalidDNSRefresh, "has no value: write a duration such as 5m, or leave the key out"},
 }
 
 // noValueRuleOf is the rule for a path refused with no value: a key of

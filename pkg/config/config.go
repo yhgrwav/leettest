@@ -102,6 +102,9 @@ var (
 	// has no value, or asks for a refresh the sender cannot do: one connection,
 	// an IP literal or a target with a scheme. Zero disables it.
 	ErrInvalidDNSRefresh = errors.New("invalid app.dns_refresh_interval")
+	// ErrInvalidKeepalive is an app.keepalive block that cannot run as written:
+	// no time, a nonpositive duration, or a time below max(10s, server_min_time).
+	ErrInvalidKeepalive = errors.New("invalid app.keepalive")
 	// ErrInvalidStopOnErrors is a load.stop_on_errors that is not a percent
 	// above 0 and up to 100, or has no value.
 	ErrInvalidStopOnErrors = errors.New("invalid load.stop_on_errors")
@@ -207,6 +210,11 @@ type App struct {
 	// bare hostname with connections >= 2.
 	RawDNSRefresh *time.Duration `yaml:"dns_refresh_interval"`
 	DNSRefresh    time.Duration  `yaml:"-"`
+	// RawKeepalive is app.keepalive as written, nil when the block was left
+	// out. Keepalive is it resolved with the defaults filled; nil keeps the
+	// sender's existing dial options, with no keepalive pings at all.
+	RawKeepalive *Keepalive         `yaml:"keepalive"`
+	Keepalive    *ResolvedKeepalive `yaml:"-"`
 	// RawMaxResponseSize is the field as written, such as 16MiB; the unit is
 	// required. MaxResponseBytes is it in bytes, 0 when left out: the
 	// transport's own limit of 4 MiB.

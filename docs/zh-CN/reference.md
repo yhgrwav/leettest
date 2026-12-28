@@ -48,6 +48,11 @@ load:
 | `app.compression` | 压缩请求体：`gzip`。省略时不压缩。报告在方法下打印 `bytes: <raw> -> <wire> per call` |
 | `app.idle_timeout` | 一条连接上多久没有任何调用后客户端就关闭它：`50s`、`1m30s`，不小于 `1s`，且不小于 `-connect-timeout`。省略时——30 分钟，grpc-go 的默认值。下一次调用会重新打开连接。请把它设到目标前面的代理或负载均衡器的空闲上限之下。该值打印在 `settings:` 行中。详见下文「连接空闲」 |
 | `app.dns_refresh_interval` | 运行期间多久重新解析一次目标名字，并把连接迁移到它现在代表的地址：`5m`、`30s`，必须大于零。省略或 `0s` 时——地址保持固定，和以前一样。仅适用于 `app.connections` 为 2 或更多、且目标是裸 `host:port` 的情况：IP 字面量、带 scheme 的目标或单连接都会在拨号之前报错。槽位逐个替换：就绪的替代连接承接新调用，已在途的调用按自己的截止时间在旧连接上完成，之后旧连接才被关闭。解析失败时保留上一个池。报告行仍按连接槽位各一行，显示它当前持有的地址；一行的数字是该槽位持有过的所有地址之和。`notes` 说明刷新做了什么，并在失败后给出警告；没有单独的 JSON 字段（未发布） |
+| `app.keepalive` | 在压测连接上发送 HTTP/2 keepalive ping，见下文“Keepalive”。省略时——不发 ping（未发布） |
+| `app.keepalive.time` | 连接上多久没有读到数据后发送一次 ping；写了该块就必填，不小于 `10s` 且不小于 `server_min_time`（未发布） |
+| `app.keepalive.timeout` | 关闭连接前等待 ping 确认的时间；默认 `20s`（未发布） |
+| `app.keepalive.permit_without_stream` | `true` 时没有调用的连接也发 ping；默认 `false`（未发布） |
+| `app.keepalive.server_min_time` | 就你所知对端允许的最短 ping 间隔；默认 `5m`。仅用于启动时检查 `time`（未发布） |
 | `app.histograms_file` | 与 `-histograms-file` 相同，路径相对于配置文件；标志优先。键没有值时退出码 1 |
 | `app.mode` | `local` 或 `real`，必须原样书写（`Real` 是错误，没有值的键也是）。省略时为 `local`。`real` 表示对有人在使用的系统施压，并且在发出第一个调用之前要求有 `load.ramp`（从 0 爬升到 `rps`），否则退出码为 1；配合 `load.breakpoint` 时同样要求爬升：它在搜索第一级之前从 0 爬升到 `breakpoint.from`，没有它搜索不会启动（退出码 1）。报告在 `name` 下打印该模式，`local` 也一样。没有对应的命令行参数，但 `real` 运行在第一次调用之前会询问（见 `-yes`）。还要求有 `load.stop_on_errors`（搜索除外）。 |
 | `app.proto.files` | 提供服务定义的 `.proto` 文件，用于没有 reflection 的服务。路径从配置文件所在目录算起。每个文件必须位于某个 `import_paths` 之内 |
@@ -271,6 +276,23 @@ DNS 解析为 M 个地址的名字在启动前解析一次，第 i 条连接使�
 时间大于 `1s` 且大于 `-connect-timeout`，而我们自己的 `app.idle_timeout` 还没有低于它；否则没有建议。
 数字向下舍入，使建议不会高估上限。同样的计数也在 JSON 中：运行是 `connections.closed_*`，搜索是顶层的
 `closes`（整个搜索一份计数，`breakpoint.runs` 中没有）。
+
+**Keepalive**（未发布）。一次调用可能几分钟收不到任何数据；ping 让客户端能在这段静默中发现已经失效的连接。ping 会增加流量，对端也可能关闭 ping 过于频繁的连接。
+
+```yaml
+app:
+  keepalive:
+    time: 6m
+    timeout: 20s
+    permit_without_stream: false
+    server_min_time: 5m
+```
+
+不写该块则一切不变。块内 `time` 必填；时长必须带单位且为正数；`time` 小于 `10s` 或小于 `server_min_time` 是启动前错误（`-dry-run` 同样如此），错误信息会给出实际采用的最小值。`server_min_time` 是你对服务或代理策略的声明：它不会发送出去，也无法验证。默认值 `5m` 是 grpc-go 服务器的默认值。
+
+默认情况下，没有调用的连接不发 ping。设置 `permit_without_stream: true` 之前，请确认对端允许无调用时的 ping：grpc-go 服务器默认不允许。`app.idle_timeout` 仍然生效，可能在第一次 ping 之前就关闭连接。`app.keepalive` 作用于所有承载压测流量的连接；经由这些连接的 reflection 请求与之共用。
+
+如果对端回复带 `too_many_pings` 的 GOAWAY `ENHANCE_YOUR_CALM`，文本报告会提示一次对端拒绝了 ping 策略（搜索的 JSON 中也在 `notes` 里），即使客户端已经重连。被拒绝后，grpc-go 会把后续连接的 ping 间隔加倍，因此本次运行并不会保持你写的 `time`。请增大 `time`、关闭 `permit_without_stream` 或删除该块。其他关闭原因和 ping 超时不会产生这一行。
 
 **启动前的错误。** 运行前能知道的一切都意味着退出码 1，且不会向目标发出任何调用：文件不存在或
 不是 PEM、证书与私钥不匹配、目标证书过期或不包含该地址（提示：`server_name`）、目标在握手后立即

@@ -51,6 +51,11 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `app.compression` | Compress request bodies: `gzip`. Not set — no compression. The report prints `bytes: <raw> -> <wire> per call` under a method |
 | `app.idle_timeout` | After how long without a single call on a connection the client closes it: `50s`, `1m30s`, at least `1s` and at least `-connect-timeout`. Not set — 30 minutes, the grpc-go default. The next call opens the connection again. Set it below the idle limit of the proxy or balancer in front of the target. The value is printed in the `settings:` line. More — "Connection idle" below |
 | `app.dns_refresh_interval` | How often during the run to look the target's name up again and move the connections to the addresses it stands for now: `5m`, `30s`, above zero. Not set or `0s` — the addresses stay fixed, as before. Only for `app.connections` of 2 or more and a bare `host:port` target: an IP literal, a target with a scheme or one connection is an error before any dial. One slot is replaced at a time: a ready replacement takes the new calls, the calls already in flight finish on the old connection under their own deadlines, and only then is it closed. A failed lookup keeps the last pool. The report rows stay one per connection slot, with the address it holds now; a row's numbers sum every address the slot held. `notes` says what the refresh did and warns after a failure; there is no JSON field of its own (not released) |
+| `app.keepalive` | HTTP/2 keepalive pings on the load connections, see "Keepalive" below. Not set — no pings (not released) |
+| `app.keepalive.time` | After how long without anything read on a connection a ping is sent; required in the block, at least `10s` and at least `server_min_time` (not released) |
+| `app.keepalive.timeout` | How long to wait for the ping's acknowledgement before the connection is closed; default `20s` (not released) |
+| `app.keepalive.permit_without_stream` | `true` pings a connection with no call on it too; default `false` (not released) |
+| `app.keepalive.server_min_time` | The shortest ping interval the other side allows, as far as you know it; default `5m`. Used only to check `time` at start (not released) |
 | `app.histograms_file` | The same as `-histograms-file`, a path relative to the config file; the flag wins. A key without a value — exit 1 |
 | `app.mode` | `local` or `real`, written exactly so (`Real` is an error, as is a key without a value). Not set — `local`. `real` marks a run against a system people use, and before the first call it requires `load.ramp` (a ramp from 0 to `rps`), otherwise exit 1; with `load.breakpoint` a ramp is needed too: it goes from 0 to `breakpoint.from` before the first search step, and without it the search does not start (exit 1). The report prints the mode under `name`, for `local` too. There is no flag for it, but a `real` run asks before the first call (see `-yes`). It also requires `load.stop_on_errors`, except for a search |
 | `app.proto.files` | The `.proto` files to take services from, for a service without reflection. The paths are relative to the config file's directory. Each file must lie inside one of the `import_paths` |
@@ -294,6 +299,23 @@ The advice is given only if a value below it is accepted: the rounded idle perio
 `-connect-timeout`, and your own `app.idle_timeout` is not below it; otherwise there is no advice. The number is rounded
 down so that the advice does not overstate the limit. The same counters are in the JSON: `connections.closed_*` for a run,
 the top-level `closes` for a search (one count for the whole search; its runs in `breakpoint.runs` do not have them).
+
+**Keepalive** (not released). A call may get no data for minutes; pings let the client notice a dead connection during that silence. Pings add traffic, and the other side may close a connection that pings too often.
+
+```yaml
+app:
+  keepalive:
+    time: 6m
+    timeout: 20s
+    permit_without_stream: false
+    server_min_time: 5m
+```
+
+Without the block nothing changes. `time` is required in the block; durations carry a unit and are positive; `time` below `10s` or below `server_min_time` is an error before the start, in `-dry-run` too, and the message shows the minimum that applied. `server_min_time` is your word about the policy of the service or proxy: it is never sent and nothing can verify it. Its default `5m` is the default of a grpc-go server.
+
+By default a connection with no call on it is not pinged. Before setting `permit_without_stream: true`, confirm that the other side allows pings without calls: a grpc-go server does not by default. `app.idle_timeout` still applies and may close a connection before its first ping. `app.keepalive` applies to every connection that carries the load, and the reflection requests made over such a connection share it.
+
+If the other side answers with GOAWAY `ENHANCE_YOUR_CALM` and `too_many_pings`, the text report says once that it rejected the ping policy (also in `notes` of the search JSON), even if the client reconnected. After such a refusal grpc-go doubles the ping interval for the following connections, so the run does not keep the `time` you wrote. Increase `time`, turn `permit_without_stream` off, or remove the block. No other closing reason and no ping timeout produces this line.
 
 **Errors before the start.** Everything that can be known before a run — exit code 1 and not a single call to the target:
 a file not found or not PEM, a certificate that does not match the key, a target's certificate that has expired or does not
