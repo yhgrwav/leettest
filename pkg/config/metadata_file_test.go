@@ -105,6 +105,135 @@ func TestMetadataFile_AReferenceIsAssembledWithItsPrefix(t *testing.T) {
 	}
 }
 
+// Ground: contract (spec §4) — a -bin header that reads a file keeps the deferred
+// read, the 64 KiB cap and the one trailing break cut; what is added is that the
+// assembled string must be canonical Base64. The empty file stays refused.
+func TestMetadataFile_ABinaryHeaderTakesTheFileRulesAndBase64(t *testing.T) {
+	const binHeader = "  metadata:\n    x-trace-bin: '${file:token.txt}'\n"
+
+	for _, tc := range []struct {
+		name, content, want string
+		bad                 bool
+	}{
+		{name: "no break", content: "AQ==", want: "\x01"},
+		{name: "lf", content: "AP+A\n", want: "\x00\xff\x80"},
+		{name: "crlf", content: "Ag==\r\n", want: "\x02"},
+		{name: "empty value from an empty file", content: "", bad: true},
+		{name: "only a break", content: "\n", bad: true},
+		{name: "not base64", content: "!", bad: true},
+		{name: "leftover bits", content: "AR==", bad: true},
+		{name: "url alphabet", content: "_w==", bad: true},
+		{name: "a space inside", content: "AQ ==", bad: true},
+		{name: "a second break", content: "AQ==\n", bad: true},
+		// A byte outside printable ASCII is judged by the alphabet rule now, not
+		// by the text rule: it is still refused.
+		{name: "a non-printable byte", content: "AQ=\x01", bad: true},
+		{name: "byte order mark", content: "\xef\xbb\xbfAQ==", bad: true},
+		{name: "exactly 64 KiB", content: strings.Repeat("A", 64<<10), want: strings.Repeat("\x00", (64<<10)/4*3)},
+		{name: "64 KiB and a byte", content: strings.Repeat("A", 64<<10+1), bad: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inTempDir(t)
+			putFile(t, "token.txt", tc.content)
+
+			cfg := parseApp(t, binHeader)
+			got, files, err := cfg.App.ReadMetadata()
+			if !tc.bad {
+				if err != nil {
+					t.Fatalf("ReadMetadata: %v", err)
+				}
+				if got["x-trace-bin"] != tc.want {
+					t.Errorf("x-trace-bin = %s, want %s", clip(got["x-trace-bin"]), clip(tc.want))
+				}
+				if len(files) != 1 || files[0].Path != "token.txt" {
+					t.Errorf("files = %v, want one value read from token.txt", files)
+				}
+
+				return
+			}
+
+			if !errors.Is(err, config.ErrInvalidMetadata) {
+				t.Fatalf("error = %v, want ErrInvalidMetadata", err)
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, `key "x-trace-bin"`) {
+				t.Errorf("error %q does not name the key", msg)
+			}
+			if n := strings.Count(msg, "token.txt"); n > 1 {
+				t.Errorf("the path is in the error %d times, want at most once: %q", n, msg)
+			}
+			if bytePosition.MatchString(msg) {
+				t.Errorf("the error says where the byte is: %q", msg)
+			}
+			// Nothing of a short invalid content may reach the message either.
+			if len(tc.content) <= 16 && strings.Contains(msg, tc.content) && tc.content != "" {
+				t.Errorf("error %q prints the content of the file", msg)
+			}
+		})
+	}
+}
+
+// Ground: contract (spec §4) — the whole assembled value is decoded once: a
+// prefix written in the config and a file holding the rest give one header.
+func TestMetadataFile_ABinaryValueIsAssembledFromAPrefixAndAFile(t *testing.T) {
+	inTempDir(t)
+	putFile(t, "tail.txt", "+A\n")
+
+	cfg := parseApp(t, "  metadata:\n    x-trace-bin: 'AP${file:tail.txt}'\n")
+
+	got, files, err := cfg.App.ReadMetadata()
+	if err != nil {
+		t.Fatalf("ReadMetadata: %v", err)
+	}
+	if got["x-trace-bin"] != "\x00\xff\x80" {
+		t.Errorf("x-trace-bin = %q, want the three bytes 00 ff 80", got["x-trace-bin"])
+	}
+	if want := []config.FileValue{{Path: "tail.txt", Value: "+A"}}; !slices.Equal(files, want) {
+		t.Errorf("files = %v, want %v", files, want)
+	}
+}
+
+// Ground: contract (spec §4) — a re-read validates again: fixing the file gives
+// the new bytes to the calls made after the read; breaking it leaves the whole
+// previous set untouched and fails the read.
+func TestMetadataFile_ABinaryHeaderRereadsAndValidatesAgain(t *testing.T) {
+	inTempDir(t)
+	putFile(t, "token.txt", "AQ==\n")
+
+	cfg := parseApp(t, "  metadata:\n    x-trace-bin: '${file:token.txt}'\n    x-tenant: acme\n")
+
+	first, _, err := cfg.App.ReadMetadata()
+	if err != nil {
+		t.Fatalf("first ReadMetadata: %v", err)
+	}
+	if first["x-trace-bin"] != "\x01" {
+		t.Fatalf("first x-trace-bin = %q, want the byte 01", first["x-trace-bin"])
+	}
+
+	putFile(t, "token.txt", "!")
+
+	second, _, err := cfg.App.ReadMetadata()
+	if !errors.Is(err, config.ErrInvalidMetadata) {
+		t.Fatalf("err = %v, want ErrInvalidMetadata", err)
+	}
+	if second != nil {
+		t.Errorf("a failed read returned a map %v, want nothing published", second)
+	}
+	if first["x-trace-bin"] != "\x01" || first["x-tenant"] != "acme" {
+		t.Errorf("the published map changed through a failed read: %v", first)
+	}
+
+	putFile(t, "token.txt", "Ag==")
+
+	third, _, err := cfg.App.ReadMetadata()
+	if err != nil {
+		t.Fatalf("third ReadMetadata: %v", err)
+	}
+	if third["x-trace-bin"] != "\x02" || third["x-tenant"] != "acme" {
+		t.Errorf("third map = %v, want the byte 02 and the ordinary header", third)
+	}
+}
+
 // topSecret is in the content of every file below that the read refuses: no
 // message may carry it.
 const topSecret = "TOPSECRET"
@@ -359,7 +488,9 @@ func TestMetadataFile_OtherRulesOfTheKeyAndTheLiteralsHold(t *testing.T) {
 	for _, tc := range []struct{ name, lines, want string }{
 		{"content-type", "    content-type: '${file:t}'\n", "set by the gRPC transport"},
 		{"grpc prefix", "    grpc-x: '${file:t}'\n", "grpc- is reserved by gRPC"},
-		{"binary", "    x-trace-bin: '${file:t}'\n", "binary metadata is not supported"},
+		// A -bin key with a reference is legal now (spec §4): it is refused for
+		// the missing '}' of ${file:t}, not for the suffix.
+		{"binary", "    x-trace-bin: '${file:t}'\n", "${file: is not closed"},
 		{"space in the key", "    \"x api\": '${file:t}'\n", "only letters, digits"},
 		{"twice by case", "    Authorization: '${file:a}'\n    authorization: '${file:b}'\n", `key "authorization" twice`},
 		{"literal outside ASCII", "    authorization: 'é ${file:t}'\n", `key "authorization": the value must be printable ASCII`},

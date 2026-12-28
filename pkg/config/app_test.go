@@ -19,6 +19,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -70,8 +71,8 @@ func TestMetadata_BadKeysAreRefused(t *testing.T) {
 		{"space inside", "\"x api\""},
 		{"empty", "\"\""},
 		{"same key twice after lowercasing", "X-Api-Key: a\n    x-api-key"},
-		// Binary headers need a base64 rule nobody asked for yet: refused, not guessed.
-		{"binary suffix", "x-trace-bin"},
+		// A -bin key is refused only by its value now (reviews/free-binary-metadata.md §1);
+		// the name alone is legal, so it is no longer a case here.
 	}
 
 	for _, c := range cases {
@@ -413,11 +414,194 @@ func TestSubstitutedEnvNames_AreTheOnesTheLoaderReads(t *testing.T) {
 	}
 }
 
-// Ground: contract — the refusal of a binary key says why in the words users search for.
-func TestMetadata_BinaryKeySaysItIsNotSupported(t *testing.T) {
-	_, err := config.Parse(withApp("  metadata:\n    x-trace-bin: AAAA\n"))
-	if err == nil || !strings.Contains(err.Error(), "binary metadata is not supported") {
-		t.Errorf("err = %v, want \"binary metadata is not supported\"", err)
+// Ground: contract — a -bin value is the whole assembled string decoded once
+// (spec §2): ${NAME} fills first, and an unset or empty variable stays an error.
+func TestMetadata_BinaryValueFromTheEnvironment(t *testing.T) {
+	t.Setenv("LEETTEST_TRACE_CONTEXT", "AQ==")
+
+	cfg, err := config.Parse(withApp("  metadata:\n    x-context-bin: '${LEETTEST_TRACE_CONTEXT}'\n"))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if got := cfg.App.Metadata["x-context-bin"]; got != "\x01" {
+		t.Errorf("x-context-bin = %q, want the byte 01", got)
+	}
+}
+
+// Ground: boundary — pieces of a -bin value may each be too short for a group;
+// only the assembled string is valid Base64, so it must be decoded once, after
+// assembly (spec §2).
+func TestMetadata_BinaryValueIsAssembledBeforeItIsDecoded(t *testing.T) {
+	t.Setenv("TRACE_HEAD", "AP")
+	t.Setenv("TRACE_HALF", "+A")
+
+	cfg, err := config.Parse(withApp("  metadata:\n    x-trace-bin: '${TRACE_HEAD}${TRACE_HALF}'\n"))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if got := cfg.App.Metadata["x-trace-bin"]; got != "\x00\xff\x80" {
+		t.Errorf("x-trace-bin = %q, want the three bytes 00 ff 80", got)
+	}
+}
+
+// Ground: contract — an unset or empty variable leaves nothing to decode: the
+// run would send an empty header, so it stays refused, naming the variable and
+// never its value (spec §2).
+func TestMetadata_BinaryUnsetOrEmptyVariableIsRefused(t *testing.T) {
+	t.Setenv("LEETTEST_EMPTY_CONTEXT", "")
+
+	for _, tc := range []struct{ name, env, says string }{
+		{"unset", "${LEETTEST_NOT_SET_ANYWHERE}", "LEETTEST_NOT_SET_ANYWHERE"},
+		{"empty", "${LEETTEST_EMPTY_CONTEXT}", "LEETTEST_EMPTY_CONTEXT"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Parse(withApp("  metadata:\n    x-context-bin: '" + tc.env + "'\n"))
+			if !errors.Is(err, config.ErrInvalidMetadata) {
+				t.Fatalf("err = %v, want ErrInvalidMetadata", err)
+			}
+			if !strings.Contains(err.Error(), tc.says) {
+				t.Errorf("error %q does not name the variable", err)
+			}
+		})
+	}
+}
+
+// Ground: boundary — canonical Base64 only (spec §3): standard alphabet, padding
+// where needed; the empty string is zero bytes and the key stays.
+func TestMetadata_BinaryAcceptedValues(t *testing.T) {
+	for _, tc := range []struct{ value, want string }{
+		{"", ""},
+		{"AAAA", "\x00\x00\x00"},
+		{"AQ==", "\x01"},
+		{"Ag==", "\x02"},
+		{"AP+A", "\x00\xff\x80"},
+		{"YWJjZA==", "abcd"},
+		{"YWJjZGE=", "abcda"},
+		{"eA==", "x"},
+		// 0xff alone: non-UTF-8 bytes are what a binary header carries.
+		{"/w==", "\xff"},
+		{"AAECAwQFBgcICQoLDA0ODw==", "\x00\x01\x02\x03\x04\x05\x06\a\b\t\n\v\f\r\x0e\x0f"},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			cfg, err := config.Parse(withApp("  metadata:\n    x-trace-bin: \"" + tc.value + "\"\n"))
+			if err != nil {
+				t.Fatalf("parse %q: %v", tc.value, err)
+			}
+			got, in := cfg.App.Metadata["x-trace-bin"]
+			if !in {
+				t.Fatalf("Metadata %v lost the key of an empty value", cfg.App.Metadata)
+			}
+			if got != tc.want {
+				t.Errorf("%q decoded to %q, want %q", tc.value, got, tc.want)
+			}
+		})
+	}
+}
+
+// Ground: boundary — everything outside canonical Base64 is refused before the
+// run with the key named and the value kept out of the message (spec §3): a
+// missing or wrong amount of padding, leftover bits, the URL alphabet, spaces,
+// CR and LF even inside, and any byte outside A-Za-z0-9+/.
+func TestMetadata_BinaryRejectedValues(t *testing.T) {
+	const mark = "s3cret-base64-mark"
+
+	rejected := []string{
+		"AQ",            // no padding where padding is needed
+		"AQ===",         // padding beyond one group
+		"AR==",          // nonzero leftover bits
+		"_w==",          // the URL alphabet
+		"A Q=",          // a space inside
+		"AP+A ",         // a space at the end
+		"AAA\nA",        // LF inside
+		"AAA\rA",        // CR inside
+		"AP\u007FA",     // DEL: outside printable ASCII and in no alphabet
+		"ABCD!",         // '!' is in no alphabet
+		"A=A=",          // padding in the middle
+		"=AAA",          // padding at the start
+		"A===",          // one letter and three pads
+		"",              // placeholder replaced below
+		"\u00e9",        // a non-ASCII byte
+		mark,            // letters that are not a multiple of four
+		"AAAAAAAAAAAAA", // fourteen letters: two over a group
+	}
+	rejected[len(rejected)-3] = mark + "="
+
+	for _, value := range rejected {
+		t.Run(strconv.Quote(value), func(t *testing.T) {
+			_, err := config.Parse(withApp("  metadata:\n    x-trace-bin: \"" + value + "\"\n"))
+			if !errors.Is(err, config.ErrInvalidMetadata) {
+				t.Fatalf("%q: err = %v, want ErrInvalidMetadata", value, err)
+			}
+			if !strings.Contains(err.Error(), "x-trace-bin") {
+				t.Errorf("error %q does not name the key", err)
+			}
+			if strings.Contains(err.Error(), mark) {
+				t.Errorf("error %q prints the value", err)
+			}
+		})
+	}
+}
+
+// Ground: contract — the suffix is judged after lowercasing (spec §1): a header
+// written as X-Trace-Bin is binary and reaches the loader as x-trace-bin.
+func TestMetadata_BinaryKeyTakesCanonicalBase64(t *testing.T) {
+	cfg, err := config.Parse(withApp("  metadata:\n    X-Trace-Bin: \"AP+A\"\n"))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if got := cfg.App.Metadata["x-trace-bin"]; got != "\x00\xff\x80" {
+		t.Errorf("x-trace-bin = %q, want the three bytes 00 ff 80", got)
+	}
+	if _, in := cfg.App.Metadata["X-Trace-Bin"]; in {
+		t.Errorf("Metadata %v, want the key lowercased", cfg.App.Metadata)
+	}
+}
+
+// Ground: contract — an ordinary key keeps the printable-ASCII rule untouched by
+// the base64 one (spec §1): x-bin-extra does not end in "-bin", so "AP+A" is text.
+func TestMetadata_AKeyWithBinInsideStaysText(t *testing.T) {
+	cfg, err := config.Parse(withApp("  metadata:\n    x-bin-extra: AP+A\n"))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if got := cfg.App.Metadata["x-bin-extra"]; got != "AP+A" {
+		t.Errorf("x-bin-extra = %q, want the string as written", got)
+	}
+}
+
+// Ground: contract — the checks of the name hold for a -bin key as for any other
+// (spec §1): grpc- stays reserved, and two spellings of one key are still twice.
+func TestMetadata_BinaryKeysKeepTheNameChecks(t *testing.T) {
+	for _, tc := range []struct{ name, lines, want string }{
+		{"grpc- prefix", "    grpc-custom-bin: AAAA\n", "grpc- is reserved by gRPC"},
+		{"twice by case", "    X-Trace-Bin: AAAA\n    x-trace-bin: Ag==\n", `key "x-trace-bin" twice`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Parse(withApp("  metadata:\n" + tc.lines))
+			if !errors.Is(err, config.ErrInvalidMetadata) {
+				t.Fatalf("err = %v, want ErrInvalidMetadata", err)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error %q, want it to say %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// Ground: contract — the value of a -bin header may be a secret: an error names
+// the key and the reason, never the string that was refused (spec §3, §6).
+func TestMetadata_BinaryValueIsNeverPrinted(t *testing.T) {
+	const mark = "s3cret-base64-mark"
+
+	_, err := config.Parse(withApp("  metadata:\n    x-trace-bin: " + mark + "\n"))
+	if !errors.Is(err, config.ErrInvalidMetadata) {
+		t.Fatalf("err = %v, want ErrInvalidMetadata", err)
+	}
+	if strings.Contains(err.Error(), mark) {
+		t.Errorf("the error prints the value: %v", err)
+	}
+	if !strings.Contains(err.Error(), "x-trace-bin") {
+		t.Errorf("the error does not name the key: %v", err)
 	}
 }
 

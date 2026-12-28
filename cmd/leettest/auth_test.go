@@ -379,8 +379,10 @@ func TestRun_InvalidMetadataFailsBeforeConnecting(t *testing.T) {
 	for name, line := range map[string]string{
 		"reserved prefix": "grpc-timeout: 1S",
 		"pseudo-header":   "\":path\": /x",
-		"binary suffix":   "x-trace-bin: AAAA",
-		"non-ASCII value": "x-user: \"caf\\u00e9\"",
+		// A -bin key is legal now; what is refused before connecting is a value
+		// that is not canonical Base64 (spec §3).
+		"binary suffix, not base64": "x-trace-bin: AR==",
+		"non-ASCII value":           "x-user: \"caf\\u00e9\"",
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := runCLI(t.Context(), t, 5*time.Second, "-c",
