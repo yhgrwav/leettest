@@ -64,6 +64,10 @@ load:
 | `load.calls[].method` | 方法全名：`package.Service/Method` |
 | `load.calls[].rps` | 该方法每秒的请求数 |
 | `load.calls[].duration` | 施压时长：`30s`、`5m`、`1h` |
+| `load.calls[].stages` | 代替 `rps` 和 `duration` 的负载曲线：`{duration, from, to}` 的列表，三个键都必填。见“负载曲线：阶段”；未发布 |
+| `load.calls[].stages[].duration` | 阶段持续时间；必填，大于 0；未发布 |
+| `load.calls[].stages[].from` | 阶段开始时的计划速率，从 0 起的整数；必填；未发布 |
+| `load.calls[].stages[].to` | 阶段结束时的计划速率，从 0 起的整数；`from` 和 `to` 不能同时为 0；必填；未发布 |
 | `load.calls[].timeout` | 等待应答的时长。省略时为 `2s`。零不会关闭超时，而是错误。短于一小时：`59m59s` 被接受，`1h` 是错误，因为直方图不存一小时及以上的延迟 |
 | `load.calls[].data` | 请求体，见[下文](#请求体)。省略时为空消息 |
 | `load.calls[].dataset` | 用请求体文件代替 `data`，见[下文](#每次调用不同的请求dataset)。不能与 `data` 同时使用 |
@@ -583,6 +587,27 @@ seed 在启动时选取，每个调用各有一个。
 权重不是整数、列表长度与文件记录数不符、全为 0 的列表、没有 `dataset_order: weighted` 却写了权重，或者写了模式
 却没有权重，都会在发送前终止运行，并指出调用的方法与出错的索引——绝不引用记录的内容。
 
+## 负载曲线：阶段（未发布）
+
+```yaml
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      stages:
+        - {duration: 2s, from: 10, to: 10}
+        - {duration: 1s, from: 50, to: 50}
+        - {duration: 2s, from: 50, to: 10}
+        - {duration: 2s, from: 10, to: 10}
+```
+
+`from` 与 `to` 相等表示保持该速率，不等则线性变化；下一阶段以另一速率开始时会立即跳变。示例在 7 秒内发送 150 个请求。每个调用有自己的阶段，所有调用同时开始。一个阶段发送 `duration × (from + to) / 2` 个请求（向上取整），且每个阶段都以一个请求开始：因此许多很短的阶段发送的请求会多于所写速率之和——请看 `planned`。
+
+以下情况在发送任何请求前以退出码 1 拒绝：空列表、缺少或未知的键、`from` 和 `to` 都为 0、负数或小数速率、`duration` 小于等于 0、一次运行超过 100 个阶段、`stages` 旁有 `rps` 或 `duration`、`load.ramp`、`load.warmup`、`load.breakpoint`、`scenario`、`app.mode: real`。`pass` 限值对所有阶段一起判定。
+
+报告中每个阶段一行。请求归属于它被计划的阶段，即使发出或收到回复更晚。`planned - sent` 是该阶段未发出的数量。`samples` 是 `p95` 所依据的延迟样本数：拒绝和没有回复的调用不计入。`*` 表示 `p95` 的样本少于 20，`-` 表示没有样本，`>` 表示下界。`state`：`complete` 表示运行既未在该阶段内也未在它之前停止（不说明送达情况或目标状态），`partial` 表示在阶段内停止，`pending` 表示在它开始前停止。方法的 `sent/s` 是整个运行的平均值，不是保持过的速率。
+
+JSON（未发布）：`methods[].profile`，见“JSON 字段”。
+
 ## 场景：调用之后的步骤
 
 ```yaml
@@ -1052,6 +1077,21 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].timeout_us` | int | 该方法的超时 |
 | `methods[].planned_rps_low`、`methods[].planned_rps_high` | int | 计划中被测量部分（被排除的窗口之后）最低和最高的计划速率：带爬升的调用会给出两次它的 `rps` |
 | `methods[].planned_duration_us` | int | 该方法计划运行多久，按配置，包括爬升。场景步骤的方法为 `0`（`planned_rps_low`/`planned_rps_high` 中也为 `0`）：它没有自己的计划，步骤列在 `scenarios[].steps[].method` 中 |
+| `methods[].profile` | object? | 该行调用的阶段（未发布）；没有 `load.calls[].stages` 时为 `null` |
+| `methods[].profile.call_index` | int | 调用在配置中的序号，从 1 起 |
+| `methods[].profile.stages` | []object | 按顺序每个阶段一个对象 |
+| `methods[].profile.stages[].index` | int | 阶段序号，从 1 起 |
+| `methods[].profile.stages[].start_us` | int | 从运行开始计的起始时间 |
+| `methods[].profile.stages[].duration_us` | int | 持续时间 |
+| `methods[].profile.stages[].from_rps` | int | 开始时的计划速率 |
+| `methods[].profile.stages[].to_rps` | int | 结束时的计划速率 |
+| `methods[].profile.stages[].planned` | int | 计划的请求数 |
+| `methods[].profile.stages[].sent` | int | 其中已发送 |
+| `methods[].profile.stages[].failed` | int | 已发送中失败的 |
+| `methods[].profile.stages[].samples` | int | `p95_us` 依据的延迟样本数 |
+| `methods[].profile.stages[].p95_us` | int? | 没有样本时为 `null` |
+| `methods[].profile.stages[].p95_lower_bound` | bool | `true`：p95 高于 `p95_us` |
+| `methods[].profile.stages[].state` | string | `complete`、`partial` 或 `pending` |
 | `methods[].request_bytes` | object? | 已发出的被测调用的请求体平均大小；无压缩时为 `null` |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | 压缩前与线上的字节数（不含 5 字节帧头） |
 | `methods[].response_bytes` | float? | 已测成功调用的响应体平均大小，解压后；空响应为 `0`，无成功时为 `null` |

@@ -590,8 +590,8 @@ func (e *Engine) targetRates() map[string]int {
 
 	for _, call := range e.opts.Calls {
 		for _, stage := range call.Stages {
-			if stage.TargetRPS > rates[call.rowKey()] {
-				rates[call.rowKey()] = stage.TargetRPS
+			if peak := max(stage.StartRPS, stage.TargetRPS); peak > rates[call.rowKey()] {
+				rates[call.rowKey()] = peak
 			}
 		}
 	}
@@ -663,6 +663,7 @@ func (e *Engine) Report() Report {
 	report.ScheduleNotExact = e.notExact
 
 	report.Connections = e.connections()
+	report.Profiles = e.stats.profileReports(report.SendingEnded, report.Incomplete)
 
 	if hit := e.capHit.Load(); hit != nil {
 		report.CapHit = &CapHit{At: hit.At.Sub(e.startedAt), Unsent: 1, OverDeadline: hit.OverDeadline}
@@ -916,6 +917,10 @@ func (e *Engine) Run(ctx context.Context) error {
 		call := &e.opts.Calls[i]
 		methods = append(methods, call.rowKey())
 		e.stats.setMethodStages(call.rowKey(), call.Stages)
+		// With a warm-up the stages would count less than they plan.
+		if call.Profile && e.opts.Warmup == 0 {
+			e.stats.setProfile(i+1, call.rowKey(), call.Stages)
+		}
 
 		if call.Scenario != "" {
 			steps := make([]string, 0, len(call.Next)+1)

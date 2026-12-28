@@ -439,6 +439,8 @@ type jsonMethod struct {
 	Templates            *jsonTemplates               `json:"templates"`
 	Seconds              []jsonSecond                 `json:"seconds"`
 	Windows              []jsonWindow                 `json:"windows"`
+	// Profile is the row's call's load.calls[].stages; null without them.
+	Profile *jsonProfile `json:"profile"`
 }
 
 // jsonScenario is one scenario: Iterations counts the iterations that ended,
@@ -592,6 +594,7 @@ func NewJSONReport(run JSONRun) JSONReport {
 	out.CapHit = capHitJSON(r.CapHit)
 	out.Connections = connectionsOf(r.Connections, run.Run.Closes)
 	out.Methods = methodsJSON(r.Methods, r.Warmup, out.Settings.Compression)
+	addProfiles(out.Methods, r.Profiles)
 	out.Scenarios = scenariosJSON(r.Scenarios)
 	out.Flows = flowsJSON(run.Run.Flows)
 	out.Notes = notesJSON(run.Run)

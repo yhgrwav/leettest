@@ -113,6 +113,16 @@ func (l ReportLanguage) format(format string, args ...any) string {
 }
 
 var reportTranslations = map[string]translations{
+	"\nstages of %s (call %d), by planned time\n":                 {"\nэтапы %s (вызов %d), по запланированному времени\n", "\nStufen von %s (Aufruf %d), nach geplanter Zeit\n", "\n%s（调用 %d）的阶段，按计划时间\n"},
+	"  * fewer than %d samples: too few observations for a p95\n": {"  * меньше %d замеров: мало наблюдений для p95\n", "  * weniger als %d Messungen: zu wenige Messwerte für ein p95\n", "  * 样本少于 %d：不足以得出 p95\n"},
+	"start":    {"старт", "Start", "开始"},
+	"for":      {"длит.", "Dauer", "时长"},
+	"planned":  {"план", "geplant", "计划"},
+	"samples":  {"замеров", "Proben", "样本"},
+	"state":    {"состояние", "Status", "状态"},
+	"complete": {"завершён", "vollständig", "完成"},
+	"partial":  {"частично", "teilweise", "部分"},
+	"pending":  {"не начат", "ausstehend", "未开始"},
 	"invalid run: clock step changed during the run: %s before, %s after. The floor of\n\"waited\" was set from the step before, so the waits by cause are counted wrong.":                                                                         {"недействительный прогон: шаг часов изменился с %s до %s. Порог учёта ожидания\nзадан по начальному шагу, поэтому разбивка ожидания по причинам неверна.", "Ungültiger Lauf: Der Uhrenschritt änderte sich von %s auf %s. Die Schwelle für Wartezeiten\nbasiert auf dem Anfangswert. Die Aufschlüsselung nach Ursachen ist daher falsch.", "运行无效：时钟步长从 %s 变为 %s。等待时间阈值取自初始步长，\n因此按原因统计的等待时间不准确。"},
 	"invalid run: the clock step on this host (%s) is over a quarter of the p50 of\n%s (%s). Each latency is off by up to one step, so the percentiles are\noff by over %d%%. Run on a host with a finer clock, such as Linux next to the target.": {"недействительный прогон: шаг часов на этом хосте (%s) больше четверти p50\nметода %s (%s). Погрешность отдельного замера достигает одного шага,\nа процентилей превышает %d%%. Запустите прогон на хосте с более точными часами, например на Linux рядом с сервисом.", "Ungültiger Lauf: Der Uhrenschritt (%s) beträgt mehr als ein Viertel des p50\nvon %s (%s). Einzelmessungen können um einen Schritt abweichen. Die Abweichung\nder Perzentile liegt über %d%%. Nutzen Sie einen Host mit feinerer Uhr, etwa Linux nahe dem Ziel.", "运行无效：本机时钟步长（%s）超过 %s 的 p50（%s）的四分之一。\n每次延迟测量最多偏差一个步长，百分位数的误差超过 %d%%。\n请在时钟精度更高的主机上运行，例如靠近目标的 Linux 主机。"},
 	"clock step %s on this host: every latency and wait is +/- %s": {"шаг часов на этом хосте %s: погрешность каждой задержки и ожидания составляет ±%s", "Uhrenschritt auf diesem Host: %s. Jede Latenz und Wartezeit hat eine Abweichung von ±%s", "本机时钟步长为 %s：每项延迟和等待时间的误差为 ±%s"},
@@ -164,7 +174,6 @@ var reportTranslations = map[string]translations{
 	"failed":               {"ошибок", "Fehler", "失败"},
 	"sent/s":               {"отпр./с", "ges./s", "发送/秒"},
 	"kind":                 {"тип", "Typ", "类型"},
-	"planned":              {"план", "geplant", "计划"},
 	"iteration p99":        {"p99 итерации", "Iteration p99", "迭代 p99"},
 	"verdict":              {"итог", "Ergebnis", "判定"},
 	"notes:":               {"примечания:", "Hinweise:", "说明："},

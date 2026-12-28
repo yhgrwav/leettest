@@ -64,6 +64,10 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].method` | Der volle Methodenname: `package.Service/Method` |
 | `load.calls[].rps` | Anfragen pro Sekunde für diese Methode |
 | `load.calls[].duration` | Wie lange sie belastet wird: `30s`, `5m`, `1h` |
+| `load.calls[].stages` | Ein Lastprofil statt `rps` und `duration`: eine Liste von `{duration, from, to}`, alle drei Pflicht. Siehe „Lastprofil: Stufen“; nicht veröffentlicht |
+| `load.calls[].stages[].duration` | Wie lange die Stufe dauert; Pflicht, über 0; nicht veröffentlicht |
+| `load.calls[].stages[].from` | Geplante Rate am Anfang der Stufe, ganze Zahl ab 0; Pflicht; nicht veröffentlicht |
+| `load.calls[].stages[].to` | Geplante Rate am Ende, ganze Zahl ab 0; `from` und `to` nicht beide 0; Pflicht; nicht veröffentlicht |
 | `load.calls[].timeout` | Wie lange auf eine Antwort gewartet wird. Weggelassen — `2s`. Null schaltet es nicht ab, es ist ein Fehler. Unter einer Stunde: `59m59s` wird angenommen, `1h` ist ein Fehler, weil das Histogramm keine Latenz ab einer Stunde speichert |
 | `load.calls[].data` | Der Anfrage-Body, siehe [unten](#anfrage-body). Weggelassen — eine leere Nachricht |
 | `load.calls[].dataset` | Eine Datei mit Anfrage-Bodies statt `data`, siehe [unten](#bei-jedem-aufruf-eine-andere-anfrage-dataset). Zusammen mit `data` nicht erlaubt |
@@ -693,6 +697,27 @@ Ein Gewicht, das keine ganze Zahl ist, eine Liste anderer Länge als die Datei, 
 ohne `dataset_order: weighted` oder eine Reihenfolge ohne Gewichte halten den Lauf vor dem Start auf, mit dem Namen
 des Aufrufs und dem Index des Gewichts — niemals dem Body eines Datensatzes.
 
+## Lastprofil: Stufen (nicht veröffentlicht)
+
+```yaml
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      stages:
+        - {duration: 2s, from: 10, to: 10}
+        - {duration: 1s, from: 50, to: 50}
+        - {duration: 2s, from: 50, to: 10}
+        - {duration: 2s, from: 10, to: 10}
+```
+
+Gleiche `from` und `to` halten eine Rate, ungleiche ändern sie linear; beginnt die nächste Stufe mit einer anderen Rate, springt sie sofort dorthin. Das Beispiel sendet 150 Anfragen in 7 s. Jeder Aufruf hat eigene Stufen, alle Aufrufe starten zusammen. Eine Stufe sendet `duration × (from + to) / 2` Anfragen, aufgerundet, und jede Stufe beginnt mit einer Anfrage: viele kurze Stufen senden daher mehr, als die geschriebenen Raten ergeben — lesen Sie `planned`.
+
+Abgelehnt mit Exit 1, bevor etwas gesendet wird: leere Liste, fehlender oder unbekannter Schlüssel, `from` und `to` beide 0, negative oder gebrochene Rate, `duration` 0 oder kleiner, mehr als 100 Stufen im Lauf, `rps` oder `duration` neben `stages`, `load.ramp`, `load.warmup`, `load.breakpoint`, `scenario`, `app.mode: real`. Die `pass`-Grenzen bewerten alle Stufen zusammen.
+
+Der Bericht hat eine Zeile je Stufe. Eine Anfrage gehört zu der Stufe, in der sie geplant war, auch wenn sie später hinausging oder beantwortet wurde. `planned - sent` ist, was in dieser Stufe nicht hinausging. `samples` zählt die Latenzen hinter `p95`: Ablehnungen und Aufrufe ohne Antwort zählen nicht. `*` markiert ein `p95` aus weniger als 20 Messungen, `-` keine, `>` eine Untergrenze. `state`: `complete` — der Lauf wurde weder in noch vor der Stufe abgebrochen (das sagt nichts über Zustellung oder Ziel), `partial` — darin abgebrochen, `pending` — davor abgebrochen. `sent/s` der Methode ist ein Mittel über den Lauf, keine gehaltene Rate.
+
+JSON (nicht veröffentlicht): `methods[].profile`, siehe „JSON-Felder“.
+
 ## Szenario: Schritte nach dem Aufruf
 
 ```yaml
@@ -1270,6 +1295,21 @@ Die übrigen sind einfache Zähler.
 | `methods[].timeout_us` | int | Das Timeout der Methode |
 | `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | Niedrigste und höchste geplante Rate des gemessenen Teils des Plans, nach dem ausgeschlossenen Fenster: Ein Aufruf mit Anlauf gibt sein `rps` zweimal |
 | `methods[].planned_duration_us` | int | Wie lange die Methode gehen sollte, wie konfiguriert, der Anlauf eingeschlossen. `0` bei der Methode eines Szenario-Schritts (und `0` in `planned_rps_low`/`planned_rps_high`): sie hat keinen eigenen Plan, die Schritte stehen in `scenarios[].steps[].method` |
+| `methods[].profile` | object? | Stufen des Aufrufs dieser Zeile (nicht veröffentlicht); `null` ohne `load.calls[].stages` |
+| `methods[].profile.call_index` | int | Nummer des Aufrufs in der Konfiguration, ab 1 |
+| `methods[].profile.stages` | []object | Ein Objekt je Stufe, der Reihe nach |
+| `methods[].profile.stages[].index` | int | Nummer der Stufe, ab 1 |
+| `methods[].profile.stages[].start_us` | int | Beginn ab Laufstart |
+| `methods[].profile.stages[].duration_us` | int | Dauer |
+| `methods[].profile.stages[].from_rps` | int | Geplante Rate am Anfang |
+| `methods[].profile.stages[].to_rps` | int | Geplante Rate am Ende |
+| `methods[].profile.stages[].planned` | int | Darin geplante Anfragen |
+| `methods[].profile.stages[].sent` | int | Davon gesendet |
+| `methods[].profile.stages[].failed` | int | Von den gesendeten fehlgeschlagen |
+| `methods[].profile.stages[].samples` | int | Latenzen hinter `p95_us` |
+| `methods[].profile.stages[].p95_us` | int? | `null` ohne Messungen |
+| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: das p95 liegt über `p95_us` |
+| `methods[].profile.stages[].state` | string | `complete`, `partial` oder `pending` |
 | `methods[].request_bytes` | object? | Der Anfragekörper, Mittel über die gemessenen Aufrufe, die hinausgingen; `null` ohne Kompression |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | Bytes vor der Kompression und auf der Leitung (ohne den 5-Byte-Rahmen) |
 | `methods[].response_bytes` | float? | Antwortkörper, Mittel über die gemessenen erfolgreichen Aufrufe, nach dem Entpacken; `0` bei leeren Antworten, `null`, wenn keiner erfolgreich war |
