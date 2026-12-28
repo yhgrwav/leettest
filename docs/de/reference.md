@@ -871,6 +871,35 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
   `dry run: stopped after K of N calls`, Exit `1`. Ein CI-Schritt liest `1` als „die Last nicht
   starten“.
 
+## Der Offline-Check: `leettest check` (nicht veröffentlicht)
+
+`leettest check -c scenario.yaml` (nicht veröffentlicht) beantwortet eine Frage: Baut diese Konfiguration eine gültige Last aus den Dateien auf
+dieser Festplatte. Es liest die Konfiguration, kompiliert `app.proto` oder lädt `app.protoset`, findet gegen dieses lokale Schema jeden Aufruf,
+jeden Schritt jedes Szenarios und jedes Teil jedes Flows, prüft jeden Datensatz jeder dataset-Datei und jede Vorlage — und berührt nichts: kein
+DNS, keine Verbindung, kein Reflection beim Server, keine Anfrage, kein Metrik-Port, keine Berichtsdatei. Was `-dry-run` über den Weg zum Dienst
+beweist, behauptet `check` nie: Es sagt nichts über Erreichbarkeit, Zugangsdaten oder das eingerollte Schema aus, und eine Konfiguration ohne
+`app.proto` und `app.protoset` weist es zurück, statt das Schema beim Ziel zu erfragen. Nützlich in CI, wo es kein Ziel gibt, oder vor einem Dry
+Run, wenn der Rechner das Ziel nicht einmal sehen kann.
+
+```console
+$ leettest check -c examples/proto.yaml
+config OK: only local inputs were checked
+```
+
+- **Flags.** Genau ein `-c`. Jedes andere Flag — `-dry-run`, `-output`, `-json-file` und ihresgleichen — und ein weiteres Positionsargument
+  werden mit Exit 1 abgelehnt; `check -h` druckt die Benutzung und endet mit 0. Eine fehlende Datei, eine unlesbare Konfiguration, ein
+  unbekannter Schlüssel und eine ungültige Rate scheitern wie am Start eines Laufs.
+- **Exit-Code.** `0` mit der einen Zeile oben auf stdout. `1` bei jedem Problem: stdout bleibt leer, und stderr nennt das beanstandete Flag, den
+  Konfigurationspfad, die Methode oder die dataset-Datei mit Zeile — zum Beispiel `check: load.calls[1].method wallet.Wallet/Ping: method not
+  found` oder eine kaputte letzte Zeile als `users.jsonl:3`. Payloads, Metadatenwerte und Geheimnisse werden nie ausgegeben.
+- **Was statisch geprüft wird.** Alles, was ein Lauf misst, bevor er die Engine baut: Die Schema-Dateien existieren und parsen, jede Methode
+  existiert und ist unary (ein Streaming-Methode wird abgelehnt), Inline-Bodies, Vorlagen und Feldbindungen decodieren gegen das Schema, jeder
+  Datensatz passt — alle Zeilen, deshalb wirft eine kaputte letzte Zeile die ganze Datei um —, und Export- und Histogramm-Einstellungen werden
+  nur als Einstellungen geprüft: ein belegtes `export.prometheus.listen` oder ein vorhandener Pfad hinter `-histograms-file` fällt hier nicht
+  auf, weil niemand lauscht und keine Datei geöffnet wird.
+- **Eine Suche** (`load.breakpoint`) wird wie beim Lauf über ihren ersten Lauf gemessen, so wie der Lauf selbst die Engine-Optionen prüft; die
+  restliche Leiter ist Sache des Laufs, dazu sagt `check` nichts.
+
 ## Anhalten
 
 `q` in der Vollbildansicht, Ctrl+C ohne sie:

@@ -230,6 +230,11 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if flags, want, err := htmlReportFlags(args, stderr); want {
 		return finishHTMLReport(flags, err, stdout, stderr)
 	}
+	// The offline check answers before the signal handlers and the run's flags:
+	// it is not a run, and no flag of one reaches it.
+	if len(args) > 0 && args[0] == "check" {
+		return cli.RunCheck(args[1:], stdout, stderr)
+	}
 
 	ctx, abort := context.WithCancel(ctx)
 	defer abort()

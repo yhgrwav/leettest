@@ -711,6 +711,30 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
   在开始前就会让压测停止的情况（配置、文件、服务不可达）同样是 `1`。Ctrl+C 或 SIGTERM 会取消正在进行的调用：已打印的块保留，
   不再发送任何请求，stderr 输出 `dry run: stopped after K of N calls`，退出码 `1`。CI 步骤把 `1` 理解为“不要开始压测”。
 
+## 离线检查：`leettest check`（未发布）
+
+`leettest check -c scenario.yaml`（未发布）只回答一个问题：这份配置能否用这台磁盘上的文件构建出有效的负载。它读取配置，编译 `app.proto`
+或加载 `app.protoset`，在这份本地模式里解析每个调用、每个场景的每一步、每个流程的每一部分，检查每个数据集的每一条记录和每个模板——并且
+不接触任何东西：不做 DNS 查询、不建连接、不向服务器要 reflection、不发请求、不监听指标端口、不写报告文件。`-dry-run` 靠连上目标证明的
+事情，`check` 从不敢声称：它对连通性、凭据和已部署的模式一无所知，而且遇到既没有 `app.proto` 也没有 `app.protoset` 的配置直接拒绝，绝不
+回退到 reflection。适合在根本没有目标的 CI 里用，也适合在 dry run 之前用——当跑检查的机器连目标都看不到时。
+
+```console
+$ leettest check -c examples/proto.yaml
+config OK: only local inputs were checked
+```
+
+- **参数。** 恰好一个 `-c`。任何其他标志——`-dry-run`、`-output`、`-json-file` 等等——以及多余的位置参数都以退出码 1 拒绝；
+  `check -h` 打印用法并以 0 退出。文件缺失、配置不可读、未知键、速率非法，失败方式与压测启动时相同。
+- **退出码。** `0`，stdout 输出上面那一行。任何一处有问题都是 `1`：stdout 保持为空，stderr 点名有问题的选项、配置路径、方法或数据集文件
+  及行号——例如 `check: load.calls[1].method wallet.Wallet/Ping: method not found`，或数据集最后一行损坏报 `users.jsonl:3`。请求体、
+  元数据值和密钥永远不会被回显。
+- **静态检查的内容。** 压测构建引擎之前会计量的全部内容：模式文件存在且可解析，每个方法存在且是 unary（流式方法被拒绝），内联请求体、
+  模板和字段绑定都能按模式解码，数据集每条记录都合适——所有行都查，所以最后一行坏了整个文件就失败——导出与直方图设置只作为设置校验：
+  被占用的 `export.prometheus.listen` 或已存在的 `-histograms-file` 路径在这里都不会被发现，因为既不监听也不打开任何文件。
+- **搜索**（`load.breakpoint`）按其第一次运行来计量，与压测自己校验引擎选项的方式一致；阶梯的其余部分是压测的事，`check` 对此不作任何
+  断言。
+
 ## 停止
 
 全屏界面中按 `q`，没有全屏界面时按 Ctrl+C：
