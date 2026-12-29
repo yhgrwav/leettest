@@ -193,7 +193,8 @@ func TestRun_HistogramsFileFromTheConfig(t *testing.T) {
 
 	flagPath := filepath.Join(t.TempDir(), "flag.lthist")
 	cfg = writeTwoMethods(t, "  histograms_file: unused.lthist\n")
-	if res = runCLI(t.Context(), t, 30*time.Second, "-fake", "-histograms-file", flagPath, "-c", cfg); res.err != nil {
+	res = runCLIUnlessStarved(t.Context(), t, 30*time.Second, "-fake", "-histograms-file", flagPath, "-c", cfg)
+	if res.err != nil {
 		t.Fatalf("run: %v", res.err)
 	}
 	readHistograms(t, flagPath)

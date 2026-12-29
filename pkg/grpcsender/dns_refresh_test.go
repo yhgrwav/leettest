@@ -183,7 +183,7 @@ func TestDNSRefresh_ThePoolWalksAAB(t *testing.T) {
 
 		return []string{b.addr}, nil
 	}}
-	sender := mustConnect(t, 2, []*backend{a, b}, Options{Lookup: src.lookup, DNSRefresh: src.every(20 * time.Millisecond)})
+	sender := mustConnect(t, 2, []*backend{a, b}, Options{Lookup: src.lookup, DNSRefresh: src.every(100 * time.Millisecond)})
 
 	if got := sender.Links(); !slices.Equal(got, []string{a.addr, a.addr}) {
 		t.Fatalf("links at start %v, want A/A", got)
@@ -239,7 +239,7 @@ func TestDNSRefresh_ReorderedAndDuplicateAnswersChangeNothing(t *testing.T) {
 
 		return []string{bs[0].addr, bs[1].addr, bs[0].addr}, nil // duplicated
 	}}
-	sender := mustConnect(t, 2, bs, Options{Lookup: src.lookup, DNSRefresh: src.every(10 * time.Millisecond)})
+	sender := mustConnect(t, 2, bs, Options{Lookup: src.lookup, DNSRefresh: src.every(50 * time.Millisecond)})
 
 	eventually(t, "several lookups done", func() bool { return dnsStatsOf(t, sender).Lookups >= 4 })
 
