@@ -8,9 +8,9 @@ app:
     port: 50051
   tls: false
   connections: 2
-  dns_refresh_interval: 0s          # not released: 0 keeps the addresses fixed; above 0 looks a hostname up again during the run
-  authority: ""                     # not released: empty keeps the target as :authority
-  keepalive:                        # not released: pings on the load connections after 5 minutes without a read
+  dns_refresh_interval: 0s          # 0 keeps the addresses fixed; above 0 looks a hostname up again during the run
+  authority: ""                     # empty keeps the target as :authority
+  keepalive:                        # pings on the load connections after 5 minutes without a read
     time: 5m
     timeout: 20s
     permit_without_stream: false

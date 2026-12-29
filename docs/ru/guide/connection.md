@@ -55,7 +55,7 @@ leettest -c leettest.yaml
 - Имена заголовков приводятся к нижнему регистру. Ошибка конфига: ключ с `grpc-`, псевдозаголовки
   вроде `:path`, `content-type`, `te`, `connection`, `keep-alive`,
   `proxy-connection`, `transfer-encoding`, `upgrade`, значение вне печатаемого ASCII.
-- Ключ на `-bin` принимает Base64, и цель получает байты (не выпущено), см.
+- Ключ на `-bin` принимает Base64, и цель получает байты, см.
   [справку](../reference.md).
 
 ## Что важно знать

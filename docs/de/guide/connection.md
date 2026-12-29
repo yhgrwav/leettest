@@ -60,7 +60,7 @@ leettest -c leettest.yaml
   Schlüssel mit `grpc-`, Pseudo-Header wie `:path`, `content-type`, `te`,
   `connection`, `keep-alive`, `proxy-connection`, `transfer-encoding`, `upgrade`, ein Wert außerhalb
   des druckbaren ASCII.
-- Ein Schlüssel auf `-bin` nimmt Base64, und das Ziel empfängt die Bytes (nicht veröffentlicht), siehe
+- Ein Schlüssel auf `-bin` nimmt Base64, und das Ziel empfängt die Bytes, siehe
   [Referenz](../reference.md).
 
 ## Gut zu wissen

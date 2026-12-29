@@ -1,4 +1,4 @@
-# Records drawn with replacement instead of walked in order (not released): some requests come
+# Records drawn with replacement instead of walked in order: some requests come
 # again and again, some rarely or never. Against the reference stand, from the repository root:
 #   go run ./test/stand/cmd/stand -delay 20ms
 #   leettest -c examples/dataset-choice.yaml

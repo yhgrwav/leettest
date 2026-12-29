@@ -59,7 +59,7 @@ leettest -c leettest.yaml
 - Header names are lowercased. A config error: a key starting with `grpc-`, pseudo-headers such as
   `:path`, `content-type`, `te`, `connection`, `keep-alive`,
   `proxy-connection`, `transfer-encoding`, `upgrade`, a value outside printable ASCII.
-- A key ending in `-bin` takes Base64, and the target receives the bytes (not released), see the
+- A key ending in `-bin` takes Base64, and the target receives the bytes, see the
   [reference](../reference.md).
 
 ## Good to know

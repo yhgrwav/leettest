@@ -125,7 +125,7 @@ Run, command, and raw numbers — [measurements](../measurements.md#throughput-b
   receive no load, and the report does not say so. With one connection grpc-go resolves the name
   and everything goes to one backend. A `target` with a scheme (`dns:///host:443`) is not
   resolved by the generator: every connection uses its own resolver, and all of them may land on
-  one backend. `app.dns_refresh_interval` (not released) lifts this for two or more connections to
+  one backend. `app.dns_refresh_interval` lifts this for two or more connections to
   a bare `host:port`: the name is looked up again every interval and the slots move to the new
   addresses one at a time. The system resolver's own cache still applies, so a change reaches
   the pool no sooner than the resolver sees it; a failed lookup keeps the last pool, and calls
@@ -134,7 +134,7 @@ Run, command, and raw numbers — [measurements](../measurements.md#throughput-b
   such answer a change, and the connections are replaced each interval.
 - **No gRPC retry policy.** It is disabled because it would change the load.
   Transparent grpc-go retries are possible for attempts the target did not process.
-- **Keepalive** (pings on the connection) is off unless `app.keepalive` is set (not released). The client cannot learn the other side's ping policy in advance: `server_min_time` is your own statement. The cure for idle remains `app.idle_timeout`:
+- **Keepalive** (pings on the connection) is off unless `app.keepalive` is set. The client cannot learn the other side's ping policy in advance: `server_min_time` is your own statement. The cure for idle remains `app.idle_timeout`:
   the client closes an idle connection itself, before the proxy does, and opens a new one at the
   next call.
 - **Every call of a method goes out with the same body** unless a `dataset` is set. With a

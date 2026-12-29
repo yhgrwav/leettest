@@ -485,7 +485,7 @@ the file from your own Go code, use `metrics.UnmarshalHistograms` and `metrics.M
 
 ## HTML page
 
-The `-report-html` flag (not released) turns a saved JSON report into one offline HTML page, to read it in a browser
+The `-report-html` flag turns a saved JSON report into one offline HTML page, to read it in a browser
 without LeetTest:
 
 ```sh
@@ -498,7 +498,7 @@ and the stop evidence. It loads no scripts and nothing from the network. The inp
 
 The exit code describes the conversion, not the measurement. Code 0: the page was printed, even if the run in it
 missed a limit or is invalid. Code 1: there is no page, or only part of it if writing failed; stderr says why. Any
-other flag next to `-report-html` (not released) is refused with code 1.
+other flag next to `-report-html` is refused with code 1.
 
 Before sharing the page: it carries the run name, the method and scenario names, the rates and the timings, and these
 alone can identify the service. It does not carry the target address, the passport, the settings or the notes.

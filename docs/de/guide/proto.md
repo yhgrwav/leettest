@@ -84,7 +84,7 @@ load:
 - **Der Satz ist ohne `--include_imports` gebaut.** Ohne Importe taugt der Satz nicht, das Flag ist
   Pflicht.
 
-## Schema prüfen: `leettest inspect` (nicht veröffentlicht)
+## Schema prüfen: `leettest inspect`
 
 Bevor Sie eine Konfiguration schreiben, lässt sich das Schema mit `leettest inspect` prüfen. Der Befehl
 ruft nichts auf und schreibt keine Konfiguration; es gibt genau eine Schema-Quelle — `-proto`,
@@ -118,7 +118,7 @@ leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
 ```
 
 Exit-Codes: `0` — vollständiges Ergebnis, `1` — Fehler mit leerem stdout und Diagnose in stderr.
-Details — [Referenz](../reference.md#schema-prüfen-leettest-inspect-nicht-veröffentlicht).
+Details — [Referenz](../reference.md#schema-prüfen-leettest-inspect).
 
 ## Weiter
 

@@ -45,7 +45,7 @@ var repeatBetween = func() {}
 // repeatFlag adds -repeat; the value stays 1 when the flag is not given.
 func repeatFlag(flags *flag.FlagSet) *int {
 	n := 1
-	flags.Func("repeat", "run the plan this many times, 1 to 100, one after another, and print the lowest and highest p99 and sent/s of each method (not released)", func(s string) error {
+	flags.Func("repeat", "run the plan this many times, 1 to 100, one after another, and print the lowest and highest p99 and sent/s of each method", func(s string) error {
 		v, err := strconv.Atoi(s)
 		if err != nil || v < 1 || v > maxRepeat {
 			return fmt.Errorf("-repeat takes a whole number from 1 to %d", maxRepeat)

@@ -103,8 +103,7 @@ jobs:
 ```
 
 A step of its own can put the whole report on the job's page instead of one `jq` field. It goes after
-the marked part, because `leettest summary` is not released yet and the marked part must run on
-@latest:
+the marked part, which LeetTest's own CI runs as written:
 
 ```yaml
       - name: Put the report on the job summary
@@ -132,7 +131,7 @@ The step by step:
 - **Keep the report.** `if: always()` uploads it for a failed run too. A run that did not start
   (exit code `1`) leaves no file, hence `if-no-files-found: ignore`.
 - **Put the report on the page.** `leettest summary report.json` turns the JSON into a Markdown table
-  of methods and limits (not released; see [the reference](reference.md#markdown-summary-leettest-summary)).
+  of methods and limits (see [the reference](reference.md#markdown-summary-leettest-summary)).
   The load's verdict is already the build's exit code, so the step only appends: a summary of a missed
   limit still exits `0`, and an unreadable report fails this step alone without changing the verdict.
 

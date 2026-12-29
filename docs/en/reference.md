@@ -43,19 +43,19 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `app.ca` | A PEM file with the certificates to verify the service against instead of the system ones. Needs TLS |
 | `app.cert`, `app.key` | The client certificate and its key in PEM, for a service with mTLS. Only together; needs TLS |
 | `app.server_name` | The name to verify the service's certificate against, if it does not name the address from `target`. Needs TLS |
-| `app.authority` | The HTTP/2 `:authority` of every call, for an ingress that routes on a host name the address does not carry: `orders.example.test` or `orders.example.test:8443`. A DNS name, an IPv4 or a bracketed IPv6 address, optionally with a port; no scheme or path. Not set — the address from `target`. With TLS it needs `app.server_name` (not released) |
+| `app.authority` | The HTTP/2 `:authority` of every call, for an ingress that routes on a host name the address does not carry: `orders.example.test` or `orders.example.test:8443`. A DNS name, an IPv4 or a bracketed IPv6 address, optionally with a port; no scheme or path. Not set — the address from `target`. With TLS it needs `app.server_name` |
 | `app.metadata` | The headers of every call: `authorization`, `x-api-key` and the like. `${NAME}` is taken from an environment variable, `${file:PATH}` — from a file |
 | `app.metadata_refresh` | How often during the run to re-read the files from `${file:PATH}`: `5m`, `30s`, at least `1s`. Not set — each file is read once, at the start. Needs a header that reads a file. The report prints a `metadata refresh:` line under `settings:` |
 | `app.max_response_size` | The largest reply a call accepts: `16MiB`, `512KB`. The unit is required (`MB` = 10⁶ bytes, `MiB` = 2²⁰), less than 2 GiB. Not set — 4 MiB, as in gRPC. A larger reply — `bad response`. A call in flight holds up to two limits in memory: by default up to 8 MiB each |
 | `app.connections` | How many connections to open to the target, a whole number from 1 to 256. Not set — 1. Calls go over the connections in turn; the report prints a `Connections:` block — a line per connection |
 | `app.compression` | Compress request bodies: `gzip`. Not set — no compression. The report prints `bytes: <raw> -> <wire> per call` under a method |
 | `app.idle_timeout` | After how long without a single call on a connection the client closes it: `50s`, `1m30s`, at least `1s` and at least `-connect-timeout`. Not set — 30 minutes, the grpc-go default. The next call opens the connection again. Set it below the idle limit of the proxy or balancer in front of the target. The value is printed in the `settings:` line. More — "Connection idle" below |
-| `app.dns_refresh_interval` | How often during the run to look the target's name up again and move the connections to the addresses it stands for now: `5m`, `30s`, above zero. Not set or `0s` — the addresses stay fixed, as before. Only for `app.connections` of 2 or more and a bare `host:port` target: an IP literal, a target with a scheme or one connection is an error before any dial. One slot is replaced at a time: a ready replacement takes the new calls, the calls already in flight finish on the old connection under their own deadlines, and only then is it closed. A failed lookup keeps the last pool. The report rows stay one per connection slot, with the address it holds now; a row's numbers sum every address the slot held. `notes` says what the refresh did and warns after a failure; there is no JSON field of its own (not released) |
-| `app.keepalive` | HTTP/2 keepalive pings on the load connections, see "Keepalive" below. Not set — no pings (not released) |
-| `app.keepalive.time` | After how long without anything read on a connection a ping is sent; required in the block, at least `10s` and at least `server_min_time` (not released) |
-| `app.keepalive.timeout` | How long to wait for the ping's acknowledgement before the connection is closed; default `20s` (not released) |
-| `app.keepalive.permit_without_stream` | `true` pings a connection with no call on it too; default `false` (not released) |
-| `app.keepalive.server_min_time` | The shortest ping interval the other side allows, as far as you know it; default `5m`. Used only to check `time` at start (not released) |
+| `app.dns_refresh_interval` | How often during the run to look the target's name up again and move the connections to the addresses it stands for now: `5m`, `30s`, above zero. Not set or `0s` — the addresses stay fixed, as before. Only for `app.connections` of 2 or more and a bare `host:port` target: an IP literal, a target with a scheme or one connection is an error before any dial. One slot is replaced at a time: a ready replacement takes the new calls, the calls already in flight finish on the old connection under their own deadlines, and only then is it closed. A failed lookup keeps the last pool. The report rows stay one per connection slot, with the address it holds now; a row's numbers sum every address the slot held. `notes` says what the refresh did and warns after a failure; there is no JSON field of its own |
+| `app.keepalive` | HTTP/2 keepalive pings on the load connections, see "Keepalive" below. Not set — no pings |
+| `app.keepalive.time` | After how long without anything read on a connection a ping is sent; required in the block, at least `10s` and at least `server_min_time` |
+| `app.keepalive.timeout` | How long to wait for the ping's acknowledgement before the connection is closed; default `20s` |
+| `app.keepalive.permit_without_stream` | `true` pings a connection with no call on it too; default `false` |
+| `app.keepalive.server_min_time` | The shortest ping interval the other side allows, as far as you know it; default `5m`. Used only to check `time` at start |
 | `app.histograms_file` | The same as `-histograms-file`, a path relative to the config file; the flag wins. A key without a value — exit 1 |
 | `app.mode` | `local` or `real`, written exactly so (`Real` is an error, as is a key without a value). Not set — `local`. `real` marks a run against a system people use, and before the first call it requires `load.ramp` (a ramp from 0 to `rps`), otherwise exit 1; with `load.breakpoint` a ramp is needed too: it goes from 0 to `breakpoint.from` before the first search step, and without it the search does not start (exit 1). The report prints the mode under `name`, for `local` too. There is no flag for it, but a `real` run asks before the first call (see `-yes`). It also requires `load.stop_on_errors`, except for a search |
 | `app.proto.files` | The `.proto` files to take services from, for a service without reflection. The paths are relative to the config file's directory. Each file must lie inside one of the `import_paths` |
@@ -67,15 +67,15 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].method` | The full method name: `package.Service/Method` |
 | `load.calls[].rps` | Requests per second for this method |
 | `load.calls[].duration` | How long to load it: `30s`, `5m`, `1h` |
-| `load.calls[].stages` | A load profile instead of `rps` and `duration`: a list of `{duration, from, to}`, all three required. See "Load profile: stages"; not released |
-| `load.calls[].stages[].duration` | How long the stage lasts; required, above 0; not released |
-| `load.calls[].stages[].from` | The planned rate at the start of the stage, a whole number from 0; required; not released |
-| `load.calls[].stages[].to` | The planned rate at its end, a whole number from 0; `from` and `to` cannot both be 0; required; not released |
+| `load.calls[].stages` | A load profile instead of `rps` and `duration`: a list of `{duration, from, to}`, all three required. See "Load profile: stages" |
+| `load.calls[].stages[].duration` | How long the stage lasts; required, above 0 |
+| `load.calls[].stages[].from` | The planned rate at the start of the stage, a whole number from 0; required |
+| `load.calls[].stages[].to` | The planned rate at its end, a whole number from 0; `from` and `to` cannot both be 0; required |
 | `load.calls[].timeout` | How long to wait for a reply. Not set — `2s`. Zero does not disable it, it is an error. Shorter than an hour: `59m59s` is accepted, `1h` is an error, because the histogram does not hold latency of an hour or more |
 | `load.calls[].data` | The request body, see [below](#request-body). Not set — an empty message |
 | `load.calls[].dataset` | A file with request bodies instead of `data`, see [below](#a-different-request-each-call-a-dataset). Not allowed together with `data` |
 | `load.calls[].dataset_order` | `file` (not set) or `random`: the order of requests from the file; the orders that draw a record for each request are described below. Needs `dataset` |
-| `load.calls[].dataset_weights` | A list of whole numbers from 0 to 9007199254740991, one per record of the file in the file's order — as `[3, 0, 1]`. Record `i` goes out `weight[i]` times as often as a record of weight 1; `0` keeps a record unused. The sum must be at least 1 and at most 9007199254740991. Needs `dataset_order: weighted`; not released |
+| `load.calls[].dataset_weights` | A list of whole numbers from 0 to 9007199254740991, one per record of the file in the file's order — as `[3, 0, 1]`. Record `i` goes out `weight[i]` times as often as a record of weight 1; `0` keeps a record unused. The sum must be at least 1 and at most 9007199254740991. Needs `dataset_order: weighted` |
 | `load.calls[].dataset_seed` | A whole number from 0 to 9007199254740991, fixes the random order. Needs `dataset_order: random`. Not set — chosen by itself and printed in the report |
 | `load.calls[].dataset_reuse` | `true` (not set) or `false`: with `false` no record goes out twice over the whole process. Needs `dataset` |
 | `load.calls[].templates` | `true` or `false` (not set — `false`; a key without a value is an error): turns on the substitutions `{{uuid}}` and `{{seq}}` in `data`, see [below](#a-request-that-changes-templates). Needs at least one placeholder — in its `data` or in the `data` of a step with `templates: true`; not together with `dataset` |
@@ -250,7 +250,7 @@ stop the run: the token was accepted and may work for calls while not admitting 
 marked unchecked. `Unauthenticated` without headers does not stop it either, and a note says: "target requires
 credentials; app.metadata is not set".
 
-**Binary headers** (not released). A key ending in `-bin` (in any letter case) takes its value as Base64: the
+**Binary headers**. A key ending in `-bin` (in any letter case) takes its value as Base64: the
 standard alphabet with padding, no spaces or line breaks; the target receives the decoded bytes. An empty
 string is a header with zero bytes.
 
@@ -275,7 +275,7 @@ supported: decrypt it beforehand.
 **Virtual host.** `authority` sets the `:authority` of every call, reflection included, on every connection.
 It is never resolved or dialed: the connection still goes to `target`. With TLS `server_name` is required, and
 the certificate is checked against it alone. An ingress listening on `127.0.0.1:50051` and routing
-`orders.example.test` (not released):
+`orders.example.test`:
 
 ```yaml
 app:
@@ -321,7 +321,7 @@ The advice is given only if a value below it is accepted: the rounded idle perio
 down so that the advice does not overstate the limit. The same counters are in the JSON: `connections.closed_*` for a run,
 the top-level `closes` for a search (one count for the whole search; its runs in `breakpoint.runs` do not have them).
 
-**Keepalive** (not released). A call may get no data for minutes; pings let the client notice a dead connection during that silence. Pings add traffic, and the other side may close a connection that pings too often.
+**Keepalive**. A call may get no data for minutes; pings let the client notice a dead connection during that silence. Pings add traffic, and the other side may close a connection that pings too often.
 
 ```yaml
 app:
@@ -602,7 +602,7 @@ with both numbers. A search that needs a record when the file has no more of the
 step is not judged, and the report names the file and the rate. Only one process: records are not shared between machines, and
 a stop leaves records unsent.
 
-### A record chosen by weight (not released)
+### A record chosen by weight
 
 `dataset_order: weighted` and `dataset_order: zipf` draw a record for each request instead of walking the file, so one
 record can go out many times and another never. Both need `dataset_reuse` left out or `true`: with `false` every record is
@@ -630,7 +630,7 @@ A weight that is not a whole number, a list whose length differs from the file's
 without `dataset_order: weighted` or an order without weights stop the run before it starts, naming the call and the index
 of the weight — never a record's body.
 
-## Load profile: stages (not released)
+## Load profile: stages
 
 ```yaml
 load:
@@ -649,7 +649,7 @@ Refused with exit 1 before anything is sent: an empty list, a missing or unknown
 
 The report has a row for each stage. A request belongs to the stage it was planned in, even if it went out or was answered later. `planned - sent` is what did not go out in that stage. `samples` is the latencies behind `p95`: refusals and calls that got no answer are not among them. `*` marks a `p95` of fewer than 20 samples, `-` none, `>` a lower bound. `state`: `complete` — the run did not stop inside the stage or before it (it says nothing about delivery or the target), `partial` — stopped inside it, `pending` — stopped before it. The method's `sent/s` is an average over the run, not a rate that was held.
 
-JSON (not released): `methods[].profile`, see "JSON fields".
+JSON: `methods[].profile`, see "JSON fields".
 
 ## Scenario: steps after a call
 
@@ -760,7 +760,7 @@ The report prints a block per flow: `pool wallets: 40 put, 76 taken, 0 replaced,
 |---|---|
 | `-c` | The path to the config |
 | `-output` | The report's format on stdout: `text` (the default) or `json` for scripts and CI |
-| `-repeat` | How many times to run the same plan, one run after another: a whole number from 1 (the default) to 100, see [below](#repeat-a-run-not-released) (not released) |
+| `-repeat` | How many times to run the same plan, one run after another: a whole number from 1 (the default) to 100, see [below](#repeat-a-run) |
 | `-json-file` | The path to a new file: the JSON report (the same object as `-output json`) is written to it, and stdout stays as `-output` sets it. An existing file or a missing directory — code 1 before the start. A run without a report leaves no file. A failed write — code 1 |
 | `-histograms-file` | The path to a new file: after the run the latency histograms of each row and of each scenario's iterations are written to it, without the warm-up — what the report's percentiles are computed from. Overrides `app.histograms_file`. An existing file or a missing directory — code 1 before the start; it is written also on a Ctrl-C stop (code 3); a run without a report leaves no file. With the breaking-point search and with `-dry-run` — code 1. The format and merging are in the [report](report.md#save-and-merge-histograms) |
 | `-label` | A `key=value` label for the report's passport; repeat it for several. Overrides the same key from the config's `labels`. A key given twice, or one that breaks the rules for a key or value — code 1 before the start |
@@ -769,15 +769,15 @@ The report prints a block per flow: `pool wallets: 40 put, 76 taken, 0 replaced,
 | `-max-in-flight` | The cap on requests waiting for a reply. `5000` by default |
 | `-plain` | No live screen: a progress line once a second in stderr, as without a terminal, and no first-run dialog. The report and the exit codes are the same |
 | `-lang` | The language of the text report for this run: `en`, `ru`, `de`, `zh-CN`. Without the flag — the language from the live screen's settings, otherwise `en`. `en` is printed in ASCII, the others in UTF-8. The JSON, the exit codes and the stderr lines are not translated; the report's lines in this reference are named in English. Another value — code 1 |
-| `-error-samples` | Adds masked failure examples to the report: for each row and failure category, the first 3 distinct pairs of status and message. Only the messages `quota exceeded` and `invalid argument`, matched exactly and whole, are kept as they are; every other one, an empty one too, becomes `[masked]`. The masking cannot be turned off. Examples are not frequencies: count by the counters. Printed in the final text report and the JSON, not on the live screen or in the logs. Off by default; not with `-dry-run` (not released) |
+| `-error-samples` | Adds masked failure examples to the report: for each row and failure category, the first 3 distinct pairs of status and message. Only the messages `quota exceeded` and `invalid argument`, matched exactly and whole, are kept as they are; every other one, an empty one too, becomes `[masked]`. The masking cannot be turned off. Examples are not frequencies: count by the counters. Printed in the final text report and the JSON, not on the live screen or in the logs. Off by default; not with `-dry-run` |
 | `-dry-run` | Check the config without load: connect, check the methods, send one request per call and print the request, the status and the reply. No statistics and no report. Details — in the section "Check before the load" below. Not together with `-fake`, `-output`, `-json-file`, `-label`, `-plain` (code 1) |
 | `-yes` | Starts a run with `app.mode: real` without asking. Such a run prints its plan to stderr (the target, the planned peak, the planned duration with the ramp inside; for a search, the ramp and the range) and on the terminal (stdin and stderr are both used) before the first call, the connection included, it asks `Start? [y/N]`: only `y` or `yes` starts it; anything else and end of input — exit 1, nothing sent, and the same for Ctrl-C at the question. Without a terminal a `real` run needs `-yes` (without it exit 1). `-dry-run` does not ask; `-fake` asks, as a real target does. With `-yes` the plan line is still printed. With `app.mode: local` it changes nothing: that mode never asks |
 | `-fake` | Load a built-in stub instead of the service from the config — to look at the tool without a service. The report is marked `fake target` |
 | `-fake-delay`, `-fake-jitter`, `-fake-fail-ratio` | The stub's behaviour. Only together with `-fake` |
 | `-version` | Print the version and exit. A build from source prints the commit |
-| `-report-html` | Print the offline HTML page of a saved JSON report to stdout and exit. Reads no config and sends no request; no other flag applies with it (code 1). Details — [the report](report.md#html-page) (not released) |
+| `-report-html` | Print the offline HTML page of a saved JSON report to stdout and exit. Reads no config and sends no request; no other flag applies with it (code 1). Details — [the report](report.md#html-page) |
 
-## Repeat a run (not released)
+## Repeat a run
 
 How far do p99 and sent/s move between runs of one plan on this machine:
 
@@ -889,9 +889,9 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
   the printed blocks stay, nothing more is sent, and stderr says `dry run: stopped after K of N calls`, code `1`. A CI step reads `1` as "do not
   start the load".
 
-## The offline check: `leettest check` (not released)
+## The offline check: `leettest check`
 
-`leettest check -c scenario.yaml` (not released) answers one question: does this config build a valid load from the files on this disk. It
+`leettest check -c scenario.yaml` answers one question: does this config build a valid load from the files on this disk. It
 reads the config, compiles `app.proto` or loads `app.protoset`, resolves every call, every step of every scenario and every part of every flow
 against that local schema, checks every record of every dataset and every template — and contacts nothing: no DNS lookup, no connection, no
 server reflection, no request, no metrics port, no report file. What `-dry-run` proves by reaching the service, `check` never claims: it says
@@ -1156,21 +1156,21 @@ The others are plain counters.
 | `methods[].timeout_us` | int | The method's timeout |
 | `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | The lowest and the highest planned rate of the measured part of the plan, after the excluded window: a call with a ramp gives its `rps` twice |
 | `methods[].planned_duration_us` | int | How long the method should have gone, as set, the ramp included. `0` for a scenario's step method (and `0` in `planned_rps_low`/`planned_rps_high`): it has no plan of its own; the steps are named in `scenarios[].steps[].method` |
-| `methods[].profile` | object? | The stages of the row's call (not released); `null` without `load.calls[].stages` |
-| `methods[].profile.call_index` | int | The call's number in the config, from 1 (not released) |
-| `methods[].profile.stages` | []object | One per stage, in order (not released) |
-| `methods[].profile.stages[].index` | int | The stage's number, from 1 (not released) |
-| `methods[].profile.stages[].start_us` | int | When it starts, from the start of the run (not released) |
-| `methods[].profile.stages[].duration_us` | int | How long it lasts (not released) |
-| `methods[].profile.stages[].from_rps` | int | Planned rate at its start (not released) |
-| `methods[].profile.stages[].to_rps` | int | Planned rate at its end (not released) |
-| `methods[].profile.stages[].planned` | int | Requests planned in it (not released) |
-| `methods[].profile.stages[].sent` | int | Of them sent (not released) |
-| `methods[].profile.stages[].failed` | int | Of those sent, failed (not released) |
-| `methods[].profile.stages[].samples` | int | Latencies behind `p95_us` (not released) |
-| `methods[].profile.stages[].p95_us` | int? | `null` without samples (not released) |
-| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: the p95 is above `p95_us` (not released) |
-| `methods[].profile.stages[].state` | string | `complete`, `partial` or `pending` (not released) |
+| `methods[].profile` | object? | The stages of the row's call; `null` without `load.calls[].stages` |
+| `methods[].profile.call_index` | int | The call's number in the config, from 1 |
+| `methods[].profile.stages` | []object | One per stage, in order |
+| `methods[].profile.stages[].index` | int | The stage's number, from 1 |
+| `methods[].profile.stages[].start_us` | int | When it starts, from the start of the run |
+| `methods[].profile.stages[].duration_us` | int | How long it lasts |
+| `methods[].profile.stages[].from_rps` | int | Planned rate at its start |
+| `methods[].profile.stages[].to_rps` | int | Planned rate at its end |
+| `methods[].profile.stages[].planned` | int | Requests planned in it |
+| `methods[].profile.stages[].sent` | int | Of them sent |
+| `methods[].profile.stages[].failed` | int | Of those sent, failed |
+| `methods[].profile.stages[].samples` | int | Latencies behind `p95_us` |
+| `methods[].profile.stages[].p95_us` | int? | `null` without samples |
+| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: the p95 is above `p95_us` |
+| `methods[].profile.stages[].state` | string | `complete`, `partial` or `pending` |
 | `methods[].request_bytes` | object? | The request body on average over the measured calls that went to the target; `null` without compression |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | Bytes before compression and on the wire (without the 5-byte frame) |
 | `methods[].response_bytes` | float? | The reply body on average over the measured successful calls, after decompression; `0` for empty replies, `null` — there were no successes |
@@ -1200,7 +1200,7 @@ The others are plain counters.
 | `methods[].failure_codes[].code` | string | The canonical name of the code (`UNAVAILABLE`); the list may grow |
 | `methods[].failure_codes[].count` | int | How many |
 | `methods[].failure_codes[].from_target` | bool | `true` — the refusal came from the target: the status over the network or REFUSED_STREAM; `false` — the client set the code |
-| `methods[].error_samples` | map | The masked examples by failure category (`request_error`, `overload`, `failure`, …), at most 3 per category, in the order they were accepted. `{}` without `-error-samples` and on a row with no examples. Each item: `status` — the code name as in `failure_codes`, `null` when there is none or it is not a gRPC code; `message` — `quota exceeded`, `invalid argument` or `[masked]` (not released) |
+| `methods[].error_samples` | map | The masked examples by failure category (`request_error`, `overload`, `failure`, …), at most 3 per category, in the order they were accepted. `{}` without `-error-samples` and on a row with no examples. Each item: `status` — the code name as in `failure_codes`, `null` when there is none or it is not a gRPC code; `message` — `quota exceeded`, `invalid argument` or `[masked]` |
 | `methods[].silent_from_s` | int? | The second from which the target answered none of the calls sent; `null` — there is no silence |
 | `methods[].silent_sent_rps` | int? | How many calls went out in the second before it (the first one, if the silence began at the start) |
 | `methods[].silent_planned_rps_low`, `methods[].silent_planned_rps_high` | int? | The planned rate of the stages in the same second; `null` also when no stage was running in it |
@@ -1315,7 +1315,7 @@ and there are no ordinary-run fields at the top level. Each run lies in `breakpo
 | `breakpoint.runs[].broke_step.method` | string | The step row's method |
 | `breakpoint.runs[].report` | object | The full report of this run, the same object as the ordinary run's JSON (the fields above) |
 
-## Markdown summary: `leettest summary` (not released)
+## Markdown summary: `leettest summary`
 
 `leettest summary report.json` reads one `-json-file` report and prints a Markdown summary of it to
 stdout — for a CI job's own page, where the build log is hard to read. The file is the only argument;
@@ -1417,7 +1417,7 @@ The causes of `unknown` are a closed list; of the first six, the first matching 
 - `broke_at_first` — the search broke on the first step, the fall is not visible;
 - `lower_bound` — the search ended before a break, the capacity is a lower bound.
 
-## Inspecting a schema: `leettest inspect` (not released)
+## Inspecting a schema: `leettest inspect`
 
 `leettest inspect [flags]` reads a schema and prints its methods, or one method with its types. The
 command calls nothing: neither the service's methods nor the load generator; it writes no config.
@@ -1427,12 +1427,12 @@ one `-protoset`, or one `-target` for reflection. Sources cannot be mixed; there
 
 | Flag | What it does |
 |---|---|
-| `-proto` | A `.proto` file; repeat for several. Imports are looked up in `-import-path`; services of imported files are listed too (not released) |
-| `-import-path` | A directory imports are looked up in; repeat for several. `google/protobuf/…` needs no path (not released) |
-| `-protoset` | A descriptor set, as `protoc --include_imports --descriptor_set_out` writes it (not released) |
-| `-target` | A gRPC address to reflect over; reflection RPCs only, the service's methods are never called (not released) |
-| `-tls` | TLS for `-target`, minimum version 1.2; without `-tls` the connection is insecure. Only with `-target` (not released) |
-| `-method` | One method `package.Service/Method`: its signature and reachable type definitions instead of the listing (not released) |
+| `-proto` | A `.proto` file; repeat for several. Imports are looked up in `-import-path`; services of imported files are listed too |
+| `-import-path` | A directory imports are looked up in; repeat for several. `google/protobuf/…` needs no path |
+| `-protoset` | A descriptor set, as `protoc --include_imports --descriptor_set_out` writes it |
+| `-target` | A gRPC address to reflect over; reflection RPCs only, the service's methods are never called |
+| `-tls` | TLS for `-target`, minimum version 1.2; without `-tls` the connection is insecure. Only with `-target` |
+| `-method` | One method `package.Service/Method`: its signature and reachable type definitions instead of the listing |
 
 Without `-method` each method is one line in lexical order of the full name:
 `package.Service/Method input -> output kind`, where kind is `unary`, `server-streaming`,

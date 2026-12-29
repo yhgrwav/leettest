@@ -80,7 +80,7 @@ load:
 - **路径从当前目录算。** 路径相对于配置所在目录。
 - **生成描述符集时没加 `--include_imports`。** 没有导入的描述符集没法用，该标志是必需的。
 
-## 查看 schema：`leettest inspect`（未发布）
+## 查看 schema：`leettest inspect`
 
 在写配置之前，可以用 `leettest inspect` 查看 schema。它不调用任何东西，也不写配置；schema 来源恰好
 一个——`-proto`、`-protoset` 或 `-target`。
@@ -112,7 +112,7 @@ leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
 ```
 
 退出码：`0` — 结果完整，`1` — 出错，stdout 为空，诊断在 stderr。详见
-[参考手册](../reference.md#查看-schema-leettest-inspect未发布)。
+[参考手册](../reference.md#查看-schema-leettest-inspect)。
 
 ## 接下来
 

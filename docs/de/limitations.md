@@ -131,7 +131,7 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
   erhalten keine Last, und der Bericht weist darauf nicht hin. Bei einer Verbindung löst grpc-go
   den Namen auf und alles geht an ein Backend. Bei einem `target` mit Schema (`dns:///host:443`)
   löst der Generator den Namen nicht auf: Jede Verbindung nutzt ihren eigenen Resolver, und alle
-  können auf demselben Backend landen. `app.dns_refresh_interval` (nicht veröffentlicht) hebt das
+  können auf demselben Backend landen. `app.dns_refresh_interval` hebt das
   für zwei oder mehr Verbindungen zu einem nackten `host:port` auf: Der Name wird jeden Intervall
   erneut gesucht, und die Slots wechseln einzeln auf die neuen Adressen. Der Cache des
   Systemresolvers gilt weiterhin, eine Änderung erreicht den Pool also nicht früher, als der
@@ -141,7 +141,7 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
   jede solche Antwort zur Änderung, und die Verbindungen werden in jedem Intervall ersetzt.
 - **Keine gRPC-Retry-Policy.** Sie ist deaktiviert, weil sie die Last ändern würde.
   Transparente grpc-go-Wiederholungen sind bei Versuchen möglich, die das Ziel nicht verarbeitet hat.
-- **Keepalive** (Pings auf der Verbindung) ist aus, solange `app.keepalive` nicht gesetzt ist (nicht veröffentlicht). Die Ping-Richtlinie der Gegenseite kann der Client nicht vorab erfahren: `server_min_time` ist Ihre eigene Angabe. Der Schutz gegen Leerlauf ist weiterhin
+- **Keepalive** (Pings auf der Verbindung) ist aus, solange `app.keepalive` nicht gesetzt ist. Die Ping-Richtlinie der Gegenseite kann der Client nicht vorab erfahren: `server_min_time` ist Ihre eigene Angabe. Der Schutz gegen Leerlauf ist weiterhin
   `app.idle_timeout`: Der Client schließt eine leerlaufende Verbindung
   selbst, vor dem Proxy, und öffnet beim nächsten Aufruf eine neue.
 - **Jeder Aufruf einer Methode geht mit demselben Body raus,** solange kein `dataset` gesetzt ist.

@@ -99,8 +99,7 @@ jobs:
       # example workflow: end
 ```
 
-可以用单独的一步把整份报告放到作业页面上，而不只是一个 `jq` 字段。它放在标记部分之后：`leettest summary`
-尚未发布，而标记部分必须能在 @latest 上运行：
+可以用单独的一步把整份报告放到作业页面上，而不只是一个 `jq` 字段。它放在标记部分之后，标记部分是我们自己的 CI 按原样运行的：
 
 ```yaml
       - name: Put the report on the job summary
@@ -124,8 +123,8 @@ YAML 中的步骤名称和错误文本是英文：这段文字与英文页面以
   存在，这一步照样执行。
 - **保存报告。** `if: always()` 让失败的运行也上传报告。没有启动的运行（退出码 `1`）不会留下文件，所以
   用 `if-no-files-found: ignore`。
-- **把报告放到页面上。** `leettest summary report.json` 把 JSON 变成方法和限值的 Markdown 表格（未发布；见
-  [参考](reference.md#markdown-摘要leettest-summary未发布)）。负载的结论已经是构建的退出码，所以这一步只做追加：
+- **把报告放到页面上。** `leettest summary report.json` 把 JSON 变成方法和限值的 Markdown 表格（见
+  [参考](reference.md#markdown-摘要leettest-summary)）。负载的结论已经是构建的退出码，所以这一步只做追加：
   对未达标限值的摘要仍以 `0` 退出，而无法读取的报告只会让这一步失败，不会改变结论。
 
 两行 `# example workflow` 注释标出了我们自己的 CI 按原样运行的部分。

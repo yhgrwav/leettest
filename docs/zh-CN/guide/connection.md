@@ -54,7 +54,7 @@ leettest -c leettest.yaml
 - 请求头名称会转为小写。以下属于配置错误：带 `grpc-` 的键、形如 `:path` 的伪请求头、
   `content-type`、`te`、`connection`、`keep-alive`、`proxy-connection`、`transfer-encoding`、`upgrade`，
   以及超出可打印 ASCII 的值。
-- 以 `-bin` 结尾的键取 Base64 值，目标收到字节 (未发布)，见
+- 以 `-bin` 结尾的键取 Base64 值，目标收到字节，见
   [参考](../reference.md)。
 
 ## 需要知道的

@@ -85,7 +85,7 @@ load:
 - **The set is built without `--include_imports`.** Without imports the set is useless; the flag is
   required.
 
-## Inspecting a schema: `leettest inspect` (not released)
+## Inspecting a schema: `leettest inspect`
 
 Before writing a config, you can inspect the schema with `leettest inspect`. It calls nothing and
 writes no config; the schema source is exactly one — `-proto`, `-protoset` or `-target`.
@@ -118,7 +118,7 @@ leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
 ```
 
 Exit codes: `0` — a complete result, `1` — an error with empty stdout and a diagnostic in stderr.
-Details in the [reference](../reference.md#inspecting-a-schema-leettest-inspect-not-released).
+Details in the [reference](../reference.md#inspecting-a-schema-leettest-inspect).
 
 ## Next
 

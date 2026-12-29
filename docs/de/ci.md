@@ -104,8 +104,8 @@ jobs:
 ```
 
 Ein eigener Schritt kann den ganzen Bericht auf die Seite des Jobs legen statt eines einzelnen
-`jq`-Feldes. Er steht nach dem markierten Teil: `leettest summary` ist noch nicht veröffentlicht, und
-der markierte Teil muss auf @latest laufen:
+`jq`-Feldes. Er steht nach dem markierten Teil, den unser eigenes CI so
+ausführt, wie er geschrieben ist:
 
 ```yaml
       - name: Put the report on the job summary
@@ -138,8 +138,8 @@ Schritt für Schritt:
   Lauf, der nicht gestartet ist (Exit-Code `1`), hinterlässt keine Datei, daher
   `if-no-files-found: ignore`.
 - **Den Bericht auf die Seite legen.** `leettest summary report.json` macht aus dem JSON eine
-  Markdown-Tabelle der Methoden und Grenzen (nicht veröffentlicht; siehe
-  [die Referenz](reference.md#markdown-zusammenfassung-leettest-summary-nicht-veröffentlicht)). Das
+  Markdown-Tabelle der Methoden und Grenzen (siehe
+  [die Referenz](reference.md#markdown-zusammenfassung-leettest-summary)). Das
   Urteil der Last ist schon der Exit-Code des Builds, der Schritt hängt also nur an: Eine Zusammenfassung
   einer verfehlten Grenze endet trotzdem mit `0`, und ein unlesbarer Bericht lässt nur diesen Schritt
   scheitern, ohne das Urteil zu ändern.
