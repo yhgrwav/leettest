@@ -239,12 +239,15 @@ func (c *connTracker) handshookSilently() bool {
 	return c.handshakes > 0 && c.heard == 0
 }
 
-// discount takes n handshakes of a DNS refresh out of the reconnects.
-func (c *connTracker) discount(n int) {
+// connectedPlanned is a handshake of a replacement connection that is not yet
+// in use: counted where it happens, so a reconnect of the slot's live
+// connection in the same moment is never mistaken for it.
+func (c *connTracker) connectedPlanned() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	c.planned += n
+	c.handshakes++
+	c.planned++
 }
 
 func (c *connTracker) announced(h handshake) {
@@ -577,7 +580,11 @@ func (c trackingCreds) ClientHandshake(ctx context.Context, authority string, ra
 		return conn, info, err
 	}
 
-	c.tracker.connected()
+	if c.gate != nil && c.gate.staging.Load() {
+		c.tracker.connectedPlanned()
+	} else {
+		c.tracker.connected()
+	}
 
 	tracked := newSettingsConn(conn, c.tracker, c.watch, c.idle, c.calmRejected)
 	tracked.gate = c.gate

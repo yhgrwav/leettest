@@ -313,8 +313,6 @@ func (r *dnsRefresher) replace(ctx context.Context, i int, addr string) error {
 	l := s.links[i]
 	s.mu.RUnlock()
 
-	handshakes := l.tracker.view().handshakes
-
 	// The dial options leave the new connection's gate in l.dialled.
 	conn, err := grpc.NewClient("passthrough:///"+addr, s.dialOptions(l, s.creds, s.poolName(false))...)
 	if err != nil {
@@ -322,13 +320,14 @@ func (r *dnsRefresher) replace(ctx context.Context, i int, addr string) error {
 	}
 
 	gate := l.dialled
+	// Every handshake before the swap is the refresh's own, counted as it
+	// happens: no reconnect of the live connection can be taken for one.
+	gate.staging.Store(true)
 
-	// A connection that never served closes as planned, and its handshakes
-	// are no reconnects of the slot.
+	// A connection that never served closes as planned.
 	discard := func() {
 		gate.retired.Store(true)
 		_ = conn.Close()
-		l.tracker.discount(l.tracker.view().handshakes - handshakes)
 	}
 
 	prepare, cancel := context.WithTimeout(ctx, r.interval)
@@ -353,8 +352,8 @@ func (r *dnsRefresher) replace(ctx context.Context, i int, addr string) error {
 	oldStop, oldWatched := l.stopWatch, l.watched
 
 	s.start(l, conn)
+	gate.staging.Store(false)
 	l.address = addr
-	l.tracker.discount(1)
 
 	if i == 0 {
 		s.conn = conn
@@ -397,6 +396,9 @@ type callGate struct {
 	calls atomic.Int64
 	// retired is set before the sender's own planned close.
 	retired atomic.Bool
+	// staging is true while the connection is a replacement not yet swapped
+	// in: its handshakes are the refresh's, not reconnects.
+	staging atomic.Bool
 }
 
 func (g *callGate) enter() bool {

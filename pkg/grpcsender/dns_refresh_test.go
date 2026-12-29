@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 // --- helpers --------------------------------------------------------------
@@ -561,5 +562,38 @@ func TestDNSRefresh_AReplacementUnderLoadFailsNoCallAndCountsNoClose(t *testing.
 	}
 	if got := sender.Closes(); got != (CloseStats{}) {
 		t.Errorf("closes %+v, want the planned ones not counted", got)
+	}
+}
+
+// Ground: report numbers must not lie (criterion 7) — while a replacement is
+// being prepared, a reconnect of the slot's live connection is still a
+// reconnect: only the replacement's own handshakes are the refresh's. The
+// first version took the difference of the slot's handshake count around the
+// preparation, so the live connection's reconnect in between was lost.
+func TestDNSRefresh_LiveReconnectDuringPreparationIsStillCounted(t *testing.T) {
+	tracker := &connTracker{}
+	handshake := func(gate *callGate) {
+		client, server := net.Pipe()
+		t.Cleanup(func() { _ = client.Close(); _ = server.Close() })
+
+		creds := trackingCreds{TransportCredentials: insecure.NewCredentials(), tracker: tracker, gate: gate, watch: &closeWatch{streams: &streamGauge{}}}
+		if _, _, err := creds.ClientHandshake(context.Background(), "x", client); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	live := &callGate{}
+	handshake(live) // the slot's first connection: the baseline
+
+	staging := &callGate{}
+	staging.staging.Store(true)
+	handshake(staging) // the replacement dialling
+	handshake(live)    // the live connection reconnects meanwhile
+
+	staging.staging.Store(false) // the swap
+
+	v := tracker.view()
+	if got := v.handshakes - 1 - v.planned; got != 1 {
+		t.Errorf("reconnects %d, want 1: the live connection's own", got)
 	}
 }
