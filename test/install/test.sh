@@ -34,7 +34,7 @@
 #                         last line both qualify).
 #
 # Cases that need no network use a local fixture served through file://; cases against real
-# releases are marked "network" and need `gh` authenticated (GH_TOKEN) for the expected tag.
+# releases are marked "network"; they read the expected tag with `gh`, or from the public API.
 
 set -u
 
@@ -661,7 +661,10 @@ done
 # --- against real releases (network) ----------------------------------------------------------
 
 start "network: latest release, directory not on PATH"
-want=$(gh release view --repo yhgrwav/leettest --json tagName --jq .tagName)
+# Without a gh login (the self-hosted runner has none) the public API gives the same tag.
+want=$(gh release view --repo yhgrwav/leettest --json tagName --jq .tagName 2>/dev/null) ||
+	want=$(curl -fsSL https://api.github.com/repos/yhgrwav/leettest/releases/latest | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p')
+[ -n "$want" ] || fail "cannot read the latest release tag"
 dir=$work/latest/bin
 limited_path
 spy_curl

@@ -4,7 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
+# The macOS jobs run on the self-hosted Mac (label leettest-mac) only while the repository
+# variable MACOS_SELF_HOSTED is "true", and only for push, workflow_dispatch and pull requests
+# from branches of this repository. Set it to anything else (or delete it) to go back to
+# GitHub's macos-latest. This condition is not a security boundary: a fork can edit runs-on,
+# so the approval required for outside contributors is what keeps their code off the Mac.
 permissions:
   contents: read
 
@@ -156,15 +162,24 @@ jobs:
   # target. Not a required check; keep both job names as they are.
   tour-macos:
     name: quickstart tour (macos)
-    runs-on: macos-latest
+    runs-on: ${{ fromJSON(vars.MACOS_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","leettest-mac"]' || '["macos-latest"]') }}
     # No machine from GitHub's macOS pool cancels the job; that must not turn the run red.
     continue-on-error: true
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The stand listens on 50051. On the self-hosted Mac another program may hold it, and the
+      # examples would then load that program instead of the stand.
+      - name: Port 50051 is free
+        run: |
+          if nc -z 127.0.0.1 50051; then echo "::error::port 50051 is already in use"; exit 1; fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_LATEST }}
+          # The self-hosted runner deletes its Go caches after each job.
+          cache: ${{ runner.environment == 'github-hosted' }}
       - name: Tools the steps use
         run: |
           for tool in jq pkill pgrep; do
@@ -539,7 +554,7 @@ jobs:
   # fixture.
   install-script:
     name: install script (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ fromJSON(matrix.os == 'macos-latest' && vars.MACOS_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","leettest-mac"]' || format('["{0}"]', matrix.os)) }}
     # GitHub's macOS pool often gives no machine and cancels the job after 15 minutes
     # (84 of 118 red CI runs, 2026-12). The Linux case stays blocking.
     continue-on-error: ${{ matrix.os == 'macos-latest' }}
@@ -549,9 +564,12 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: shellcheck
         if: runner.os == 'Linux'
         run: shellcheck install.sh test/install/test.sh
       - run: sh test/install/test.sh
         env:
-          GH_TOKEN: ${{ github.token }}
+          # No token on the self-hosted Mac: the script then asks the public API.
+          GH_TOKEN: ${{ runner.environment == 'github-hosted' && github.token || '' }}
