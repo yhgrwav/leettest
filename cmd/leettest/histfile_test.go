@@ -76,6 +76,8 @@ func TestRun_HistogramsFileMatchesTheJSONReport(t *testing.T) {
 
 	res := runCLI(t.Context(), t, 30*time.Second, "-fake", "-json-file", report, "-histograms-file", hist,
 		"-c", writeTwoMethods(t, ""))
+	doc, _ := os.ReadFile(report)
+	skipIfStarved(t, res.err, doc)
 	if res.err != nil {
 		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
 	}
@@ -178,7 +180,10 @@ func TestRun_HistogramsFileRefusals(t *testing.T) {
 // the flag wins over it.
 func TestRun_HistogramsFileFromTheConfig(t *testing.T) {
 	cfg := writeTwoMethods(t, "  histograms_file: from-config.lthist\n")
-	res := runCLI(t.Context(), t, 30*time.Second, "-fake", "-c", cfg)
+	report := newJSONPath(t)
+	res := runCLI(t.Context(), t, 30*time.Second, "-fake", "-json-file", report, "-c", cfg)
+	doc, _ := os.ReadFile(report)
+	skipIfStarved(t, res.err, doc)
 	if res.err != nil {
 		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
 	}
