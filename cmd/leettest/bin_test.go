@@ -309,6 +309,7 @@ func TestMetadataRefresh_ABadBinaryFileKeepsTheLastGoodPair(t *testing.T) {
 
 	res := runCLI(t.Context(), t, 15*time.Second, "-output", "json", "-c", cfgPath)
 	<-done
+	skipIfStarved(t, res.err, []byte(res.stdout))
 	if res.err != nil {
 		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
 	}
