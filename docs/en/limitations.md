@@ -125,22 +125,53 @@ Run, command, and raw numbers — [measurements](../measurements.md#throughput-b
   receive no load, and the report does not say so. With one connection grpc-go resolves the name
   and everything goes to one backend. A `target` with a scheme (`dns:///host:443`) is not
   resolved by the generator: every connection uses its own resolver, and all of them may land on
-  one backend.
+  one backend. `app.dns_refresh_interval` (not released) lifts this for two or more connections to
+  a bare `host:port`: the name is looked up again every interval and the slots move to the new
+  addresses one at a time. The system resolver's own cache still applies, so a change reaches
+  the pool no sooner than the resolver sees it; a failed lookup keeps the last pool, and calls
+  already in flight finish on their original connection, which may route to a removed backend
+  until they return. A resolver that answers with a rotating part of a longer list makes every
+  such answer a change, and the connections are replaced each interval.
 - **No gRPC retry policy.** It is disabled because it would change the load.
   Transparent grpc-go retries are possible for attempts the target did not process.
-- **Keepalive** (pings on the connection) — not yet. The cure for idle is `app.idle_timeout`:
+- **Keepalive** (pings on the connection) is off unless `app.keepalive` is set (not released). The client cannot learn the other side's ping policy in advance: `server_min_time` is your own statement. The cure for idle remains `app.idle_timeout`:
   the client closes an idle connection itself, before the proxy does, and opens a new one at the
   next call.
 - **Every call of a method goes out with the same body** unless a `dataset` is set. With a
   `dataset` the requests differ, but that does not mean the target saw as many distinct requests:
   the `data:` line of the report shows how many requests of the file were used.
   Without a `dataset` the target may cache identical requests, and the latencies will look better than with varied requests.
-- **Binary headers** (`-bin`) are not supported.
 - **A password-protected private key** is not supported: decrypt it beforehand.
 - **A proxy in the environment carries the load.** The gRPC client reads `HTTPS_PROXY` and `NO_PROXY` like any Go program.
   An address other than `127.0.0.1` goes through the proxy when `HTTPS_PROXY` is set and the address is not in `NO_PROXY`,
   and the latencies then include the proxy. LeetTest prints `via proxy host:port` on the `connecting to` line; the login and
   password of the proxy address are not printed. To measure the service itself, unset the variable or add the address to `NO_PROXY`.
+
+## Terminology
+
+The terms of this page and the report, as they read in the four documentation languages. English is
+the source of the de and zh-CN translations; the Russian column holds the wording of the ru page.
+
+| Русский | English | Deutsch | 中文 |
+|---|---|---|---|
+| генератор | generator | Generator | 生成器 |
+| ёмкость | capacity | Kapazität | 容量 |
+| квота CPU | CPU quota | CPU-Quota | CPU 配额 |
+| расписание | schedule | Zeitplan | 调度 |
+| расписание вызовов | call schedule | Aufrufplan | 调用调度 |
+| паспорт прогона | run passport | Laufpass | 运行护照 |
+| опоздание старта | start lag | Startverspätung | 起始延迟 |
+| поиск точки отказа | breaking-point search | Suche nach dem Bruchpunkt | 断点搜索 |
+| держимая частота | held rate | gehaltenes Tempo | 撑住的频率 |
+| частота | rate | Tempo | 频率 |
+| недействительный прогон | invalid run | ungültiger Lauf | 无效运行 |
+| вердикт | verdict | Urteil | 判定 |
+| стенд (эталонный стенд) | stand (reference stand) | Stand (Referenzstand) | 测试服务（参考测试服务） |
+| замеры | measurements | Messungen | 测量 |
+| потолок вызовов в полёте | in-flight cap | Obergrenze für Aufrufe im Flug | 在途调用的上限 |
+| квота стримов | stream quota | Stream-Quota | 流配额 |
+| прогрев | warm-up | Warm-up | 预热 |
+| малая выборка | small sample | kleine Stichprobe | 样本太小 |
 
 ## Where to look next
 

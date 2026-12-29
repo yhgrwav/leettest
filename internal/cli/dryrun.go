@@ -16,9 +16,11 @@ package cli
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -196,6 +198,14 @@ func (p *DryRunPrinter) Metadata(raw map[string]string) {
 	sort.Strings(keys)
 
 	for i, k := range keys {
+		if IsBinaryMetadataKey(k) {
+			// A "-bin" header carries bytes, and the mask is all the screen gets:
+			// neither the string as written nor what it decodes to.
+			keys[i] = k + ": " + BinaryMetadataMask
+
+			continue
+		}
+
 		keys[i] = k + ": " + raw[k]
 	}
 
@@ -314,12 +324,18 @@ func dryRunJSON(m *descriptor.Method, desc protoreflect.MessageDescriptor, body 
 // ${file:PATH}: files is what the config read, the value only, so the text
 // around it in a header (Bearer ) stays.
 //
+// sent is the metadata as it goes out. Of its "-bin" keys the decoded bytes and
+// their Base64, padded or not, are replaced with BinaryMetadataMask: such a value
+// is a secret however it was written, a literal in the config included.
+//
 // The text is read once. Where occurrences overlap — one value inside another,
 // or two that share a few characters — the stretch they cover is one piece and
 // takes the placeholder of the longest value in it, so that neither the order
 // of the variables nor a short value can leave part of a secret. Nothing that
 // was put in is searched again.
-func DryRunRedactor(raw map[string]string, lookup func(string) (string, bool), files []config.FileValue) func(string) string {
+func DryRunRedactor(raw map[string]string, lookup func(string) (string, bool), files []config.FileValue,
+	sent ...map[string]string,
+) func(string) string {
 	seen := map[string]bool{}
 
 	var names []string
@@ -360,6 +376,18 @@ func DryRunRedactor(raw map[string]string, lookup func(string) (string, bool), f
 		add(f.Value, "${file:"+f.Path+"}")
 	}
 
+	// After the names above: of two equal texts the first added wins, and
+	// ${NAME} says more than the mask.
+	for _, headers := range sent {
+		for _, key := range slices.Sorted(maps.Keys(headers)) {
+			if value := headers[key]; IsBinaryMetadataKey(key) {
+				add(value, BinaryMetadataMask)
+				add(base64.StdEncoding.EncodeToString([]byte(value)), BinaryMetadataMask)
+				add(base64.RawStdEncoding.EncodeToString([]byte(value)), BinaryMetadataMask)
+			}
+		}
+	}
+
 	if len(forms) == 0 {
 		return func(s string) string { return s }
 	}
@@ -370,8 +398,9 @@ func DryRunRedactor(raw map[string]string, lookup func(string) (string, bool), f
 // secretForm is a text to hide and what to show in its place.
 type secretForm struct{ text, placeholder string }
 
-// jsonEscaped is how a metadata value looks inside a JSON string. Values are
-// printable ASCII, so the quote and the backslash are the whole difference.
+// jsonEscaped is how a metadata value looks inside a JSON string. Text values
+// are printable ASCII, so the quote and the backslash are the whole difference;
+// decoded bytes that need other escapes are matched only unescaped.
 func jsonEscaped(value string) string {
 	return strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value)
 }

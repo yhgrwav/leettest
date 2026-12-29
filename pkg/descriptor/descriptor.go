@@ -128,7 +128,7 @@ func resolveOne(client *grpcreflect.Client, method string) (*Method, error) {
 	}
 
 	if md.IsClientStreaming() || md.IsServerStreaming() {
-		return nil, fmt.Errorf("%w: %s", ErrStreamingUnsupported, method)
+		return nil, streamingError(method, md.IsClientStreaming(), md.IsServerStreaming())
 	}
 
 	unwrapped := md.UnwrapMethod()
@@ -139,6 +139,34 @@ func resolveOne(client *grpcreflect.Client, method string) (*Method, error) {
 		Output: unwrapped.Output(),
 	}, nil
 }
+
+// streamingError names the method and its kind before any load starts. The
+// sentence is not localized: the link always points to the English page.
+func streamingError(method string, client, server bool) error {
+	kind := "server-streaming"
+	switch {
+	case client && server:
+		kind = "bidirectional-streaming"
+	case client:
+		kind = "client-streaming"
+	}
+
+	return &streamingRefusal{method: method, kind: kind}
+}
+
+// streamingRefusal carries the sentence the CLI prints and wraps the sentinel
+// callers match with errors.Is.
+type streamingRefusal struct {
+	method, kind string
+}
+
+func (e *streamingRefusal) Error() string {
+	return fmt.Sprintf("%s is a %s method: streaming calls are not supported yet; "+
+		"only unary methods can be loaded (see https://github.com/yhgrwav/leettest/blob/main/docs/en/limitations.md)",
+		e.method, e.kind)
+}
+
+func (e *streamingRefusal) Unwrap() error { return ErrStreamingUnsupported }
 
 func splitMethod(method string) (service, name string, err error) {
 	service, name, found := strings.Cut(method, "/")

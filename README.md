@@ -78,7 +78,7 @@ You can support development with a [donation](docs/support.md).
 - Exact scheduling is Linux-only. On Windows a run against a fast service may be invalid. [Details](docs/en/limitations.md#where-the-numbers-stop-being-about-the-service)
 - For a target address without a scheme and two or more connections, DNS is resolved once at startup. Pods added later by autoscaling receive no load. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
 - The report sees only the client side and cannot identify which service resource became the bottleneck. [Details](docs/en/limitations.md#where-the-numbers-stop-being-about-the-service)
-- Keepalive pings, binary `-bin` headers and password-protected private keys are unsupported. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
+- Keepalive pings and password-protected private keys are unsupported. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
 
 ## Install
 

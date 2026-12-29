@@ -39,6 +39,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"golang.org/x/net/http/httpproxy"
+	"google.golang.org/grpc/keepalive"
 
 	"github.com/yhgrwav/leettest/internal/cli"
 	"github.com/yhgrwav/leettest/pkg/clock"
@@ -218,6 +219,17 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if len(args) > 0 && args[0] == "init" {
 		return runInit(ctx, stops, aborts, args[1:], os.Stdin, stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "summary" {
+		return runSummary(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "inspect" {
+		return runInspect(ctx, stops, aborts, args[1:], stdout, stderr)
+	}
+	// The offline check answers before the signal handlers and the run's flags:
+	// it is not a run, and no flag of one reaches it.
+	if len(args) > 0 && args[0] == "check" {
+		return cli.RunCheck(args[1:], stdout, stderr)
+	}
 
 	ctx, abort := context.WithCancel(ctx)
 	defer abort()
@@ -275,7 +287,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	}
 	parsedConfig()
 
-	sender, grpcSender, target, files, err := buildSender(cfg, flags)
+	sender, grpcSender, target, held, err := buildSender(cfg, flags)
 	if err != nil {
 		return err
 	}
@@ -285,8 +297,21 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 		return err
 	}
 
+	if flags.repeat > 1 {
+		series := &repeatSeries{
+			flags: flags, cfg: cfg, passport: passport, target: target, sender: sender, real: grpcSender != nil,
+			stopper: &stopper, terminated: &terminated, abort: abort,
+			stdout: stdout, stderr: stderr,
+		}
+		if prepareErr := series.prepare(expSettings.on); prepareErr != nil {
+			return prepareErr
+		}
+
+		return series.run(ctx)
+	}
+
 	if flags.dryRun {
-		return runDryRun(ctx, stdout, stderr, cfg, sender, grpcSender, files, flags)
+		return runDryRun(ctx, stdout, stderr, cfg, sender, grpcSender, held, flags)
 	}
 
 	// Measure, run, measure: the floor of "waited" is set by the step before
@@ -358,9 +383,21 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 		return fitErr
 	}
 
+	// Chosen once, here: without the flag the engine gets no function at all.
+	var errorMessage func(error) string
+	if flags.errorSamples {
+		errorMessage = grpcsender.StatusMessage
+		opts.ErrorSamples = errorMessage
+	}
+
 	var refresh refreshSource
 	if grpcSender != nil {
 		refresh = grpcSender.MetadataRefresh
+	}
+
+	var dns dnsSource
+	if grpcSender != nil {
+		dns = grpcSender.DNSRefresh
 	}
 
 	var closes closesSource
@@ -371,9 +408,9 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if search {
 		return runBreakpointSearch(ctx, abort, &stopper, flags.flagSet, flags.fake, flags.connectTimeout, searchSetup{
 			cfg: cfg, configPath: flags.configPath, target: target, sender: sender, calls: calls,
-			unchecked: unchecked, maxInFlight: flags.maxInFlight, json: flags.output == "json",
+			errorSamples: errorMessage, unchecked: unchecked, maxInFlight: flags.maxInFlight, json: flags.output == "json",
 			jsonFile: flags.jsonFile, interactive: flags.interactive, stepBefore: stepBefore,
-			source: source, passport: passport, refresh: refresh, closes: closes, language: flags.language,
+			source: source, passport: passport, refresh: refresh, dns: dns, closes: closes, language: flags.language,
 		}, stdout, stderr)
 	}
 
@@ -491,7 +528,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 		report := buildReport(reportParts{
 			eng: eng, stepBefore: stepBefore, stepAfter: &stepAfter, meter: meter, cores: cores,
 			cfg: cfg, configPath: flags.configPath, passport: passport, maxInFlight: flags.maxInFlight,
-			unchecked: unchecked, source: source, flows: flows, tripped: &tripped, calls: calls, refresh: refresh,
+			unchecked: unchecked, source: source, flows: flows, tripped: &tripped, calls: calls, refresh: refresh, dns: dns,
 			closes: closes, connect: flags.connectTimeout,
 		})
 		report.Language = settings.EffectiveReportLanguage()
@@ -553,6 +590,8 @@ type runFlags struct {
 	fakeJitter     time.Duration
 	fakeFail       float64
 	dryRun         bool
+	// errorSamples is -error-samples.
+	errorSamples   bool
 	yes            bool
 	output         string
 	jsonFile       string
@@ -563,6 +602,8 @@ type runFlags struct {
 	flagSet        *flag.FlagSet
 	// metricsListen is -metrics-listen, empty when it was not given.
 	metricsListen string
+	// repeat is -repeat, 1 when it was not given.
+	repeat int
 }
 
 // parseFlags reads the command line and checks it before anything else. done
@@ -580,6 +621,7 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		fakeJitter     = flags.Duration("fake-jitter", 10*time.Millisecond, "random spread added to the fake latency, with -fake")
 		fakeFail       = flags.Float64("fake-fail-ratio", 0, "share of fake replies that fail, 0 to 1, with -fake")
 		dryRun         = flags.Bool("dry-run", false, "send one request per call, print the request and the reply, measure nothing")
+		errorSamples   = flags.Bool("error-samples", false, "add a few masked failure examples per method and category to the report")
 		yes            = flags.Bool("yes", false, "start a real-mode run without asking (app.mode: real asks on a terminal and needs this off one); changes nothing in local mode")
 		showVersion    = flags.Bool("version", false, "print the version and exit")
 		output         = flags.String("output", "text", "report format on stdout: text, or json for scripts")
@@ -587,7 +629,10 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		histogramsFile = flags.String("histograms-file", "", "also write the run's histograms to this new file, to merge with other runs; overrides app.histograms_file")
 		plain          = flags.Bool("plain", false, "no live screen: progress lines on stderr, as when stderr is not a terminal")
 		metricsListen  = flags.String("metrics-listen", "", "serve Prometheus metrics on this host:port during the run; overrides export.prometheus.listen and turns the export on")
-		labelArgs      labelFlags
+		reportHTML     = flags.String(htmlReportFlag, "", "print the offline HTML page of this JSON report file; "+
+			"sends nothing and reads no config, so no other flag applies")
+		labelArgs labelFlags
+		repeat    = repeatFlag(flags)
 	)
 	var language cli.ReportLanguage
 	flags.Func("lang", "language of the text report: en, ru, de, zh-CN", func(code string) error {
@@ -602,6 +647,11 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 	}
 	if flags.NArg() > 0 {
 		return runFlags{}, false, fmt.Errorf("unexpected argument %q: flags come first and every flag after a bare word is ignored, so nothing was run", flags.Arg(0))
+	}
+
+	// A conversion is settled before anything reads a config or names a target.
+	if htmlReportAsked(flags) {
+		return runFlags{}, true, convertReport(flags, *reportHTML, stdout, stderr)
 	}
 
 	interactive := liveView(*plain, terminal)
@@ -625,6 +675,9 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 	if err := checkFakeFlags(flags, *fake); err != nil {
 		return runFlags{}, false, err
 	}
+	if err := checkRepeatFlags(flags, *repeat, *configPath, *output); err != nil {
+		return runFlags{}, false, err
+	}
 	flagLabels, err := parseLabels(labelArgs)
 	if err != nil {
 		return runFlags{}, false, err
@@ -640,6 +693,7 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		fakeFail:       *fakeFail,
 		dryRun:         *dryRun,
 		yes:            *yes,
+		errorSamples:   *errorSamples,
 		output:         *output,
 		jsonFile:       *jsonFile,
 		histogramsFile: *histogramsFile,
@@ -648,6 +702,7 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		flagLabels:     flagLabels,
 		flagSet:        flags,
 		metricsListen:  *metricsListen,
+		repeat:         *repeat,
 	}, false, nil
 }
 
@@ -664,11 +719,17 @@ func loadConfig(path string, flagLabels map[string]string) (*config.MasterConfig
 	return cfg, passport, nil
 }
 
+// startMetadata is what app.metadata held when the sender was made: the values
+// read from its files and the headers as they go out, for the dry run's redactor.
+type startMetadata struct {
+	files []config.FileValue
+	sent  map[string]string
+}
+
 // buildSender makes the sender a run sends with, fake or real, and the target
-// the report names. files are the values read from app.metadata's files at the
-// start, for the dry run's redactor.
+// the report names.
 func buildSender(cfg *config.MasterConfig, flags runFlags,
-) (sender engine.Sender, grpcSender *grpcsender.Sender, target string, files []config.FileValue, err error) {
+) (sender engine.Sender, grpcSender *grpcsender.Sender, target string, start startMetadata, err error) {
 	target = string(cfg.App.Address)
 
 	if flags.fake {
@@ -677,20 +738,21 @@ func buildSender(cfg *config.MasterConfig, flags runFlags,
 	} else {
 		// A config error, as the key's own minimum is: no connection is made.
 		if idle := cfg.App.IdleTimeout; idle > 0 && idle < flags.connectTimeout {
-			return nil, nil, "", nil, fmt.Errorf("app.idle_timeout %s is shorter than -connect-timeout %s: "+
+			return nil, nil, "", start, fmt.Errorf("app.idle_timeout %s is shorter than -connect-timeout %s: "+
 				"the idle timer would cut the first connection; raise app.idle_timeout or lower -connect-timeout",
 				idle, flags.connectTimeout)
 		}
 
 		var senderOpts grpcsender.Options
-		if senderOpts, files, err = senderOptions(&cfg.App, flags.dryRun); err != nil {
-			return nil, nil, "", nil, err
+		if senderOpts, start.files, err = senderOptions(&cfg.App, flags.dryRun); err != nil {
+			return nil, nil, "", start, err
 		}
+		start.sent = senderOpts.Metadata
 		grpcSender = grpcsender.New(senderOpts)
 		sender = grpcSender
 	}
 
-	return sender, grpcSender, target, files, nil
+	return sender, grpcSender, target, start, nil
 }
 
 // engineOptions builds the engine's options and checks them before the network.
@@ -872,6 +934,8 @@ type reportParts struct {
 	// refresh is the sender's counters of the metadata refresh; nil without a
 	// sender (-fake).
 	refresh refreshSource
+	// dns is the sender's counters of the DNS refresh; nil under -fake.
+	dns dnsSource
 	// closes is the sender's count of how its connections were closed; nil
 	// without a sender (-fake).
 	closes closesSource
@@ -893,6 +957,27 @@ func metadataRefreshOf(src refreshSource, every time.Duration) *cli.MetadataRefr
 
 	return &cli.MetadataRefresh{
 		Every: every, Reads: st.Reads, Changed: st.Changed, Failures: st.Failures,
+		FailingAtEnd: st.FailingAtEnd, LastError: st.LastError,
+	}
+}
+
+// dnsSource is the sender's counters of the DNS refresh.
+type dnsSource func() (grpcsender.DNSRefreshStats, bool)
+
+// dnsRefreshOf is the report's part about the refresh of the addresses: nil
+// when the sender does not refresh.
+func dnsRefreshOf(src dnsSource, every time.Duration) *cli.DNSRefresh {
+	if src == nil {
+		return nil
+	}
+
+	st, ok := src()
+	if !ok {
+		return nil
+	}
+
+	return &cli.DNSRefresh{
+		Every: every, Lookups: st.Lookups, Changed: st.Changed, Failures: st.Failures, Replaced: st.Replaced,
 		FailingAtEnd: st.FailingAtEnd, LastError: st.LastError,
 	}
 }
@@ -919,7 +1004,7 @@ func closesOf(src closesSource, idle, connect time.Duration) *cli.CloseStats {
 	return &cli.CloseStats{
 		IdleOurs: st.IdleOurs, IdlePeer: st.IdlePeer, Busy: st.Busy,
 		PeerIdleMin: st.PeerIdleMin, IdleTimeout: idle, IdleDefault: left,
-		ConnectTimeout: connect,
+		ConnectTimeout: connect, PingRejected: st.PingRejected,
 	}
 }
 
@@ -966,6 +1051,7 @@ func buildReport(p reportParts) cli.RunReport {
 			StopOnErrors: p.cfg.Load.StopOnErrors.Text, IdleTimeout: p.cfg.App.IdleTimeout,
 		},
 		MetadataRefresh: metadataRefreshOf(p.refresh, p.cfg.App.MetadataRefresh),
+		DNSRefresh:      dnsRefreshOf(p.dns, p.cfg.App.DNSRefresh),
 		Closes:          closesOf(p.closes, p.cfg.App.IdleTimeout, p.connect),
 	}
 	if p.tripped != nil {
@@ -1118,10 +1204,20 @@ func senderOptions(app *config.App, dryRun bool) (grpcsender.Options, []config.F
 		TLS:              app.UseTLS,
 		Metadata:         metadata,
 		ServerName:       app.ServerName,
+		Authority:        app.Authority,
 		MaxResponseBytes: app.MaxResponseBytes,
 		Connections:      app.Connections,
 		Compression:      app.Compression,
 		IdleTimeout:      app.IdleTimeout,
+	}
+
+	if app.DNSRefresh > 0 && !dryRun {
+		opts.DNSRefresh = &grpcsender.DNSRefresh{Interval: app.DNSRefresh}
+	}
+	if k := app.Keepalive; k != nil {
+		opts.Keepalive = &keepalive.ClientParameters{
+			Time: k.Time, Timeout: k.Timeout, PermitWithoutStream: k.PermitWithoutStream,
+		}
 	}
 
 	if app.MetadataRefresh > 0 && !dryRun {

@@ -25,12 +25,18 @@ import (
 )
 
 // callDatasetPath and callTimeoutPath match a key of a call or of a part of a flow.
-var callDatasetPath = regexp.MustCompile(`^\$\.load\.(?:calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.(dataset|dataset_order|dataset_seed|dataset_reuse|templates)$`)
+var callDatasetPath = regexp.MustCompile(`^\$\.load\.(?:calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.(dataset|dataset_order|dataset_seed|dataset_reuse|dataset_weights|templates)$`)
 
 var callTimeoutPath = regexp.MustCompile(`^\$\.load\.(calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.timeout$`)
 
 // callExtractPath matches the extract of a call.
 var callExtractPath = regexp.MustCompile(`^\$\.load\.calls\[\d+\]\.extract$`)
+
+// callStagesPath matches the stages of a call.
+var callStagesPath = regexp.MustCompile(`^\$\.load\.calls\[\d+\]\.stages$`)
+
+// callRateKeyPath matches stages and the keys it stands in place of.
+var callRateKeyPath = regexp.MustCompile(`^(\$\.load\.calls\[\d+\])\.(rps|duration|stages)$`)
 
 // passPath matches a pass section of a call, of a step or of the search and,
 // when the match has a key, a limit inside it.
@@ -46,7 +52,7 @@ var (
 // stepKeysLater are the keys of a call that a step will take, and does not yet:
 // refused by name, so the user does not read them as typos.
 var stepKeysLater = map[string]bool{
-	"dataset_reuse": true, "rps": true, "duration": true,
+	"dataset_reuse": true, "rps": true, "duration": true, "dataset_weights": true,
 }
 
 // stepDatasetKeys are the dataset keys a step takes, as a call does.
@@ -58,11 +64,12 @@ const errorsLimitPath = "$.load.breakpoint.errors_limit"
 
 // emptyKeyErrors is the error of each key that must not be written with no value.
 var emptyKeyErrors = map[string]error{
-	"dataset":       ErrEmptyDatasetPath,
-	"dataset_order": ErrDatasetOrder,
-	"dataset_seed":  ErrDatasetSeed,
-	"dataset_reuse": ErrDatasetReuse,
-	"templates":     ErrTemplatesValue,
+	"dataset":         ErrEmptyDatasetPath,
+	"dataset_order":   ErrDatasetOrder,
+	"dataset_seed":    ErrDatasetSeed,
+	"dataset_reuse":   ErrDatasetReuse,
+	"dataset_weights": ErrDatasetWeights,
+	"templates":       ErrTemplatesValue,
 }
 
 // noValueRule is what is said of a key written with no value: the error it
@@ -76,11 +83,17 @@ type noValueRule struct {
 // each read by the decoder as left out. The message does not repeat the path:
 // the sentinel names the key.
 var noValueKeys = map[string]noValueRule{
-	"$.app.mode":             {ErrInvalidMode, "no value"},
-	"$.load.stop_on_errors":  {ErrInvalidStopOnErrors, "has no value: write a percent such as 5%, or leave the key out"},
-	"$.app.metadata_refresh": {ErrInvalidMetadataRefresh, "has no value: write a duration such as 5m, or leave the key out"},
-	"$.app.idle_timeout":     {ErrInvalidIdleTimeout, "has no value: write a duration such as 5m, or leave the key out"},
-	"$.app.histograms_file":  {ErrInvalidHistogramsFile, "has no value: write a path, or leave the key out"},
+	"$.app.mode":                            {ErrInvalidMode, "no value"},
+	"$.load.stop_on_errors":                 {ErrInvalidStopOnErrors, "has no value: write a percent such as 5%, or leave the key out"},
+	"$.app.metadata_refresh":                {ErrInvalidMetadataRefresh, "has no value: write a duration such as 5m, or leave the key out"},
+	"$.app.idle_timeout":                    {ErrInvalidIdleTimeout, "has no value: write a duration such as 5m, or leave the key out"},
+	"$.app.keepalive":                       {ErrInvalidKeepalive, "has no value: write time and the rest, or leave the key out"},
+	"$.app.keepalive.time":                  {ErrInvalidKeepalive, "time has no value: write a duration such as 6m, or leave the key out"},
+	"$.app.keepalive.timeout":               {ErrInvalidKeepalive, "timeout has no value: write a duration such as 20s, or leave the key out"},
+	"$.app.keepalive.permit_without_stream": {ErrInvalidKeepalive, "permit_without_stream has no value: write true or false, or leave the key out"},
+	"$.app.keepalive.server_min_time":       {ErrInvalidKeepalive, "server_min_time has no value: write a duration such as 5m, or leave the key out"},
+	"$.app.histograms_file":                 {ErrInvalidHistogramsFile, "has no value: write a path, or leave the key out"},
+	"$.app.dns_refresh_interval":            {ErrInvalidDNSRefresh, "has no value: write a duration such as 5m, or leave the key out"},
 }
 
 // noValueRuleOf is the rule for a path refused with no value: a key of
@@ -89,6 +102,9 @@ var noValueKeys = map[string]noValueRule{
 func noValueRuleOf(path string) (noValueRule, bool) {
 	if rule, ok := noValueKeys[path]; ok {
 		return rule, true
+	}
+	if callStagesPath.MatchString(path) {
+		return noValueRule{ErrStages, strings.TrimPrefix(path, "$.") + " has no value: write the stages or leave the key out"}, true
 	}
 	if passPath.MatchString(path) {
 		return noValueRule{ErrThreshold, strings.TrimPrefix(path, "$.") + " has no value: write the limit or leave it out"}, true
@@ -116,8 +132,8 @@ func emptyDurationErrorOf(path string) error {
 // collectAnchors), so every alias has one anchor. Then, all errors in file
 // order, it refuses:
 //   - a key written with no value, which the decoder reads as left out:
-//     app.mode, app.metadata_refresh, app.idle_timeout and load.stop_on_errors
-//     (noValueKeys); a pass of a call, of a step or of the search and each
+//     app.mode, app.metadata_refresh, app.idle_timeout, app.dns_refresh_interval
+//     and load.stop_on_errors (noValueKeys); a pass of a call, of a step or of the search and each
 //     limit inside it (a threshold that would never be judged); the search's
 //     breakpoint.errors_limit; a call's dataset, dataset_order, dataset_seed,
 //     dataset_reuse and templates; the templates of a part of a flow;
@@ -148,6 +164,7 @@ func checkTree(raw []byte) error {
 
 	v := treeVisitor{anchors: anchors}
 	walkDocs(file, &v)
+	v.refuseBesideStages()
 
 	return errors.Join(v.errs...)
 }
@@ -156,6 +173,30 @@ func checkTree(raw []byte) error {
 type treeVisitor struct {
 	anchors map[string]ast.Node
 	errs    []error
+	// rateKeys are the rps, duration and stages keys seen, in file order.
+	rateKeys []rateKey
+}
+
+type rateKey struct {
+	call, key string
+	line      int
+}
+
+// refuseBesideStages refuses rps or duration written beside stages: a zero or
+// an empty one decodes as left out.
+func (v *treeVisitor) refuseBesideStages() {
+	staged := map[string]bool{}
+	for _, k := range v.rateKeys {
+		if k.key == "stages" {
+			staged[k.call] = true
+		}
+	}
+	for _, k := range v.rateKeys {
+		if k.key != "stages" && staged[k.call] {
+			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s.%s beside stages: leave it out",
+				k.line, ErrStages, strings.TrimPrefix(k.call, "$."), k.key))
+		}
+	}
 }
 
 func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
@@ -164,6 +205,9 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 		return v
 	}
 	path := pair.GetPath()
+	if m := callRateKeyPath.FindStringSubmatch(path); m != nil {
+		v.rateKeys = append(v.rateKeys, rateKey{call: m[1], key: m[2], line: pair.Key.GetToken().Position.Line})
+	}
 	if rule, ok := noValueRuleOf(path); ok {
 		if value, resolved := v.unwrap(pair.Value); resolved {
 			if _, null := value.(*ast.NullNode); null {
@@ -215,13 +259,43 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 
 		return v
 	}
-	// The decoder takes 1.5 and "42" for a whole number; a seed is neither.
+	// The decoder takes 1.5 and "42" for a whole number; a seed and a weight are
+	// neither.
 	_, whole := value.(*ast.IntegerNode)
-	if null || (match[1] == "dataset_seed" && !whole) {
+
+	switch {
+	case null:
 		v.errs = append(v.errs, fmt.Errorf("line %d: %w", pair.Key.GetToken().Position.Line, emptyKeyErrors[match[1]]))
+	case match[1] == "dataset_seed" && !whole:
+		v.errs = append(v.errs, fmt.Errorf("line %d: %w", pair.Key.GetToken().Position.Line, emptyKeyErrors[match[1]]))
+	case match[1] == "dataset_weights":
+		v.visitWeights(pair.Key.GetToken().Position.Line, value)
 	}
 
 	return v
+}
+
+// visitWeights refuses dataset_weights that is not a list, and an entry that is
+// not a whole number: the decoder takes null, 1.5 and "1" for an int64 without a
+// word, or fails with the library's own message.
+func (v *treeVisitor) visitWeights(line int, value ast.Node) {
+	list, ok := value.(*ast.SequenceNode)
+	if !ok {
+		v.errs = append(v.errs, fmt.Errorf("line %d: %w: dataset_weights must be a list of numbers, as [3, 0, 1]",
+			line, ErrDatasetWeights))
+
+		return
+	}
+	for k, item := range list.Values {
+		entry, resolved := v.unwrap(item)
+		if !resolved {
+			continue
+		}
+		if _, whole := entry.(*ast.IntegerNode); !whole {
+			v.errs = append(v.errs, fmt.Errorf("line %d: %w: dataset_weights[%d] is not a whole number",
+				item.GetToken().Position.Line, ErrDatasetWeights, k))
+		}
+	}
 }
 
 // visitScenarioKey refuses a scenario, steps, method or timeout written with no

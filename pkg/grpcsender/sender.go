@@ -32,8 +32,10 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/encoding/gzip"
+	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/status"
 
+	"github.com/yhgrwav/leettest/internal/authority"
 	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
@@ -67,6 +69,13 @@ var (
 	// ErrIdleShorterThanConnect is an IdleTimeout shorter than the time
 	// Connect has: the idle timer would cut the first dial before it ends.
 	ErrIdleShorterThanConnect = errors.New("idle timeout is shorter than the time to connect")
+	// ErrInvalidAuthority is an Options.Authority that cannot be an HTTP/2
+	// :authority: not a host, nor a host with a port. Connect refuses it before
+	// any dial, and the message does not print the value.
+	ErrInvalidAuthority = errors.New("invalid authority: must be a host name, an IPv4 or a bracketed IPv6 address, optionally with a port")
+	// ErrAuthorityNeedsServerName is an Options.Authority under TLS with no
+	// Options.ServerName: which certificate to trust stays ServerName's decision.
+	ErrAuthorityNeedsServerName = errors.New("an authority override needs ServerName when TLS is on: the certificate is checked against ServerName alone")
 )
 
 // Options describes the target and how to reach it.
@@ -85,6 +94,19 @@ type Options struct {
 	// instead of the host in Target; :authority stays Target's. Used only with
 	// TLS.
 	ServerName string
+	// Authority replaces the HTTP/2 :authority of every call, for a target
+	// reached by an address whose name an ingress does not route on. It is a
+	// header only: nothing here resolves or dials it, and the address, the
+	// connection count and what TLS verifies stay as Options describes them —
+	// ServerName alone decides which certificate is trusted. Empty keeps
+	// :authority the host of Target.
+	//
+	// It must be a host name, an IPv4 literal or a bracketed IPv6 literal with
+	// an optional port from 1 to 65535; Connect refuses anything else before it
+	// dials. Under TLS it is refused without ServerName: trusting the override
+	// would decide the certificate silently. A grpc.WithAuthority in DialOptions
+	// wins over it.
+	Authority string
 	// Metadata is sent with every call, such as authorization or x-api-key.
 	// Keys must already be lowercase; nil adds nothing to a call. A user-agent
 	// is sent as the connection's user-agent, the value first and grpc-go's
@@ -110,6 +132,17 @@ type Options struct {
 	// timeout given in DialOptions is not seen by this check; with both set,
 	// this one is applied after DialOptions and wins.
 	IdleTimeout time.Duration
+	// Keepalive passes grpc.WithKeepaliveParams to every load connection when
+	// set; nil adds nothing: no observer, no timer, no per-call branch, exactly
+	// the behaviour of a sender without it. Only Time, Timeout and
+	// PermitWithoutStream go on the wire; a server_min_time hint is a local
+	// validation bound (pkg/config), never a dial option. Reflection shares the
+	// first connection, so its transport pings too; deadlines and the proto
+	// codec are untouched. Applied after DialOptions, like an explicit
+	// IdleTimeout: with both set, this one wins. A peer that refuses the ping
+	// policy answers GOAWAY ENHANCE_YOUR_CALM "too_many_pings";
+	// KeepaliveRejected reports whether that was read.
+	Keepalive *keepalive.ClientParameters
 	// DialOptions are passed through for cases the fields above do not cover,
 	// such as custom credentials or an in-process dialer in tests. Custom
 	// transport credentials replace the sender's own, which read the stream
@@ -142,6 +175,12 @@ type Options struct {
 	// Compression is "gzip" to compress every request body, empty for none.
 	// One call option is built at Connect; empty adds nothing to a call.
 	Compression string
+	// DNSRefresh looks the target's name up again every Interval during the
+	// run and moves the connections to the addresses it stands for now, one
+	// slot at a time. nil keeps the addresses fixed, with nothing added to a
+	// call or to the process. Only for two or more connections to a bare
+	// hostname:port; anything else fails Connect with ErrDNSRefresh.
+	DNSRefresh *DNSRefresh
 	// Lookup resolves Target (host:port) to host:port addresses, in the order
 	// to use them; none or an error fails Connect. nil resolves by DNS, each
 	// address once, in the resolver's order. It is asked once, and only for two
@@ -184,6 +223,14 @@ type Sender struct {
 	// are published; counters are its numbers, under a lock of their own.
 	refresh  *refresher
 	counters refreshCounters
+	// creds are the transport credentials Connect built, kept so a DNS
+	// refresh dials a replacement with the same ones.
+	creds credentials.TransportCredentials
+	// dns is the goroutine that looks the target's name up again and moves
+	// the connections, started once they are published; dnsCounters are its
+	// numbers, under a lock of their own.
+	dns         *dnsRefresher
+	dnsCounters dnsCounters
 }
 
 // checkIdle refuses an idle timeout shorter than the time ctx leaves Connect:
@@ -244,6 +291,12 @@ func (s *Sender) Connect(ctx context.Context) error {
 		return nil
 	}
 
+	// Before anything is dialled: a name that cannot route belongs to the run's
+	// configuration, not to the target.
+	if err := checkAuthority(s.opts.Authority, s.opts.TLS, s.opts.ServerName); err != nil {
+		return err
+	}
+
 	creds := insecure.NewCredentials()
 	if s.opts.TLS {
 		creds = credentials.NewTLS(tlsConfig(s.opts))
@@ -265,9 +318,16 @@ func (s *Sender) Connect(ctx context.Context) error {
 		return err
 	}
 
+	dns, err := s.newDNSRefresher()
+	if err != nil {
+		return err
+	}
+
 	if refresh != nil {
 		s.meta = refresh.meta
 	}
+
+	s.creds = creds
 
 	if err = s.connect(ctx, creds, limit); err != nil {
 		s.meta = nil
@@ -281,6 +341,11 @@ func (s *Sender) Connect(ctx context.Context) error {
 		refresh.begin()
 	}
 
+	if dns != nil {
+		s.dns = dns
+		dns.begin()
+	}
+
 	return nil
 }
 
@@ -290,7 +355,7 @@ func (s *Sender) connect(ctx context.Context, creds credentials.TransportCredent
 		return s.connectMany(ctx, creds, limit)
 	}
 
-	conn, err := grpc.NewClient(s.opts.Target, s.dialOptions(s.link, creds, "")...)
+	conn, err := grpc.NewClient(s.opts.Target, s.dialOptions(s.link, creds, s.opts.Authority)...)
 	if err != nil {
 		return fmt.Errorf("connect to %s: %w", s.opts.Target, err)
 	}
@@ -334,13 +399,25 @@ func (s *Sender) setLimit(limit int) {
 }
 
 // dialOptions are the options of one connection: its own tracker and gauge,
-// the same for every other. A non-empty authority is the :authority and the
-// name TLS verifies, placed before the caller's DialOptions so theirs win.
-func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, authority string) []grpc.DialOption {
+// the same for every other. A non-empty name is the :authority, and the name
+// TLS verifies unless ServerName is set; it is placed before the caller's
+// DialOptions so theirs win.
+func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, name string) []grpc.DialOption {
+	var gate *callGate
+	if s.opts.DNSRefresh != nil {
+		gate = &callGate{}
+		l.dialled = gate
+	}
+
+	var calmRejected *atomic.Bool
+	if s.opts.Keepalive != nil {
+		calmRejected = l.calmRejected
+	}
+
 	dialOpts := []grpc.DialOption{
 		grpc.WithTransportCredentials(trackingCreds{
 			TransportCredentials: creds, tracker: l.tracker, serverName: s.opts.ServerName,
-			watch: l.closes, idle: s.idleTimeout(),
+			watch: l.closes, idle: s.idleTimeout(), gate: gate, calmRejected: calmRejected,
 		}),
 		grpc.WithStatsHandler(handler{streams: l.streams}),
 		// A retry by a service config policy may follow an attempt the target
@@ -368,20 +445,49 @@ func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, au
 		// them itself, and a run without metadata has nothing in the send path.
 		dialOpts = append(dialOpts, grpc.WithPerRPCCredentials(staticMetadata(perCall)))
 	}
-	if authority != "" {
-		dialOpts = append(dialOpts, grpc.WithAuthority(authority))
+	if name != "" {
+		dialOpts = append(dialOpts, grpc.WithAuthority(name))
 	}
 	if s.opts.IdleTimeout == 0 {
 		// Said out loud, before the caller's options so theirs win: our own idle
 		// close is then told from the other side's.
 		dialOpts = append(dialOpts, grpc.WithIdleTimeout(defaultIdle))
 	}
+	if gate != nil {
+		dialOpts = append(dialOpts, grpc.WithChainUnaryInterceptor(gate.intercept(l)))
+	}
 	dialOpts = append(dialOpts, s.opts.DialOptions...)
 	if s.opts.IdleTimeout > 0 {
 		dialOpts = append(dialOpts, grpc.WithIdleTimeout(s.opts.IdleTimeout))
 	}
+	if s.opts.Keepalive != nil {
+		// Only when configured: omitted adds no option at all. After the
+		// caller's DialOptions, like an explicit IdleTimeout, so ours wins.
+		dialOpts = append(dialOpts, grpc.WithKeepaliveParams(*s.opts.Keepalive))
+	}
 
 	return dialOpts
+}
+
+// checkAuthority refuses an authority override that cannot be an HTTP/2
+// :authority, and one under TLS that would leave the certificate's name to
+// chance. Nothing is resolved or dialled: name is only looked at. The value is
+// never printed — it may hold a credential in the userinfo of what someone
+// pasted — so the message says which field is wrong instead.
+func checkAuthority(name string, tlsOn bool, serverName string) error {
+	if name == "" {
+		return nil
+	}
+
+	if !authority.Valid(name) {
+		return fmt.Errorf("%w: check Authority", ErrInvalidAuthority)
+	}
+
+	if tlsOn && serverName == "" {
+		return ErrAuthorityNeedsServerName
+	}
+
+	return nil
 }
 
 // idleTimeout is the idle timeout grpc-go runs with: the one set, else the
@@ -407,12 +513,9 @@ func (s *Sender) connectMany(ctx context.Context, creds credentials.TransportCre
 
 	// The name the user wrote stays the :authority and what TLS verifies,
 	// though each connection dials an address. A target with a scheme has an
-	// authority of its own.
+	// authority of its own. An override replaces either on every connection.
 	scheme := hasScheme(s.opts.Target)
-	authority := s.opts.Target
-	if scheme {
-		authority = ""
-	}
+	name := s.poolName(scheme)
 
 	links := make([]*link, n)
 	conns := make([]*grpc.ClientConn, n)
@@ -437,7 +540,7 @@ func (s *Sender) connectMany(ctx context.Context, creds credentials.TransportCre
 			dial = "passthrough:///" + dial
 		}
 
-		conns[i], err = grpc.NewClient(dial, s.dialOptions(links[i], creds, authority)...)
+		conns[i], err = grpc.NewClient(dial, s.dialOptions(links[i], creds, name)...)
 		if err != nil {
 			closeAll()
 
@@ -494,7 +597,8 @@ func (s *Sender) connectionError(l *link, i, n int, cause error) error {
 
 // start makes conn the link's and begins to watch it.
 func (s *Sender) start(l *link, conn *grpc.ClientConn) {
-	l.client = conn
+	l.client.Store(conn)
+	l.gate = l.dialled
 
 	// Recorded here, not by the watcher: the run starts the moment Connect
 	// returns, before the watcher's goroutine may have run.
@@ -580,6 +684,16 @@ func transportCause(ctx context.Context, conn *grpc.ClientConn) error {
 
 // Close releases every connection. Calling it twice is safe.
 func (s *Sender) Close() error {
+	// The DNS refresh ends first and outside the lock, which it takes to
+	// publish: nothing is swapped in or left draining after this.
+	s.mu.RLock()
+	dns := s.dns
+	s.mu.RUnlock()
+
+	if dns != nil {
+		dns.stop()
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -606,7 +720,7 @@ func (s *Sender) Close() error {
 	for _, l := range links {
 		// The first error as it is, so that one connection reports what it
 		// always did.
-		if cerr := l.client.Close(); err == nil {
+		if cerr := l.client.Load().Close(); err == nil {
 			err = cerr
 		} else if cerr != nil {
 			err = errors.Join(err, cerr)
@@ -648,7 +762,7 @@ func (s *Sender) Send(ctx context.Context, req engine.Request) (engine.Outcome, 
 	l, index := s.link, 0
 	if len(links) > 1 {
 		index = int((s.next.Add(1) - 1) % uint64(len(links))) //nolint:gosec // the remainder is below len(links), which is an int
-		l, conn = links[index], links[index].client
+		l, conn = links[index], links[index].client.Load()
 	}
 
 	// A deadline already in the past is a timeout without touching the network:
@@ -760,6 +874,17 @@ func (s *Sender) Send(ctx context.Context, req engine.Request) (engine.Outcome, 
 	}
 
 	return outcome, nil
+}
+
+// StatusMessage is the status message of a failed call's error as Send gave
+// it, empty when the error is no gRPC status. It is the engine's
+// Options.ErrorSamples, which masks what it returns.
+func StatusMessage(err error) string {
+	if st, ok := status.FromError(err); ok {
+		return st.Message()
+	}
+
+	return ""
 }
 
 // echoOfOurDeadline reports whether a CANCELLED from the target is its answer
@@ -892,4 +1017,14 @@ func tlsConfig(opts Options) *tls.Config {
 		RootCAs:      opts.RootCAs,
 		Certificates: opts.Certificates,
 	}
+}
+
+// poolName is the :authority of a pooled connection, which dials an address:
+// the override, else the name the user wrote unless the target has a scheme.
+func (s *Sender) poolName(scheme bool) string {
+	if s.opts.Authority == "" && !scheme {
+		return s.opts.Target
+	}
+
+	return s.opts.Authority
 }

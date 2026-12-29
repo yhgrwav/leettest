@@ -16,6 +16,7 @@ package grpcsender
 
 import (
 	"net"
+	"sync/atomic"
 	"testing"
 )
 
@@ -82,17 +83,24 @@ func BenchmarkSettingsConnRead(b *testing.B) {
 			}
 		})
 
-		b.Run(tc.name+"/wrapped", func(b *testing.B) {
-			tracker := &connTracker{}
-			conn := newSettingsConn(&replayConn{data: src}, tracker,
-				&closeWatch{streams: &streamGauge{limit: tracker.limit}}, 0)
+		// "keepalive" is the wrapper with app.keepalive set: it also examines GOAWAY
+		// payloads, so the scan never ends early on a graceful GOAWAY.
+		for _, mode := range []struct {
+			name string
+			calm *atomic.Bool
+		}{{"wrapped", nil}, {"wrapped keepalive", &atomic.Bool{}}} {
+			b.Run(tc.name+"/"+mode.name, func(b *testing.B) {
+				tracker := &connTracker{}
+				conn := newSettingsConn(&replayConn{data: src}, tracker,
+					&closeWatch{streams: &streamGauge{limit: tracker.limit}}, 0, mode.calm)
 
-			b.SetBytes(int64(len(buf)))
-			b.ResetTimer()
+				b.SetBytes(int64(len(buf)))
+				b.ResetTimer()
 
-			for range b.N {
-				_, _ = conn.Read(buf)
-			}
-		})
+				for range b.N {
+					_, _ = conn.Read(buf)
+				}
+			})
+		}
 	}
 }

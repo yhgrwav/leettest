@@ -36,7 +36,7 @@ func TestSettingsConn_ACloseBeforeAnyByteCountsNothing(t *testing.T) {
 			t.Cleanup(func() { _ = server.Close() })
 
 			watch := &closeWatch{streams: &streamGauge{limit: func() uint32 { return 100 }}}
-			conn := newSettingsConn(client, &connTracker{}, watch, 0)
+			conn := newSettingsConn(client, &connTracker{}, watch, 0, nil)
 
 			if heard {
 				go func() { _, _ = server.Write(frame(frameSettings, nil)) }()

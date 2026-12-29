@@ -1,0 +1,20 @@
+# A load profile (not released): 2s at 10 rps, a jump to 50 for 1s, a smooth
+# fall back to 10 over 2s, 2s at 10. 150 requests in 7s. Against the reference
+# stand, from the repository root:
+#   go run ./test/stand/cmd/stand -delay 20ms
+#   leettest -c examples/stages.yaml
+
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      stages:
+        - {duration: 2s, from: 10, to: 10}
+        - {duration: 1s, from: 50, to: 50}
+        - {duration: 2s, from: 50, to: 10}
+        - {duration: 2s, from: 10, to: 10}

@@ -145,6 +145,11 @@ func (l ReportLanguage) shareFailed(failed, calls int) string {
 // some without a call. Nothing for an IP address or a target with a scheme:
 // there is one address.
 func (l ReportLanguage) connectionNotes(target string, c *engine.Connections) []string {
+	// With a DNS refresh a row is a slot, not an address: nothing to claim.
+	if c != nil && c.Refreshed {
+		return nil
+	}
+
 	if !severalConnections(c) {
 		return nil
 	}
