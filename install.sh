@@ -85,7 +85,8 @@ main() {
 	tmp=$(mktemp -d "${TMPDIR:-/tmp}/leettest-install.XXXXXX")
 
 	for name in "$file" checksums.txt; do
-		curl -fsSL --retry 3 -o "$tmp/$name" "$base/download/$tag/$name" ||
+		# The file too: the curl of macOS 27 can exit 0 with --retry when the download fails.
+		curl -fsSL --retry 3 -o "$tmp/$name" "$base/download/$tag/$name" && [ -f "$tmp/$name" ] ||
 			die "cannot download $base/download/$tag/$name (is $tag a release?)"
 	done
 
