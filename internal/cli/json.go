@@ -354,7 +354,8 @@ type jsonDataset struct {
 	Records int    `json:"records"`
 	Used    int    `json:"used"`
 	UsedMax int    `json:"used_max"`
-	// Order is "file" or "random"; Seed the seed of a random order, null for the file's.
+	// Order is "file", "random", "weighted" or "zipf"; Seed the seed of an order
+	// that draws, null for the file's.
 	Order string  `json:"order"`
 	Seed  *uint64 `json:"seed"`
 	// Reuse is false when the call sends each record at most once.
@@ -408,33 +409,38 @@ type jsonMethod struct {
 	// decompression; null when none succeeded.
 	ResponseBytes *float64 `json:"response_bytes"`
 	// Warmup is null when the warm-up left no observation.
-	Warmup                *jsonWarmup    `json:"warmup"`
-	Latency               jsonLatency    `json:"latency"`
-	P99WithoutClientWaits *jsonQuantile  `json:"p99_without_client_waits"`
-	Observations          int            `json:"observations"`
-	Censored              int            `json:"censored"`
-	InvalidLatencies      int            `json:"invalid_latencies"`
-	TimedOut              int            `json:"timed_out"`
-	TimedOutAfterWait     int            `json:"timed_out_after_wait"`
-	CutOff                int            `json:"cut_off"`
-	Unreachable           int            `json:"unreachable"`
-	Unclassified          int            `json:"unclassified"`
-	OutsideTimeline       int            `json:"outside_timeline"`
-	RequestError          jsonAnswers    `json:"request_error"`
-	Overload              jsonAnswers    `json:"overload"`
-	Failure               jsonAnswers    `json:"failure"`
-	BadResponse           jsonAnswers    `json:"bad_response"`
-	ClientError           int            `json:"client_error"`
-	FailureCodes          []jsonCode     `json:"failure_codes"`
-	SilentFromS           *int           `json:"silent_from_s"`
-	SilentSentRPS         *int           `json:"silent_sent_rps"`
-	SilentPlannedRPSLow   *int           `json:"silent_planned_rps_low"`
-	SilentPlannedRPSHigh  *int           `json:"silent_planned_rps_high"`
-	LastAnswerAtUS        *int64         `json:"last_answer_at_us"`
-	Dataset               *jsonDataset   `json:"dataset"`
-	Templates             *jsonTemplates `json:"templates"`
-	Seconds               []jsonSecond   `json:"seconds"`
-	Windows               []jsonWindow   `json:"windows"`
+	Warmup                *jsonWarmup   `json:"warmup"`
+	Latency               jsonLatency   `json:"latency"`
+	P99WithoutClientWaits *jsonQuantile `json:"p99_without_client_waits"`
+	Observations          int           `json:"observations"`
+	Censored              int           `json:"censored"`
+	InvalidLatencies      int           `json:"invalid_latencies"`
+	TimedOut              int           `json:"timed_out"`
+	TimedOutAfterWait     int           `json:"timed_out_after_wait"`
+	CutOff                int           `json:"cut_off"`
+	Unreachable           int           `json:"unreachable"`
+	Unclassified          int           `json:"unclassified"`
+	OutsideTimeline       int           `json:"outside_timeline"`
+	RequestError          jsonAnswers   `json:"request_error"`
+	Overload              jsonAnswers   `json:"overload"`
+	Failure               jsonAnswers   `json:"failure"`
+	BadResponse           jsonAnswers   `json:"bad_response"`
+	ClientError           int           `json:"client_error"`
+	FailureCodes          []jsonCode    `json:"failure_codes"`
+	// ErrorSamples is {} on a row without examples, and without
+	// -error-samples: no key of the report is ever left out.
+	ErrorSamples         map[string][]jsonErrorSample `json:"error_samples"`
+	SilentFromS          *int                         `json:"silent_from_s"`
+	SilentSentRPS        *int                         `json:"silent_sent_rps"`
+	SilentPlannedRPSLow  *int                         `json:"silent_planned_rps_low"`
+	SilentPlannedRPSHigh *int                         `json:"silent_planned_rps_high"`
+	LastAnswerAtUS       *int64                       `json:"last_answer_at_us"`
+	Dataset              *jsonDataset                 `json:"dataset"`
+	Templates            *jsonTemplates               `json:"templates"`
+	Seconds              []jsonSecond                 `json:"seconds"`
+	Windows              []jsonWindow                 `json:"windows"`
+	// Profile is the row's call's load.calls[].stages; null without them.
+	Profile *jsonProfile `json:"profile"`
 }
 
 // jsonScenario is one scenario: Iterations counts the iterations that ended,
@@ -588,6 +594,7 @@ func NewJSONReport(run JSONRun) JSONReport {
 	out.CapHit = capHitJSON(r.CapHit)
 	out.Connections = connectionsOf(r.Connections, run.Run.Closes)
 	out.Methods = methodsJSON(r.Methods, r.Warmup, out.Settings.Compression)
+	addProfiles(out.Methods, r.Profiles)
 	out.Scenarios = scenariosJSON(r.Scenarios)
 	out.Flows = flowsJSON(run.Run.Flows)
 	out.Notes = notesJSON(run.Run)
@@ -865,6 +872,9 @@ func jsonMethodOf(m *engine.MethodReport, warmup time.Duration) jsonMethod {
 		if d.Random {
 			out.Dataset.Order, out.Dataset.Seed = "random", &d.Seed
 		}
+		if d.Choice != "" {
+			out.Dataset.Order, out.Dataset.Seed = d.Choice, &d.Seed
+		}
 	}
 	if t := m.Templates; t != nil {
 		out.Templates = &jsonTemplates{Placeholders: append([]string{}, t.Placeholders...), LastSeq: t.LastSeq}
@@ -876,6 +886,7 @@ func jsonMethodOf(m *engine.MethodReport, warmup time.Duration) jsonMethod {
 		}
 		out.FailureCodes = append(out.FailureCodes, jsonCode{Code: name, Count: c.Count, FromTarget: c.FromTarget})
 	}
+	out.ErrorSamples = errorSamplesJSON(m.ErrorSamples)
 	for i := range m.Seconds {
 		s := &m.Seconds[i]
 		out.Seconds = append(out.Seconds, jsonSecond{

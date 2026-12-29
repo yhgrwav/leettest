@@ -40,6 +40,9 @@ type CloseStats struct {
 	// an advice must stay above it to be followable. Zero when unknown: the
 	// config minimum alone guards the advice then.
 	ConnectTimeout time.Duration
+	// PingRejected is true when the other side answered our keepalive pings
+	// with GOAWAY too_many_pings at least once. Text note only.
+	PingRejected bool
 }
 
 // closesNotes are the lines about how the connections were closed: one for the
@@ -80,6 +83,12 @@ func (l ReportLanguage) closesNotes(c *CloseStats) []string {
 
 	if c.Busy > 0 {
 		notes = append(notes, l.format("closed while calls were on it: %d", c.Busy))
+	}
+
+	if c.PingRejected {
+		// Said once per report, however many transports were refused. It
+		// names no server minimum: the frame carries none.
+		notes = append(notes, l.text("the other side rejected the keepalive ping policy (GOAWAY too_many_pings): increase app.keepalive.time, set permit_without_stream to false, or remove app.keepalive"))
 	}
 
 	return notes

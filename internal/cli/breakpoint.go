@@ -75,6 +75,8 @@ type BreakpointRun struct {
 	// MetadataRefresh is what the refresh of app.metadata did over the whole
 	// search; nil when there is none.
 	MetadataRefresh *MetadataRefresh
+	// DNSRefresh is what the refresh of the addresses did over the search.
+	DNSRefresh *DNSRefresh
 	// Closes is how the connections were closed over the whole search (one
 	// sender serves every step); nil when the sender does not count.
 	Closes *CloseStats
@@ -421,6 +423,7 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 	reportf(w, "settings: settle %s, hold %s, %smax in flight %s, connections %d%s\n",
 		run.Plan.Settle, run.Plan.Hold, ramp, reportLang(w).searchCap(run.Plan), run.Connections, compressionSuffix(run.Compression))
 	printMetadataRefresh(w, run.MetadataRefresh)
+	printDNSRefresh(w, run.DNSRefresh)
 	fmt.Fprintln(w)
 
 	verdicts := make([]string, len(res.Steps))
@@ -436,6 +439,7 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 	for i := range run.Runs {
 		printRampBlocksIn(w, run.Runs[i], run.Language.rateUnit(scenario))
 	}
+	printSearchErrorSamples(w, run)
 
 	if notes := reportLang(w).searchNotes(res, run.Closes); len(notes) > 0 {
 		fmt.Fprintln(w, "\n"+run.Language.text("notes:"))

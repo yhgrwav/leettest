@@ -67,6 +67,8 @@ func plainLine(s engine.Snapshot) string {
 			formatDuration(s.Elapsed), s.WarmupSent, s.InFlight, s.NotSent)
 	}
 
-	return fmt.Sprintf("%s  sent %d  rps %.0f  in-flight %d  failed %d  not-sent %d  p99 %s",
+	// Ground: contract — RPS is the average over the sending window since
+	// start, not the last second's rate; the label says so.
+	return fmt.Sprintf("%s  sent %d  avg rps %.0f  in-flight %d  failed %d  not-sent %d  p99 %s",
 		formatDuration(s.Elapsed), s.Sent, s.RPS, s.InFlight, s.Failed, s.NotSent, formatQuantile(s.P99))
 }

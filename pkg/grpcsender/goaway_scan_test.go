@@ -128,7 +128,7 @@ func TestSettingsConn_AGoawayMarksTheTransportDrainedOnlyWithAStreamOpen(t *test
 		for _, size := range []int{7, 4096} {
 			t.Run(fmt.Sprintf("%s, reads of %d", tt.name, size), func(t *testing.T) {
 				gauge := &streamGauge{limit: func() uint32 { return 100 }}
-				conn := newSettingsConn(&chunkConn{}, &connTracker{}, &closeWatch{streams: gauge}, 0)
+				conn := newSettingsConn(&chunkConn{}, &connTracker{}, &closeWatch{streams: gauge}, 0, nil)
 				buf := make([]byte, size)
 
 				readAll := func(stream []byte) {

@@ -1,0 +1,25 @@
+# Records drawn with replacement instead of walked in order (not released): some requests come
+# again and again, some rarely or never. Against the reference stand, from the repository root:
+#   go run ./test/stand/cmd/stand -delay 20ms
+#   leettest -c examples/dataset-choice.yaml
+
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      rps: 50
+      duration: 1m
+      dataset: wallets.jsonl
+      dataset_order: weighted           # weighted: drawn by dataset_weights
+      dataset_weights: [3, 0, 1, 0]     # by weight, one number per line of the file: the first 3 of 4 times, the second never
+      dataset_seed: 42                  # left out, a seed is drawn and the report prints it
+    - method: wallet.v1.WalletService/GetBalance
+      rps: 50
+      duration: 1m
+      dataset: wallets.jsonl
+      dataset_order: zipf               # zipf: the first line most often, each next one less

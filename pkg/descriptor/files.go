@@ -346,7 +346,7 @@ func (r *FileResolver) resolveOne(method string) (*Method, error) {
 	}
 
 	if md.IsStreamingClient() || md.IsStreamingServer() {
-		return nil, fmt.Errorf("%w: %s", ErrStreamingUnsupported, method)
+		return nil, streamingError(method, md.IsStreamingClient(), md.IsStreamingServer())
 	}
 
 	return &Method{Path: "/" + method, Input: md.Input(), Output: md.Output(), Types: r.types}, nil

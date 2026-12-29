@@ -483,6 +483,26 @@ the report counts its percentiles from them. A `>` before a number is a lower bo
 protected by a checksum: a damaged file or a file of another version is an error, not wrong numbers. To read
 the file from your own Go code, use `metrics.UnmarshalHistograms` and `metrics.Merge` from `pkg/metrics`.
 
+## HTML page
+
+The `-report-html` flag (not released) turns a saved JSON report into one offline HTML page, to read it in a browser
+without LeetTest:
+
+```sh
+leettest -report-html run.json > run.html
+```
+
+The page shows the outcome or the search bounds, the totals, the thresholds, the per-method latencies, the scenarios
+and the stop evidence. It loads no scripts and nothing from the network. The input is a report written by
+`-json-file`, of a run or of a breaking-point search.
+
+The exit code describes the conversion, not the measurement. Code 0: the page was printed, even if the run in it
+missed a limit or is invalid. Code 1: there is no page, or only part of it if writing failed; stderr says why. Any
+other flag next to `-report-html` (not released) is refused with code 1.
+
+Before sharing the page: it carries the run name, the method and scenario names, the rates and the timings, and these
+alone can identify the service. It does not carry the target address, the passport, the settings or the notes.
+
 ## Next
 
 [Reference](reference.md) — every config field and flag. [Prometheus metrics](reference.md#prometheus-metrics) —

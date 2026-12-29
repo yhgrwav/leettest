@@ -63,7 +63,7 @@ LeetTest 只看得到客户端一侧：自己的机器（生成器）和返回�
 4 个连接，超时 1 秒，`-max-in-flight` = ⌈rps×(timeout+0,1)⌉+2，每次运行 20 秒，重复 3 次；
 测试服务 8 核心（对照 12 核心）。频率撑住的条件是：至少 2/3 的运行有效（`complete`），且至少
 99.9% 的窗口计划调用到达测试服务（跳过前 2 秒和最后一个完整秒）。阶梯 ×1,25；1 和 4 核心的数据
-引用自[单核测量](../measurements.md#сколько-запросов-в-секунду-держит-одно-ядро)。
+引用自[单核测量](../measurements.md#requests-per-second-on-one-core)。
 
 | 生成器核心数 | 撑住的 RPS |
 |---|---|
@@ -81,7 +81,7 @@ LeetTest 只看得到客户端一侧：自己的机器（生成器）和返回�
 在约 108 400 处饱和（~82% CPU，秒间抖动）；24 CPU 的 VM 无法在没有竞争的情况下同时容纳 12 核心
 生成器和明显更大的测试服务——本次运行未测量生成器超过 135 550 的容量。
 
-运行、命令和原始数据见[测量](../measurements.md#кривая-ядер-генератора)。
+运行、命令和原始数据见[测量](../measurements.md#throughput-by-generator-core-count)。
 
 ## 目前还做不到的
 
@@ -95,20 +95,47 @@ LeetTest 只看得到客户端一侧：自己的机器（生成器）和返回�
   的 `target`（非 IP 地址，无 scheme），将地址依次分配给连接；重连时使用同一个地址。之后添加到 DNS 的
   Pod 不会收到负载，报告也不会提示。仅有一条连接时由 grpc-go 解析名称，所有请求都发往一个后端。
   带有 scheme 的 `target`（`dns:///host:443`）不由生成器解析：每条连接使用自己的解析器，
-  所有连接可能落到同一个后端。
+  所有连接可能落到同一个后端。`app.dns_refresh_interval`（未发布）为两条或更多连接到裸
+  `host:port` 的情况解除了这一限制：每个间隔重新查找名字，槽位逐个迁移到新地址。系统解析器自身的
+  缓存仍然生效，因此变化不会早于解析器看到它而到达池；解析失败时保留上一个池，已在途的调用仍在
+  原连接上完成，该连接在它们返回之前可能仍路由到已被移除的后端。如果解析器每次轮换返回长列表中的一部分，每个这样的应答都算作变化，连接会在每个间隔被替换。
 - **没有 gRPC 重试策略。** 该策略被禁用，因为重试会改变负载。
   对于目标服务尚未处理的尝试，grpc-go 仍可能进行透明重试。
-- **Keepalive**（连接上的 ping）——还没有。防空闲的办法是 `app.idle_timeout`：客户端自己
+- **Keepalive**（连接上的 ping）默认关闭，设置 `app.keepalive` 才启用（未发布）。客户端无法事先得知对端的 ping 策略：`server_min_time` 是你自己的声明。防空闲的办法仍是 `app.idle_timeout`：客户端自己
   赶在代理之前关闭空闲连接，并在下一次调用时打开一条新的。
 - **未设置 `dataset` 时，同一方法的每次调用都发送同一个请求体。** 设置 `dataset` 后请求各不相同，但这
   并不表示目标服务看到了同样多种不同的请求：报告中的 `data:` 行会显示文件里用到了多少条请求。
   未设置 `dataset` 时，目标可能缓存相同的请求，延迟看起来会比请求多样化时更好。
-- **不支持 `-bin` 头**（二进制头）。
 - **不支持带密码的私钥：** 请事先解密。
 - **环境中的代理会承载负载。** gRPC 客户端像任何 Go 程序一样读取 `HTTPS_PROXY` 和 `NO_PROXY`。
   除 `127.0.0.1` 外的地址，在设置了 `HTTPS_PROXY` 且地址不在 `NO_PROXY` 中时会经过代理，延迟里就包含了代理。
   LeetTest 在 `connecting to` 行写出 `via proxy host:port`；代理地址里的用户名和密码不会打印。
   要测量服务本身，请取消该变量，或把地址加入 `NO_PROXY`。
+
+## 术语
+
+本页与报告中术语在四种文档语言里的写法。英文是 de 和 zh-CN 翻译的来源；俄语一列是 ru 页面的措辞。
+
+| Русский | English | Deutsch | 中文 |
+|---|---|---|---|
+| генератор | generator | Generator | 生成器 |
+| ёмкость | capacity | Kapazität | 容量 |
+| квота CPU | CPU quota | CPU-Quota | CPU 配额 |
+| расписание | schedule | Zeitplan | 调度 |
+| расписание вызовов | call schedule | Aufrufplan | 调用调度 |
+| паспорт прогона | run passport | Laufpass | 运行护照 |
+| опоздание старта | start lag | Startverspätung | 起始延迟 |
+| поиск точки отказа | breaking-point search | Suche nach dem Bruchpunkt | 断点搜索 |
+| держимая частота | held rate | gehaltenes Tempo | 撑住的频率 |
+| частота | rate | Tempo | 频率 |
+| недействительный прогон | invalid run | ungültiger Lauf | 无效运行 |
+| вердикт | verdict | Urteil | 判定 |
+| стенд (эталонный стенд) | stand (reference stand) | Stand (Referenzstand) | 测试服务（参考测试服务） |
+| замеры | measurements | Messungen | 测量 |
+| потолок вызовов в полёте | in-flight cap | Obergrenze für Aufrufe im Flug | 在途调用的上限 |
+| квота стримов | stream quota | Stream-Quota | 流配额 |
+| прогрев | warm-up | Warm-up | 预热 |
+| малая выборка | small sample | kleine Stichprobe | 样本太小 |
 
 ## 接下来看哪里
 

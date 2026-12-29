@@ -64,6 +64,8 @@ type RunReport struct {
 	// MetadataRefresh is what the refresh of app.metadata did; nil when there
 	// is none, which prints no line and writes null.
 	MetadataRefresh *MetadataRefresh
+	// DNSRefresh is what the refresh of the addresses did; nil without one.
+	DNSRefresh *DNSRefresh
 	// Closes is how the run's connections were closed; nil when the sender
 	// does not count, which prints no line and writes null.
 	Closes *CloseStats
@@ -138,8 +140,10 @@ func PrintReport(w io.Writer, target string, run RunReport) {
 	printScenarioBlocks(w, run)
 	printFlowBlocks(w, run)
 	printRampBlocks(w, run)
+	printProfiles(w, run.Profiles)
 	printWindowsBlocks(w, run)
 	printRunNotes(w, run)
+	printErrorSamples(w, run)
 	printConnectionsBlock(w, target, run.Connections)
 	printUncheckedNote(w, run.Unchecked)
 	printThresholdsBlock(w, run)

@@ -40,12 +40,19 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `app.ca` | Eine PEM-Datei mit Zertifikaten, mit denen der Dienst statt mit den System-Zertifikaten geprüft wird. Braucht TLS |
 | `app.cert`, `app.key` | Ein Client-Zertifikat und sein Schlüssel in PEM, für einen Dienst mit mTLS. Nur zusammen, braucht TLS |
 | `app.server_name` | Der Name, gegen den das Zertifikat des Dienstes geprüft wird, wenn es die Adresse aus `target` nicht nennt. Braucht TLS |
+| `app.authority` | Das HTTP/2-`:authority` jedes Aufrufs, für einen Ingress, der nach einem Hostnamen routet, den die Adresse nicht enthält: `orders.example.test` oder `orders.example.test:8443`. Ein DNS-Name, eine IPv4- oder eine IPv6-Adresse in eckigen Klammern, optional mit Port; ohne Schema und Pfad. Nicht gesetzt — die Adresse aus `target`. Mit TLS ist `app.server_name` nötig (nicht veröffentlicht) |
 | `app.metadata` | Header jedes Aufrufs: `authorization`, `x-api-key` usw. `${NAME}` kommt aus einer Umgebungsvariable, `${file:PATH}` aus einer Datei |
 | `app.metadata_refresh` | Wie oft die Dateien aus `${file:PATH}` während des Laufs erneut gelesen werden: `5m`, `30s`, mindestens `1s`. Weggelassen — jede Datei wird einmal gelesen, beim Start. Braucht einen Header, der eine Datei liest. Der Bericht druckt eine Zeile `metadata refresh:` unter `settings:` |
 | `app.max_response_size` | Die größte Antwort, die ein Aufruf annimmt: `16MiB`, `512KB`. Die Einheit ist Pflicht (`MB` = 10⁶ Bytes, `MiB` = 2²⁰), unter 2 GiB. Weggelassen — 4 MiB, wie in gRPC. Eine größere Antwort ist eine `bad response`. Ein laufender Aufruf kann bis zum Doppelten des Limits puffern: standardmäßig bis zu 8 MiB je Aufruf |
 | `app.connections` | Wie viele Verbindungen zum Ziel geöffnet werden, eine ganze Zahl von 1 bis 256. Weggelassen — 1. Die Aufrufe nehmen die Verbindungen reihum, der Bericht druckt einen Block `Connections:`, eine Zeile je Verbindung |
 | `app.compression` | Anfragekörper komprimieren: `gzip`. Weggelassen — keine. Der Bericht druckt unter der Methode `bytes: <raw> -> <wire> per call` |
 | `app.idle_timeout` | Nach wie viel Zeit ohne einen einzigen Aufruf auf einer Verbindung der Client sie schließt: `50s`, `1m30s`, mindestens `1s` und mindestens `-connect-timeout`. Weggelassen — 30 Minuten, der Standard von grpc-go. Der nächste Aufruf öffnet die Verbindung erneut. Setzen Sie ihn unter das Leerlauf-Limit des Proxys oder Balancers vor dem Ziel. Der Wert wird in der Zeile `settings:` gedruckt. Mehr unter „Leerlauf einer Verbindung" unten |
+| `app.dns_refresh_interval` | Wie oft während des Laufs der Name des Ziels erneut aufgelöst und die Verbindungen auf die Adressen umgesetzt werden, für die er jetzt steht: `5m`, `30s`, größer als null. Weggelassen oder `0s` — die Adressen bleiben fest, wie bisher. Nur bei `app.connections` von 2 oder mehr und einem nackten `host:port`: ein IP-Literal, ein Ziel mit Schema oder eine Verbindung ist ein Fehler vor jedem Dial. Ein Slot wird nach dem anderen ersetzt: eine bereite Ersatzverbindung übernimmt die neuen Aufrufe, die bereits laufenden enden auf der alten Verbindung unter ihren eigenen Deadlines, und erst dann wird sie geschlossen. Eine fehlgeschlagene Auflösung behält den letzten Pool. Die Berichtzeilen bleiben eine je Verbindungs-Slot, mit der Adresse, die er jetzt hält; die Zahlen einer Zeile summieren alle Adressen, die der Slot hielt. `notes` sagt, was die Aktualisierung getan hat, und warnt nach einem Fehler; ein eigenes JSON-Feld gibt es nicht (nicht veröffentlicht) |
+| `app.keepalive` | HTTP/2-Keepalive-Pings auf den Lastverbindungen, siehe „Keepalive“ unten. Weggelassen — keine Pings (nicht veröffentlicht) |
+| `app.keepalive.time` | Nach wie viel Zeit ohne gelesene Daten auf einer Verbindung ein Ping gesendet wird; im Block Pflicht, mindestens `10s` und mindestens `server_min_time` (nicht veröffentlicht) |
+| `app.keepalive.timeout` | Wie lange auf die Bestätigung des Pings gewartet wird, bevor die Verbindung geschlossen wird; Standard `20s` (nicht veröffentlicht) |
+| `app.keepalive.permit_without_stream` | `true` pingt auch eine Verbindung ohne Aufruf; Standard `false` (nicht veröffentlicht) |
+| `app.keepalive.server_min_time` | Das kürzeste Ping-Intervall, das die Gegenseite nach Ihrem Wissen erlaubt; Standard `5m`. Dient nur der Prüfung von `time` beim Start (nicht veröffentlicht) |
 | `app.histograms_file` | Dasselbe wie `-histograms-file`, der Pfad relativ zur Konfigurationsdatei; das Flag gewinnt. Der Schlüssel ohne Wert ist Exit 1 |
 | `app.mode` | `local` oder `real`, genau so geschrieben (`Real` ist ein Fehler, ebenso ein Schlüssel ohne Wert). Weggelassen — `local`. `real` kennzeichnet einen Lauf gegen ein System, das Menschen nutzen, und verlangt vor dem ersten Aufruf `load.ramp` (einen Anlauf von 0 auf `rps`), sonst Exit 1; mit `load.breakpoint` ist der Anlauf ebenso nötig: Er geht vor dem ersten Schritt der Suche von 0 auf `breakpoint.from`, und ohne ihn startet die Suche nicht (Exit 1). Der Bericht druckt den Modus unter `name`, auch bei `local`. Ein Flag dafür gibt es nicht, aber ein Lauf `real` fragt vor dem ersten Aufruf (siehe `-yes`). Verlangt auch `load.stop_on_errors`, außer bei einer Suche. |
 | `app.proto.files` | `.proto`-Dateien, aus denen die Dienste genommen werden, für einen Dienst ohne Reflection. Pfade gelten ab dem Verzeichnis der Konfigurationsdatei. Jede Datei muss in einem der `import_paths` liegen |
@@ -57,10 +64,15 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].method` | Der volle Methodenname: `package.Service/Method` |
 | `load.calls[].rps` | Anfragen pro Sekunde für diese Methode |
 | `load.calls[].duration` | Wie lange sie belastet wird: `30s`, `5m`, `1h` |
+| `load.calls[].stages` | Ein Lastprofil statt `rps` und `duration`: eine Liste von `{duration, from, to}`, alle drei Pflicht. Siehe „Lastprofil: Stufen“; nicht veröffentlicht |
+| `load.calls[].stages[].duration` | Wie lange die Stufe dauert; Pflicht, über 0; nicht veröffentlicht |
+| `load.calls[].stages[].from` | Geplante Rate am Anfang der Stufe, ganze Zahl ab 0; Pflicht; nicht veröffentlicht |
+| `load.calls[].stages[].to` | Geplante Rate am Ende, ganze Zahl ab 0; `from` und `to` nicht beide 0; Pflicht; nicht veröffentlicht |
 | `load.calls[].timeout` | Wie lange auf eine Antwort gewartet wird. Weggelassen — `2s`. Null schaltet es nicht ab, es ist ein Fehler. Unter einer Stunde: `59m59s` wird angenommen, `1h` ist ein Fehler, weil das Histogramm keine Latenz ab einer Stunde speichert |
 | `load.calls[].data` | Der Anfrage-Body, siehe [unten](#anfrage-body). Weggelassen — eine leere Nachricht |
 | `load.calls[].dataset` | Eine Datei mit Anfrage-Bodies statt `data`, siehe [unten](#bei-jedem-aufruf-eine-andere-anfrage-dataset). Zusammen mit `data` nicht erlaubt |
-| `load.calls[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Anfragen aus der Datei. Braucht `dataset` |
+| `load.calls[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Anfragen aus der Datei; die Reihenfolgen, die pro Anfrage einen Datensatz ziehen, stehen weiter unten. Braucht `dataset` |
+| `load.calls[].dataset_weights` | Eine Liste ganzer Zahlen von 0 bis 9007199254740991, eine pro Datensatz der Datei in ihrer Reihenfolge — wie `[3, 0, 1]`. Datensatz `i` geht `weight[i]`-mal so oft raus wie einer mit Gewicht 1; `0` lässt ihn ungenutzt. Die Summe liegt zwischen 1 und 9007199254740991. Braucht `dataset_order: weighted`; nicht veröffentlicht |
 | `load.calls[].dataset_seed` | Eine ganze Zahl von 0 bis 9007199254740991, legt eine zufällige Reihenfolge fest. Braucht `dataset_order: random`. Weggelassen — wird selbst gewählt und im Bericht ausgegeben |
 | `load.calls[].dataset_reuse` | `true` (weggelassen) oder `false`: bei `false` geht kein Datensatz im ganzen Prozess zweimal raus. Braucht `dataset` |
 | `load.calls[].templates` | `true` oder `false` (weggelassen — `false`; ein Schlüssel ohne Wert ist ein Fehler): schaltet die Platzhalter `{{uuid}}` und `{{seq}}` in `data` ein, siehe [unten](#eine-anfrage-die-sich-ändert-templates). Braucht mindestens einen Platzhalter — in ihrem `data` oder im `data` eines Schritts mit `templates: true`; nicht zusammen mit `dataset`. |
@@ -243,7 +255,7 @@ was der Bericht zeigt.
 
 **Header.** Namen werden kleingeschrieben, wie HTTP/2 sie ohnehin trägt. Ein Konfigurationsfehler
 vor dem Start: ein Schlüssel, der mit `grpc-` beginnt (von gRPC reserviert), Pseudo-Header wie
-`:path`, ein Schlüssel, der auf `-bin` endet (binäre Header werden noch nicht unterstützt), `content-type` und `te` (die schreibt der Transport
+`:path`, `content-type` und `te` (die schreibt der Transport
 selbst), `connection`, `keep-alive`, `proxy-connection`, `transfer-encoding`, `upgrade` (in HTTP/2
 gibt es sie nicht), ein Wert außerhalb von druckbarem ASCII. `user-agent` ist erlaubt: Das Ziel sieht
 einen Header, Ihren Wert und danach ` grpc-go/<Version>`. Dieselben Header und dasselbe Zertifikat gehen in die Methodenprüfung
@@ -253,10 +265,42 @@ angenommen und kann für Aufrufe gelten, ohne in die Reflection zu lassen; die M
 ungeprüft markiert. `Unauthenticated` ohne Header hält ihn auch nicht an, und ein Hinweis sagt:
 „target requires credentials; app.metadata is not set".
 
+**Binäre Header** (nicht veröffentlicht). Ein Schlüssel, der auf `-bin` endet (Groß- und Kleinschreibung
+egal), nimmt seinen Wert als Base64: Standardalphabet mit Padding, ohne Leerzeichen und Zeilenumbrüche; das
+Ziel empfängt die dekodierten Bytes. Eine leere Zeichenkette ist ein Header mit null Bytes.
+
+```yaml
+app:
+  metadata:
+    X-Trace-Bin: "AP+A"
+    x-context-bin: "${TRACE_CONTEXT}"
+```
+
+Zuerst wird der ganze Wert zusammengesetzt (Text, `${NAME}`, `${file:PATH}`) und dann einmal dekodiert.
+Alles andere, etwa `AQ` ohne Padding, `_w==` oder ein Leerzeichen, ist vor dem Verbindungsaufbau ein
+Konfigurationsfehler, der den Schlüssel nennt; bei `metadata_refresh` ist es ein fehlgeschlagenes Lesen, und
+die letzten guten Header bleiben in Gebrauch. Die Regeln für Dateien gelten weiter: Eine leere Datei ist ein
+Fehler. Bei `-dry-run` zeigt die Metadatenzeile `x-trace-bin: <binary>`, und in einer Antwort oder Meldung, die
+den Wert zurückspiegelt (dekodiert oder in Base64), steht an seiner Stelle `<binary>` oder `${NAME}`.
+
 **Zertifikate.** `ca` ersetzt die System-Wurzeln, statt sie zu ergänzen. Die Prüfung des
 Ziel-Zertifikats lässt sich durch nichts abschalten. `server_name` ändert nur den Namen, gegen den
 das Zertifikat geprüft wird und der in SNI geht; `:authority` bleibt die Adresse aus `target`. Ein
 passwortgeschützter Schlüssel wird nicht unterstützt: Entschlüsseln Sie ihn vorher.
+
+**Virtueller Host.** `authority` setzt das `:authority` jedes Aufrufs, auch der Reflection, auf jeder
+Verbindung. Der Name wird nie aufgelöst und nie angewählt: die Verbindung geht weiter an `target`. Mit TLS ist
+`server_name` Pflicht, und das Zertifikat wird nur dagegen geprüft. Ein Ingress hört auf `127.0.0.1:50051` und
+routet `orders.example.test` (nicht veröffentlicht):
+
+```yaml
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+  authority: orders.example.test
+```
 
 **Verbindungen.** Standardmäßig hält der Generator eine Verbindung zu einer Adresse. Liefert DNS
 mehrere Adressen oder steht das Ziel hinter einem L4-Balancer, wird nur ein Backend belastet, und der
@@ -304,6 +348,23 @@ unser eigenes `app.idle_timeout` steht nicht schon darunter; sonst gibt es keine
 abgerundet, damit der Rat das Limit nie zu hoch ansetzt. Dieselben Zähler liegen im JSON:
 `connections.closed_*` bei einem Lauf, das oberste `closes` bei einer Suche (eine Zählung für die
 ganze Suche, keine in ihren `breakpoint.runs`).
+
+**Keepalive** (nicht veröffentlicht). Ein Aufruf kann minutenlang keine Daten erhalten; Pings lassen den Client in dieser Stille eine tote Verbindung bemerken. Pings erzeugen zusätzlichen Verkehr, und die Gegenseite kann eine Verbindung schließen, die zu oft pingt.
+
+```yaml
+app:
+  keepalive:
+    time: 6m
+    timeout: 20s
+    permit_without_stream: false
+    server_min_time: 5m
+```
+
+Ohne den Block ändert sich nichts. `time` ist im Block Pflicht; Dauern haben eine Einheit und sind positiv; `time` unter `10s` oder unter `server_min_time` ist ein Fehler vor dem Start, auch bei `-dry-run`, und die Meldung nennt das angewandte Minimum. `server_min_time` ist Ihre Angabe über die Richtlinie des Dienstes oder Proxys: Er wird nie gesendet und lässt sich nicht überprüfen. Der Standard `5m` ist der Standard eines grpc-go-Servers.
+
+Standardmäßig wird eine Verbindung ohne Aufruf nicht angepingt. Bevor Sie `permit_without_stream: true` setzen, stellen Sie sicher, dass die Gegenseite Pings ohne Aufrufe erlaubt: Ein grpc-go-Server tut das standardmäßig nicht. `app.idle_timeout` gilt weiterhin und kann eine Verbindung vor dem ersten Ping schließen. `app.keepalive` gilt für jede Verbindung, die Last trägt; Reflection-Anfragen über eine solche Verbindung teilen sie.
+
+Antwortet die Gegenseite mit GOAWAY `ENHANCE_YOUR_CALM` und `too_many_pings`, sagt der Textbericht einmal, dass sie die Ping-Richtlinie abgelehnt hat (im JSON der Suche auch in `notes`), selbst wenn der Client neu verbunden hat. Nach einer solchen Ablehnung verdoppelt grpc-go das Ping-Intervall für die folgenden Verbindungen, der Lauf hält also nicht das geschriebene `time` ein. Erhöhen Sie `time`, schalten Sie `permit_without_stream` aus oder entfernen Sie den Block. Andere Schließungsgründe und ein Ping-Timeout erzeugen diese Zeile nicht.
 
 **Fehler vor dem Start.** Alles, was sich vor dem Lauf wissen lässt, heißt Exit-Code 1 und kein
 einziger Aufruf ans Ziel: eine Datei nicht gefunden oder kein PEM, ein Zertifikat, das nicht zu
@@ -605,6 +666,58 @@ hat, hält an wie bei Ctrl+C (Exit-Code 3): Der laufende Lauf wird nicht beurtei
 die Datei und die Rate. Nur ein Prozess: Die Datensätze werden nicht zwischen Maschinen geteilt, und
 ein Anhalten lässt Datensätze ungesendet.
 
+### Ein Datensatz nach Gewicht (nicht veröffentlicht)
+
+`dataset_order: weighted` und `dataset_order: zipf` ziehen für jede Anfrage einen Datensatz, statt die Datei
+durchzugehen: Einer kann vielfach rausgehen, ein anderer nie. Beide brauchen ein weggelassenes oder auf `true`
+gelassenes `dataset_reuse`: Bei `false` geht jeder Datensatz höchstens einmal raus, was dem Ziehen widerspricht.
+Im Schritt ist keiner von beiden unterstützt.
+
+`dataset_weights` ist die Gewichtsliste für `weighted`, eine ganze Zahl pro Datensatz, in der Reihenfolge der
+Datei. Ein Datensatz geht so oft raus, wie sein Anteil an der Summe aller Gewichte sagt: `[3, 0, 1]` über drei
+Datensätzen sendet den ersten in 3 von 4 Anfragen, den zweiten nie, den dritten in 1 von 4. Gleiche Gewichte
+ergeben die gleichmäßige Reihenfolge mit Zurücklegen — anders als `random`, das pro Durchgang jeden Datensatz
+genau einmal ausgibt.
+
+`zipf` braucht keine Gewichte: Rang 1 ist die erste Zeile der Datei, und der Anteil sinkt mit dem Rang (der
+Exponent steht auf 1). Über drei Datensätze sind die Anteile 6/11, 3/11 und 2/11. Die Datei wird nach nichts
+anderem sortiert als nach ihren Zeilen.
+
+Beide Reihenfolgen nutzen die Seed-Regeln von `random`: `dataset_seed` legt die Züge fest (eine ganze Zahl von
+0 bis 9007199254740991), weggelassen — der Seed wird beim Start gewählt und ausgegeben. Dieselbe Version, Datei,
+Reihenfolge, Gewichte und Seed ergeben an derselben Stelle der Folge denselben Datensatz, unabhängig von der
+Anzahl der Verbindungen; ein Aufruf behält eine Folge über Warm-up und die Schritte der Suche, zwei Aufrufe je
+ihre eigene. Die Zeile nennt die Anfragen, die
+einen Datensatz gezogen haben (Warm-up mitgezählt), die Größe der Datei, den Modus und den Seed:
+`Daten: 1200 Anfragen mit Zurücklegen gezogen aus wallets.jsonl (Einträge in der Datei: 4), Reihenfolge weighted, Seed 42`.
+Sie sagt nicht, wie viel der Datei rausging und was das Ziel empfangen hat; in JSON werden `methods[].dataset.used`
+und `used_max` Datensatz für Datensatz gezählt. In JSON ist `methods[].dataset.order` dann `weighted` oder `zipf` und `seed` der Seed der Züge.
+
+Ein Gewicht, das keine ganze Zahl ist, eine Liste anderer Länge als die Datei, eine Liste nur aus Nullen, Gewichte
+ohne `dataset_order: weighted` oder eine Reihenfolge ohne Gewichte halten den Lauf vor dem Start auf, mit dem Namen
+des Aufrufs und dem Index des Gewichts — niemals dem Body eines Datensatzes.
+
+## Lastprofil: Stufen (nicht veröffentlicht)
+
+```yaml
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      stages:
+        - {duration: 2s, from: 10, to: 10}
+        - {duration: 1s, from: 50, to: 50}
+        - {duration: 2s, from: 50, to: 10}
+        - {duration: 2s, from: 10, to: 10}
+```
+
+Gleiche `from` und `to` halten eine Rate, ungleiche ändern sie linear; beginnt die nächste Stufe mit einer anderen Rate, springt sie sofort dorthin. Das Beispiel sendet 150 Anfragen in 7 s. Jeder Aufruf hat eigene Stufen, alle Aufrufe starten zusammen. Eine Stufe sendet `duration × (from + to) / 2` Anfragen, aufgerundet, und jede Stufe beginnt mit einer Anfrage: viele kurze Stufen senden daher mehr, als die geschriebenen Raten ergeben — lesen Sie `planned`.
+
+Abgelehnt mit Exit 1, bevor etwas gesendet wird: leere Liste, fehlender oder unbekannter Schlüssel, `from` und `to` beide 0, negative oder gebrochene Rate, `duration` 0 oder kleiner, mehr als 100 Stufen im Lauf, `rps` oder `duration` neben `stages`, `load.ramp`, `load.warmup`, `load.breakpoint`, `scenario`, `app.mode: real`. Die `pass`-Grenzen bewerten alle Stufen zusammen.
+
+Der Bericht hat eine Zeile je Stufe. Eine Anfrage gehört zu der Stufe, in der sie geplant war, auch wenn sie später hinausging oder beantwortet wurde. `planned - sent` ist, was in dieser Stufe nicht hinausging. `samples` zählt die Latenzen hinter `p95`: Ablehnungen und Aufrufe ohne Antwort zählen nicht. `*` markiert ein `p95` aus weniger als 20 Messungen, `-` keine, `>` eine Untergrenze. `state`: `complete` — der Lauf wurde weder in noch vor der Stufe abgebrochen (das sagt nichts über Zustellung oder Ziel), `partial` — darin abgebrochen, `pending` — davor abgebrochen. `sent/s` der Methode ist ein Mittel über den Lauf, keine gehaltene Rate.
+
+JSON (nicht veröffentlicht): `methods[].profile`, siehe „JSON-Felder“.
+
 ## Szenario: Schritte nach dem Aufruf
 
 ```yaml
@@ -732,6 +845,7 @@ Der Bericht druckt einen Block pro Flow: `pool wallets: 40 put, 76 taken, 0 repl
 |---|---|
 | `-c` | Pfad zur Konfiguration |
 | `-output` | Berichtsformat auf stdout: `text` (Standard) oder `json` für Skripte und CI |
+| `-repeat` | Wie oft derselbe Plan nacheinander läuft: eine ganze Zahl von 1 (Standard) bis 100, siehe [unten](#einen-lauf-wiederholen-nicht-veröffentlicht) (nicht veröffentlicht) |
 | `-json-file` | Pfad einer neuen Datei: der JSON-Bericht (dasselbe Objekt wie bei `-output json`) wird hineingeschrieben, stdout bleibt, wie `-output` es sagt. Eine vorhandene Datei oder ein fehlendes Verzeichnis ist Exit 1 vor dem Start. Ein Lauf ohne Bericht hinterlässt keine Datei. Ein fehlgeschlagenes Schreiben ist Exit 1 |
 | `-histograms-file` | Pfad einer neuen Datei: nach dem Lauf werden die Latenz-Histogramme jeder Zeile und der Iterationen jedes Szenarios ohne Aufwärmen hineingeschrieben — das, woraus die Perzentile des Berichts berechnet sind. Überschreibt `app.histograms_file`. Eine vorhandene Datei oder ein fehlendes Verzeichnis ist Exit 1 vor dem Start; ein mit Strg+C gestoppter Lauf (Exit 3) schreibt sie auch; ein Lauf ohne Bericht hinterlässt keine Datei. Mit einer Bruchpunkt-Suche oder `-dry-run` ist es Exit 1. Format und Zusammenführen: [Bericht](report.md#histogramme-speichern-und-zusammenführen) |
 | `-label` | Ein Label `key=value` für den Pass des Berichts; mehrfach angebbar. Es gewinnt gegen denselben Schlüssel in `labels` der Konfiguration. Ein doppelt angegebener Schlüssel oder einer, der die Regeln für Schlüssel und Wert verletzt, ist Exit 1 vor dem Start |
@@ -740,11 +854,29 @@ Der Bericht druckt einen Block pro Flow: `pool wallets: 40 put, 76 taken, 0 repl
 | `-max-in-flight` | Grenze für Anfragen, die auf eine Antwort warten. Standard `5000` |
 | `-plain` | Ohne Live-Bildschirm: eine Fortschrittszeile pro Sekunde auf stderr, wie ohne Terminal, und ohne den Dialog beim ersten Start. Der Bericht und die Exit-Codes sind dieselben |
 | `-lang` | Die Sprache des Textberichts für diesen Lauf: `en`, `ru`, `de`, `zh-CN`. Ohne das Flag die Sprache aus den Einstellungen des Live-Bildschirms, sonst `en`. `en` wird in ASCII ausgegeben, die anderen in UTF-8. JSON, Exit-Codes und stderr-Zeilen werden nicht übersetzt; diese Referenz nennt Berichtszeilen auf Englisch. Jeder andere Wert endet mit Exit-Code 1 |
+| `-error-samples` | Ergänzt den Bericht um maskierte Fehlerbeispiele: je Zeile und Fehlerkategorie die ersten 3 verschiedenen Paare aus Status und Meldung. Unverändert bleiben nur die Meldungen `quota exceeded` und `invalid argument`, wenn sie exakt und vollständig übereinstimmen; jede andere, auch eine leere, wird zu `[masked]`. Die Maskierung lässt sich nicht abschalten. Beispiele sagen nichts über Häufigkeiten: dafür gelten die Zähler. Ausgabe im abschließenden Textbericht und im JSON, nicht auf dem Live-Bildschirm oder in Logs. Standardmäßig aus; nicht mit `-dry-run` (nicht veröffentlicht) |
 | `-dry-run` | Die Konfiguration ohne Last prüfen: verbinden, die Methoden prüfen, pro Aufruf eine Anfrage senden und die Anfrage, den Status und die Antwort ausgeben. Keine Statistik, kein Bericht. Einzelheiten im Abschnitt „Prüfen vor der Last“ unten. Nicht zusammen mit `-fake`, `-output`, `-json-file`, `-label`, `-plain` (Exit-Code 1). |
 | `-yes` | Startet einen Lauf mit `app.mode: real` ohne die Frage. Ein solcher Lauf gibt seinen Plan auf stderr aus (Ziel, geplante Spitze, geplante Dauer mit dem Anlauf darin; bei einer Suche der Anlauf und der Bereich) und fragt auf einem Terminal (stdin und stderr beide) vor dem ersten Aufruf, die Verbindung eingeschlossen, `Start? [y/N]`: nur `y` oder `yes` startet; alles andere und das Ende der Eingabe ist Exit 1 ohne gesendete Anfrage, ebenso Strg+C bei der Frage. Ohne Terminal braucht ein `real`-Lauf `-yes` (ohne es Exit 1). `-dry-run` fragt nie; `-fake` fragt wie ein echtes Ziel. Mit `-yes` wird die Planzeile trotzdem ausgegeben. Mit `app.mode: local` ändert es nichts, er fragt nie. |
 | `-fake` | Statt des Dienstes aus der Konfiguration einen eingebauten Platzhalter belasten — um das Werkzeug ohne Dienst anzusehen. Der Bericht ist als `fake target` markiert |
 | `-fake-delay`, `-fake-jitter`, `-fake-fail-ratio` | Das Verhalten des Platzhalters. Nur zusammen mit `-fake` |
 | `-version` | Version ausgeben und beenden. Ein Build aus dem Quellcode gibt den Commit aus |
+| `-report-html` | Die offline HTML-Seite eines gespeicherten JSON-Berichts nach stdout ausgeben und beenden. Liest keine Konfiguration, sendet keine Anfrage; mit keinem anderen Flag kombinierbar (Code 1). Details — [im Bericht](report.md#html-seite) (nicht veröffentlicht) |
+
+## Einen Lauf wiederholen (nicht veröffentlicht)
+
+Wie weit p99 und ges./s zwischen Läufen desselben Plans auf diesem Rechner auseinanderliegen:
+
+```sh
+leettest -c leettest.yaml -repeat 5
+```
+
+Jeder Lauf gibt seinen gewöhnlichen Bericht unter `Lauf 1/5`, `Lauf 2/5` usw. aus; danach folgen je Methode der kleinste und der größte Wert von p99 und ges./s über die Läufe. Fehlt ein Wert in einem Lauf (zu wenige Aufrufe für ein p99, p99 nur als Untergrenze bekannt, Methode fehlt), ist diese Zeile nicht verfügbar und nennt den Lauf.
+
+Die Spanne zeigt, was diese Läufe ergeben haben, und ist keine Grenze für den nächsten: mehr Läufe können sie nur erweitern. Die Läufe teilen die zu Beginn gelesene Konfiguration, das Schema und die Reihenfolge des Datasets; das Ziel wird dazwischen nicht zurückgesetzt.
+
+Die Serie endet beim ersten unvollständigen oder ungültigen Lauf, mit dessen Exit-Code und ohne Spanne; ein Abbruch zwischen zwei Läufen ergibt Code 3. Eine verfehlte Grenze in `pass:` beendet sie nicht, der Exit-Code ist dann 4.
+
+Bei `-repeat` über 1 gibt es keinen Live-Bildschirm, nur Fortschrittszeilen. Nicht zusammen mit `-output json`, `-json-file`, `-histograms-file` oder `app.histograms_file`, `-dry-run`, dem Metrik-Export, `load.breakpoint`, `app.mode: real` oder Eingaben von stdin: Code 1 vor dem ersten Aufruf.
 
 ## Prometheus-Metriken
 
@@ -869,6 +1001,35 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
   im Flug ab: Die schon gedruckten Blöcke bleiben, nichts wird mehr gesendet, auf stderr
   `dry run: stopped after K of N calls`, Exit `1`. Ein CI-Schritt liest `1` als „die Last nicht
   starten“.
+
+## Der Offline-Check: `leettest check` (nicht veröffentlicht)
+
+`leettest check -c scenario.yaml` (nicht veröffentlicht) beantwortet eine Frage: Baut diese Konfiguration eine gültige Last aus den Dateien auf
+dieser Festplatte. Es liest die Konfiguration, kompiliert `app.proto` oder lädt `app.protoset`, findet gegen dieses lokale Schema jeden Aufruf,
+jeden Schritt jedes Szenarios und jedes Teil jedes Flows, prüft jeden Datensatz jeder dataset-Datei und jede Vorlage — und berührt nichts: kein
+DNS, keine Verbindung, kein Reflection beim Server, keine Anfrage, kein Metrik-Port, keine Berichtsdatei. Was `-dry-run` über den Weg zum Dienst
+beweist, behauptet `check` nie: Es sagt nichts über Erreichbarkeit, Zugangsdaten oder das eingerollte Schema aus, und eine Konfiguration ohne
+`app.proto` und `app.protoset` weist es zurück, statt das Schema beim Ziel zu erfragen. Nützlich in CI, wo es kein Ziel gibt, oder vor einem Dry
+Run, wenn der Rechner das Ziel nicht einmal sehen kann.
+
+```console
+$ leettest check -c examples/proto.yaml
+config OK: only local inputs were checked
+```
+
+- **Flags.** Genau ein `-c`. Jedes andere Flag — `-dry-run`, `-output`, `-json-file` und ihresgleichen — und ein weiteres Positionsargument
+  werden mit Exit 1 abgelehnt; `check -h` druckt die Benutzung und endet mit 0. Eine fehlende Datei, eine unlesbare Konfiguration, ein
+  unbekannter Schlüssel und eine ungültige Rate scheitern wie am Start eines Laufs.
+- **Exit-Code.** `0` mit der einen Zeile oben auf stdout. `1` bei jedem Problem: stdout bleibt leer, und stderr nennt das beanstandete Flag, den
+  Konfigurationspfad, die Methode oder die dataset-Datei mit Zeile — zum Beispiel `check: load.calls[1].method wallet.Wallet/Ping: method not
+  found` oder eine kaputte letzte Zeile als `users.jsonl:3`. Payloads, Metadatenwerte und Geheimnisse werden nie ausgegeben.
+- **Was statisch geprüft wird.** Alles, was ein Lauf misst, bevor er die Engine baut: Die Schema-Dateien existieren und parsen, jede Methode
+  existiert und ist unary (ein Streaming-Methode wird abgelehnt), Inline-Bodies, Vorlagen und Feldbindungen decodieren gegen das Schema, jeder
+  Datensatz passt — alle Zeilen, deshalb wirft eine kaputte letzte Zeile die ganze Datei um —, und Export- und Histogramm-Einstellungen werden
+  nur als Einstellungen geprüft: ein belegtes `export.prometheus.listen` oder ein vorhandener Pfad hinter `-histograms-file` fällt hier nicht
+  auf, weil niemand lauscht und keine Datei geöffnet wird.
+- **Eine Suche** (`load.breakpoint`) wird wie beim Lauf über ihren ersten Lauf gemessen, so wie der Lauf selbst die Engine-Optionen prüft; die
+  restliche Leiter ist Sache des Laufs, dazu sagt `check` nichts.
 
 ## Anhalten
 
@@ -1151,6 +1312,21 @@ Die übrigen sind einfache Zähler.
 | `methods[].timeout_us` | int | Das Timeout der Methode |
 | `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | Niedrigste und höchste geplante Rate des gemessenen Teils des Plans, nach dem ausgeschlossenen Fenster: Ein Aufruf mit Anlauf gibt sein `rps` zweimal |
 | `methods[].planned_duration_us` | int | Wie lange die Methode gehen sollte, wie konfiguriert, der Anlauf eingeschlossen. `0` bei der Methode eines Szenario-Schritts (und `0` in `planned_rps_low`/`planned_rps_high`): sie hat keinen eigenen Plan, die Schritte stehen in `scenarios[].steps[].method` |
+| `methods[].profile` | object? | Stufen des Aufrufs dieser Zeile (nicht veröffentlicht); `null` ohne `load.calls[].stages` |
+| `methods[].profile.call_index` | int | Nummer des Aufrufs in der Konfiguration, ab 1 (nicht veröffentlicht) |
+| `methods[].profile.stages` | []object | Ein Objekt je Stufe, der Reihe nach (nicht veröffentlicht) |
+| `methods[].profile.stages[].index` | int | Nummer der Stufe, ab 1 (nicht veröffentlicht) |
+| `methods[].profile.stages[].start_us` | int | Beginn ab Laufstart (nicht veröffentlicht) |
+| `methods[].profile.stages[].duration_us` | int | Dauer (nicht veröffentlicht) |
+| `methods[].profile.stages[].from_rps` | int | Geplante Rate am Anfang (nicht veröffentlicht) |
+| `methods[].profile.stages[].to_rps` | int | Geplante Rate am Ende (nicht veröffentlicht) |
+| `methods[].profile.stages[].planned` | int | Darin geplante Anfragen (nicht veröffentlicht) |
+| `methods[].profile.stages[].sent` | int | Davon gesendet (nicht veröffentlicht) |
+| `methods[].profile.stages[].failed` | int | Von den gesendeten fehlgeschlagen (nicht veröffentlicht) |
+| `methods[].profile.stages[].samples` | int | Latenzen hinter `p95_us` (nicht veröffentlicht) |
+| `methods[].profile.stages[].p95_us` | int? | `null` ohne Messungen (nicht veröffentlicht) |
+| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: das p95 liegt über `p95_us` (nicht veröffentlicht) |
+| `methods[].profile.stages[].state` | string | `complete`, `partial` oder `pending` (nicht veröffentlicht) |
 | `methods[].request_bytes` | object? | Der Anfragekörper, Mittel über die gemessenen Aufrufe, die hinausgingen; `null` ohne Kompression |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | Bytes vor der Kompression und auf der Leitung (ohne den 5-Byte-Rahmen) |
 | `methods[].response_bytes` | float? | Antwortkörper, Mittel über die gemessenen erfolgreichen Aufrufe, nach dem Entpacken; `0` bei leeren Antworten, `null`, wenn keiner erfolgreich war |
@@ -1180,6 +1356,7 @@ Die übrigen sind einfache Zähler.
 | `methods[].failure_codes[].code` | string | Der kanonische Codename (`UNAVAILABLE`); die Liste kann wachsen |
 | `methods[].failure_codes[].count` | int | Wie viele |
 | `methods[].failure_codes[].from_target` | bool | `true` — das Ziel hat die Ablehnung geschickt: ein Status über die Leitung oder REFUSED_STREAM, `false` — der Client hat den Code gesetzt |
+| `methods[].error_samples` | map | Die maskierten Beispiele je Fehlerkategorie (`request_error`, `overload`, `failure`, …), höchstens 3 je Kategorie, in der Reihenfolge der Annahme. `{}` ohne `-error-samples` und in einer Zeile ohne Beispiele. Ein Eintrag: `status` — der Codename wie in `failure_codes`, `null`, wenn es keinen gibt oder er kein gRPC-Code ist; `message` — `quota exceeded`, `invalid argument` oder `[masked]` (nicht veröffentlicht) |
 | `methods[].silent_from_s` | int? | Die Sekunde, ab der das Ziel keinen der gesendeten Aufrufe beantwortet hat; `null` — kein Schweigen |
 | `methods[].silent_sent_rps` | int? | In der Sekunde davor gesendete Aufrufe (in der ersten, wenn das Schweigen dort beginnt) |
 | `methods[].silent_planned_rps_low`, `methods[].silent_planned_rps_high` | int? | Die geplante Rate der Stufen in dieser Sekunde; `null` auch, wenn darin keine Stufe lief |
@@ -1294,6 +1471,23 @@ obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoin
 | `breakpoint.runs[].broke_step.method` | string | Methode der Zeile des Schritts |
 | `breakpoint.runs[].report` | object | Vollständiger Bericht dieses Laufs, dasselbe Objekt wie das JSON eines gewöhnlichen Laufs (Felder oben) |
 
+## Markdown-Zusammenfassung: `leettest summary` (nicht veröffentlicht)
+
+`leettest summary report.json` liest einen `-json-file`-Bericht und gibt seine Markdown-Zusammenfassung
+nach stdout — für die Seite des Build-Jobs selbst, wo sich ein Build-Log schwer liest. Die Datei ist das
+einzige Argument; alles andere ist Exit-Code `1`, die Datei wird dann nicht gelesen.
+
+| Exit-Code | Was passiert ist |
+|---|---|
+| `0` | Die Zusammenfassung wurde geschrieben, egal was der Bericht sagt: ein verfehlter Grenzwert oder ein ungültiger Lauf ist hier Text auf der Seite, keine Fehlermeldung |
+| `1` | Die Datei war nicht lesbar oder ist kein UTF-8-JSON, das dieses LeetTest zusammenfassen kann (ein anderer `schema_version`, ein `mode` außer `run` oder `breakpoint`, ein Feld vom falschen Typ) |
+
+Die Ausgabe ist deterministisch: dieselbe Datei ergibt immer dieselben Bytes. Sie enthält nur, was der
+Bericht enthält — Methodennamen, Ziel, Notizen und sonstiger Freitext werden nie gedruckt, sodass außer
+den Zahlen nichts vom Lauf auf die Seite gelangt. Ein der Zusammenfassung unbekannter Grundcode erscheint
+als `unrecognized`; die Zusammenfassung erfindet keinen Grund. Meldungen nennen weder die Datei noch
+ihren Inhalt.
+
 ## Berichte vergleichen: `leettest compare`
 
 `leettest compare [Flags] vorher.json nachher.json` liest zwei `-json-file`-Berichte derselben Art —
@@ -1389,3 +1583,36 @@ passt:
 - `not_measured` — die Kapazität einer Seite ist nicht gemessen;
 - `broke_at_first` — die Suche brach auf der ersten Stufe, ein Rückgang ist nicht zu sehen;
 - `lower_bound` — die Suche endete vor dem Bruch, die Kapazität ist eine Untergrenze.
+
+## Schema prüfen: `leettest inspect` (nicht veröffentlicht)
+
+`leettest inspect [Flags]` liest ein Schema und druckt seine Methoden oder eine Methode mit ihren Typen.
+Der Befehl ruft nichts auf: weder Service-Methoden noch den Lastgenerator; er schreibt keine Konfiguration.
+Es gibt genau eine Schema-Quelle: wiederholbares `-proto` (mit optionalem wiederholbarem `-import-path`),
+oder ein `-protoset`, oder ein `-target` für Reflection. Quellen lassen sich nicht mischen, ein implizites
+`-target` gibt es nicht.
+
+| Flag | Wirkung |
+|---|---|
+| `-proto` | Eine `.proto`-Datei; für mehrere wiederholen. Importe werden in `-import-path` gesucht, Dienste importierter Dateien erscheinen ebenfalls in der Liste (nicht veröffentlicht) |
+| `-import-path` | Verzeichnis, in dem Importe gesucht werden; für mehrere wiederholen. Für `google/protobuf/…` ist kein Pfad nötig (nicht veröffentlicht) |
+| `-protoset` | Deskriptor-Set, wie `protoc --include_imports --descriptor_set_out` es schreibt (nicht veröffentlicht) |
+| `-target` | Adresse eines gRPC-Dienstes für Reflection; nur Reflection-RPCs, Service-Methoden werden nicht aufgerufen (nicht veröffentlicht) |
+| `-tls` | TLS für `-target`, Mindestversion 1.2; ohne `-tls` ist die Verbindung unverschlüsselt. Nur mit `-target` (nicht veröffentlicht) |
+| `-method` | Eine Methode `package.Service/Method`: Signatur und erreichbare Typdefinitionen statt der Liste (nicht veröffentlicht) |
+
+Ohne `-method` wird jede Methode in einer Zeile in lexikalischer Reihenfolge des vollen Namens gedruckt:
+`package.Service/Method Eingang -> Ausgang Art`, wobei Art `unary`, `server-streaming`, `client-streaming`
+oder `bidirectional` ist. Ein leeres Schema druckt `no methods found`. Reflection-Dienste
+(`grpc.reflection.v1.ServerReflection`, `grpc.reflection.v1alpha.ServerReflection`) erscheinen nicht in der Liste.
+
+Mit `-method` werden die Signatur und die Definitionen aller erreichbaren Typen gedruckt: Typen nach vollem
+Namen, Felder nach Nummer (Nummer, Proto-Name, JSON-Name, Typ, Wiederholung, Pflicht, explizite Präsenz,
+Mitgliedschaft in einem echten oneof). Maps werden als `map<Schlüssel, Wert>` ohne synthetischen
+Entry-Eintrag gedruckt; Enums in Deklarationsreihenfolge einschließlich Aliase. Jeder Typ wird einmal
+definiert; Zyklen und gemeinsame Typen erscheinen als Verweise. `google.protobuf.Any` wird nicht aufgelöst.
+Kommentare, Standardwerte und Custom Options werden nicht gedruckt.
+
+Exit-Codes: `0` — vollständiges Ergebnis, `1` — Fehler (unbekannte Methode, ungültiger Name, fehlender
+Import, Reflection ausgeschaltet, Timeout, Schreibfehler); bei einem Fehler ist stdout leer, die Diagnose
+steht in stderr. Die Reflection-Suche ist auf 3 Sekunden begrenzt, wie bei `init`.

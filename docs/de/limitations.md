@@ -91,7 +91,7 @@ Timeout 1 s, `-max-in-flight` = ⌈rps×(timeout+0,1)⌉+2, 20 s pro Lauf, 3 Wie
 hat 8 Kerne (Kontrolle 12). Das Tempo gilt als gehalten, wenn mindestens 2/3 der Läufe gültig sind
 (`complete`) und mindestens 99,9 % der geplanten Aufrufe des Fensters den Stand erreichen (die
 ersten 2 s und die letzte volle Sekunde übersprungen). Die Stufen sind ×1,25; 1 und 4 Kerne sind
-aus [der Ein-Kern-Messung](../measurements.md#сколько-запросов-в-секунду-держит-одно-ядро) zitiert.
+aus [der Ein-Kern-Messung](../measurements.md#requests-per-second-on-one-core) zitiert.
 
 | Kerne des Generators | Hält, RPS |
 |---|---|
@@ -112,7 +112,7 @@ Der 8-Kern-Stand sättigt sich bei etwa 108 400 (~82 % CPU, Schwankungen von Sek
 die VM mit 24 CPU platziert den 12-Kern-Generator und einen deutlich größeren Stand nicht ohne
 Konkurrenz — die Kapazität des Generators über 135 550 wurde mit diesem Lauf nicht gemessen.
 
-Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#кривая-ядер-генератора).
+Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-generator-core-count).
 
 ## Was es noch nicht kann
 
@@ -131,10 +131,17 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#кривая-яд�
   erhalten keine Last, und der Bericht weist darauf nicht hin. Bei einer Verbindung löst grpc-go
   den Namen auf und alles geht an ein Backend. Bei einem `target` mit Schema (`dns:///host:443`)
   löst der Generator den Namen nicht auf: Jede Verbindung nutzt ihren eigenen Resolver, und alle
-  können auf demselben Backend landen.
+  können auf demselben Backend landen. `app.dns_refresh_interval` (nicht veröffentlicht) hebt das
+  für zwei oder mehr Verbindungen zu einem nackten `host:port` auf: Der Name wird jeden Intervall
+  erneut gesucht, und die Slots wechseln einzeln auf die neuen Adressen. Der Cache des
+  Systemresolvers gilt weiterhin, eine Änderung erreicht den Pool also nicht früher, als der
+  Resolver sie sieht; eine fehlgeschlagene Auflösung behält den letzten Pool, und bereits laufende
+  Aufrufe enden auf ihrer ursprünglichen Verbindung, die bis zu ihrer Rückkehr auf ein entferntes
+  Backend routen kann. Ein Resolver, der rotierend nur einen Teil einer längeren Liste liefert, macht
+  jede solche Antwort zur Änderung, und die Verbindungen werden in jedem Intervall ersetzt.
 - **Keine gRPC-Retry-Policy.** Sie ist deaktiviert, weil sie die Last ändern würde.
   Transparente grpc-go-Wiederholungen sind bei Versuchen möglich, die das Ziel nicht verarbeitet hat.
-- **Keepalive** (Pings auf der Verbindung) — noch nicht. Der Schutz gegen Leerlauf ist
+- **Keepalive** (Pings auf der Verbindung) ist aus, solange `app.keepalive` nicht gesetzt ist (nicht veröffentlicht). Die Ping-Richtlinie der Gegenseite kann der Client nicht vorab erfahren: `server_min_time` ist Ihre eigene Angabe. Der Schutz gegen Leerlauf ist weiterhin
   `app.idle_timeout`: Der Client schließt eine leerlaufende Verbindung
   selbst, vor dem Proxy, und öffnet beim nächsten Aufruf eine neue.
 - **Jeder Aufruf einer Methode geht mit demselben Body raus,** solange kein `dataset` gesetzt ist.
@@ -142,12 +149,38 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#кривая-яд�
   verschiedene Anfragen gesehen hat: Die Zeile `data:` im Bericht zeigt, wie viele Anfragen der
   Datei benutzt wurden.
   Ohne `dataset` kann das Ziel identische Anfragen zwischenspeichern, und die Latenzen sehen besser aus als bei unterschiedlichen Anfragen.
-- **Header mit `-bin`** (binäre) werden nicht unterstützt.
 - **Ein privater Schlüssel mit Passwort** wird nicht unterstützt: Entschlüsseln Sie ihn vorher.
 - **Ein Proxy aus der Umgebung trägt die Last.** Der gRPC-Client liest `HTTPS_PROXY` und `NO_PROXY` wie jedes Go-Programm.
   Eine andere Adresse als `127.0.0.1` geht über den Proxy, wenn `HTTPS_PROXY` gesetzt ist und die Adresse nicht in `NO_PROXY` steht;
   die Latenzen enthalten dann den Proxy. LeetTest schreibt `via proxy host:port` in die Zeile `connecting to`; Benutzername und
   Passwort aus der Proxy-Adresse werden nicht gedruckt. Um den Dienst selbst zu messen, entfernen Sie die Variable oder tragen Sie die Adresse in `NO_PROXY` ein.
+
+## Terminologie
+
+Die Begriffe dieser Seite und des Berichts, wie sie in den vier Dokumentationssprachen lauten.
+Englisch ist die Quelle der Übersetzungen de und zh-CN; die russische Spalte hält die Formulierungen
+der ru-Seite.
+
+| Русский | English | Deutsch | 中文 |
+|---|---|---|---|
+| генератор | generator | Generator | 生成器 |
+| ёмкость | capacity | Kapazität | 容量 |
+| квота CPU | CPU quota | CPU-Quota | CPU 配额 |
+| расписание | schedule | Zeitplan | 调度 |
+| расписание вызовов | call schedule | Aufrufplan | 调用调度 |
+| паспорт прогона | run passport | Laufpass | 运行护照 |
+| опоздание старта | start lag | Startverspätung | 起始延迟 |
+| поиск точки отказа | breaking-point search | Suche nach dem Bruchpunkt | 断点搜索 |
+| держимая частота | held rate | gehaltenes Tempo | 撑住的频率 |
+| частота | rate | Tempo | 频率 |
+| недействительный прогон | invalid run | ungültiger Lauf | 无效运行 |
+| вердикт | verdict | Urteil | 判定 |
+| стенд (эталонный стенд) | stand (reference stand) | Stand (Referenzstand) | 测试服务（参考测试服务） |
+| замеры | measurements | Messungen | 测量 |
+| потолок вызовов в полёте | in-flight cap | Obergrenze für Aufrufe im Flug | 在途调用的上限 |
+| квота стримов | stream quota | Stream-Quota | 流配额 |
+| прогрев | warm-up | Warm-up | 预热 |
+| малая выборка | small sample | kleine Stichprobe | 样本太小 |
 
 ## Wohin als Nächstes
 

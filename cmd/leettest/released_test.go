@@ -278,8 +278,8 @@ func TestReleased_ProseMarksUnreleasedNames(t *testing.T) {
 // and to this list together: TestFlagNames_AreTheHelp compares it with -help.
 func flagNames() []string {
 	return []string{
-		"c", "connect-timeout", "dry-run", "fake", "fake-delay", "fake-fail-ratio", "fake-jitter",
-		"histograms-file", "json-file", "label", "lang", "max-in-flight", "metrics-listen", "output", "plain", "version", "yes",
+		"c", "connect-timeout", "dry-run", "error-samples", "fake", "fake-delay", "fake-fail-ratio", "fake-jitter",
+		"histograms-file", "json-file", "label", "lang", "max-in-flight", "metrics-listen", "output", "plain", "repeat", "report-html", "version", "yes",
 	}
 }
 

@@ -40,12 +40,19 @@ load:
 | `app.ca` | 用于校验服务的 PEM 证书文件，替代系统证书。需要 TLS |
 | `app.cert`、`app.key` | PEM 格式的客户端证书及其私钥，用于要求 mTLS 的服务。必须同时设置，需要 TLS |
 | `app.server_name` | 当服务证书不包含 `target` 中的地址时，用来校验证书的名称。需要 TLS |
+| `app.authority` | 每次调用的 HTTP/2 `:authority`，用于按主机名路由、而该主机名不在地址中的 ingress：`orders.example.test` 或 `orders.example.test:8443`。DNS 名称、IPv4 或带方括号的 IPv6 地址，可带端口；不带协议和路径。未设置时使用 `target` 中的地址。启用 TLS 时需要 `app.server_name`（未发布） |
 | `app.metadata` | 每次调用的请求头：`authorization`、`x-api-key` 等。`${NAME}` 取自环境变量，`${file:PATH}` 取自文件 |
 | `app.metadata_refresh` | 运行期间多久重新读取一次 `${file:PATH}` 的文件：`5m`、`30s`，不小于 `1s`。省略时——每个文件只在启动时读取一次。需要一个读取文件的请求头。报告在 `settings:` 下打印 `metadata refresh:` 行 |
 | `app.max_response_size` | 一次调用接受的最大应答：`16MiB`、`512KB`。单位必填（`MB` = 10⁶ 字节，`MiB` = 2²⁰），小于 2 GiB。省略时为 4 MiB，与 gRPC 相同。更大的应答算作 `bad response`。在途的调用最多可能缓冲上限的两倍：默认每个最多 8 MiB |
 | `app.connections` | 向目标打开多少条连接，1 到 256 的整数。省略时为 1。调用在这些连接间轮流进行，报告打印一个 `Connections:` 块，每条连接一行 |
 | `app.compression` | 压缩请求体：`gzip`。省略时不压缩。报告在方法下打印 `bytes: <raw> -> <wire> per call` |
 | `app.idle_timeout` | 一条连接上多久没有任何调用后客户端就关闭它：`50s`、`1m30s`，不小于 `1s`，且不小于 `-connect-timeout`。省略时——30 分钟，grpc-go 的默认值。下一次调用会重新打开连接。请把它设到目标前面的代理或负载均衡器的空闲上限之下。该值打印在 `settings:` 行中。详见下文「连接空闲」 |
+| `app.dns_refresh_interval` | 运行期间多久重新解析一次目标名字，并把连接迁移到它现在代表的地址：`5m`、`30s`，必须大于零。省略或 `0s` 时——地址保持固定，和以前一样。仅适用于 `app.connections` 为 2 或更多、且目标是裸 `host:port` 的情况：IP 字面量、带 scheme 的目标或单连接都会在拨号之前报错。槽位逐个替换：就绪的替代连接承接新调用，已在途的调用按自己的截止时间在旧连接上完成，之后旧连接才被关闭。解析失败时保留上一个池。报告行仍按连接槽位各一行，显示它当前持有的地址；一行的数字是该槽位持有过的所有地址之和。`notes` 说明刷新做了什么，并在失败后给出警告；没有单独的 JSON 字段（未发布） |
+| `app.keepalive` | 在压测连接上发送 HTTP/2 keepalive ping，见下文“Keepalive”。省略时——不发 ping（未发布） |
+| `app.keepalive.time` | 连接上多久没有读到数据后发送一次 ping；写了该块就必填，不小于 `10s` 且不小于 `server_min_time`（未发布） |
+| `app.keepalive.timeout` | 关闭连接前等待 ping 确认的时间；默认 `20s`（未发布） |
+| `app.keepalive.permit_without_stream` | `true` 时没有调用的连接也发 ping；默认 `false`（未发布） |
+| `app.keepalive.server_min_time` | 就你所知对端允许的最短 ping 间隔；默认 `5m`。仅用于启动时检查 `time`（未发布） |
 | `app.histograms_file` | 与 `-histograms-file` 相同，路径相对于配置文件；标志优先。键没有值时退出码 1 |
 | `app.mode` | `local` 或 `real`，必须原样书写（`Real` 是错误，没有值的键也是）。省略时为 `local`。`real` 表示对有人在使用的系统施压，并且在发出第一个调用之前要求有 `load.ramp`（从 0 爬升到 `rps`），否则退出码为 1；配合 `load.breakpoint` 时同样要求爬升：它在搜索第一级之前从 0 爬升到 `breakpoint.from`，没有它搜索不会启动（退出码 1）。报告在 `name` 下打印该模式，`local` 也一样。没有对应的命令行参数，但 `real` 运行在第一次调用之前会询问（见 `-yes`）。还要求有 `load.stop_on_errors`（搜索除外）。 |
 | `app.proto.files` | 提供服务定义的 `.proto` 文件，用于没有 reflection 的服务。路径从配置文件所在目录算起。每个文件必须位于某个 `import_paths` 之内 |
@@ -57,10 +64,15 @@ load:
 | `load.calls[].method` | 方法全名：`package.Service/Method` |
 | `load.calls[].rps` | 该方法每秒的请求数 |
 | `load.calls[].duration` | 施压时长：`30s`、`5m`、`1h` |
+| `load.calls[].stages` | 代替 `rps` 和 `duration` 的负载曲线：`{duration, from, to}` 的列表，三个键都必填。见“负载曲线：阶段”；未发布 |
+| `load.calls[].stages[].duration` | 阶段持续时间；必填，大于 0；未发布 |
+| `load.calls[].stages[].from` | 阶段开始时的计划速率，从 0 起的整数；必填；未发布 |
+| `load.calls[].stages[].to` | 阶段结束时的计划速率，从 0 起的整数；`from` 和 `to` 不能同时为 0；必填；未发布 |
 | `load.calls[].timeout` | 等待应答的时长。省略时为 `2s`。零不会关闭超时，而是错误。短于一小时：`59m59s` 被接受，`1h` 是错误，因为直方图不存一小时及以上的延迟 |
 | `load.calls[].data` | 请求体，见[下文](#请求体)。省略时为空消息 |
 | `load.calls[].dataset` | 用请求体文件代替 `data`，见[下文](#每次调用不同的请求dataset)。不能与 `data` 同时使用 |
-| `load.calls[].dataset_order` | `file`（省略时）或 `random`：文件中请求的顺序。需要 `dataset` |
+| `load.calls[].dataset_order` | `file`（省略时）或 `random`：文件中请求的顺序；为每个请求抽取一条记录的顺序见下文。需要 `dataset` |
+| `load.calls[].dataset_weights` | 0 到 9007199254740991 的整数列表，按文件顺序每条记录一个数字——如 `[3, 0, 1]`。第 `i` 条记录发出的次数是权重为 1 的记录之 `weight[i]` 倍；`0` 让该记录不被使用。总和须在 1 到 9007199254740991 之间。需要 `dataset_order: weighted`；未发布 |
 | `load.calls[].dataset_seed` | 0 到 9007199254740991 的整数，固定随机顺序。需要 `dataset_order: random`。省略时自行选取并在报告中输出 |
 | `load.calls[].dataset_reuse` | `true`（省略时）或 `false`：为 `false` 时，整个进程中没有任何一条记录会发出两次。需要 `dataset` |
 | `load.calls[].templates` | `true` 或 `false`（省略时为 `false`；写了键却没有值是错误）：在 `data` 中启用占位符 `{{uuid}}` 和 `{{seq}}`，见[下文](#会变化的请求模板)。至少需要一个占位符——在它自己的 `data` 中，或在带 `templates: true` 的步骤的 `data` 中；不能与 `dataset` 同用。 |
@@ -213,7 +225,7 @@ gcloud 那样原子地写入 token（rename）：就地改写的文件可能被�
 ASCII，目标会回答 `Unauthenticated`，这会显示在报告里。
 
 **请求头。** 名称转为小写，HTTP/2 本来也是这样传输的。以下是启动前的配置错误：以 `grpc-` 开头的
-键（gRPC 保留）、`:path` 之类的伪请求头、以 `-bin` 结尾的键（暂不支持二进制请求头）、`content-type` 和 `te`（由传输层自己写入）、
+键（gRPC 保留）、`:path` 之类的伪请求头、`content-type` 和 `te`（由传输层自己写入）、
 `connection`、`keep-alive`、`proxy-connection`、`transfer-encoding`、`upgrade`（HTTP/2 中没有这些）、
 超出可打印 ASCII 的值。`user-agent` 是允许的：目标只会看到一个请求头，即你的值，后面跟着
 ` grpc-go/<版本>`。启动前的方法检查也会带上同样的请求头和证书。如果设置了请求头而目标对检查返回
@@ -222,9 +234,37 @@ token 已被接受，可能可以用于调用，只是不允许访问 reflection
 返回 `Unauthenticated` 也不会阻止运行，并有提示：“target requires credentials; app.metadata is not
 set”。
 
+**二进制请求头** (未发布)。以 `-bin` 结尾的键（大小写不限）的值写作 Base64：标准字母表，带 `=` 填充，
+不含空格和换行；目标收到解码后的字节。空字符串表示零字节的请求头。
+
+```yaml
+app:
+  metadata:
+    X-Trace-Bin: "AP+A"
+    x-context-bin: "${TRACE_CONTEXT}"
+```
+
+先拼出完整的值（文本、`${NAME}`、`${file:PATH}`），再解码一次。其他写法，例如缺少填充的 `AQ`、`_w==`
+或带空格的值，是连接之前就报出的配置错误，并指明键名；启用 `metadata_refresh` 时则算一次读取失败，继续使用
+上一组正确的请求头。文件规则保持不变：空文件是错误。`-dry-run` 的元数据行显示 `x-trace-bin: <binary>`；
+回显该值（解码后或 Base64 形式）的响应或消息中，该处显示 `<binary>` 或 `${NAME}`。
+
 **证书。** `ca` 替换系统根证书，而不是追加。对目标证书的校验无法以任何方式关闭。`server_name`
 只改变用来校验证书并写入 SNI 的名称；`:authority` 仍是 `target` 中的地址。不支持带密码的私钥：
 请事先解密。
+
+**虚拟主机。** `authority` 设置每个连接上每次调用（包括反射）的 `:authority`。该名称不会被解析，也不会被拨号：
+连接仍然指向 `target`。启用 TLS 时必须设置 `server_name`，证书只按它校验。ingress 监听 `127.0.0.1:50051`，
+并按 `orders.example.test` 路由（未发布）：
+
+```yaml
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+  authority: orders.example.test
+```
 
 **连接。** 默认压测机对一个地址保持一条连接。如果 DNS 返回多个地址，或目标位于 L4 负载均衡器
 之后，只有一个后端承受负载，报告不会显示这一点。`app.connections: N` 打开 N 条连接。
@@ -256,6 +296,23 @@ DNS 解析为 M 个地址的名字在启动前解析一次，第 i 条连接使�
 时间大于 `1s` 且大于 `-connect-timeout`，而我们自己的 `app.idle_timeout` 还没有低于它；否则没有建议。
 数字向下舍入，使建议不会高估上限。同样的计数也在 JSON 中：运行是 `connections.closed_*`，搜索是顶层的
 `closes`（整个搜索一份计数，`breakpoint.runs` 中没有）。
+
+**Keepalive**（未发布）。一次调用可能几分钟收不到任何数据；ping 让客户端能在这段静默中发现已经失效的连接。ping 会增加流量，对端也可能关闭 ping 过于频繁的连接。
+
+```yaml
+app:
+  keepalive:
+    time: 6m
+    timeout: 20s
+    permit_without_stream: false
+    server_min_time: 5m
+```
+
+不写该块则一切不变。块内 `time` 必填；时长必须带单位且为正数；`time` 小于 `10s` 或小于 `server_min_time` 是启动前错误（`-dry-run` 同样如此），错误信息会给出实际采用的最小值。`server_min_time` 是你对服务或代理策略的声明：它不会发送出去，也无法验证。默认值 `5m` 是 grpc-go 服务器的默认值。
+
+默认情况下，没有调用的连接不发 ping。设置 `permit_without_stream: true` 之前，请确认对端允许无调用时的 ping：grpc-go 服务器默认不允许。`app.idle_timeout` 仍然生效，可能在第一次 ping 之前就关闭连接。`app.keepalive` 作用于所有承载压测流量的连接；经由这些连接的 reflection 请求与之共用。
+
+如果对端回复带 `too_many_pings` 的 GOAWAY `ENHANCE_YOUR_CALM`，文本报告会提示一次对端拒绝了 ping 策略（搜索的 JSON 中也在 `notes` 里），即使客户端已经重连。被拒绝后，grpc-go 会把后续连接的 ping 间隔加倍，因此本次运行并不会保持你写的 `time`。请增大 `time`、关闭 `permit_without_stream` 或删除该块。其他关闭原因和 ping 超时不会产生这一行。
 
 **启动前的错误。** 运行前能知道的一切都意味着退出码 1，且不会向目标发出任何调用：文件不存在或
 不是 PEM、证书与私钥不匹配、目标证书过期或不包含该地址（提示：`server_name`）、目标在握手后立即
@@ -506,6 +563,51 @@ seed 在启动时选取，每个调用各有一个。
 并给出两个数字。搜索需要一条记录而文件中已没有时，像按 Ctrl+C 一样停止（退出码 3）：正在进行的
 运行不做判定，报告会指出文件和速率。只限一个进程：记录不会在机器之间共享，停止会让记录保持未发送。
 
+### 按权重选取记录（未发布）
+
+`dataset_order: weighted` 和 `dataset_order: zipf` 为每个请求抽取一条记录，而不是逐行遍历文件：一条记录可能发出
+很多次，另一条一次也不发。两者都要求 `dataset_reuse` 省略或为 `true`：为 `false` 时每条记录最多给出一次，这与抽取
+相矛盾。步骤中暂不支持其中任何一种。
+
+`dataset_weights` 是 `weighted` 的权重列表，按文件顺序每条记录一个整数。一条记录发出的次数等于它的权重除以所有
+权重之和：三条记录配 `[3, 0, 1]`，第一条占 4 个请求中的 3 个，第二条永不发出，第三条占 4 个中的 1 个。全部相同的
+权重给出均匀的、抽后放回的顺序——与 `random` 不同，后者每遍文件把每条记录恰好发出一次。
+
+`zipf` 不需要权重：rank 1 就是文件的第一行，记录的份额随 rank 递减（指数固定为 1）。三条记录的份额是 6/11、3/11
+和 2/11。文件除了自身行的次序外从不排序。
+
+两种顺序沿用 `random` 的 seed 规则：`dataset_seed` 固定抽取序列（0 到 9007199254740991 的整数），省略时在启动时
+选取并打印出来。相同的版本、文件、顺序、权重和 seed，无论连接数多少，都在序列的同一位置给出同一条记录；一个调用
+在预热和搜索的每一级之间保持同一个序列，两个调用各自独立。这一行给出抽取过记录的请求数
+（含预热）、文件大小、模式和 seed：
+`数据：1200 个请求为有放回抽取，来自 wallets.jsonl（文件记录数：4），顺序 weighted，种子 42`。
+它不说明文件中有多少内容发了出去，也不代表目标收到了什么；JSON 中的 `methods[].dataset.used` 和 `used_max`
+按记录逐条计数。此时 JSON 中的 `methods[].dataset.order` 为 `weighted` 或 `zipf`，`seed` 为抽取所用的 seed。
+
+权重不是整数、列表长度与文件记录数不符、全为 0 的列表、没有 `dataset_order: weighted` 却写了权重，或者写了模式
+却没有权重，都会在发送前终止运行，并指出调用的方法与出错的索引——绝不引用记录的内容。
+
+## 负载曲线：阶段（未发布）
+
+```yaml
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      stages:
+        - {duration: 2s, from: 10, to: 10}
+        - {duration: 1s, from: 50, to: 50}
+        - {duration: 2s, from: 50, to: 10}
+        - {duration: 2s, from: 10, to: 10}
+```
+
+`from` 与 `to` 相等表示保持该速率，不等则线性变化；下一阶段以另一速率开始时会立即跳变。示例在 7 秒内发送 150 个请求。每个调用有自己的阶段，所有调用同时开始。一个阶段发送 `duration × (from + to) / 2` 个请求（向上取整），且每个阶段都以一个请求开始：因此许多很短的阶段发送的请求会多于所写速率之和——请看 `planned`。
+
+以下情况在发送任何请求前以退出码 1 拒绝：空列表、缺少或未知的键、`from` 和 `to` 都为 0、负数或小数速率、`duration` 小于等于 0、一次运行超过 100 个阶段、`stages` 旁有 `rps` 或 `duration`、`load.ramp`、`load.warmup`、`load.breakpoint`、`scenario`、`app.mode: real`。`pass` 限值对所有阶段一起判定。
+
+报告中每个阶段一行。请求归属于它被计划的阶段，即使发出或收到回复更晚。`planned - sent` 是该阶段未发出的数量。`samples` 是 `p95` 所依据的延迟样本数：拒绝和没有回复的调用不计入。`*` 表示 `p95` 的样本少于 20，`-` 表示没有样本，`>` 表示下界。`state`：`complete` 表示运行既未在该阶段内也未在它之前停止（不说明送达情况或目标状态），`partial` 表示在阶段内停止，`pending` 表示在它开始前停止。方法的 `sent/s` 是整个运行的平均值，不是保持过的速率。
+
+JSON（未发布）：`methods[].profile`，见“JSON 字段”。
+
 ## 场景：调用之后的步骤
 
 ```yaml
@@ -607,6 +709,7 @@ load:
 |---|---|
 | `-c` | 配置文件路径 |
 | `-output` | stdout 上的报告格式：`text`（默认）或供脚本和 CI 使用的 `json` |
+| `-repeat` | 同一计划依次运行的次数：1（默认）到 100 的整数，见[下文](#重复运行未发布)（未发布） |
 | `-json-file` | 新文件的路径：JSON 报告（与 `-output json` 输出的对象相同）写入该文件，stdout 仍按 `-output` 的设定。文件已存在或目录不存在，则在开始前退出码 1。没有报告的运行不留下文件。写入失败为退出码 1 |
 | `-histograms-file` | 新文件的路径：运行结束后，把每一行以及每个场景迭代的延迟直方图（不含预热）——报告百分位所依据的数据——写入该文件。覆盖 `app.histograms_file`。文件已存在或目录不存在，则在开始前退出码 1；按 Ctrl+C 停止的运行（退出码 3）也会写入；没有报告的运行不留下文件。与断点搜索或 `-dry-run` 一起使用时退出码 1。格式与合并见[报告](report.md#保存并合并直方图) |
 | `-label` | 给报告“护照”的 `key=value` 标签；可重复使用。与配置 `labels` 中的同名键冲突时以它为准。同一个键给两次，或违反键、值规则，都在开始前退出码 1 |
@@ -615,11 +718,29 @@ load:
 | `-max-in-flight` | 等待应答的请求数上限。默认 `5000` |
 | `-plain` | 不用实时屏幕：每秒一行进度输出到 stderr，与没有终端时相同，并且没有首次运行的对话。报告和退出码不变 |
 | `-lang` | 本次运行文本报告的语言：`en`、`ru`、`de`、`zh-CN`。不加该标志时使用实时屏幕设置中的语言，否则为 `en`。`en` 以 ASCII 输出，其余以 UTF-8 输出。JSON、退出码和 stderr 行不翻译；本参考中的报告行均以英文命名。其他取值以退出码 1 结束 |
+| `-error-samples` | 在报告中加入已屏蔽的失败示例：每一行、每个失败类别保留前 3 个不同的“状态 + 消息”组合。只有与 `quota exceeded` 和 `invalid argument` 完全一致的整条消息原样保留；其他消息（包括空消息）一律变为 `[masked]`。屏蔽无法关闭。示例不代表出现频率：频率以计数器为准。只出现在最终文本报告和 JSON 中，不出现在实时屏幕和日志里。默认关闭；不能与 `-dry-run` 同用 (未发布) |
 | `-dry-run` | 不加压地检查配置：建立连接、检查方法、每个调用发送一个请求，并打印请求、状态和响应。没有统计，没有报告。详见下面的“压测前检查”一节。不能与 `-fake`、`-output`、`-json-file`、`-label`、`-plain` 一起使用（退出码 1）。 |
 | `-yes` | 不经提问直接启动 `app.mode: real` 的运行。这类运行会在 stderr 打印计划（目标、计划峰值、含爬坡在内的计划时长；搜索则为爬升和区间），并在终端上（stdin 与 stderr 都是终端）于第一次调用之前（含建立连接）询问 `Start? [y/N]`：只有 `y` 或 `yes` 才会启动；其他任何回答或输入结束都以退出码 1 结束且不发送任何请求，在提问时按 Ctrl-C 同样如此。没有终端时，`real` 运行必须加 `-yes`（否则退出码 1）。`-dry-run` 从不询问；`-fake` 与真实目标一样会询问。加了 `-yes` 仍会打印计划行。对 `app.mode: local` 不起作用，它从不询问。 |
 | `-fake` | 用内置的桩代替配置中的服务施压——无需服务即可查看工具。报告会标记为 `fake target` |
 | `-fake-delay`、`-fake-jitter`、`-fake-fail-ratio` | 桩的行为。只能与 `-fake` 一起使用 |
 | `-version` | 输出版本并退出。从源码构建时输出提交哈希 |
+| `-report-html` | 把已保存 JSON 报告的离线 HTML 页面打印到 stdout 后退出。不读取配置、不发送请求；不能与其他标志同时使用（退出码 1）。详见[报告](report.md#html-页面)（未发布） |
+
+## 重复运行（未发布）
+
+查看同一计划在本机多次运行之间 p99 和发送/秒相差多少：
+
+```sh
+leettest -c leettest.yaml -repeat 5
+```
+
+每次运行在 `第 1/5 次运行`、`第 2/5 次运行` 等标题下打印普通报告；之后按方法给出各次运行中 p99 和发送/秒的最小值与最大值。如果某次运行缺少该值（调用太少算不出 p99、p99 只知道下限、没有该方法），这一行显示为不可用，并指明是哪一次。
+
+范围只是这几次运行的结果，不是下一次运行的界限：运行次数越多，范围只会更宽。各次运行共用开始时读取的配置、schema 和 dataset 顺序；两次运行之间不会重置目标服务。
+
+遇到第一次未完成或无效的运行，序列即停止，使用该次运行的退出码，不给出范围；在两次运行之间中断，退出码为 3。未达到 `pass:` 限值不会停止序列，此时退出码为 4。
+
+`-repeat` 大于 1 时没有实时屏幕，只有进度行。不能与 `-output json`、`-json-file`、`-histograms-file` 或 `app.histograms_file`、`-dry-run`、指标导出、`load.breakpoint`、`app.mode: real` 或来自 stdin 的输入同用：在任何调用之前以退出码 1 结束。
 
 ## Prometheus 指标
 
@@ -709,6 +830,30 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
 - **退出码。** 每个调用都是 `success` 时为 `0`。否则为 `1`，stderr 输出 `dry run: 1 of 2 calls did not succeed`；
   在开始前就会让压测停止的情况（配置、文件、服务不可达）同样是 `1`。Ctrl+C 或 SIGTERM 会取消正在进行的调用：已打印的块保留，
   不再发送任何请求，stderr 输出 `dry run: stopped after K of N calls`，退出码 `1`。CI 步骤把 `1` 理解为“不要开始压测”。
+
+## 离线检查：`leettest check`（未发布）
+
+`leettest check -c scenario.yaml`（未发布）只回答一个问题：这份配置能否用这台磁盘上的文件构建出有效的负载。它读取配置，编译 `app.proto`
+或加载 `app.protoset`，在这份本地模式里解析每个调用、每个场景的每一步、每个流程的每一部分，检查每个数据集的每一条记录和每个模板——并且
+不接触任何东西：不做 DNS 查询、不建连接、不向服务器要 reflection、不发请求、不监听指标端口、不写报告文件。`-dry-run` 靠连上目标证明的
+事情，`check` 从不敢声称：它对连通性、凭据和已部署的模式一无所知，而且遇到既没有 `app.proto` 也没有 `app.protoset` 的配置直接拒绝，绝不
+回退到 reflection。适合在根本没有目标的 CI 里用，也适合在 dry run 之前用——当跑检查的机器连目标都看不到时。
+
+```console
+$ leettest check -c examples/proto.yaml
+config OK: only local inputs were checked
+```
+
+- **参数。** 恰好一个 `-c`。任何其他标志——`-dry-run`、`-output`、`-json-file` 等等——以及多余的位置参数都以退出码 1 拒绝；
+  `check -h` 打印用法并以 0 退出。文件缺失、配置不可读、未知键、速率非法，失败方式与压测启动时相同。
+- **退出码。** `0`，stdout 输出上面那一行。任何一处有问题都是 `1`：stdout 保持为空，stderr 点名有问题的选项、配置路径、方法或数据集文件
+  及行号——例如 `check: load.calls[1].method wallet.Wallet/Ping: method not found`，或数据集最后一行损坏报 `users.jsonl:3`。请求体、
+  元数据值和密钥永远不会被回显。
+- **静态检查的内容。** 压测构建引擎之前会计量的全部内容：模式文件存在且可解析，每个方法存在且是 unary（流式方法被拒绝），内联请求体、
+  模板和字段绑定都能按模式解码，数据集每条记录都合适——所有行都查，所以最后一行坏了整个文件就失败——导出与直方图设置只作为设置校验：
+  被占用的 `export.prometheus.listen` 或已存在的 `-histograms-file` 路径在这里都不会被发现，因为既不监听也不打开任何文件。
+- **搜索**（`load.breakpoint`）按其第一次运行来计量，与压测自己校验引擎选项的方式一致；阶梯的其余部分是压测的事，`check` 对此不作任何
+  断言。
 
 ## 停止
 
@@ -949,6 +1094,21 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].timeout_us` | int | 该方法的超时 |
 | `methods[].planned_rps_low`、`methods[].planned_rps_high` | int | 计划中被测量部分（被排除的窗口之后）最低和最高的计划速率：带爬升的调用会给出两次它的 `rps` |
 | `methods[].planned_duration_us` | int | 该方法计划运行多久，按配置，包括爬升。场景步骤的方法为 `0`（`planned_rps_low`/`planned_rps_high` 中也为 `0`）：它没有自己的计划，步骤列在 `scenarios[].steps[].method` 中 |
+| `methods[].profile` | object? | 该行调用的阶段（未发布）；没有 `load.calls[].stages` 时为 `null` |
+| `methods[].profile.call_index` | int | 调用在配置中的序号，从 1 起 （未发布） |
+| `methods[].profile.stages` | []object | 按顺序每个阶段一个对象 （未发布） |
+| `methods[].profile.stages[].index` | int | 阶段序号，从 1 起 （未发布） |
+| `methods[].profile.stages[].start_us` | int | 从运行开始计的起始时间 （未发布） |
+| `methods[].profile.stages[].duration_us` | int | 持续时间 （未发布） |
+| `methods[].profile.stages[].from_rps` | int | 开始时的计划速率 （未发布） |
+| `methods[].profile.stages[].to_rps` | int | 结束时的计划速率 （未发布） |
+| `methods[].profile.stages[].planned` | int | 计划的请求数 （未发布） |
+| `methods[].profile.stages[].sent` | int | 其中已发送 （未发布） |
+| `methods[].profile.stages[].failed` | int | 已发送中失败的 （未发布） |
+| `methods[].profile.stages[].samples` | int | `p95_us` 依据的延迟样本数 （未发布） |
+| `methods[].profile.stages[].p95_us` | int? | 没有样本时为 `null` （未发布） |
+| `methods[].profile.stages[].p95_lower_bound` | bool | `true`：p95 高于 `p95_us` （未发布） |
+| `methods[].profile.stages[].state` | string | `complete`、`partial` 或 `pending` （未发布） |
 | `methods[].request_bytes` | object? | 已发出的被测调用的请求体平均大小；无压缩时为 `null` |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | 压缩前与线上的字节数（不含 5 字节帧头） |
 | `methods[].response_bytes` | float? | 已测成功调用的响应体平均大小，解压后；空响应为 `0`，无成功时为 `null` |
@@ -978,6 +1138,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].failure_codes[].code` | string | 规范的代码名（`UNAVAILABLE`）；列表可能扩充 |
 | `methods[].failure_codes[].count` | int | 数量 |
 | `methods[].failure_codes[].from_target` | bool | `true`——拒绝来自目标：经网络传回的状态或 REFUSED_STREAM，`false`——代码由客户端设置 |
+| `methods[].error_samples` | map | 按失败类别（`request_error`、`overload`、`failure` 等）分组的已屏蔽示例，每类最多 3 个，按接收顺序排列。未使用 `-error-samples` 或该行没有示例时为 `{}`。每一项：`status`——与 `failure_codes` 中相同的代码名，没有代码或不是 gRPC 代码时为 `null`；`message`——`quota exceeded`、`invalid argument` 或 `[masked]` (未发布) |
 | `methods[].silent_from_s` | int? | 目标从哪一秒起不再应答任何已发出的调用；`null`——没有沉默 |
 | `methods[].silent_sent_rps` | int? | 在那之前一秒发出的调用数（如果沉默从第一秒开始，则为第一秒） |
 | `methods[].silent_planned_rps_low`、`methods[].silent_planned_rps_high` | int? | 那一秒各阶段的计划速率；那一秒没有阶段在运行时也为 `null` |
@@ -1087,6 +1248,20 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `breakpoint.runs[].broke_step.method` | string | 该步骤所在行的方法 |
 | `breakpoint.runs[].report` | object | 这次运行的完整报告，与普通运行的 JSON 是同一种对象（字段见上） |
 
+## Markdown 摘要：`leettest summary`（未发布）
+
+`leettest summary report.json` 读取一份 `-json-file` 报告，把它的 Markdown 摘要打印到 stdout——供构建
+任务自己的页面使用，那里读构建日志很不方便。文件是唯一的参数；其他参数个数都是退出码 `1`，文件不会被读取。
+
+| 退出码 | 发生了什么 |
+|---|---|
+| `0` | 摘要已写出，无论报告里是什么：没达到的限值或无效的这次运行在这里只是页面上的文字，不是错误 |
+| `1` | 文件读不出来，或者它不是这个 LeetTest 能生成摘要的 UTF-8 JSON（`schema_version` 不对、`mode` 不是 `run` 也不是 `breakpoint`、某个字段类型不对） |
+
+输出是确定的：同一份文件永远给出同样的字节。里面只有报告本来就有的东西——方法名、目标地址、备注以及任何
+自由文本都不会被打印，所以除了数字之外关于这次运行的内容不会上页面。摘要不认识的起因代码印成
+`unrecognized`；摘要从不编造起因。出错信息既不点名文件也不点名其内容。
+
 ## 比较报告：`leettest compare`
 
 `leettest compare [参数] before.json after.json` 读取两份同类的 `-json-file` 报告——两次搜索或两次
@@ -1174,3 +1349,32 @@ p99 的增长按打印的 `ns` 计算和判定——即直方图桶的上沿，�
 - `not_measured` — 一侧的容量未测量；
 - `broke_at_first` — 搜索在第一级就崩溃了，看不到下降；
 - `lower_bound` — 搜索在崩溃前就结束了，容量是下界。
+
+## 查看 schema：`leettest inspect`（未发布）
+
+`leettest inspect [参数]` 读取 schema 并打印它的方法，或一个方法及其类型。该命令不调用任何东西：既不调用
+服务方法，也不调用负载生成器；不写配置。schema 来源恰好一个：可重复的 `-proto`（配合可选的可重复
+`-import-path`），或一个 `-protoset`，或一个用于 reflection 的 `-target`。来源不能混用，也没有隐式的
+`-target`。
+
+| 参数 | 作用 |
+|---|---|
+| `-proto` | 一个 `.proto` 文件；多个就重复该参数。导入在 `-import-path` 中查找，被导入文件的服务也会出现在列表里（未发布） |
+| `-import-path` | 查找导入的目录；多个就重复该参数。`google/protobuf/…` 不需要路径（未发布） |
+| `-protoset` | 描述符集合，即 `protoc --include_imports --descriptor_set_out` 写出的那种（未发布） |
+| `-target` | 用于 reflection 的 gRPC 服务地址；只发 reflection RPC，不调用服务方法（未发布） |
+| `-tls` | 为 `-target` 启用 TLS，最低版本 1.2；不带 `-tls` 时连接不加密。只能与 `-target` 一起用（未发布） |
+| `-method` | 一个方法 `package.Service/Method`：打印签名和可达的类型定义，而不是列表（未发布） |
+
+不带 `-method` 时，每个方法按全名的字典序各占一行：
+`package.Service/Method 输入 -> 输出 类型`，其中类型为 `unary`、`server-streaming`、`client-streaming`
+或 `bidirectional`。空 schema 打印 `no methods found`。reflection 服务
+（`grpc.reflection.v1.ServerReflection`、`grpc.reflection.v1alpha.ServerReflection`）不出现在列表中。
+
+带 `-method` 时，打印签名和所有可达类型的定义：类型按全名排序，字段按编号排序（编号、proto 名、JSON 名、
+类型、重复性、必填性、显式 presence、真实 oneof 成员身份）。map 打印为 `map<键, 值>`，不带合成的 entry
+条目；enum 按声明顺序打印，包括别名。每个类型只定义一次；循环和共享类型以引用形式出现。
+`google.protobuf.Any` 不展开。注释、默认值和 custom options 不打印。
+
+退出码：`0` — 结果完整，`1` — 出错（未知方法、名字不合法、缺少导入、reflection 关闭、超时、写入失败）；
+出错时 stdout 为空，诊断信息在 stderr。reflection 查找限时 3 秒，与 `init` 相同。
