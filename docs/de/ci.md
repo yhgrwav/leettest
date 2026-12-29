@@ -103,6 +103,16 @@ jobs:
       # example workflow: end
 ```
 
+Ein eigener Schritt kann den ganzen Bericht auf die Seite des Jobs legen statt eines einzelnen
+`jq`-Feldes. Er steht nach dem markierten Teil, den unser eigenes CI so
+ausführt, wie er geschrieben ist:
+
+```yaml
+      - name: Put the report on the job summary
+        if: always() && hashFiles('report.json') != ''
+        run: leettest summary report.json >> "$GITHUB_STEP_SUMMARY"
+```
+
 Die Namen der Schritte und die Fehlertexte im YAML sind englisch: Dieser Text stimmt Wort für Wort
 mit der englischen Seite und mit der Aufgabe unseres CI überein.
 
@@ -127,6 +137,12 @@ Schritt für Schritt:
 - **Den Bericht aufbewahren.** `if: always()` lädt ihn auch für einen gescheiterten Lauf hoch. Ein
   Lauf, der nicht gestartet ist (Exit-Code `1`), hinterlässt keine Datei, daher
   `if-no-files-found: ignore`.
+- **Den Bericht auf die Seite legen.** `leettest summary report.json` macht aus dem JSON eine
+  Markdown-Tabelle der Methoden und Grenzen (siehe
+  [die Referenz](reference.md#markdown-zusammenfassung-leettest-summary)). Das
+  Urteil der Last ist schon der Exit-Code des Builds, der Schritt hängt also nur an: Eine Zusammenfassung
+  einer verfehlten Grenze endet trotzdem mit `0`, und ein unlesbarer Bericht lässt nur diesen Schritt
+  scheitern, ohne das Urteil zu ändern.
 
 Die zwei Kommentarzeilen `# example workflow` markieren den Teil, den unser eigenes CI so
 ausführt, wie er geschrieben steht.

@@ -511,6 +511,26 @@ versioniert und mit einer Prüfsumme geschützt: eine beschädigte Datei oder ei
 ein Fehler, keine falschen Zahlen. Aus eigenem Go-Code lesen: `metrics.UnmarshalHistograms` und
 `metrics.Merge` in `pkg/metrics`.
 
+## HTML-Seite
+
+Das Flag `-report-html` macht aus einem gespeicherten JSON-Bericht eine einzige
+offline HTML-Seite, um ihn ohne LeetTest im Browser zu lesen:
+
+```sh
+leettest -report-html run.json > run.html
+```
+
+Die Seite zeigt Ergebnis oder Suchgrenzen, Summen, Schwellen, Latenzen je Methode, Szenarios und die Stopp-Evidenz.
+Sie lädt keine Skripte und nichts aus dem Netz. Eingabe ist ein mit `-json-file` geschriebener Bericht eines Laufs
+oder einer Suche nach der Belastungsgrenze.
+
+Der Exit-Code beschreibt die Wandlung, nicht die Messung. Code 0: Die Seite wurde gedruckt, auch wenn der Lauf darin
+eine Schwelle verfehlt oder ungültig ist. Code 1: Es gibt keine Seite oder, bei einem Schreibfehler, nur einen Teil;
+stderr nennt den Grund. Jedes andere Flag neben `-report-html` wird mit Code 1 abgelehnt.
+
+Vor dem Teilen: Die Seite enthält den Laufnamen, Methoden- und Szenarionamen, Raten und Zeiten, und schon daran lässt
+sich der Dienst erkennen. Zieladresse, Pass, Einstellungen und Notizen enthält sie nicht.
+
 ## Weiter
 
 [Referenz](../en/reference.md) (englisch) — jedes Feld der Konfiguration und jedes Flag. [Prometheus-Metriken](../en/reference.md#prometheus-metrics)

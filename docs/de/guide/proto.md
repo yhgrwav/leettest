@@ -84,6 +84,42 @@ load:
 - **Der Satz ist ohne `--include_imports` gebaut.** Ohne Importe taugt der Satz nicht, das Flag ist
   Pflicht.
 
+## Schema prüfen: `leettest inspect`
+
+Bevor Sie eine Konfiguration schreiben, lässt sich das Schema mit `leettest inspect` prüfen. Der Befehl
+ruft nichts auf und schreibt keine Konfiguration; es gibt genau eine Schema-Quelle — `-proto`,
+`-protoset` oder `-target`.
+
+Methodenliste aus Dateien (lexikalische Reihenfolge, RPC-Art bei jeder Methode):
+
+```sh
+leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto
+```
+
+```text
+wallet.v1.WalletService/GetBalance wallet.v1.GetBalanceRequest -> wallet.v1.Balance unary
+wallet.v1.WalletService/Transfer wallet.v1.TransferRequest -> wallet.v1.TransferReply unary
+```
+
+Dieselbe Liste aus einem Deskriptor-Set oder per Reflection von einem laufenden Dienst:
+
+```sh
+leettest inspect -protoset wallet.protoset
+leettest inspect -target localhost:50051
+```
+
+Eine Methode mit Signatur und Typdefinitionen (Felder nach Nummer, Maps als `map<Schlüssel, Wert>`,
+Enums in Deklarationsreihenfolge; jeder Typ einmal, Zyklen als Verweise, `google.protobuf.Any` wird
+nicht aufgelöst):
+
+```sh
+leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
+  -method wallet.v1.WalletService/GetBalance
+```
+
+Exit-Codes: `0` — vollständiges Ergebnis, `1` — Fehler mit leerem stdout und Diagnose in stderr.
+Details — [Referenz](../reference.md#schema-prüfen-leettest-inspect).
+
 ## Weiter
 
 - [Verbindung](connection.md#das-schema-der-methoden-reflection-oder-proto) — Reflection und das

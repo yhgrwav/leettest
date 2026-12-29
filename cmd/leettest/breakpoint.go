@@ -45,9 +45,11 @@ type searchSetup struct {
 	unchecked   []cli.Unchecked
 	maxInFlight int
 	// capSet: -max-in-flight was given; otherwise each step gets its own.
-	capSet  bool
-	connect time.Duration
-	json    bool
+	capSet bool
+	// errorSamples is every step's engine.Options.ErrorSamples; nil is off.
+	errorSamples func(error) string
+	connect      time.Duration
+	json         bool
 	// jsonFile is the -json-file path, empty when not given.
 	jsonFile    string
 	interactive bool
@@ -60,6 +62,8 @@ type searchSetup struct {
 	passport *cli.Passport
 	// refresh is the sender's counters of the metadata refresh; nil under -fake.
 	refresh refreshSource
+	// dns is the sender's counters of the DNS refresh; nil under -fake.
+	dns dnsSource
 	// closes is the sender's count of how its connections were closed; nil
 	// under -fake.
 	closes closesSource
@@ -278,6 +282,7 @@ func (r *searchRunner) step(_ context.Context, rps int, settle, hold time.Durati
 	before := clockStep()
 	eng, err := engine.New(engine.Options{
 		Calls: calls, Sender: r.s.sender, MaxInFlight: need, Warmup: ramp + settle, WaitFloor: engine.WaitFloorFor(before), ClockStep: before,
+		ErrorSamples: r.s.errorSamples,
 	})
 	if err != nil {
 		return engine.Report{}, err
@@ -371,6 +376,7 @@ func newBreakpointRun(s searchSetup, method string, started time.Time, plan brea
 		MethodsSource: s.source, Connections: s.cfg.App.Connections, Mode: s.cfg.App.Mode, Ramp: s.cfg.Load.Ramp,
 		Compression: s.cfg.App.Compression, Passport: s.passport,
 		MetadataRefresh: metadataRefreshOf(s.refresh, s.cfg.App.MetadataRefresh),
+		DNSRefresh:      dnsRefreshOf(s.dns, s.cfg.App.DNSRefresh),
 		Closes:          closesOf(s.closes, s.cfg.App.IdleTimeout, s.connect),
 	}
 	if b := s.cfg.Load.Breakpoint; b != nil && b.RawPass != nil {

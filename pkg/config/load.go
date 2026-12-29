@@ -128,10 +128,16 @@ func (m *MasterConfig) resolve() error {
 	if err := m.App.resolveIdleTimeout(); err != nil {
 		return err
 	}
+	if err := m.App.resolveKeepalive(); err != nil {
+		return err
+	}
 	if err := m.App.resolveMaxResponseSize(); err != nil {
 		return err
 	}
 	if err := m.App.resolveConnections(); err != nil {
+		return err
+	}
+	if err := m.App.resolveDNSRefresh(); err != nil {
 		return err
 	}
 	if m.App.RawMode == nil {
@@ -142,6 +148,9 @@ func (m *MasterConfig) resolve() error {
 		return fmt.Errorf("%w: %s", ErrInvalidMode, v)
 	}
 	if err := m.App.resolveCompression(); err != nil {
+		return err
+	}
+	if err := m.App.resolveAuthority(); err != nil {
 		return err
 	}
 	for i := range m.Load.Calls {
@@ -194,6 +203,13 @@ func (m *MasterConfig) Validate() error {
 			errs = append(errs, errSearchNeedsRamp{})
 		} else {
 			errs = append(errs, ErrRealNeedsRamp)
+		}
+	}
+	if m.App.Mode == ModeReal {
+		for i := range m.Load.Calls {
+			if call := &m.Load.Calls[i]; call.Stages != nil {
+				errs = append(errs, fmt.Errorf("%s: %w: stages with app.mode: real is not supported", call.where(i), ErrStages))
+			}
 		}
 	}
 	if m.App.Mode == ModeReal && m.Load.Breakpoint == nil && m.Load.StopOnErrors.Thousandths == 0 {

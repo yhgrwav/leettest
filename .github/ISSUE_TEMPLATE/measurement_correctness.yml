@@ -1,35 +1,35 @@
 name: Корректность измерений
-description: Числа в отчёте не соответствуют тому, что происходило в реальности.
+description: The report figures do not match what happened during the run.
 labels: ["bug", "area/testing"]
 body:
   - type: markdown
     attributes:
       value: |
-        Этот шаблон — для случаев, когда инструмент врёт: показывает не ту латенси,
-        не ту интенсивность, теряет ошибки. Такие баги важнее функциональных:
-        измерительный прибор, который врёт, хуже отсутствующего.
+        Use this form if the tool reports the wrong latency or request rate, or misses errors.
+        Measurement bugs take priority over functional bugs. An inaccurate instrument
+        is worse than having none.
 
   - type: input
     id: version
     attributes:
-      label: Версия
+      label: Version
     validations:
       required: true
 
   - type: textarea
     id: stand
     attributes:
-      label: Стенд
+      label: Test setup
       description: |
-        Что стояло на другом конце и как было настроено: задержка ответа, её
-        распределение, искусственные зависания, лимиты.
+        Describe the target and how it was configured, including response latency, its
+        distribution, simulated hangs and limits.
     validations:
       required: true
 
   - type: textarea
     id: config
     attributes:
-      label: Конфиг прогона
+      label: Run configuration
       render: yaml
     validations:
       required: true
@@ -37,39 +37,39 @@ body:
   - type: textarea
     id: expected_numbers
     attributes:
-      label: Ожидаемые числа
+      label: Expected figures
       description: |
-        Что должно было получиться и из какого расчёта. Например: стенд зависает
-        на 1с при цели 1000 RPS, значит p99 должен быть около 1000ms.
+        Include your expected result and how you calculated it. For example, if the test server
+        hangs for 1s at a target rate of 1000 RPS, p99 should be around 1000ms.
     validations:
       required: true
 
   - type: textarea
     id: actual_numbers
     attributes:
-      label: Фактические числа
-      description: Отчёт целиком.
+      label: Actual figures
+      description: Full report.
     validations:
       required: true
 
   - type: textarea
     id: run_passport
     attributes:
-      label: Паспорт прогона и отчёт
-      description: Вставьте начало отчёта (версия, ОС, CPU, GOMAXPROCS, квота). Удалите секреты.
+      label: Run metadata and report
+      description: Paste the start of the report (version, OS, CPU, GOMAXPROCS, quota). Remove secrets.
     validations:
       required: true
 
   - type: dropdown
     id: kind
     attributes:
-      label: Что искажено
+      label: Which measurements are wrong?
       options:
-        - Латенси (percentiles)
-        - Фактическая интенсивность (RPS)
-        - Учёт ошибок
-        - Количество отправленных запросов
-        - Поведение при упоре в лимит in-flight
-        - Другое
+        - Latency (percentiles)
+        - Actual request rate (RPS)
+        - Error accounting
+        - Number of requests sent
+        - Behavior at the in-flight limit
+        - Other
     validations:
       required: true

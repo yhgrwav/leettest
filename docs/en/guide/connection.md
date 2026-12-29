@@ -57,8 +57,10 @@ leettest -c leettest.yaml
 - Header values are never printed: not in the report, the progress or the errors.
 - To write `${` literally, double the dollar: `$${`.
 - Header names are lowercased. A config error: a key starting with `grpc-`, pseudo-headers such as
-  `:path`, a key ending in `-bin`, `content-type`, `te`, `connection`, `keep-alive`,
+  `:path`, `content-type`, `te`, `connection`, `keep-alive`,
   `proxy-connection`, `transfer-encoding`, `upgrade`, a value outside printable ASCII.
+- A key ending in `-bin` takes Base64, and the target receives the bytes, see the
+  [reference](../reference.md).
 
 ## Good to know
 

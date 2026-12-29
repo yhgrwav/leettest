@@ -85,6 +85,41 @@ load:
 - **The set is built without `--include_imports`.** Without imports the set is useless; the flag is
   required.
 
+## Inspecting a schema: `leettest inspect`
+
+Before writing a config, you can inspect the schema with `leettest inspect`. It calls nothing and
+writes no config; the schema source is exactly one — `-proto`, `-protoset` or `-target`.
+
+The method listing from files (lexical order, RPC kind on each line):
+
+```sh
+leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto
+```
+
+```text
+wallet.v1.WalletService/GetBalance wallet.v1.GetBalanceRequest -> wallet.v1.Balance unary
+wallet.v1.WalletService/Transfer wallet.v1.TransferRequest -> wallet.v1.TransferReply unary
+```
+
+The same listing from a descriptor set, or through reflection on a live service:
+
+```sh
+leettest inspect -protoset wallet.protoset
+leettest inspect -target localhost:50051
+```
+
+One method with its signature and type definitions (fields by number, maps as `map<key, value>`,
+enums in declaration order; each type once, cycles as references, `google.protobuf.Any` not
+expanded):
+
+```sh
+leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
+  -method wallet.v1.WalletService/GetBalance
+```
+
+Exit codes: `0` — a complete result, `1` — an error with empty stdout and a diagnostic in stderr.
+Details in the [reference](../reference.md#inspecting-a-schema-leettest-inspect).
+
 ## Next
 
 - [Connection](connection.md#the-methods-schema-reflection-or-proto) — reflection and the schema as a

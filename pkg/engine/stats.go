@@ -117,6 +117,13 @@ type DatasetReport struct {
 	// the seed of that order.
 	Random bool
 	Seed   uint64
+	// Choice names how every request picked its own record — "weighted" or
+	// "zipf"; empty when the records went out in an order. Seed is then the
+	// seed of the picking.
+	Choice string
+	// Draws is how many requests picked a record, with Choice; Used and UsedMax
+	// are then counted record by record.
+	Draws int
 	// Once is set when the call's records go out at most once each.
 	Once bool
 }
@@ -182,6 +189,9 @@ type MethodReport struct {
 	// set it: the category says whose fault a failure is, the code is what the
 	// target's logs call it. A call whose transport gives no code is not listed.
 	FailureCodes []CodeCount
+	// ErrorSamples holds the masked failure examples by category, in the order
+	// they were accepted; nil without Options.ErrorSamples or without failures.
+	ErrorSamples map[Category][]ErrorSample
 	// The percentiles above are the service time: successes, with timeouts and
 	// aborted calls as lower bounds of it. Refusals — the other end answering it
 	// will not serve — are a different quantity, often far faster, and are in
@@ -414,6 +424,9 @@ type Report struct {
 	// WarmupNotSent counts the warmup's calls that timed out before going out.
 	WarmupNotSent int
 	Methods       []MethodReport
+	// Profiles is one entry per call with Call.Profile, in the order of the
+	// calls; nil without one.
+	Profiles []ProfileReport
 	// Scenarios is one entry per scenario of the run, in the order of the
 	// calls: the iteration as a unit, apart from the calls of its steps, which
 	// are in Methods.
@@ -521,6 +534,8 @@ type Stats struct {
 	// a call was done in; reserved with the timeline, never grown.
 	lag      []lagSecond
 	byMethod map[string]*methodStats
+	// errorMessage is Options.ErrorSamples, set before the run; nil is off.
+	errorMessage func(error) string
 	// windowWidth and windowCount are the shared axis of the windows; 0 when
 	// nobody asked for them. windowPlans is where each method's own measured
 	// plan ends, absent for a method that keeps the whole measured part.
@@ -533,6 +548,8 @@ type Stats struct {
 	windowOmitted []string
 	// methodStages is each method's load plan, for the planned rate per second.
 	methodStages map[string][]Stage
+	// profiles is by row key; nil without a profile call.
+	profiles map[string]*profileTally
 	// windowMeasured is the planned measured part the windows were cut for;
 	// planDone says the schedule walked all of it.
 	windowMeasured time.Duration
@@ -663,6 +680,8 @@ type methodStats struct {
 	// codes counts failed calls by the transport's code and its source; nil
 	// until one fails.
 	codes map[codeKey]int
+	// samples is nil until a failure is offered to it.
+	samples errorSamples
 	// lastAnswer is the latest send among the calls the target was heard on,
 	// as an offset from the start of the run; -1 until one is.
 	lastAnswer time.Duration
@@ -972,6 +991,16 @@ func (s *Stats) Record(r Result) {
 		return
 	}
 
+	// The stage is the one of the planned tick, whenever it went or ended.
+	var stage *stageTally
+	if s.profiles != nil {
+		if profile := s.profiles[r.Method]; profile != nil {
+			if stage = profile.of(r.ScheduledAt.Sub(s.startedAt)); stage != nil {
+				stage.seen++
+			}
+		}
+	}
+
 	// Only with links: a result's Link means nothing to a run of one
 	// connection.
 	var link *linkStats
@@ -1044,6 +1073,12 @@ func (s *Stats) Record(r Result) {
 	}
 
 	method.sent++
+	if stage != nil {
+		stage.sent++
+		if failed {
+			stage.failed++
+		}
+	}
 	if r.Category == CategorySuccess {
 		method.replies++
 		method.replyBytes += int64(r.ResponseBytes)
@@ -1061,6 +1096,12 @@ func (s *Stats) Record(r Result) {
 				method.codes = make(map[codeKey]int)
 			}
 			method.codes[codeKey{r.Code, r.CodeFromTarget}]++
+		}
+		if s.errorMessage != nil {
+			if method.samples == nil {
+				method.samples = make(errorSamples)
+			}
+			method.samples.offer(r, s.errorMessage)
 		}
 	}
 
@@ -1150,6 +1191,9 @@ func (s *Stats) Record(r Result) {
 	if (r.Category == CategoryTimeout || r.Category == CategoryAborted) && !early {
 		threshold := r.CensorThreshold()
 		method.latency.RecordCensored(threshold)
+		if stage != nil {
+			stage.latency.RecordCensored(threshold)
+		}
 		if win != nil {
 			win.latency.RecordCensored(threshold)
 		}
@@ -1177,6 +1221,9 @@ func (s *Stats) Record(r Result) {
 	switch r.Category {
 	case CategorySuccess, CategoryTimeout:
 		method.latency.Record(r.Latency())
+		if stage != nil {
+			stage.latency.Record(r.Latency())
+		}
 		if win != nil {
 			win.latency.Record(r.Latency())
 		}
@@ -1235,6 +1282,7 @@ type methodView struct {
 	rejected    *metrics.Snapshot
 	waited      [3]*metrics.Snapshot
 	codes       []CodeCount
+	samples     map[Category][]ErrorSample
 	// warmupLat is the warm-up distribution, nil without a warm-up; warmup its
 	// snapshot.
 	warmupLat *metrics.Latencies
@@ -1259,7 +1307,7 @@ func (s *Stats) views() (elapsed, measured time.Duration, sent, failed int, out 
 		out = append(out, methodView{
 			name: name, window: s.methodWindow(name, measured), sent: method.sent, failed: method.failed, unanswered: method.unanswered, cutOff: method.cutOff,
 			unknown: method.unknown, clientError: method.clientError, lastAnswer: method.lastAnswer,
-			codes: failureCodes(method.codes), warmupLat: method.warmupLat,
+			codes: failureCodes(method.codes), warmupLat: method.warmupLat, samples: method.samples.cloned(),
 		})
 		sources = append(sources, method)
 	}
@@ -1517,6 +1565,7 @@ func (s *Stats) Report() Report {
 
 			P99WithoutClientWaits: v.served.Percentile(0.99),
 			FailureCodes:          v.codes,
+			ErrorSamples:          v.samples,
 			Overload:              refusalOf(v.overload),
 			Failure:               refusalOf(v.failure),
 			BadResponse:           refusalOf(v.badResponse),

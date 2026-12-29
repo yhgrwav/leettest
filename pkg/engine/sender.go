@@ -201,6 +201,10 @@ type Connections struct {
 	// some carried no call. An IP address or a target with a scheme stands for
 	// itself. Nil with one connection.
 	Resolved []string
+	// Refreshed says a DNS refresh may move the connections during the run:
+	// each row of Each is a slot over the addresses it held, so no claim is
+	// made about an address.
+	Refreshed bool
 	// Each is one entry per connection; nil with one connection.
 	Each []LinkReport
 	// InFlightLimit is the most calls the target lets the run have in flight

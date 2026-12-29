@@ -54,9 +54,12 @@ type Call struct {
 	Dataset *DatasetRef
 	// Template is set for a call whose body is made per request; Payload and
 	// Payloads are not used with it.
-	Template     *Template
-	Timeout      time.Duration
-	Stages       []Stage
+	Template *Template
+	Timeout  time.Duration
+	Stages   []Stage
+	// Profile says Stages are a load profile the user wrote: the report then
+	// has a row for each stage (Report.Profiles). Not for a call with Next.
+	Profile      bool
 	KeepResponse bool
 	// Scenario names the scenario this call opens: a fixed sequence of calls
 	// run as one scheduled iteration. The call itself is step 1, Next are the
@@ -129,8 +132,8 @@ func (c *Call) payload() []byte {
 	}
 
 	counter := c.Dataset.Counter
-	if counter.shuffle != nil {
-		return c.Payloads[counter.shuffle.current.Load()]
+	if counter.picked != nil {
+		return c.Payloads[counter.picked.Load()]
 	}
 
 	return c.Payloads[counter.Handed()%len(c.Payloads)]
@@ -323,6 +326,12 @@ type RecordCounter struct {
 	n atomic.Int64
 	// shuffle is set for a random order; nil is the file's.
 	shuffle *shuffler
+	// choice is set when every request picks its record on its own (weighted or
+	// zipf); nil otherwise.
+	choice *chooser
+	// picked is where shuffle or choice says which record is next; nil walks
+	// the file. One field, so that payload stays small enough to be inlined.
+	picked *atomic.Int32
 }
 
 // NewShuffledCounter is a counter for a dataset of n records handed out in a
@@ -334,12 +343,31 @@ func NewShuffledCounter(n int, seed uint64) *RecordCounter {
 		return &RecordCounter{}
 	}
 
-	return &RecordCounter{shuffle: newShuffler(n, seed)}
+	shuffle := newShuffler(n, seed)
+
+	return &RecordCounter{shuffle: shuffle, picked: &shuffle.current}
 }
 
 // NewRecordCounter is a counter at zero.
 func NewRecordCounter() *RecordCounter {
 	return &RecordCounter{}
+}
+
+// NewWeightedCounter is a counter for a dataset of n records where every
+// request picks its record on its own: record i with the weight of weights[i]
+// over their sum, with replacement. The weights are checked by pkg/config; here
+// they only build the table. seed (0 to MaxShuffleSeed) is the draw's, so the
+// same weights, n and number of requests give the same records.
+func NewWeightedCounter(n int, seed uint64, weights []int64) *RecordCounter {
+	return newChoiceCounter(newWeightedChooser(n, weights), seed)
+}
+
+// NewZipfCounter is a counter for a dataset of n records where every request
+// picks its record on its own by rank: rank 1 is the file's first record, and
+// record i has the weight 1/i over the sum of 1/j for all j in the file — a
+// Zipf with an exponent of 1. seed is the draw's, as in NewWeightedCounter.
+func NewZipfCounter(n int, seed uint64) *RecordCounter {
+	return newChoiceCounter(newZipfChooser(n), seed)
 }
 
 // Handed is how many requests have been handed out so far.
@@ -351,11 +379,11 @@ func (c *RecordCounter) Handed() int {
 	return int(c.n.Load())
 }
 
-// row is the record the next request takes of n: the one the shuffle stands
-// on, or S mod n. Reading S moves nothing.
+// row is the record the next request takes of n: the one the shuffle or the
+// draw stands on, or S mod n. Reading S moves nothing.
 func (c *RecordCounter) row(n int) int {
-	if c.shuffle != nil {
-		return int(c.shuffle.current.Load())
+	if c.picked != nil {
+		return int(c.picked.Load())
 	}
 
 	return c.Handed() % n
@@ -366,6 +394,9 @@ func (c *RecordCounter) add() {
 		c.n.Add(1)
 		if c.shuffle != nil {
 			c.shuffle.step()
+		}
+		if c.choice != nil {
+			c.choice.drawn()
 		}
 	}
 }
@@ -383,6 +414,11 @@ type Options struct {
 	// Windows asks for the report's time windows over the measured part of the
 	// run. Off, a run holds none: a step of a breakpoint search leaves it off.
 	Windows bool
+	// ErrorSamples, when set, keeps the first distinct masked failure examples
+	// per row and category for the report. It returns the status message of a
+	// failed call's error, empty when there is none; the result is masked
+	// before anything keeps it. nil collects nothing.
+	ErrorSamples func(error) string
 }
 
 type Engine struct {
@@ -415,7 +451,7 @@ type Engine struct {
 	links []string
 	// handed is each dataset method's S as at the end of this run, set once at
 	// its end: the counter goes on with the next run, the report does not.
-	handed atomic.Pointer[map[string]int]
+	handed atomic.Pointer[map[string]runCount]
 }
 
 // CheckOptions validates everything about the calls and limits that New does,
@@ -507,6 +543,7 @@ func New(opts Options) (*Engine, error) {
 	if opts.WaitFloor > 0 {
 		e.stats.SetWaitFloor(opts.WaitFloor)
 	}
+	e.stats.errorMessage = opts.ErrorSamples
 	e.targets = e.targetRates()
 
 	// The sender has connected by now: it is asked for its connections once.
@@ -553,8 +590,8 @@ func (e *Engine) targetRates() map[string]int {
 
 	for _, call := range e.opts.Calls {
 		for _, stage := range call.Stages {
-			if stage.TargetRPS > rates[call.rowKey()] {
-				rates[call.rowKey()] = stage.TargetRPS
+			if peak := max(stage.StartRPS, stage.TargetRPS); peak > rates[call.rowKey()] {
+				rates[call.rowKey()] = peak
 			}
 		}
 	}
@@ -626,6 +663,7 @@ func (e *Engine) Report() Report {
 	report.ScheduleNotExact = e.notExact
 
 	report.Connections = e.connections()
+	report.Profiles = e.stats.profileReports(report.SendingEnded, report.Incomplete)
 
 	if hit := e.capHit.Load(); hit != nil {
 		report.CapHit = &CapHit{At: hit.At.Sub(e.startedAt), Unsent: 1, OverDeadline: hit.OverDeadline}
@@ -673,23 +711,47 @@ func (e *Engine) Report() Report {
 	return report
 }
 
+// runCount is what a dataset or templated row had counted when its run ended.
+type runCount struct {
+	handed int
+	// distinct and most are those of a chooser; 0 without one.
+	distinct, most int
+}
+
+// countOf is what counter has counted now.
+func countOf(counter *RecordCounter) runCount {
+	count := runCount{handed: counter.Handed()}
+	if counter != nil && counter.choice != nil {
+		count.distinct = int(counter.choice.distinct.Load())
+		count.most = int(counter.choice.most.Load())
+	}
+
+	return count
+}
+
 // datasetReport is how the call or step of row key used its file of n records,
 // from S at the end of this run: the requests (for a step, iterations) handed
 // out in the process to that moment, warm-up included. While the run is on, S
 // is the counter's now.
 func (e *Engine) datasetReport(key string, ref *DatasetRef, n int) *DatasetReport {
-	s := ref.Counter.Handed()
+	count := countOf(ref.Counter)
 	if ended := e.handed.Load(); ended != nil {
-		s = (*ended)[key]
+		count = (*ended)[key]
 	}
+	s := count.handed
 
 	report := &DatasetReport{File: ref.File, SHA256: ref.SHA256, Records: n, Used: min(s, n)}
 	if n > 0 {
 		report.UsedMax = (s + n - 1) / n
 	}
 	report.Once = ref.Once
-	if shuffle := ref.Counter.shuffle; shuffle != nil {
-		report.Random, report.Seed = true, shuffle.seed
+	switch {
+	case ref.Counter.choice != nil:
+		// An order walks the file, so S tells how far it got; a draw does not.
+		report.Choice, report.Seed = ref.Counter.choice.name, ref.Counter.choice.seed
+		report.Draws, report.Used, report.UsedMax = s, count.distinct, count.most
+	case ref.Counter.shuffle != nil:
+		report.Random, report.Seed = true, ref.Counter.shuffle.seed
 	}
 
 	return report
@@ -700,7 +762,7 @@ func (e *Engine) datasetReport(key string, ref *DatasetRef, n int) *DatasetRepor
 func (e *Engine) templatesReport(call Call) *TemplatesReport {
 	n := call.Template.Counter.Handed()
 	if ended := e.handed.Load(); ended != nil {
-		n = (*ended)[call.rowKey()]
+		n = (*ended)[call.rowKey()].handed
 	}
 
 	return &TemplatesReport{Placeholders: call.Template.Placeholders, LastSeq: uint64(n)} //nolint:gosec // n is Handed(), or a copy of it at the end: a count from zero, never negative
@@ -708,19 +770,19 @@ func (e *Engine) templatesReport(call Call) *TemplatesReport {
 
 // noteHanded keeps each dataset and templated call's count at the end of the run.
 func (e *Engine) noteHanded() {
-	ended := make(map[string]int)
+	ended := make(map[string]runCount)
 
 	for _, call := range e.opts.Calls {
 		switch {
 		case call.Dataset != nil:
-			ended[call.rowKey()] = call.Dataset.Counter.Handed()
+			ended[call.rowKey()] = countOf(call.Dataset.Counter)
 		case call.Template != nil:
-			ended[call.rowKey()] = call.Template.Counter.Handed()
+			ended[call.rowKey()] = runCount{handed: call.Template.Counter.Handed()}
 		}
 
 		for k := range call.Next {
 			if ref := call.Next[k].Dataset; ref != nil {
-				ended[call.Next[k].rowKey()] = ref.Counter.Handed()
+				ended[call.Next[k].rowKey()] = countOf(ref.Counter)
 			}
 		}
 	}
@@ -855,6 +917,10 @@ func (e *Engine) Run(ctx context.Context) error {
 		call := &e.opts.Calls[i]
 		methods = append(methods, call.rowKey())
 		e.stats.setMethodStages(call.rowKey(), call.Stages)
+		// With a warm-up the stages would count less than they plan.
+		if call.Profile && e.opts.Warmup == 0 {
+			e.stats.setProfile(i+1, call.rowKey(), call.Stages)
+		}
 
 		if call.Scenario != "" {
 			steps := make([]string, 0, len(call.Next)+1)

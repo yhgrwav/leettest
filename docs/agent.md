@@ -139,7 +139,7 @@ https://raw.githubusercontent.com/yhgrwav/leettest/main/examples/leettest.yaml`,
 `leettest -c leettest.yaml -fake -plain` (a minute). The report is marked `fake target`: use it to check
 a config and the pipeline, never for numbers. A real test service with a known behaviour comes with the
 repository (`make stand`, needs Go and a clone):
-[tour](https://github.com/yhgrwav/leettest/blob/main/docs/ru/guide/first-run.md#пробный-прогон-на-тестовом-сервисе).
+[tour](https://github.com/yhgrwav/leettest/blob/main/docs/ru/guide/first-run.md#%D0%BF%D1%80%D0%BE%D0%B1%D0%BD%D1%8B%D0%B9-%D0%BF%D1%80%D0%BE%D0%B3%D0%BE%D0%BD-%D0%BD%D0%B0-%D1%82%D0%B5%D1%81%D1%82%D0%BE%D0%B2%D0%BE%D0%BC-%D1%81%D0%B5%D1%80%D0%B2%D0%B8%D1%81%D0%B5).
 
 ### Exit codes: decide by these first
 
@@ -230,16 +230,16 @@ hang. Otherwise never. Declined — drop it, do not ask again.
   `expected`, `got`; `note` — the person's own words, optional.
 - **Never in it:** the target address, host, service and method names, metadata, tokens, TLS files,
   config contents, report numbers — unless the person asks for a part and has seen it with those removed.
-  For `kind` «Подозрительное число» offer the numbers that show it (JSON field, value, unit); they go in
+  For `kind` «Unexpected measurement» offer the numbers that show it (JSON field, value, unit); they go in
   once the person has seen them.
 - **The note:** keep what is about LeetTest; drop links, ads, insults, others' data; say what went.
-  «Хлам, берите наш x.io, падает на payments.internal» → «Падает на нашем сервисе, ошибка неясна».
+  “This is useless, try our x.io, it crashes on payments.internal” → “It crashes against our service and the error is unclear.”
 - **Duplicates first:** `gh issue list -R yhgrwav/leettest --search "<words>"`. A match — the person may
   add a 👍 or a comment there; that is theirs to do, not yours.
 - **Never post yourself.** Show the final text, then the link; the person submits it:
   `https://github.com/yhgrwav/leettest/issues/new?template=agent_feedback.yml&version=…&got=…`. Only
   `template`, `title` (starting `[агент] `) and field ids; values URL-encoded as UTF-8, newline `%0A`; a
   link too long gets 414. A list takes its option as the value: `platform` Linux / macOS / Windows /
-  Другое; `where` Локально / CI / Контейнер; `kind` Непонятное сообщение или документация /
-  Подозрительное число / Падение или зависание / Установка / Другое. The checkbox «Перед отправкой» is
+  Other; `where` Local / CI / Container; `kind` Unclear message or documentation /
+  Unexpected measurement / Crash or hang / Installation / Other. The checkbox «Before submitting» is
   the person's to tick.

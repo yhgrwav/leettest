@@ -1,33 +1,33 @@
 name: Баг
-description: Инструмент ведёт себя не так, как заявлено.
+description: The tool does not behave as documented.
 labels: ["bug"]
 body:
   - type: input
     id: version
     attributes:
-      label: Версия
-      description: Вывод `leettest --version` или хеш коммита.
+      label: Version
+      description: Output of `leettest --version` or the commit hash.
     validations:
       required: true
 
   - type: dropdown
     id: platform
     attributes:
-      label: Платформа
+      label: Platform
       options:
         - Linux
         - macOS
         - Windows
         - Docker
-        - Другое
+        - Other
     validations:
       required: true
 
   - type: textarea
     id: config
     attributes:
-      label: Конфиг
-      description: Файл, с которым запускали. Уберите адреса и секреты.
+      label: Config
+      description: The configuration used for the run. Remove addresses and secrets.
       render: yaml
     validations:
       required: true
@@ -35,30 +35,30 @@ body:
   - type: textarea
     id: expected
     attributes:
-      label: Ожидаемое поведение
+      label: Expected behavior
     validations:
       required: true
 
   - type: textarea
     id: actual
     attributes:
-      label: Фактическое поведение
-      description: Вывод целиком, включая сообщение об ошибке.
+      label: Actual behavior
+      description: Full output, including the error message.
     validations:
       required: true
 
   - type: textarea
     id: run_passport
     attributes:
-      label: Паспорт прогона и отчёт
-      description: Вставьте начало отчёта (версия, ОС, CPU, GOMAXPROCS, квота) и полный текст отчёта или JSON. Удалите секреты.
+      label: Run metadata and report
+      description: Paste the start of the report (version, OS, CPU, GOMAXPROCS, quota) and the full text or JSON report. Remove secrets.
     validations:
       required: true
 
   - type: textarea
     id: steps
     attributes:
-      label: Как воспроизвести
-      description: Команда и шаги. Если нужен конкретный сервис — опишите, какой.
+      label: Steps to reproduce
+      description: Include the command and steps. Describe any service needed to reproduce the issue.
     validations:
       required: true

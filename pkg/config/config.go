@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/yhgrwav/leettest/pkg/breakpoint"
+	"github.com/yhgrwav/leettest/pkg/engine"
 	"github.com/yhgrwav/leettest/pkg/metrics"
 	"github.com/yhgrwav/leettest/pkg/share"
 	"github.com/yhgrwav/leettest/pkg/threshold"
@@ -50,8 +51,8 @@ var (
 	ErrEmptyDatasetPath    = errors.New("dataset must be the path of a file")
 	// ErrTimeoutTooLong is a timeout of 1h or more: the histogram keeps no longer latency.
 	ErrTimeoutTooLong = errors.New("the histogram keeps no longer latency")
-	// ErrDatasetOrder is a dataset_order that is neither file nor random.
-	ErrDatasetOrder = errors.New("dataset_order must be file or random")
+	// ErrDatasetOrder is a dataset_order that is not one of the orders below.
+	ErrDatasetOrder = errors.New("dataset_order must be file, random, weighted or zipf")
 	// ErrOrderWithoutDataset is dataset_order or dataset_seed on a call without a dataset.
 	ErrOrderWithoutDataset = errors.New("dataset_order and dataset_seed need a dataset")
 	// ErrSeedWithoutRandom is dataset_seed without dataset_order: random.
@@ -62,6 +63,20 @@ var (
 	ErrDatasetReuse = errors.New("dataset_reuse must be true or false")
 	// ErrReuseWithoutDataset is dataset_reuse on a call without a dataset.
 	ErrReuseWithoutDataset = errors.New("dataset_reuse needs a dataset")
+	// ErrDatasetWeights is dataset_weights written as none, or a list that is
+	// not one weight per record: a wrong length, a value that is not a whole
+	// number, a negative one, or a sum that is not between 1 and 2^53-1.
+	ErrDatasetWeights = errors.New("dataset_weights must be one whole number from 0 to 9007199254740991 per record, at least one of them above 0")
+	// ErrWeightsWithoutWeighted is dataset_weights without dataset_order: weighted.
+	ErrWeightsWithoutWeighted = errors.New("dataset_weights needs dataset_order: weighted")
+	// ErrWeightedNeedsWeights is dataset_order: weighted without dataset_weights.
+	ErrWeightedNeedsWeights = errors.New("dataset_order: weighted needs dataset_weights")
+	// ErrChoiceWithoutReuse is weighted or zipf with dataset_reuse: false: both
+	// draw with replacement, so a record can go out twice by design.
+	ErrChoiceWithoutReuse = errors.New("dataset_order: weighted and zipf need dataset_reuse left out or true")
+	// ErrStepChoice is dataset_order: weighted or zipf on a step of a scenario,
+	// which the first version does not take.
+	ErrStepChoice = fmt.Errorf("%w: dataset_order: weighted and zipf are not supported in a step yet", ErrScenario)
 	// ErrDuplicateAnchor is a YAML anchor name defined twice in the config.
 	ErrDuplicateAnchor = errors.New("anchor is already defined")
 	// ErrBreakpoint is a breakpoint section that cannot run as written.
@@ -77,6 +92,14 @@ var (
 	ErrInvalidConnections = errors.New("app.connections must be a whole number from 1 to 256")
 	// ErrInvalidCompression is app.compression with a value but gzip.
 	ErrInvalidCompression = errors.New("app.compression must be gzip, or left out")
+	// ErrInvalidAuthority is an app.authority that cannot be an HTTP/2
+	// :authority: not a host, nor a host with a port. The message names the key
+	// and never prints the value.
+	ErrInvalidAuthority = errors.New("invalid app.authority: must be a host name, an IPv4 or a bracketed IPv6 address, optionally with a port")
+	// ErrAuthorityNeedsServerName is an app.authority under TLS without an
+	// explicit app.server_name: which certificate to trust stays server_name's
+	// decision and is never taken from the route.
+	ErrAuthorityNeedsServerName = errors.New("app.authority needs app.server_name when TLS is on: the certificate is checked against server_name alone")
 	// ErrProtoSource is app.proto or app.protoset that cannot be used as written.
 	ErrProtoSource = errors.New("invalid proto source")
 	// ErrInvalidLabel is a label that breaks the rules of CheckLabel or is not a string.
@@ -90,6 +113,13 @@ var (
 	// ErrInvalidMetadataRefresh is an app.metadata_refresh below 1s, with no
 	// value, or with no ${file:PATH} in app.metadata to read again.
 	ErrInvalidMetadataRefresh = errors.New("invalid app.metadata_refresh")
+	// ErrInvalidDNSRefresh is an app.dns_refresh_interval that is negative,
+	// has no value, or asks for a refresh the sender cannot do: one connection,
+	// an IP literal or a target with a scheme. Zero disables it.
+	ErrInvalidDNSRefresh = errors.New("invalid app.dns_refresh_interval")
+	// ErrInvalidKeepalive is an app.keepalive block that cannot run as written:
+	// no time, a nonpositive duration, or a time below max(10s, server_min_time).
+	ErrInvalidKeepalive = errors.New("invalid app.keepalive")
 	// ErrInvalidStopOnErrors is a load.stop_on_errors that is not a percent
 	// above 0 and up to 100, or has no value.
 	ErrInvalidStopOnErrors = errors.New("invalid load.stop_on_errors")
@@ -159,11 +189,19 @@ type App struct {
 	Key  string `yaml:"key"`
 	// ServerName is the name the target's certificate is checked against and
 	// sent as SNI, for a target reached by an address its certificate does not
-	// name. It changes nothing else: :authority stays the address.
+	// name. It changes nothing else: :authority stays the address, or Authority.
 	ServerName string `yaml:"server_name"`
+	// Authority replaces the HTTP/2 :authority of every call, so an ingress can
+	// route on a hostname the address does not carry. It changes nothing else:
+	// the address dialed, the name SNI checks and the count of connections
+	// stay as they are. Empty leaves :authority the address's host. Under TLS
+	// it is allowed only together with ServerName, which alone decides which
+	// certificate is trusted.
+	Authority string `yaml:"authority"`
 	// RawMetadata is the field as written. Metadata is what every call
 	// carries: keys lowercased, ${NAME} replaced from the environment; nil
-	// when there is none. A header with a ${file:PATH} is not in it: its value
+	// when there is none. Of a "-bin" key it holds the decoded bytes of its
+	// Base64. A header with a ${file:PATH} is not in it: its value
 	// is known only when the file is read, by ReadMetadata.
 	RawMetadata map[string]string `yaml:"metadata"`
 	fileHeaders []fileHeader
@@ -182,6 +220,17 @@ type App struct {
 	// client closes it, at least 1s; 0 is grpc-go's own 30 minutes.
 	RawIdleTimeout *time.Duration `yaml:"idle_timeout"`
 	IdleTimeout    time.Duration  `yaml:"-"`
+	// RawDNSRefresh is app.dns_refresh_interval as written, nil when it was
+	// left out. DNSRefresh is how long the pool waits between lookups of the
+	// target's name during the run; 0 keeps the addresses fixed. Only for a
+	// bare hostname with connections >= 2.
+	RawDNSRefresh *time.Duration `yaml:"dns_refresh_interval"`
+	DNSRefresh    time.Duration  `yaml:"-"`
+	// RawKeepalive is app.keepalive as written, nil when the block was left
+	// out. Keepalive is it resolved with the defaults filled; nil keeps the
+	// sender's existing dial options, with no keepalive pings at all.
+	RawKeepalive *Keepalive         `yaml:"keepalive"`
+	Keepalive    *ResolvedKeepalive `yaml:"-"`
 	// RawMaxResponseSize is the field as written, such as 16MiB; the unit is
 	// required. MaxResponseBytes is it in bytes, 0 when left out: the
 	// transport's own limit of 4 MiB.
@@ -347,6 +396,104 @@ func (b Breakpoint) validate() error {
 	return fmt.Errorf("%w: breakpoint.%s: %w", ErrBreakpoint, key, err)
 }
 
+// maxStages is the most stages a run may have over all its calls: each holds two
+// latency histograms, about half a megabyte.
+const maxStages = 100
+
+// plannedByStages is the requests the stages plan, 0 without stages. Only for a
+// validated call.
+func plannedByStages(c *Call) uint64 {
+	if c.Stages == nil {
+		return 0
+	}
+	var n uint64
+	for _, s := range *c.Stages {
+		n += engine.Stage{StartRPS: int(*s.From), TargetRPS: int(*s.To), Duration: *s.Duration}.Ticks()
+	}
+
+	return n
+}
+
+// validateStages refuses a profile a run cannot be made of, and what a profile
+// cannot stand with.
+func (l Load) validateStages(call *Call, i int) []error {
+	var errs []error
+	fail := func(format string, args ...any) {
+		errs = append(errs, fmt.Errorf("%s: %w: %s", call.where(i), ErrStages, fmt.Sprintf(format, args...)))
+	}
+
+	if call.RPS != 0 {
+		fail("rps beside stages: the stages set the rate")
+	}
+	if call.Duration != 0 {
+		fail("duration beside stages: the stages set the length")
+	}
+	if l.Breakpoint != nil {
+		fail("stages with load.breakpoint: the search sets the rates")
+	}
+	if l.Ramp != 0 {
+		fail("stages with load.ramp: write the rise as a stage")
+	}
+	if l.Warmup != 0 {
+		fail("stages with load.warmup is not supported")
+	}
+	if call.isScenario() {
+		fail("stages on a scenario call is not supported yet")
+	}
+	if len(*call.Stages) == 0 {
+		fail("stages must not be empty")
+	}
+
+	var total time.Duration
+	var ticks uint64
+	for k, s := range *call.Stages {
+		at := fmt.Sprintf("stages[%d]", k)
+		valid := true
+		if s.Duration == nil {
+			fail("%s.duration is required", at)
+			valid = false
+		} else if *s.Duration <= 0 {
+			fail("%s.duration must be positive: %s", at, *s.Duration)
+			valid = false
+		}
+		for _, end := range []struct {
+			key  string
+			rate *Rate
+		}{{"from", s.From}, {"to", s.To}} {
+			switch {
+			case end.rate == nil:
+				fail("%s.%s is required", at, end.key)
+				valid = false
+			case *end.rate < 0:
+				fail("%s.%s must not be negative: %d", at, end.key, *end.rate)
+				valid = false
+			}
+		}
+		if !valid {
+			continue
+		}
+		if *s.From == 0 && *s.To == 0 {
+			fail("%s: from and to are both 0: such a stage sends nothing", at)
+		}
+		if *s.Duration > math.MaxInt64-total {
+			fail("%s: the total duration of the stages is too long", at)
+
+			break
+		}
+		total += *s.Duration
+
+		count := engine.Stage{StartRPS: int(*s.From), TargetRPS: int(*s.To), Duration: *s.Duration}.Ticks()
+		if count > math.MaxInt-ticks {
+			fail("%s: the stages plan more requests than a run can count", at)
+
+			break
+		}
+		ticks += count
+	}
+
+	return errs
+}
+
 // windowCalls is the calls rps sends in window, rounded down. A product that
 // would overflow int64 saturates at MaxInt64/2 instead: the count only feeds an
 // "enough calls for a percentile" check, where any huge value passes. Whole
@@ -432,11 +579,15 @@ func (c *ConnectionCount) UnmarshalYAML(raw []byte) error {
 }
 
 // The values of dataset_order, and the largest dataset_seed: 2^53-1, the
-// largest integer a JSON reader on float64 holds exactly.
+// largest integer a JSON reader on float64 holds exactly. weighted and zipf
+// pick each request on its own from the file's records; file and random hand
+// the records out in an order.
 const (
-	DatasetOrderFile   = "file"
-	DatasetOrderRandom = "random"
-	MaxDatasetSeed     = 1<<53 - 1
+	DatasetOrderFile     = "file"
+	DatasetOrderRandom   = "random"
+	DatasetOrderWeighted = "weighted"
+	DatasetOrderZipf     = "zipf"
+	MaxDatasetSeed       = 1<<53 - 1
 )
 
 type Call struct {
@@ -454,9 +605,13 @@ type Call struct {
 	Records    []DatasetRecord `yaml:"-"`
 	// DatasetSHA256 is the sha256 of the dataset file, hex, as it is on disk.
 	DatasetSHA256 string `yaml:"-"`
-	// DatasetOrder is file or random; DatasetSeed the seed of random. Nil when left out.
+	// DatasetOrder is file, random, weighted or zipf; DatasetSeed the seed of an
+	// order that draws at random. Nil when left out.
 	DatasetOrder *string `yaml:"dataset_order"`
 	DatasetSeed  *int64  `yaml:"dataset_seed"`
+	// DatasetWeights is dataset_weights as written: nil when left out. LoadFile
+	// also checks that there is one per record; Parse reads no file.
+	DatasetWeights *[]int64 `yaml:"dataset_weights"`
 	// DatasetReuse is dataset_reuse; nil when left out, which is true.
 	DatasetReuse *bool `yaml:"dataset_reuse"`
 	// Templates is templates; nil when left out, which is false.
@@ -477,12 +632,26 @@ type Call struct {
 	// after it, resolved; empty and nil for a plain call.
 	RawScenario *string `yaml:"scenario"`
 	RawSteps    *[]Step `yaml:"steps"`
-	Scenario    string  `yaml:"-"`
-	Steps       []Step  `yaml:"-"`
+	// Stages is the call's load profile, in place of rps and duration; nil when
+	// left out.
+	Stages   *[]LoadStage `yaml:"stages"`
+	Scenario string       `yaml:"-"`
+	Steps    []Step       `yaml:"-"`
 	// Flow is set for a call made from a part of a flow; nil for a call written
 	// under calls.
 	Flow *FlowRef `yaml:"-"`
 }
+
+// LoadStage is one stage of a call's profile: the rate moves linearly from From
+// to To over Duration. Every field is required; nil is one left out.
+type LoadStage struct {
+	Duration *time.Duration `yaml:"duration"`
+	From     *Rate          `yaml:"from"`
+	To       *Rate          `yaml:"to"`
+}
+
+// ErrStages is a load.calls[].stages a run cannot be made of.
+var ErrStages = errors.New("invalid stages")
 
 // Step is one call of a scenario after the first. Timeout is RawTimeout or the
 // default, never the timeout of the call.
@@ -658,9 +827,23 @@ func (l Load) Validate() error {
 		errs = append(errs, l.validateSearch()...)
 	}
 	names := newReportNames(len(l.Calls))
+	stages := 0
+	for i := range l.Calls {
+		if s := l.Calls[i].Stages; s != nil {
+			stages += len(*s)
+		}
+	}
+	if stages > maxStages {
+		errs = append(errs, fmt.Errorf("%w: %d stages in load.calls, at most %d", ErrStages, stages, maxStages))
+	}
 	for i := range l.Calls {
 		call := &l.Calls[i]
 		checked := *call
+		if call.Stages != nil {
+			errs = append(errs, l.validateStages(call, i)...)
+			// The stages stand in for rps and duration; the rest is checked as always.
+			checked.RPS, checked.Duration = 1, time.Second
+		}
 		if l.Breakpoint != nil {
 			// The search sets rps and duration; the rest is checked as always.
 			checked.RPS, checked.Duration = 1, time.Second
@@ -804,35 +987,90 @@ func (c Call) Validate() error {
 		errs = append(errs, ErrDataAndDataset)
 	}
 	errs = append(errs, c.validateDatasetOrder()...)
+	errs = append(errs, c.validateDatasetWeights())
 	errs = append(errs, c.validateTemplates()...)
 
 	return errors.Join(errs...)
 }
 
-// validateDatasetOrder checks dataset_order and dataset_seed: the values, and
-// that they stand with a dataset and, for the seed, with the random order.
+// validateDatasetOrder checks dataset_order, dataset_seed and dataset_reuse: the
+// values, that they stand with a dataset, that the seed stands with an order
+// that draws, and that an order drawing from a file keeps its records reusable.
 func (c Call) validateDatasetOrder() []error {
-	errs := checkDatasetOrder(c.DatasetOrder, c.DatasetSeed, c.RawDataset != nil)
+	errs := checkDatasetOrder(c.DatasetOrder, c.DatasetSeed, c.RawDataset != nil, false)
 	if c.DatasetReuse != nil && c.RawDataset == nil {
 		errs = append(errs, ErrReuseWithoutDataset)
+	}
+	if c.RawDataset != nil && c.DatasetOrder != nil && c.DatasetReuse != nil && !*c.DatasetReuse &&
+		(*c.DatasetOrder == DatasetOrderWeighted || *c.DatasetOrder == DatasetOrderZipf) {
+		errs = append(errs, ErrChoiceWithoutReuse)
 	}
 
 	return errs
 }
 
+// validateDatasetWeights checks what dataset_weights says on its own: that it
+// stands with a dataset and dataset_order: weighted, and its values. That there
+// is one weight per record is checked once the file is read (checkWeightCount).
+func (c Call) validateDatasetWeights() error {
+	weighted := c.DatasetOrder != nil && *c.DatasetOrder == DatasetOrderWeighted
+	switch {
+	case c.DatasetWeights == nil && weighted && c.RawDataset != nil:
+		return ErrWeightedNeedsWeights
+	case c.DatasetWeights == nil:
+		return nil
+	case c.RawDataset == nil:
+		return fmt.Errorf("dataset_weights: %w", ErrOrderWithoutDataset)
+	case !weighted:
+		return ErrWeightsWithoutWeighted
+	}
+
+	var sum int64
+
+	for k, w := range *c.DatasetWeights {
+		if w < 0 || w > MaxDatasetSeed {
+			return fmt.Errorf("dataset_weights[%d] = %d: %w", k, w, ErrDatasetWeights)
+		}
+		if sum > MaxDatasetSeed-w {
+			return fmt.Errorf("dataset_weights[%d]: the sum goes above %d: %w", k, MaxDatasetSeed, ErrDatasetWeights)
+		}
+		sum += w
+	}
+	if sum == 0 {
+		return fmt.Errorf("dataset_weights has no weight above 0: %w", ErrDatasetWeights)
+	}
+
+	return nil
+}
+
+// checkWeightCount is that dataset_weights has one weight per record read.
+func (c Call) checkWeightCount() error {
+	if c.DatasetWeights == nil || len(*c.DatasetWeights) == len(c.Records) {
+		return nil
+	}
+
+	return fmt.Errorf("dataset_weights has %d weights for %d records: %w",
+		len(*c.DatasetWeights), len(c.Records), ErrDatasetWeights)
+}
+
 // checkDatasetOrder is the rule of dataset_order and dataset_seed for a call and
 // for a step: the values, and that they stand with a dataset and, for the seed,
-// with the random order.
-func checkDatasetOrder(order *string, seed *int64, hasDataset bool) []error {
+// with an order that draws at random. A step never takes weighted or zipf.
+func checkDatasetOrder(order *string, seed *int64, hasDataset, inStep bool) []error {
 	var errs []error
 
-	random := false
+	draws := false
 
 	if order != nil {
 		switch *order {
 		case DatasetOrderFile:
 		case DatasetOrderRandom:
-			random = true
+			draws = true
+		case DatasetOrderWeighted, DatasetOrderZipf:
+			draws = true
+			if inStep {
+				errs = append(errs, ErrStepChoice)
+			}
 		default:
 			errs = append(errs, fmt.Errorf("%w: %q", ErrDatasetOrder, *order))
 		}
@@ -844,7 +1082,7 @@ func checkDatasetOrder(order *string, seed *int64, hasDataset bool) []error {
 		if *seed < 0 || *seed > MaxDatasetSeed {
 			errs = append(errs, fmt.Errorf("%w: %d", ErrDatasetSeed, *seed))
 		}
-		if !random && (order == nil || *order == DatasetOrderFile) {
+		if !draws {
 			errs = append(errs, ErrSeedWithoutRandom)
 		}
 	}
@@ -868,7 +1106,7 @@ func (s Step) validateStepDataset(step string) []error {
 		errs = append(errs, fmt.Errorf("%s: %w: templates: true with a dataset; the records of a file are not templated",
 			step, ErrTemplatesWithDataset))
 	}
-	for _, err := range checkDatasetOrder(s.DatasetOrder, s.DatasetSeed, s.RawDataset != nil) {
+	for _, err := range checkDatasetOrder(s.DatasetOrder, s.DatasetSeed, s.RawDataset != nil, true) {
 		errs = append(errs, fmt.Errorf("%s: %w", step, err))
 	}
 

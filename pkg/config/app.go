@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -25,6 +26,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/yhgrwav/leettest/internal/authority"
 )
 
 // minMetadataRefresh is the shortest app.metadata_refresh: the files are not
@@ -114,9 +117,6 @@ func (a *App) resolveMetadata() error {
 		case notInHTTP2[key]:
 			errs = append(errs, fmt.Errorf("%w: key %q: not allowed in HTTP/2", ErrInvalidMetadata, key))
 			continue
-		case strings.HasSuffix(key, "-bin"):
-			errs = append(errs, fmt.Errorf("%w: key %q: binary metadata is not supported", ErrInvalidMetadata, raw))
-			continue
 		}
 
 		if seen[key] {
@@ -164,6 +164,8 @@ func (a *App) resolveMetadata() error {
 			literal.WriteString(parts[i].text)
 		}
 
+		binary := strings.HasSuffix(key, "-bin")
+
 		if len(problems) == 0 && !printableASCII(literal.String()) {
 			// Where the value came from is named, not what it holds.
 			problems = append(problems, fmt.Errorf("%w: key %q: the value must be printable ASCII (%%x20-%%x7E)", ErrInvalidMetadata, key))
@@ -175,7 +177,20 @@ func (a *App) resolveMetadata() error {
 		}
 
 		if readsFile {
-			files = append(files, fileHeader{key: key, parts: parts})
+			files = append(files, fileHeader{key: key, parts: parts, binary: binary})
+			continue
+		}
+
+		if binary {
+			// The whole assembled string is decoded once: a piece of it may be too
+			// short for a group on its own.
+			data, reason := decodeCanonicalBase64(literal.String())
+			if reason != "" {
+				errs = append(errs, fmt.Errorf("%w: key %q: %s", ErrInvalidMetadata, key, reason))
+				continue
+			}
+
+			out[key] = string(data)
 			continue
 		}
 
@@ -228,6 +243,124 @@ func (a *App) resolveIdleTimeout() error {
 	}
 
 	a.IdleTimeout = *a.RawIdleTimeout
+
+	return nil
+}
+
+// resolveDNSRefresh reads app.dns_refresh_interval. Left out or zero it stays
+// 0: the addresses are fixed, today's rules. A positive one needs a bare
+// hostname with connections >= 2: an IP literal never changes, a scheme names
+// its own resolver, and one connection is grpc-go's own resolver's.
+func (a *App) resolveDNSRefresh() error {
+	if a.RawDNSRefresh == nil {
+		return nil
+	}
+
+	d := *a.RawDNSRefresh
+	if d < 0 {
+		return fmt.Errorf("%w: %s must be positive; leave the key out or write 0 to keep the addresses fixed", ErrInvalidDNSRefresh, d)
+	}
+	if d == 0 {
+		return nil
+	}
+
+	if strings.Contains(a.Target.IP, "://") {
+		return fmt.Errorf("%w: the target has a scheme, which names its own resolver; use a bare hostname or leave the key out", ErrInvalidDNSRefresh)
+	}
+
+	host := strings.TrimSuffix(strings.TrimPrefix(a.Target.IP, "["), "]")
+	if _, err := netip.ParseAddr(host); err == nil {
+		return fmt.Errorf("%w: %q is an IP literal, which never changes; use a hostname or leave the key out", ErrInvalidDNSRefresh, a.Target.IP)
+	}
+
+	if a.Connections < 2 {
+		return fmt.Errorf("%w: a refresh needs app.connections of at least 2; raise it or leave the key out", ErrInvalidDNSRefresh)
+	}
+
+	a.DNSRefresh = d
+
+	return nil
+}
+
+// Keepalive is app.keepalive as written: every key optional to the decoder so
+// that a block with only time is read, and resolveKeepalive refuses what must
+// be there. The pointers tell a key left out from one written.
+type Keepalive struct {
+	Time                *time.Duration `yaml:"time"`
+	Timeout             *time.Duration `yaml:"timeout"`
+	PermitWithoutStream *bool          `yaml:"permit_without_stream"`
+	ServerMinTime       *time.Duration `yaml:"server_min_time"`
+}
+
+// ResolvedKeepalive is app.keepalive with the defaults filled: Time at least
+// max(MinKeepaliveTime, ServerMinTime), Timeout 20s and PermitWithoutStream
+// false when left out, ServerMinTime grpc-go's own 5m server policy.
+// ServerMinTime is a local validation hint only; it never goes on the wire.
+type ResolvedKeepalive struct {
+	Time                time.Duration
+	Timeout             time.Duration
+	PermitWithoutStream bool
+	ServerMinTime       time.Duration
+}
+
+// MinKeepaliveTime is the client floor of app.keepalive.time: below it grpc-go
+// clamps the interval silently, and the run would ping oftener than configured.
+const MinKeepaliveTime = 10 * time.Second
+
+// DefaultKeepaliveTimeout is app.keepalive.timeout left out: grpc-go's own 20s.
+const DefaultKeepaliveTimeout = 20 * time.Second
+
+// DefaultKeepaliveServerMinTime is app.keepalive.server_min_time left out:
+// grpc-go's default server enforcement, which answers pings sent oftener with
+// GOAWAY ENHANCE_YOUR_CALM "too_many_pings". No probe can verify a peer's real
+// policy; the hint is the operator's word about it.
+const DefaultKeepaliveServerMinTime = 5 * time.Minute
+
+// resolveKeepalive reads app.keepalive. Left out it stays nil: no keepalive
+// observer, timer or per-call branch in the sender. A block requires an
+// explicit time; durations must be positive; time must reach the larger of the
+// client floor and the hint, equality accepted.
+func (a *App) resolveKeepalive() error {
+	raw := a.RawKeepalive
+	if raw == nil {
+		return nil
+	}
+
+	if raw.Time == nil {
+		return fmt.Errorf("%w: app.keepalive.time is required when the block is set; write a duration such as 6m, or leave the block out", ErrInvalidKeepalive)
+	}
+
+	for _, key := range []struct {
+		name string
+		d    *time.Duration
+	}{
+		{"time", raw.Time}, {"timeout", raw.Timeout}, {"server_min_time", raw.ServerMinTime},
+	} {
+		if key.d != nil && *key.d <= 0 {
+			return fmt.Errorf("%w: app.keepalive.%s must be a positive duration, got %s", ErrInvalidKeepalive, key.name, *key.d)
+		}
+	}
+
+	k := ResolvedKeepalive{
+		Time:          *raw.Time,
+		Timeout:       DefaultKeepaliveTimeout,
+		ServerMinTime: DefaultKeepaliveServerMinTime,
+	}
+	if raw.Timeout != nil {
+		k.Timeout = *raw.Timeout
+	}
+	if raw.PermitWithoutStream != nil {
+		k.PermitWithoutStream = *raw.PermitWithoutStream
+	}
+	if raw.ServerMinTime != nil {
+		k.ServerMinTime = *raw.ServerMinTime
+	}
+
+	if floor := max(MinKeepaliveTime, k.ServerMinTime); k.Time < floor {
+		return fmt.Errorf("%w: app.keepalive.time %s is below the minimum of %s", ErrInvalidKeepalive, k.Time, floor)
+	}
+
+	a.Keepalive = &k
 
 	return nil
 }
@@ -293,6 +426,30 @@ func (a *App) resolveMaxResponseSize() error {
 	}
 
 	a.MaxResponseBytes = int(n * unit)
+
+	return nil
+}
+
+// resolveAuthority reads app.authority: the HTTP/2 :authority to send on every
+// call, or left out for the target's own host. It is checked where it is read,
+// so a run never opens a connection with a name that cannot route anything.
+// Nothing here resolves or dials the value: it is a header, not an address.
+func (a *App) resolveAuthority() error {
+	if a.Authority == "" {
+		return nil
+	}
+
+	if !authority.Valid(a.Authority) {
+		// The key is named and the value is not: what someone pasted may hold
+		// a credential in the userinfo of a URL.
+		return fmt.Errorf("%w: check app.authority", ErrInvalidAuthority)
+	}
+
+	if a.UseTLS && a.ServerName == "" {
+		// Trusting the override silently would decide which certificate counts
+		// instead of app.server_name doing it.
+		return ErrAuthorityNeedsServerName
+	}
 
 	return nil
 }

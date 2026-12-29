@@ -50,6 +50,15 @@ func CallsFromConfig(cfg *config.MasterConfig) ([]engine.Call, error) {
 				Duration:  call.Duration,
 			}},
 		}
+		if call.Stages != nil {
+			stages, err := profileStages(*call.Stages)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", call.Method, err))
+
+				continue
+			}
+			built.Stages, built.Profile = stages, true
+		}
 		if len(call.Steps) > 0 {
 			// The call is step 1; the steps carry no stages: the iteration is the
 			// unit of the schedule, so the ramp and the warm-up stay on the call.
@@ -83,7 +92,7 @@ func CallsFromConfig(cfg *config.MasterConfig) ([]engine.Call, error) {
 			}
 
 			built.Payloads = make([][]byte, len(call.Records))
-			counter, err := datasetCounter(call.DatasetOrder, call.DatasetSeed, len(call.Records))
+			counter, err := datasetCounter(call.DatasetOrder, call.DatasetSeed, call.DatasetWeights, len(call.Records))
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", call.Method, err))
 
@@ -108,6 +117,20 @@ func CallsFromConfig(cfg *config.MasterConfig) ([]engine.Call, error) {
 	return calls, nil
 }
 
+// profileStages compiles a call's stages; a config that was not validated and
+// lacks a field is an error.
+func profileStages(written []config.LoadStage) ([]engine.Stage, error) {
+	stages := make([]engine.Stage, len(written))
+	for k, s := range written {
+		if s.Duration == nil || s.From == nil || s.To == nil {
+			return nil, fmt.Errorf("%w: stages[%d] needs duration, from and to", config.ErrStages, k)
+		}
+		stages[k] = engine.Stage{StartRPS: int(*s.From), TargetRPS: int(*s.To), Duration: *s.Duration}
+	}
+
+	return stages, nil
+}
+
 // ExcludedWindow is the time from the start of a run that its statistics leave
 // out: the ramp and then the warm-up. It is the engine's Warmup option and
 // the live view's, never the report's echo of load.warmup.
@@ -115,24 +138,39 @@ func ExcludedWindow(cfg *config.MasterConfig) time.Duration {
 	return cfg.Load.Ramp + cfg.Load.Warmup
 }
 
-// datasetCounter is the counter of a dataset call: the file's order, or a
-// random one. A random order without a seed in the config draws one here, once
-// per call, so that the report can name it.
-func datasetCounter(order *string, seed *int64, records int) (*engine.RecordCounter, error) {
-	if order == nil || *order != config.DatasetOrderRandom {
+// datasetCounter is the counter of a dataset call: the file's order, a random
+// one, or a record picked for every request. An order or a pick that draws
+// without a seed in the config draws one here, once per call, so that the report
+// can name it.
+func datasetCounter(order *string, seed *int64, weights *[]int64, records int) (*engine.RecordCounter, error) {
+	if order == nil || *order == config.DatasetOrderFile {
 		return engine.NewRecordCounter(), nil
 	}
 
+	var at uint64
 	if seed != nil {
-		return engine.NewShuffledCounter(records, uint64(*seed)), nil //nolint:gosec // config validation keeps dataset_seed in 0 to 2^53-1 (ErrDatasetSeed)
+		at = uint64(*seed) //nolint:gosec // config validation keeps dataset_seed in 0 to 2^53-1 (ErrDatasetSeed)
+	} else {
+		var raw [8]byte
+		if _, err := rand.Read(raw[:]); err != nil {
+			return nil, fmt.Errorf("draw a seed: %w", err)
+		}
+		at = binary.LittleEndian.Uint64(raw[:]) & engine.MaxShuffleSeed
 	}
 
-	var raw [8]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return nil, fmt.Errorf("draw a seed: %w", err)
+	switch *order {
+	case config.DatasetOrderZipf:
+		return engine.NewZipfCounter(records, at), nil
+	case config.DatasetOrderWeighted:
+		// Without this check a counter with no table would walk the file.
+		if weights == nil || len(*weights) != records {
+			return nil, config.ErrDatasetWeights
+		}
+
+		return engine.NewWeightedCounter(records, at, *weights), nil
 	}
 
-	return engine.NewShuffledCounter(records, binary.LittleEndian.Uint64(raw[:])&engine.MaxShuffleSeed), nil
+	return engine.NewShuffledCounter(records, at), nil
 }
 
 // stepsFromConfig is the steps of a call as engine steps. A step with a dataset
@@ -158,7 +196,7 @@ func stepsFromConfig(call *config.Call) ([]engine.Step, error) {
 			continue
 		}
 
-		counter, err := datasetCounter(step.DatasetOrder, step.DatasetSeed, len(step.Records))
+		counter, err := datasetCounter(step.DatasetOrder, step.DatasetSeed, nil, len(step.Records))
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: steps[%d]: %w", call.Method, k, err))
 

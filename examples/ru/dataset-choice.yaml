@@ -1,0 +1,25 @@
+# Записи вытягиваются с возвратом, а не идут по порядку: одни запросы повторяются
+# снова и снова, другие редки или не уходят вовсе. Против эталонного стенда, из корня репозитория:
+#   go run ./test/stand/cmd/stand -delay 20ms
+#   leettest -c examples/ru/dataset-choice.yaml
+
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      rps: 50
+      duration: 1m
+      dataset: wallets.jsonl
+      dataset_order: weighted           # weighted: вытягивается по dataset_weights
+      dataset_weights: [3, 0, 1, 0]     # вес на каждую строку файла: здесь первая в 3 из 4 раз, вторая никогда
+      dataset_seed: 42                  # не задан — seed выбирается сам и печатается в отчёте
+    - method: wallet.v1.WalletService/GetBalance
+      rps: 50
+      duration: 1m
+      dataset: wallets.jsonl
+      dataset_order: zipf               # zipf: первая строка чаще всех, каждая следующая реже

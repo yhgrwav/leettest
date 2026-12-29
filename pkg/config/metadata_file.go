@@ -21,6 +21,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -51,8 +52,24 @@ type valuePart struct {
 
 // fileHeader is a header whose value reads at least one file.
 type fileHeader struct {
-	key   string
-	parts []valuePart
+	key string
+	// binary marks a "-bin" key: its file holds Base64 text, and the assembled
+	// value is decoded before it is sent.
+	binary bool
+	parts  []valuePart
+}
+
+// paths are the files the header reads, as written, each named once.
+func (h fileHeader) paths() string {
+	var paths []string
+
+	for _, p := range h.parts {
+		if p.path != "" && !slices.Contains(paths, p.path) {
+			paths = append(paths, p.path)
+		}
+	}
+
+	return strings.Join(paths, ", ")
 }
 
 // splitFileRefs cuts value into literal text and ${file:PATH} references. A
@@ -150,6 +167,20 @@ func (a *App) ReadMetadata() (map[string]string, []FileValue, error) {
 
 			files = append(files, FileValue{Path: p.path, Value: content})
 			value.WriteString(content)
+		}
+
+		if h.binary {
+			// The whole assembled string is decoded once the files are read, and a
+			// failure leaves the map unpublished: a refresh that cannot decode keeps
+			// the headers it had.
+			data, reason := decodeCanonicalBase64(value.String())
+			if reason != "" {
+				return nil, nil, fmt.Errorf("%w: key %q: file %s: %s", ErrInvalidMetadata, h.key, h.paths(), reason)
+			}
+
+			out[h.key] = string(data)
+
+			continue
 		}
 
 		out[h.key] = value.String()

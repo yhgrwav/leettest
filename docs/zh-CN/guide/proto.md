@@ -80,6 +80,40 @@ load:
 - **路径从当前目录算。** 路径相对于配置所在目录。
 - **生成描述符集时没加 `--include_imports`。** 没有导入的描述符集没法用，该标志是必需的。
 
+## 查看 schema：`leettest inspect`
+
+在写配置之前，可以用 `leettest inspect` 查看 schema。它不调用任何东西，也不写配置；schema 来源恰好
+一个——`-proto`、`-protoset` 或 `-target`。
+
+从文件列出方法（字典序，每个方法标注 RPC 类型）：
+
+```sh
+leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto
+```
+
+```text
+wallet.v1.WalletService/GetBalance wallet.v1.GetBalanceRequest -> wallet.v1.Balance unary
+wallet.v1.WalletService/Transfer wallet.v1.TransferRequest -> wallet.v1.TransferReply unary
+```
+
+同样的列表也可以来自描述符集合，或通过 reflection 来自运行中的服务：
+
+```sh
+leettest inspect -protoset wallet.protoset
+leettest inspect -target localhost:50051
+```
+
+单个方法及其签名和类型定义（字段按编号，map 为 `map<键, 值>`，enum 按声明顺序；每个类型只出现一次，
+循环以引用表示，`google.protobuf.Any` 不展开）：
+
+```sh
+leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
+  -method wallet.v1.WalletService/GetBalance
+```
+
+退出码：`0` — 结果完整，`1` — 出错，stdout 为空，诊断在 stderr。详见
+[参考手册](../reference.md#查看-schema-leettest-inspect)。
+
 ## 接下来
 
 - [连接](connection.md#方法的-schemareflection-还是-proto)——reflection 和文件 schema。
