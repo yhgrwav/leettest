@@ -165,7 +165,7 @@ func TestRun_ABinaryHeaderReachesTheTargetAsBytes(t *testing.T) {
 	dir := t.TempDir()
 	target := startBinTarget(t)
 
-	res := runCLI(t.Context(), t, 10*time.Second, "-c", guardedConfig(t, dir, target.addr, binApp, ""))
+	res := runCLIUnlessStarved(t.Context(), t, 10*time.Second, "-c", guardedConfig(t, dir, target.addr, binApp, ""))
 	if res.err != nil {
 		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
 	}
@@ -227,7 +227,7 @@ func TestRun_AnEmptyBinaryHeaderIsSentPresent(t *testing.T) {
 	dir := t.TempDir()
 	target := startBinTarget(t)
 
-	res := runCLI(t.Context(), t, 10*time.Second, "-c",
+	res := runCLIUnlessStarved(t.Context(), t, 10*time.Second, "-c",
 		guardedConfig(t, dir, target.addr, "  tls: false\n  metadata:\n    x-trace-bin: \"\"\n", ""))
 	if res.err != nil {
 		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
@@ -265,7 +265,7 @@ func TestRun_ABinaryFileSequenceReachesTheTargetInWholePairs(t *testing.T) {
 	done2 := mrReplace(t, token, 1200*time.Millisecond, "!")
 	done2t := mrReplace(t, tenant, 1200*time.Millisecond, "three\n")
 
-	res := runCLI(t.Context(), t, 15*time.Second, "-c", cfgPath)
+	res := runCLIUnlessStarved(t.Context(), t, 15*time.Second, "-c", cfgPath)
 	for _, d := range []<-chan struct{}{done1, done1t, done2, done2t} {
 		<-d
 	}
@@ -463,7 +463,7 @@ func TestRun_ABinaryHeaderCarriesNonUTF8Bytes(t *testing.T) {
 	dir := t.TempDir()
 	target := startBinTarget(t)
 
-	res := runCLI(t.Context(), t, 10*time.Second, "-c",
+	res := runCLIUnlessStarved(t.Context(), t, 10*time.Second, "-c",
 		guardedConfig(t, dir, target.addr, "  tls: false\n  metadata:\n    x-trace-bin: \"/w==\"\n", ""))
 	if res.err != nil {
 		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
@@ -485,7 +485,7 @@ func TestRun_ABinaryHeaderFromTheEnvironment(t *testing.T) {
 	dir := t.TempDir()
 	target := startBinTarget(t)
 
-	res := runCLI(t.Context(), t, 10*time.Second, "-c",
+	res := runCLIUnlessStarved(t.Context(), t, 10*time.Second, "-c",
 		guardedConfig(t, dir, target.addr,
 			"  tls: false\n  metadata:\n    x-trace-bin: '${LEETTEST_TRACE_CONTEXT}'\n", ""))
 	if res.err != nil {

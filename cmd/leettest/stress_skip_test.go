@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"strings"
+	"testing"
+	"time"
 )
 
 const (
@@ -103,4 +106,21 @@ func noteStressSkip(test, reasons string) error {
 	}
 
 	return f.Close()
+}
+
+// runCLIUnlessStarved is runCLI for a test that needs the run to be valid: it
+// also writes the JSON report to a file, so that a run a starved generator
+// ended invalid can be skipped under make stress (skipIfStarved).
+func runCLIUnlessStarved(ctx context.Context, t *testing.T, limit time.Duration, args ...string) result {
+	t.Helper()
+
+	path := newJSONPath(t)
+	res := runCLI(ctx, t, limit, append([]string{"-json-file", path}, args...)...)
+
+	if res.err != nil {
+		doc, _ := os.ReadFile(path)
+		skipIfStarved(t, res.err, doc)
+	}
+
+	return res
 }

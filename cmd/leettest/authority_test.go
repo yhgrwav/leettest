@@ -71,7 +71,7 @@ func TestRun_AuthorityReachesTheTarget(t *testing.T) {
 	t.Cleanup(srv.Stop)
 
 	app := "  tls: false\n  authority: " + route + "\n"
-	res := runCLI(t.Context(), t, 10*time.Second, "-c", guardedConfig(t, t.TempDir(), lis.Addr().String(), app, ""))
+	res := runCLIUnlessStarved(t.Context(), t, 10*time.Second, "-c", guardedConfig(t, t.TempDir(), lis.Addr().String(), app, ""))
 	if res.err != nil {
 		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
 	}
