@@ -28,6 +28,7 @@ Ordinary tests check that a service answers correctly. A load test checks how it
 there are many requests.
 
 - You wrote a pet project and don't know how many requests it will take or what breaks first. [First run](docs/en/guide/first-run.md)
+- You work with an AI assistant and want it to read reports and check configs. [`leettest mcp`](docs/en/guide/mcp.md)
 - You would rather not write a config by hand. [The `leettest init` wizard](docs/en/guide/init.md)
 - You optimized the code and want to check whether it got faster. [Comparing runs](docs/en/guide/compare.md)
 - A service at work faces a traffic peak, and you need to know its headroom. [Breaking-point search](docs/en/guide/search.md)
