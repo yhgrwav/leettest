@@ -105,7 +105,7 @@ func NewProtoResolver(files, importPaths []string) (*FileResolver, error) {
 	}
 
 	compiler := protocompile.Compiler{
-		Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{ImportPaths: importPaths}),
+		Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{ImportPaths: importPaths, Accessor: sourceAccessor()}),
 	}
 
 	compiled, err := compiler.Compile(context.Background(), names...)
