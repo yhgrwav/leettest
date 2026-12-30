@@ -206,6 +206,21 @@ func TestMarkdown_InvalidAndScheduleSeparate(t *testing.T) {
 	}
 }
 
+// Ground: contract — every reason the writer puts into invalid_reasons
+// (invalidReasonsJSON in internal/cli/json.go) shows its own code.
+func TestMarkdown_KnownInvalidReasonsShown(t *testing.T) {
+	const codes = "in_flight_cap, nothing_measured, flow_starved, clock_step, generator_late, thresholds_undecided"
+	src := replace(t, runFixture, `"outcome": "complete"`, `"outcome": "invalid"`)
+	src = replace(t, src, `"invalid_reasons": []`, `"invalid_reasons": ["`+strings.ReplaceAll(codes, ", ", `", "`)+`"]`)
+	out, err := Render([]byte(src))
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if want := "invalid reasons: " + codes + "\n"; !strings.Contains(string(out), want) {
+		t.Errorf("missing %q in:\n%s", want, out)
+	}
+}
+
 // Ground: boundary — an incomplete run says so above the table; its numbers
 // are partial, never presented as capacity.
 func TestMarkdown_IncompleteLabelsPartialData(t *testing.T) {

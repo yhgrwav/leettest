@@ -339,11 +339,16 @@ type mdRunReport struct {
 var runOutcomes = map[string]bool{"complete": true, "invalid": true, "incomplete": true}
 
 var invalidReasonLabels = map[string]string{
-	"clock_step":        "clock_step",
-	"clock_too_coarse":  "clock_too_coarse",
-	"seq_overflow":      "seq_overflow",
-	"error_spike":       "error_spike",
-	"dataset_exhausted": "dataset_exhausted",
+	"in_flight_cap":        "in_flight_cap",
+	"nothing_measured":     "nothing_measured",
+	"flow_starved":         "flow_starved",
+	"clock_step":           "clock_step",
+	"generator_late":       "generator_late",
+	"thresholds_undecided": "thresholds_undecided",
+	"clock_too_coarse":     "clock_too_coarse",
+	"seq_overflow":         "seq_overflow",
+	"error_spike":          "error_spike",
+	"dataset_exhausted":    "dataset_exhausted",
 }
 
 var scheduleReasonLabels = map[string]string{
