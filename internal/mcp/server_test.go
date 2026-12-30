@@ -15,6 +15,7 @@
 package mcp
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -102,6 +103,43 @@ func TestProtocol(t *testing.T) {
 	if res(6)["supportedVersions"] == nil || res(6)["resultType"] != "complete" {
 		t.Errorf("server/discover: %v", res(6))
 	}
+	// Required in every answer that may be cached (2026-07-28); the server's name moved to _meta.
+	meta, _ := res(6)["_meta"].(map[string]any)
+	if res(6)["ttlMs"] == nil || res(6)["cacheScope"] == nil || meta["io.modelcontextprotocol/serverInfo"] == nil {
+		t.Errorf("server/discover lacks ttlMs, cacheScope or the server's name: %v", res(6))
+	}
+}
+
+// The official TypeScript client refuses a ping answer with any field in it,
+// and a client that hears nothing during a long run takes the server for dead.
+func TestPingIsAnsweredEmptyWhileACallWorks(t *testing.T) {
+	started := make(chan struct{}, 1)
+	pr, pw := io.Pipe()
+	or, ow := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- (&Server{Tools: blocking(started)}).Serve(t.Context(), pr, ow) }()
+
+	_, _ = pw.Write([]byte(callWait))
+	<-started
+	_, _ = pw.Write([]byte(`{"jsonrpc":"2.0","id":10,"method":"ping"}` + "\n"))
+
+	line := make(chan string, 1)
+	go func() {
+		sc := bufio.NewScanner(or)
+		sc.Scan()
+		line <- sc.Text()
+		_, _ = io.Copy(io.Discard, or)
+	}()
+	select {
+	case got := <-line:
+		if got != `{"jsonrpc":"2.0","id":10,"result":{}}` {
+			t.Errorf("ping: %s", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("no answer to a ping while a call works")
+	}
+	_ = pw.Close()
+	_ = within(t, "end of input", done)
 }
 
 func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }

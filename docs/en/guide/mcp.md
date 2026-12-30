@@ -21,7 +21,7 @@ Connect it in Claude Code (`.mcp.json` in the repository):
 | Tool | What it does |
 | --- | --- |
 | `check_config` | reads a config, says whether it is valid and shows the plan: target, calls, rates. Sends no request |
-| `read_report` | a short summary of a saved JSON report (like `leettest summary`) |
+| `read_report` | a short summary of a saved JSON report (like `leettest summary`), with the names of the methods |
 | `compare_reports` | compares two reports (like `leettest compare`), base first, then new |
 
 Every path is inside the `-root` folder (the current one by default). Links are resolved before the

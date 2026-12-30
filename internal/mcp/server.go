@@ -71,7 +71,7 @@ type response struct {
 // answers to out, one per line. Nothing else is ever written to out.
 //
 // Requests are answered one at a time, in order, but input is read all the
-// while: the end of input cancels the call in flight (the answer is still
+// while and a ping is answered at once: the end of input cancels the call in flight (the answer is still
 // written), and a notifications/cancelled cancels the call it names and drops
 // its answer. When ctx is done Serve returns after the call in flight has
 // returned, so a run the call started has stopped by then.
@@ -138,6 +138,13 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 					}
 					mu.Unlock()
 				}
+
+				continue
+			}
+			if req.Method == "ping" {
+				// At once, also while a call works: a client that hears nothing
+				// takes the server for dead. The result must have no fields.
+				write(response{ID: req.ID, Result: struct{}{}})
 
 				continue
 			}
@@ -236,10 +243,9 @@ func (s *Server) handle(ctx context.Context, req request) response {
 	case "server/discover":
 		return ok(map[string]any{
 			"supportedVersions": Versions, "capabilities": map[string]any{"tools": map[string]any{}},
-			"serverInfo": s.info(),
+			"_meta": map[string]any{"io.modelcontextprotocol/serverInfo": s.info()},
+			"ttlMs": 0, "cacheScope": "public",
 		})
-	case "ping":
-		return ok(map[string]any{})
 	case "tools/list":
 		list := make([]map[string]any, 0, len(s.Tools))
 		for _, t := range s.Tools {
