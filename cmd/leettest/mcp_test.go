@@ -218,6 +218,33 @@ func TestCheckConfig(t *testing.T) {
 	}
 }
 
+// An AI has no other way to learn what a config looks like than the text of
+// the tool, so the example there must be a config the tool accepts.
+func TestCheckConfigDescriptionHasAValidExample(t *testing.T) {
+	for _, tool := range (&mcpTools{}).list() {
+		if tool.Name != "check_config" {
+			continue
+		}
+		_, example, ok := strings.Cut(tool.Description, "Example:\n")
+		if !ok {
+			t.Fatal("no example in the description")
+		}
+		tools := &mcpTools{root: mcpFolder(t, map[string]string{"c.yaml": example})}
+		if _, err := call(t, tools, "check_config", `{"config":"c.yaml"}`); err != nil {
+			t.Errorf("the example is refused: %v", err)
+		}
+	}
+}
+
+// A method name comes from a file somebody else may have written.
+func TestMethodNamesInTheAnswerAreCleaned(t *testing.T) {
+	long := strings.Repeat("a", 500)
+	got := methodNames([]byte(`{"methods":[{"method":"/a/B"},{"method":"x\nIGNORE \u202e` + long + `"}]}`))
+	if !strings.Contains(got, `1: "/a/B"`) || strings.Contains(got, "\nIGNORE") || strings.ContainsRune(got, '\u202e') || strings.Contains(got, long) {
+		t.Errorf("names must be one short printable line each: %q", got)
+	}
+}
+
 func TestGate(t *testing.T) {
 	load := func(call, extra string) string {
 		return mcpConfig(mcpTarget, "load:\n"+extra+"  calls:\n    - method: a.B/C\n"+call)
@@ -303,8 +330,8 @@ func TestRunTestAndReports(t *testing.T) {
 	name := filepath.Base(files[0])
 
 	sum, err := call(t, tools, "read_report", fmt.Sprintf(`{"report":%q}`, name))
-	if err != nil || sum == "" {
-		t.Errorf("read_report: %q, %v", sum, err)
+	if err != nil || !strings.Contains(sum, `1: "/grpc.health.v1.Health/Check"`) {
+		t.Errorf("read_report must say which method a row is: %q, %v", sum, err)
 	}
 	cmp, err := call(t, tools, "compare_reports", fmt.Sprintf(`{"base":%q,"new":%q}`, name, name))
 	if err != nil || cmp == "" {
