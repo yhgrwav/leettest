@@ -330,8 +330,9 @@ func (r *poolRun) launch(p *WorkerPool, req Request, out chan<- Result) error {
 
 // release gives a slot back; held is the request that was holding it.
 func (p *WorkerPool) release(r *poolRun, held Request) {
-	p.inFlight.Add(-1)
+	// The slot first: a reader that sees inFlight at 0 (a test, a progress line) must find the slot free.
 	<-r.slots
+	p.inFlight.Add(-1)
 	// Held means the slot was still taken, not that Send had not
 	// returned: the cap sees slots, so a call that left Send before
 	// the hit but gave its slot back at or after it did hold one.
