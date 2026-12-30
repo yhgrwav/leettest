@@ -288,6 +288,9 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if err != nil {
 		return err
 	}
+	if checkErr := mcpChildCheck(cfg, flags.configPath); checkErr != nil {
+		return checkErr
+	}
 	parsedConfig()
 
 	sender, grpcSender, target, held, err := buildSender(cfg, flags)

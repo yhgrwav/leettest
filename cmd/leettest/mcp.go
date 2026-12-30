@@ -38,6 +38,7 @@ import (
 	"github.com/yhgrwav/leettest/internal/cli"
 	"github.com/yhgrwav/leettest/internal/mcp"
 	"github.com/yhgrwav/leettest/pkg/config"
+	"github.com/yhgrwav/leettest/pkg/descriptor"
 	"github.com/yhgrwav/leettest/pkg/report"
 )
 
@@ -128,6 +129,9 @@ func runMCP(ctx context.Context, stops, aborts <-chan struct{}, args []string, s
 		cancel()
 	}()
 
+	descriptor.SetReadRoot(resolved)
+	defer descriptor.SetReadRoot("")
+
 	info, _ := debug.ReadBuildInfo()
 	tools := &mcpTools{root: resolved, limits: limits, exec: execSelf}
 	srv := &mcp.Server{Name: "leettest", Version: versionString(version, info), Tools: tools.list()}
@@ -162,19 +166,68 @@ func resolveDir(p string) (string, error) {
 	return resolved, nil
 }
 
+// mcpChildEnv names the variable that tells the measuring child to check what
+// it loaded itself, so a config swapped after the parent's check is refused.
+const mcpChildEnv = "LEETTEST_MCP_CHILD"
+
+type mcpChildSpec struct {
+	Root        string        `json:"root"`
+	SHA256      string        `json:"sha256"`
+	Targets     []string      `json:"targets"`
+	MaxRPS      int64         `json:"max_rps"`
+	MaxDuration time.Duration `json:"max_duration"`
+}
+
+// mcpChildCheck is the child's half: with the variable set it refuses a config
+// that is not the one the parent checked, or that the limits do not allow, or
+// that names a file outside the folder, before any call is sent. Without the
+// variable it does nothing.
+func mcpChildCheck(cfg *config.MasterConfig, configPath string) error {
+	raw := os.Getenv(mcpChildEnv)
+	if raw == "" {
+		return nil
+	}
+
+	var spec mcpChildSpec
+	if err := json.Unmarshal([]byte(raw), &spec); err != nil {
+		return errors.New("mcp: bad " + mcpChildEnv)
+	}
+
+	descriptor.SetReadRoot(spec.Root)
+
+	if cfg.SHA256 != spec.SHA256 {
+		return errors.New("mcp: the config changed after it was checked")
+	}
+
+	t := &mcpTools{root: spec.Root, limits: mcpLimits{targets: spec.Targets, maxRPS: spec.MaxRPS, maxDuration: spec.MaxDuration}}
+	if err := refuseMetadataFiles(cfg); err != nil {
+		return err
+	}
+	if err := t.gate(cfg); err != nil {
+		return err
+	}
+
+	resolved, err := filepath.EvalSymlinks(configPath)
+	if err != nil {
+		return errors.New("mcp: cannot read the config")
+	}
+
+	return t.checkPaths(cfg, filepath.Dir(resolved))
+}
+
 // mcpTools are the tools; exec starts the measuring child process, replaced
 // by tests.
 type mcpTools struct {
 	root   string
 	limits mcpLimits
 	busy   atomic.Bool
-	exec   func(ctx context.Context, args []string) (exitCode int, stderr []byte, err error)
+	exec   func(ctx context.Context, args, env []string) (exitCode int, stderr []byte, err error)
 }
 
 // execSelf runs this same binary with args, its stdout dropped, and returns
 // its exit code and the end of its stderr. Cancelling ctx is a soft stop
 // (SIGINT: the run still prints and writes its report), then a kill.
-func execSelf(ctx context.Context, args []string) (code int, tail []byte, err error) {
+func execSelf(ctx context.Context, args, env []string) (code int, tail []byte, err error) {
 	self, err := os.Executable()
 	if err != nil {
 		return 0, nil, err
@@ -182,6 +235,7 @@ func execSelf(ctx context.Context, args []string) (code int, tail []byte, err er
 
 	cmd := exec.CommandContext(ctx, self, args...) //nolint:gosec // our own binary, with flags this file builds
 	cmd.Stdin = nil
+	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(e string) bool { return strings.HasPrefix(e, mcpChildEnv+"=") }), env...)
 	cmd.Stdout = io.Discard
 	var errBuf tailBuffer
 	cmd.Stderr = &errBuf
@@ -351,13 +405,12 @@ func (t *mcpTools) loadConfigIn(p string) (cfg *config.MasterConfig, resolved st
 	if err != nil {
 		return nil, "", err
 	}
-	if bytes.Contains(raw, []byte("${file:")) {
-		return nil, "", errors.New("${file:...} in metadata is not allowed through MCP: it reads a file named by the config")
-	}
-
 	parsed, err := config.Parse(raw)
 	if err != nil {
 		return nil, "", err
+	}
+	if metaErr := refuseMetadataFiles(parsed); metaErr != nil {
+		return nil, "", metaErr
 	}
 	if pathErr := t.checkPaths(parsed, filepath.Dir(resolved)); pathErr != nil {
 		return nil, "", pathErr
@@ -369,6 +422,18 @@ func (t *mcpTools) loadConfigIn(p string) (cfg *config.MasterConfig, resolved st
 	}
 
 	return cfg, resolved, nil
+}
+
+// refuseMetadataFiles refuses a ${file:...} in app.metadata. It looks at the
+// decoded values: YAML can spell the same characters as an escape.
+func refuseMetadataFiles(cfg *config.MasterConfig) error {
+	for _, v := range cfg.App.RawMetadata {
+		if strings.Contains(v, "${file:") {
+			return errors.New("${file:...} in metadata is not allowed through MCP: it reads a file named by the config")
+		}
+	}
+
+	return nil
 }
 
 // checkPaths refuses a config whose certificate, key, schema or dataset files
@@ -616,7 +681,10 @@ func (t *mcpTools) runTest(ctx context.Context, raw json.RawMessage) (string, er
 	defer cancel()
 
 	out := filepath.Join(t.root, fmt.Sprintf("leettest-mcp-%d.json", time.Now().UnixNano()))
-	code, errTail, err := t.exec(ctx, []string{"-c", resolved, "-output", "json", "-plain", "-json-file", out})
+	spec, _ := json.Marshal(mcpChildSpec{
+		Root: t.root, SHA256: cfg.SHA256, Targets: t.limits.targets, MaxRPS: t.limits.maxRPS, MaxDuration: t.limits.maxDuration,
+	})
+	code, errTail, err := t.exec(ctx, []string{"-c", resolved, "-output", "json", "-plain", "-json-file", out}, []string{mcpChildEnv + "=" + string(spec)})
 	if err != nil {
 		return "", errors.New("the run could not be started")
 	}

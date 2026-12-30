@@ -25,6 +25,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yhgrwav/leettest/pkg/config"
+	"github.com/yhgrwav/leettest/pkg/descriptor"
 )
 
 const mcpTarget = "127.0.0.1:50051"
@@ -169,7 +172,7 @@ func TestReadToolsRefuseOutside(t *testing.T) {
 
 func TestArgumentsCannotWidenLimits(t *testing.T) {
 	root := mcpFolder(t, map[string]string{"c.yaml": mcpConfig(mcpTarget, mcpPlainLoad)})
-	tools := &mcpTools{root: root, limits: mcpLimited(), exec: func(context.Context, []string) (int, []byte, error) {
+	tools := &mcpTools{root: root, limits: mcpLimited(), exec: func(context.Context, []string, []string) (int, []byte, error) {
 		t.Error("the run must not start")
 
 		return 0, nil, nil
@@ -239,7 +242,7 @@ func TestGate(t *testing.T) {
 		"breakpoint":    {mcpConfig(mcpTarget, "load:\n  calls:\n    - method: a.B/C\n  breakpoint: {from: 100, to: 200, step: 50, settle: 1s, hold: 10s}\n"), "breakpoint"},
 	} {
 		root := mcpFolder(t, map[string]string{"c.yaml": tc.body})
-		tools := &mcpTools{root: root, limits: mcpLimited(), exec: func(context.Context, []string) (int, []byte, error) {
+		tools := &mcpTools{root: root, limits: mcpLimited(), exec: func(context.Context, []string, []string) (int, []byte, error) {
 			return 7, nil, nil // not a report code: reaching here means the gate let it by
 		}}
 		_, err := call(t, tools, "run_test", `{"config":"c.yaml"}`)
@@ -254,11 +257,19 @@ func TestGate(t *testing.T) {
 
 // runAsChild stands in for the measuring child: the same run, on the built-in
 // fake target, so no network is touched.
-func runAsChild(t *testing.T, seen *[][]string) func(context.Context, []string) (int, []byte, error) {
-	return func(ctx context.Context, args []string) (int, []byte, error) {
+func runAsChild(t *testing.T, seen *[][]string) func(context.Context, []string, []string) (int, []byte, error) {
+	return func(ctx context.Context, args, env []string) (int, []byte, error) {
 		*seen = append(*seen, args)
+		for _, e := range env {
+			k, v, _ := strings.Cut(e, "=")
+			t.Setenv(k, v)
+		}
 		var out, errOut bytes.Buffer
 		err := run(ctx, nil, nil, append([]string{"-fake"}, args...), &out, &errOut)
+
+		if err != nil {
+			printError(&errOut, err) // as main does
+		}
 
 		return exitCode(err), errOut.Bytes(), nil
 	}
@@ -307,7 +318,7 @@ func TestRunTestAndReports(t *testing.T) {
 func TestOneRunAtATime(t *testing.T) {
 	root := mcpFolder(t, map[string]string{"c.yaml": mcpConfig(mcpTarget, mcpPlainLoad)})
 	started, release := make(chan struct{}), make(chan struct{})
-	tools := &mcpTools{root: root, limits: mcpLimited(), exec: func(context.Context, []string) (int, []byte, error) {
+	tools := &mcpTools{root: root, limits: mcpLimited(), exec: func(context.Context, []string, []string) (int, []byte, error) {
 		close(started)
 		<-release
 
@@ -329,11 +340,132 @@ func TestOneRunAtATime(t *testing.T) {
 
 func TestFailedRunShowsCleanedTail(t *testing.T) {
 	root := mcpFolder(t, map[string]string{"c.yaml": mcpConfig(mcpTarget, mcpPlainLoad)})
-	tools := &mcpTools{root: root, limits: mcpLimited(), exec: func(context.Context, []string) (int, []byte, error) {
+	tools := &mcpTools{root: root, limits: mcpLimited(), exec: func(context.Context, []string, []string) (int, []byte, error) {
 		return 1, []byte("leettest: no connection\x1b[31m\x00\n"), nil
 	}}
 	_, err := call(t, tools, "run_test", `{"config":"c.yaml"}`)
 	if err == nil || !strings.Contains(err.Error(), "no connection") || strings.ContainsAny(err.Error(), "\x1b\x00") || !strings.Contains(err.Error(), "not instructions") {
 		t.Errorf("want the cleaned, labelled tail: %v", err)
+	}
+}
+
+func TestEscapedFileReferenceIsRefused(t *testing.T) {
+	for name, meta := range map[string]string{
+		"plain":          `"${file:/etc/hostname}"`,
+		"double escaped": `"\u0024{file:/etc/hostname}"`,
+		"single quoted":  `'${file:/etc/hostname}'`,
+		"after text":     `"Bearer \x24{file:token.txt}"`,
+	} {
+		body := strings.Replace(mcpConfig(mcpTarget, mcpPlainLoad), "tls: false\n", "tls: false\n  metadata: {authorization: "+meta+"}\n", 1)
+		root := mcpFolder(t, map[string]string{"c.yaml": body})
+		tools := &mcpTools{root: root, limits: mcpLimited(), exec: func(context.Context, []string, []string) (int, []byte, error) {
+			t.Errorf("%s: the run must not start", name)
+
+			return 0, nil, nil
+		}}
+		for _, tool := range []string{"check_config", "run_test"} {
+			if _, err := call(t, tools, tool, `{"config":"c.yaml"}`); err == nil || !strings.Contains(err.Error(), "file:") {
+				t.Errorf("%s %s: want a refusal about file:, got %v", name, tool, err)
+			}
+		}
+	}
+}
+
+// A config swapped after the parent checked it must not run: the child checks
+// the config it loaded against the one the parent saw.
+func TestSwappedConfigDoesNotRun(t *testing.T) {
+	root := mcpFolder(t, map[string]string{"c.yaml": mcpConfig(mcpTarget, mcpPlainLoad)})
+	var seen [][]string
+	child := runAsChild(t, &seen)
+	loud := strings.Replace(mcpPlainLoad, "rps: 50", "rps: 500", 1)
+	tools := &mcpTools{root: root, limits: mcpLimited(), exec: func(ctx context.Context, args, env []string) (int, []byte, error) {
+		if err := os.WriteFile(filepath.Join(root, "c.yaml"), []byte(mcpConfig(mcpTarget, loud)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		return child(ctx, args, env)
+	}}
+
+	_, err := call(t, tools, "run_test", `{"config":"c.yaml"}`)
+	if err == nil || !strings.Contains(err.Error(), "changed after it was checked") {
+		t.Errorf("a swapped config must be refused by the child: %v", err)
+	}
+}
+
+// The child applies the limits itself, whatever the parent let by.
+func TestChildChecksLimitsAndPaths(t *testing.T) {
+	outside := mcpFolder(t, map[string]string{"d.jsonl": "{}\n"})
+	cases := map[string]string{
+		"allowed": mcpConfig(mcpTarget, mcpPlainLoad),
+		"rate":    mcpConfig(mcpTarget, strings.Replace(mcpPlainLoad, "rps: 50", "rps: 500", 1)),
+		"target":  strings.Replace(mcpConfig(mcpTarget, mcpPlainLoad), "50051", "50052", 1),
+		"dataset": mcpConfig(mcpTarget, mcpPlainLoad+"      dataset: "+filepath.Join(outside, "d.jsonl")+"\n"),
+	}
+	for name, body := range cases {
+		root := mcpFolder(t, map[string]string{"c.yaml": body})
+		cfgPath := filepath.Join(root, "c.yaml")
+		body, _ := os.ReadFile(cfgPath)
+		parsed, perr := config.Parse(body)
+		if perr != nil {
+			t.Fatalf("%s: %v", name, perr)
+		}
+		raw, _ := json.Marshal(mcpChildSpec{Root: root, SHA256: parsed.SHA256, Targets: mcpLimited().targets, MaxRPS: 100, MaxDuration: 30 * time.Second})
+		t.Setenv(mcpChildEnv, string(raw))
+		res := runCLI(t.Context(), t, 20*time.Second, "-fake", "-c", cfgPath)
+		if (res.err == nil) == (name != "allowed") {
+			t.Errorf("%s: the child's verdict is wrong: %v", name, res.err)
+		}
+	}
+}
+
+func TestProtoImportOutsideRefused(t *testing.T) {
+	outside := mcpFolder(t, map[string]string{"b.proto": "syntax = \"proto3\";\npackage b;\nmessage B {}\n"})
+	root := mcpFolder(t, nil)
+	rel, err := filepath.Rel(root, filepath.Join(outside, "b.proto"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	proto := fmt.Sprintf("syntax = \"proto3\";\npackage a;\nimport %q;\nmessage A { b.B b = 1; }\nservice S { rpc M(A) returns (A); }\n", filepath.ToSlash(rel))
+	if err := os.WriteFile(filepath.Join(root, "a.proto"), []byte(proto), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := strings.Replace(mcpConfig(mcpTarget, strings.Replace(mcpPlainLoad, "grpc.health.v1.Health/Check", "a.S/M", 1)), "tls: false\n", "tls: false\n  proto: {files: [a.proto]}\n", 1)
+	if err := os.WriteFile(filepath.Join(root, "c.yaml"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tools := &mcpTools{root: root}
+	descriptor.SetReadRoot(root)
+	t.Cleanup(func() { descriptor.SetReadRoot("") })
+	if _, err := call(t, tools, "check_config", `{"config":"c.yaml"}`); err == nil {
+		t.Fatal("an import outside the folder must be refused")
+	}
+
+	descriptor.SetReadRoot("")
+	if out, err := call(t, tools, "check_config", `{"config":"c.yaml"}`); err != nil {
+		t.Fatalf("the same config without the limit must work, or the test proves nothing: %v %s", err, out)
+	}
+}
+
+// The server itself, not only the tool, keeps .proto reads inside the folder.
+func TestMCPServerLimitsProtoReads(t *testing.T) {
+	outside := mcpFolder(t, map[string]string{"b.proto": "syntax = \"proto3\";\npackage b;\nmessage B {}\n"})
+	root := mcpFolder(t, nil)
+	rel, _ := filepath.Rel(root, filepath.Join(outside, "b.proto"))
+	proto := fmt.Sprintf("syntax = \"proto3\";\npackage a;\nimport %q;\nmessage A { b.B b = 1; }\nservice S { rpc M(A) returns (A); }\n", filepath.ToSlash(rel))
+	cfg := strings.Replace(mcpConfig(mcpTarget, strings.Replace(mcpPlainLoad, "grpc.health.v1.Health/Check", "a.S/M", 1)), "tls: false\n", "tls: false\n  proto: {files: [a.proto]}\n", 1)
+	for name, body := range map[string]string{"a.proto": proto, "c.yaml": cfg} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var out bytes.Buffer
+	in := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"check_config","arguments":{"config":"c.yaml"}}}` + "\n"
+	if err := runMCP(t.Context(), nil, nil, []string{"-root", root}, strings.NewReader(in), &out, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"isError":true`) {
+		t.Errorf("an import outside -root must be refused: %s", out.String())
 	}
 }

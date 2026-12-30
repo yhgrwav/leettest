@@ -19,8 +19,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 func serve(t *testing.T, tools []Tool, in string) []map[string]any {
@@ -114,4 +116,94 @@ func TestLongLineEndsServer(t *testing.T) {
 	if out.Len() != 0 {
 		t.Errorf("stdout must stay empty, got %q", out.String())
 	}
+}
+
+// blocking is a tool that works until its context is cancelled.
+func blocking(started chan<- struct{}) []Tool {
+	return []Tool{{
+		Name: "wait", Schema: json.RawMessage(`{"type":"object"}`),
+		Handler: func(ctx context.Context, _ json.RawMessage) (string, error) {
+			started <- struct{}{}
+			<-ctx.Done()
+
+			return "stopped", nil
+		},
+	}}
+}
+
+const callWait = `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"wait"}}` + "\n"
+
+func within(t *testing.T, what string, done <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s: Serve did not return", what)
+
+		return nil
+	}
+}
+
+func TestEndOfInputStopsTheCall(t *testing.T) {
+	started := make(chan struct{}, 1)
+	pr, pw := io.Pipe()
+	var out bytes.Buffer
+	done := make(chan error, 1)
+	go func() { done <- (&Server{Tools: blocking(started)}).Serve(t.Context(), pr, &out) }()
+
+	_, _ = pw.Write([]byte(callWait))
+	<-started
+	_ = pw.Close()
+
+	if err := within(t, "end of input", done); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "stopped") {
+		t.Errorf("the answer of a stopped call is still written: %q", out.String())
+	}
+}
+
+func TestCancelledNotificationStopsTheCallAndDropsItsAnswer(t *testing.T) {
+	started := make(chan struct{}, 1)
+	pr, pw := io.Pipe()
+	var out bytes.Buffer
+	done := make(chan error, 1)
+	go func() { done <- (&Server{Tools: blocking(started)}).Serve(t.Context(), pr, &out) }()
+
+	_, _ = pw.Write([]byte(callWait))
+	<-started
+	_, _ = pw.Write([]byte(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":9}}` + "\n"))
+	_, _ = pw.Write([]byte(`{"jsonrpc":"2.0","id":10,"method":"ping"}` + "\n"))
+	_ = pw.Close()
+
+	if err := within(t, "cancelled", done); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "stopped") || !strings.Contains(out.String(), `"id":10`) {
+		t.Errorf("no answer for the cancelled call, an answer for the next one: %q", out.String())
+	}
+}
+
+func TestContextDoneEndsServeWhileInputIsOpen(t *testing.T) {
+	started := make(chan struct{}, 1)
+	pr, pw := io.Pipe()
+	defer pw.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- (&Server{Tools: blocking(started)}).Serve(ctx, pr, io.Discard) }()
+
+	_, _ = pw.Write([]byte(callWait))
+	<-started
+	cancel()
+	within(t, "context", done)
+
+	// idle: nothing running, input open
+	ctx2, cancel2 := context.WithCancel(t.Context())
+	pr2, pw2 := io.Pipe()
+	defer pw2.Close()
+	done2 := make(chan error, 1)
+	go func() { done2 <- (&Server{}).Serve(ctx2, pr2, io.Discard) }()
+	cancel2()
+	within(t, "idle context", done2)
 }

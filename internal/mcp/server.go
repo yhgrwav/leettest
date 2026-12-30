@@ -69,65 +69,131 @@ type response struct {
 
 // Serve reads requests from in until it ends or ctx is done and writes the
 // answers to out, one per line. Nothing else is ever written to out.
-// A tool call runs while later lines wait; when in ends, a call in flight is
-// cancelled so a run stops softly.
+//
+// Requests are answered one at a time, in order, but input is read all the
+// while: the end of input cancels the call in flight (the answer is still
+// written), and a notifications/cancelled cancels the call it names and drops
+// its answer. When ctx is done Serve returns after the call in flight has
+// returned, so a run the call started has stopped by then.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	lines := make(chan []byte)
-	scanErr := make(chan error, 1)
+	type job struct {
+		req    request
+		pre    *response // an answer already made, such as a parse error
+		ctx    context.Context
+		cancel context.CancelFunc
+	}
 
-	go func() {
-		defer close(lines)
-		sc := bufio.NewScanner(in)
-		sc.Buffer(make([]byte, 0, 64<<10), MaxMessage)
-		for sc.Scan() {
-			line := append([]byte(nil), sc.Bytes()...)
-			select {
-			case lines <- line:
-			case <-ctx.Done():
-				return
-			}
-		}
-		scanErr <- sc.Err()
-	}()
+	var (
+		mu        sync.Mutex
+		writeMu   sync.Mutex
+		pending   = map[string]*job{}
+		jobs      = make(chan *job, 64)
+		readErr   = make(chan error, 1)
+		cancelled = map[*job]bool{}
+	)
 
-	var mu sync.Mutex
 	write := func(r response) {
 		r.JSONRPC = "2.0"
 		b, err := json.Marshal(r)
 		if err != nil {
 			return
 		}
-		mu.Lock()
-		defer mu.Unlock()
+		writeMu.Lock()
+		defer writeMu.Unlock()
 		_, _ = out.Write(append(b, '\n'))
 	}
 
-	for line := range lines {
-		if len(bytesTrim(line)) == 0 {
-			continue
-		}
-		var req request
-		if err := json.Unmarshal(line, &req); err != nil {
-			write(response{ID: json.RawMessage("null"), Error: &rpcError{Code: -32700, Message: "parse error"}})
-			continue
-		}
-		if len(req.ID) == 0 || string(req.ID) == "null" {
-			continue // a notification: no answer
-		}
-		write(s.handle(ctx, req))
-	}
+	go func() {
+		defer close(jobs)
+		sc := bufio.NewScanner(in)
+		sc.Buffer(make([]byte, 0, 64<<10), MaxMessage)
+		for sc.Scan() {
+			line := bytesTrim(sc.Bytes())
+			if len(line) == 0 {
+				continue
+			}
+			var req request
+			if err := json.Unmarshal(line, &req); err != nil {
+				pre := &response{ID: json.RawMessage("null"), Error: &rpcError{Code: -32700, Message: "parse error"}}
+				select {
+				case jobs <- &job{pre: pre, ctx: ctx, cancel: func() {}}:
+					continue
+				case <-ctx.Done():
+					return
+				}
+			}
+			if len(req.ID) == 0 || string(req.ID) == "null" {
+				if req.Method == "notifications/cancelled" {
+					var p struct {
+						RequestID json.RawMessage `json:"requestId"`
+					}
+					_ = json.Unmarshal(req.Params, &p)
+					mu.Lock()
+					if j := pending[string(p.RequestID)]; j != nil {
+						cancelled[j] = true
+						j.cancel()
+					}
+					mu.Unlock()
+				}
 
-	select {
-	case err := <-scanErr:
-		if errors.Is(err, bufio.ErrTooLong) {
-			return errors.New("mcp: a message is longer than 1 MiB")
+				continue
+			}
+			jctx, jcancel := context.WithCancel(ctx)
+			j := &job{req: req, ctx: jctx, cancel: jcancel}
+			mu.Lock()
+			pending[string(req.ID)] = j
+			mu.Unlock()
+			select {
+			case jobs <- j:
+			case <-ctx.Done():
+				return
+			}
 		}
-		return err
-	default:
-		return nil
+		readErr <- sc.Err()
+		// The input ended: the person closed the tool. Stop what is running.
+		mu.Lock()
+		for _, j := range pending {
+			j.cancel()
+		}
+		mu.Unlock()
+	}()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case j, ok := <-jobs:
+			if !ok {
+				select {
+				case err := <-readErr:
+					if errors.Is(err, bufio.ErrTooLong) {
+						return errors.New("mcp: a message is longer than 1 MiB")
+					}
+
+					return err
+				default:
+					return nil
+				}
+			}
+			if j.pre != nil {
+				write(*j.pre)
+
+				continue
+			}
+			resp := s.handle(j.ctx, j.req)
+			mu.Lock()
+			skip := cancelled[j]
+			delete(pending, string(j.req.ID))
+			delete(cancelled, j)
+			mu.Unlock()
+			j.cancel()
+			if !skip {
+				write(resp)
+			}
+		}
 	}
 }
 

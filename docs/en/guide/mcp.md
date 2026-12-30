@@ -45,5 +45,10 @@ limits. Also refused: `app.mode: real` (it needs a person's yes on a terminal), 
 search raises the rate by itself), `export` and `app.histograms_file`. One run at a time. Closing the
 tool (end of stdin) stops a run softly. The report is saved in `-root` as `leettest-mcp-<number>.json`.
 
+The measuring process checks the config it loaded itself (same file contents as the ones checked, the
+limits, the paths), so a file swapped after the check does not run. `.proto` imports are confined to
+`-root` too. A link in `-root` swapped in the instant between that check and the read of a data file is
+not defended against.
+
 What this does not protect: an AI with a terminal can run `leettest` itself without this server. The
 rules above protect our tool, not the whole machine.
