@@ -147,6 +147,7 @@ func runDifferences(base, nw RunFile) []CompareDiff {
 	out = differ(out, "methods", methodSet(base.Report), methodSet(nw.Report), "")
 
 	for _, pair := range commonMethods(base.Report, nw.Report) {
+		out = streamDifferences(out, pair)
 		out = differ(out, "dataset "+pair.name, methodDataset(pair.side[0]), methodDataset(pair.side[1]), "")
 	}
 
@@ -254,7 +255,7 @@ func quantileOf(q *jsonQuantile) metrics.Quantile {
 }
 
 func latencyOf(m *jsonMethod) compare.Latency {
-	q := m.Latency.P99
+	q := comparisonP99(m)
 	if q == nil {
 		return compare.Latency{}
 	}
@@ -278,12 +279,17 @@ func quantileCopy(q *jsonQuantile) *jsonQuantile {
 // heldBack when they are.
 func p99Check(pair methodPair, limit *shr.Percent, same bool, held heldBack) CompareCheck {
 	b, n := latencyOf(pair.side[0]), latencyOf(pair.side[1])
-	check := CompareCheck{
-		Method: pair.side[0].Method, Key: "p99",
-		BaseP99: quantileCopy(pair.side[0].Latency.P99), NewP99: quantileCopy(pair.side[1].Latency.P99),
+	key, label := "p99", "p99"
+	if pair.side[0].Streaming != nil && pair.side[1].Streaming != nil {
+		key, label = "first_message_p99", "first message p99"
 	}
-	text := pair.name + ": p99 " + formatQuantile(quantileOf(pair.side[0].Latency.P99)) + " -> " +
-		formatQuantile(quantileOf(pair.side[1].Latency.P99))
+	bq, nq := comparisonP99(pair.side[0]), comparisonP99(pair.side[1])
+	check := CompareCheck{
+		Method: pair.side[0].Method, Key: key,
+		BaseP99: quantileCopy(bq), NewP99: quantileCopy(nq),
+	}
+	text := pair.name + ": " + label + " " + formatQuantile(quantileOf(bq)) + " -> " +
+		formatQuantile(quantileOf(nq))
 
 	verdict := compare.Unknown
 
