@@ -79,14 +79,31 @@ func TestStreamPassLimitsAreIndependent(t *testing.T) {
 	}
 }
 
+// Ground: contract - unary and streaming thresholds cannot be silently interchanged.
+func TestStreamPassBinding(t *testing.T) {
+	base := string(streamPassConfig("stalled_max: 0"))
+	for _, tc := range []struct{ name, config, want string }{
+		{"no stall rule", strings.Replace(base, ", stall_timeout: 50ms", "", 1), "stream.stall_timeout"},
+		{"unary call", strings.Replace(base, "      stream: {max_duration: 2s, stall_timeout: 50ms}\n", "", 1), "pass.streaming"},
+		{"bare unary latency", strings.Replace(base, "streaming: {stalled_max: 0}", "p99: 1ms", 1), "pass.streaming"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Parse([]byte(tc.config))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %s, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
 // Ground: boundary - malformed thresholds must not become disabled checks.
 func TestStreamPassLimitsRejectBadValues(t *testing.T) {
 	for _, raw := range []string{
 		"first_message_p99_max: -1ms", "duration_p99_max: nope", "gap_p99_max: 0s",
 		"messages_per_second_min: -1", "unexpected_breaks_max: 1.5", "stalled_max: -1", "gap_max: 4ms", "",
 	} {
-		if _, err := config.Parse(streamPassConfig(raw)); err == nil {
-			t.Errorf("pass.streaming accepted {%s}", raw)
+		if _, err := config.Parse(streamPassConfig(raw)); err == nil || !strings.Contains(err.Error(), "pass.streaming") {
+			t.Errorf("pass.streaming {%s}: wrong error %v", raw, err)
 		}
 	}
 }

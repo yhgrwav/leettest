@@ -76,3 +76,7 @@ thresholds[].bad_client int?
 thresholds[].total int?
 thresholds[].limit_rps int?
 thresholds[].held_rps int?
+thresholds[].limit_count int?
+thresholds[].value_count int?
+thresholds[].limit_messages_per_second float?
+thresholds[].value_messages_per_second float?
