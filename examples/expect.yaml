@@ -1,12 +1,12 @@
-# Проверка ответов баланса и перевода на локальном стенде (make stand).
-# leettest -c examples/ru/reply-check.yaml
-# Замените ожидаемую сумму на 999: проверка баланса не пройдёт, перевод не запустится.
+# Check a balance and a transfer reply on the local reference stand (make stand).
+# leettest -c examples/expect.yaml
+# Change the expected amount to 999 to see the balance fail and the transfer skipped.
 app:
   target:
     ip: 127.0.0.1
     port: 50051
   tls: false
-  protoset: ../wallet.protoset
+  protoset: wallet.protoset
 
 load:
   calls:

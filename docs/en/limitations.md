@@ -117,7 +117,7 @@ Run, command, and raw numbers — [measurements](../measurements.md#throughput-b
 - **Token refresh** during a long run: `app.metadata_refresh` re-reads `${file:PATH}` header
   files at the configured interval. Fetching a token from an OAuth/IdP endpoint is not supported yet,
   see the [roadmap](roadmap.md).
-- **Unary replies only.** Optional `expect` rules check specified fields, not arbitrary business logic. A repeated or map field supports only `not_empty`. (not released)
+- **Unary reply content checks.** Optional `expect` rules check specified fields, not arbitrary business logic. A repeated or map field supports only `not_empty`. The `-fake` sender cannot validate reply contents. (not released)
 - **Name resolved once.** With `app.connections` of 2 or more, a `target` of the form `host:port`
   (not an IP address, no scheme) is resolved by the generator once at start, and the addresses
   go to the connections in turn; a reconnect uses the same address. Pods added to DNS later

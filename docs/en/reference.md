@@ -485,16 +485,16 @@ A gRPC `OK` need not mean the reply is useful. Add `expect` to a call or scenari
 
 A missing optional field or intermediate message fails the check. A proto3 scalar without presence uses its default value. Transport failures and replies over `app.max_response_size` are not checked. If a step uses `extract`, extraction must succeed first. A failed check ends the iteration without sending the next step; the RPC latency excludes the check.
 
-Try the [reference stand example](../../examples/reply-check.yaml) with `make stand` running in another terminal. It accepts a balance of 1000; change the expected amount to 999 to see a `bad response` with `expect amount equal`. A reply failing several rules counts as one bad response.
+Try the [reference stand example](../../examples/expect.yaml) with `make stand` running in another terminal. It accepts a balance of 1000; change the expected amount to 999 to see a `bad response` with `expect amount equal`. A reply failing several rules counts as one bad response.
 
 ```sh
-leettest -c examples/reply-check.yaml
+leettest -c examples/expect.yaml
 ```
 
 To check the field paths offline against the bundled descriptor before starting the stand:
 
 ```sh
-leettest check -c examples/reply-check.yaml
+leettest check -c examples/expect.yaml
 ```
 
 ### Extract: a value from an earlier reply

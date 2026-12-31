@@ -528,16 +528,16 @@ Auch eine gRPC-Antwort mit `OK` kann fachlich falsch sein. Mit `expect` geben Si
 
 Fehlt ein optionales Feld oder eine übergeordnete Nachricht, schlägt die Prüfung fehl. Für proto3-Skalare ohne Präsenzinformation gilt der Standardwert. Bei Transportfehlern oder Antworten über `app.max_response_size` wird nichts geprüft. Bei einem Schritt mit `extract` muss zuerst die Extraktion gelingen. Eine fehlgeschlagene Prüfung beendet die Iteration; der nächste Schritt entfällt. Die Prüfung zählt nicht zur RPC-Latenz.
 
-Starten Sie `make stand` in einem zweiten Terminal. Das [Beispiel](../../examples/reply-check.yaml) erwartet einen Kontostand von 1000. Setzen Sie den erwarteten Betrag auf 999: Unter der Zeile für ungültige Antworten steht dann `expect amount equal`. Auch mehrere Regelverstöße derselben Antwort zählen als eine ungültige Antwort.
+Starten Sie `make stand` in einem zweiten Terminal. Das [Beispiel](../../examples/expect.yaml) erwartet einen Kontostand von 1000. Setzen Sie den erwarteten Betrag auf 999: Unter der Zeile für ungültige Antworten steht dann `expect amount equal`. Auch mehrere Regelverstöße derselben Antwort zählen als eine ungültige Antwort.
 
 ```sh
-leettest -c examples/reply-check.yaml
+leettest -c examples/expect.yaml
 ```
 
 So prüfen Sie die Feldpfade vor dem Start des Testservers offline mit dem mitgelieferten Deskriptor:
 
 ```sh
-leettest check -c examples/reply-check.yaml
+leettest check -c examples/expect.yaml
 ```
 
 ### Extract: ein Wert aus einer früheren Antwort

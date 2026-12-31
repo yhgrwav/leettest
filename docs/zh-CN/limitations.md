@@ -90,7 +90,7 @@ LeetTest 只看得到客户端一侧：自己的机器（生成器）和返回�
   之内：见[调用串联](chaining.md)。没有供不同频率的调用共用的值池。
 - **长时间运行中刷新令牌：** `app.metadata_refresh` 按配置的间隔重新读取 `${file:PATH}` 请求头文件。
   目前尚不支持从 OAuth/IdP 端点获取令牌，见[路线图](roadmap.md)。
-- **仅限一元响应。** `expect` 只检查指定的字段，不执行任意业务逻辑。对于 repeated 和 map 字段，仅支持 `not_empty`。 (尚未发布)
+- **一元响应内容检查。** `expect` 只检查指定的字段，不执行任意业务逻辑。对于 repeated 和 map 字段，仅支持 `not_empty`。 `-fake` 无法验证响应内容。 (尚未发布)
 - **名称只解析一次。** 当 `app.connections` 为 2 或更多时，生成器在启动时解析一次形如 `host:port`
   的 `target`（非 IP 地址，无 scheme），将地址依次分配给连接；重连时使用同一个地址。之后添加到 DNS 的
   Pod 不会收到负载，报告也不会提示。仅有一条连接时由 grpc-go 解析名称，所有请求都发往一个后端。

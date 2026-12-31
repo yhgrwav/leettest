@@ -453,16 +453,16 @@ gRPC 返回 `OK` 并不保证内容正确。在调用或场景步骤的 `expect`
 
 可选字段或中间消息缺失时，检查失败。对于无法区分缺失状态的 proto3 标量，按默认值比较。传输失败或响应超过 `app.max_response_size` 时不检查。如果步骤配置了 `extract`，必须先成功提取。检查失败就结束本次迭代，不再发出下一步请求。RPC 延迟不包括检查耗时。
 
-在另一终端运行 `make stand` 后，试试[测试服务示例](../../examples/reply-check.yaml)。测试服务返回的余额是 1000。将预期金额改为 999，无效响应行下面就会显示 `expect amount equal`。即使一个响应违反多条规则，也只计为一次无效响应。
+在另一终端运行 `make stand` 后，试试[测试服务示例](../../examples/expect.yaml)。测试服务返回的余额是 1000。将预期金额改为 999，无效响应行下面就会显示 `expect amount equal`。即使一个响应违反多条规则，也只计为一次无效响应。
 
 ```sh
-leettest -c examples/reply-check.yaml
+leettest -c examples/expect.yaml
 ```
 
 启动测试服务之前，可先用示例附带的描述符离线检查字段路径：
 
 ```sh
-leettest check -c examples/reply-check.yaml
+leettest check -c examples/expect.yaml
 ```
 
 ### Extract：较早应答中的值
