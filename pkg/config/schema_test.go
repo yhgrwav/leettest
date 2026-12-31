@@ -32,23 +32,27 @@ import (
 // editorNode is the structural subset of the JSON Schema needed to compare
 // it with config's raw YAML fields. It is not a JSON Schema validator.
 type editorNode struct {
-	Dialect     string                 `json:"$schema"`
-	Ref         string                 `json:"$ref"`
-	Defs        map[string]*editorNode `json:"$defs"`
-	Type        json.RawMessage        `json:"type"`
-	Description string                 `json:"description"`
-	Properties  map[string]*editorNode `json:"properties"`
-	Additional  json.RawMessage        `json:"additionalProperties"`
-	Items       *editorNode            `json:"items"`
-	Enum        []string               `json:"enum"`
-	Minimum     *int64                 `json:"minimum"`
-	Maximum     *int64                 `json:"maximum"`
-	MaxItems    *int                   `json:"maxItems"`
-	Pattern     string                 `json:"pattern"`
-	Not         *editorNode            `json:"not"`
-	AnyOf       []*editorNode          `json:"anyOf"`
-	Examples    []any                  `json:"examples"`
-	Required    []string               `json:"required"`
+	Dialect       string                 `json:"$schema"`
+	Ref           string                 `json:"$ref"`
+	Defs          map[string]*editorNode `json:"$defs"`
+	Type          json.RawMessage        `json:"type"`
+	Description   string                 `json:"description"`
+	Properties    map[string]*editorNode `json:"properties"`
+	Additional    json.RawMessage        `json:"additionalProperties"`
+	Items         *editorNode            `json:"items"`
+	Enum          []string               `json:"enum"`
+	Minimum       *int64                 `json:"minimum"`
+	Maximum       *int64                 `json:"maximum"`
+	MaxItems      *int                   `json:"maxItems"`
+	Pattern       string                 `json:"pattern"`
+	Const         json.RawMessage        `json:"const"`
+	MinProperties *int                   `json:"minProperties"`
+	PropertyNames *editorNode            `json:"propertyNames"`
+	MinLength     *int                   `json:"minLength"`
+	Not           *editorNode            `json:"not"`
+	AnyOf         []*editorNode          `json:"anyOf"`
+	Examples      []any                  `json:"examples"`
+	Required      []string               `json:"required"`
 }
 
 func readEditorSchema(t *testing.T) *editorNode {
@@ -185,6 +189,8 @@ func checkEditorShape(t *testing.T, root, n *editorNode, typ reflect.Type, at st
 		checkEditorShape(t, root, n.Items, typ.Elem(), at+"[]")
 	case typ.Kind() == reflect.Map:
 		checkEditorShape(t, root, n.mapValue(t, root, at), typ.Elem(), at+".*")
+	case typ.Kind() == reflect.Interface && strings.HasSuffix(at, ".expect.*"):
+		checkEditorExpectRule(t, n, at)
 	case typ.Kind() == reflect.Interface && strings.HasSuffix(at, ".data"):
 		// Request bodies can be any JSON shape (including scalar well-known
 		// types); their own property names cannot be known by this schema.
@@ -202,6 +208,53 @@ func checkEditorShape(t *testing.T, root, n *editorNode, typ reflect.Type, at st
 		n.types(t, at, "integer")
 	default:
 		t.Errorf("%s: unhandled raw YAML type %s", at, typ)
+	}
+}
+
+// checkEditorExpectRule is the grammar of one reply field check. A scalar
+// may have any of the three JSON scalar kinds except null, or exactly one
+// operator object. Field-specific types and Go regexp are runtime checks.
+func checkEditorExpectRule(t *testing.T, n *editorNode, at string) {
+	t.Helper()
+	if len(n.AnyOf) != 3 {
+		t.Fatalf("%s: want scalar, not_empty and regex alternatives", at)
+	}
+	n.AnyOf[0].types(t, at+" scalar", "string", "number", "boolean")
+	for i, key := range []string{"not_empty", "regex"} {
+		op := n.AnyOf[i+1]
+		op.closed(t, at+"."+key, []string{key})
+		if !slices.Equal(op.Required, []string{key}) {
+			t.Errorf("%s: operator %s must be required", at, key)
+		}
+		prop := op.Properties[key]
+		if prop == nil {
+			continue
+		}
+		if key == "not_empty" {
+			prop.types(t, at+"."+key, "boolean")
+			if string(prop.Const) != "true" {
+				t.Errorf("%s: not_empty must be true", at)
+			}
+		} else {
+			prop.types(t, at+"."+key, "string")
+		}
+	}
+}
+
+// Ground: contract - presence of the expect key must not turn a misspelled,
+// empty, or multi-operator check into an accepted editor configuration.
+func TestEditorSchema_ExpectRequiresAFieldAndOneOperator(t *testing.T) {
+	root := readEditorSchema(t)
+	for _, def := range []string{"Call", "Step"} {
+		at := def + ".expect"
+		n := root.Defs[def].Properties["expect"].resolved(t, root, at)
+		if n.MinProperties == nil || *n.MinProperties != 1 {
+			t.Errorf("%s: an empty expect must be refused", at)
+		}
+		if n.PropertyNames == nil || n.PropertyNames.MinLength == nil || *n.PropertyNames.MinLength != 1 {
+			t.Errorf("%s: an empty path must be refused", at)
+		}
+		checkEditorExpectRule(t, n.mapValue(t, root, at), at+".*")
 	}
 }
 
