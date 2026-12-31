@@ -40,7 +40,7 @@ type streamStatus struct {
 	err   error
 }
 
-func (s *streamStatus) get() (error, bool) { s.mu.Lock(); defer s.mu.Unlock(); return s.err, s.known }
+func (s *streamStatus) get() (bool, error) { s.mu.Lock(); defer s.mu.Unlock(); return s.known, s.err }
 func (s *streamStatus) set(err error)      { s.mu.Lock(); s.err, s.known = err, true; s.mu.Unlock() }
 
 func exchangeStream(parent context.Context, req engine.Request, opts engine.StreamOptions, call *callStats, observer engine.StreamObserver, draining func() bool, open openServerStream) engine.Outcome {
@@ -66,6 +66,7 @@ func exchangeStream(parent context.Context, req engine.Request, opts engine.Stre
 
 	terminal := &streamStatus{}
 	call.times.invokedAt = time.Now()
+	receivedEOF := false
 	stream, err := open(wireCtx, func(err error) {
 		if wireCtx.Err() == nil {
 			terminal.set(err)
@@ -87,11 +88,12 @@ func exchangeStream(parent context.Context, req engine.Request, opts engine.Stre
 			for {
 				err = stream.RecvMsg(&call.reply)
 				if err != nil {
+					receivedEOF = errors.Is(err, io.EOF)
 					break
 				}
 				sample.message(time.Now(), uint64(call.reply.size)) //nolint:gosec // size comes from len(decoded bytes)
 				if opts.MaxMessages > 0 && sample.Messages >= opts.MaxMessages {
-					if received, ok := terminal.get(); ok {
+					if ok, received := terminal.get(); ok {
 						return observedStream(&sample, call, received)
 					}
 					return stoppedStream(&sample, call, time.Now(), engine.StreamMaxMessages)
@@ -104,14 +106,19 @@ func exchangeStream(parent context.Context, req engine.Request, opts engine.Stre
 		}
 	}
 
-	if received, ok := terminal.get(); ok {
-		return observedStream(&sample, call, received)
-	}
 	if call.reply.over {
 		return observedStream(&sample, call, err)
 	}
-	if errors.Is(err, io.EOF) {
+	if receivedEOF {
+		// grpc-go can surface an unqualified EOF after a transparent retry without a final
+		// trailer. In that case even OnFinish(nil) has no target status to stand for.
+		if t := call.read(); t.retried && !t.answered {
+			return observedStream(&sample, call, io.EOF)
+		}
 		return observedStream(&sample, call, nil)
+	}
+	if ok, received := terminal.get(); ok {
+		return observedStream(&sample, call, received)
 	}
 	// A definitive non-cancellation status was read from the peer, even if a local
 	// cancellation became visible at the same instant.

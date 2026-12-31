@@ -783,8 +783,8 @@ func engineOptions(cfg *config.MasterConfig, sender engine.Sender, maxInFlight i
 		return engine.Options{}, nil, false, fitErr
 	}
 
-	if real, ok := sender.(*grpcsender.Sender); ok {
-		sender = real.WithServerStreams(calls)
+	if transport, ok := sender.(*grpcsender.Sender); ok {
+		sender = transport.WithServerStreams(calls)
 	}
 	opts := engine.Options{
 		Calls:       calls,

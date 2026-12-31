@@ -234,3 +234,31 @@ func TestUnaryOnlyKeepsOriginalSender(t *testing.T) {
 		t.Fatal("limits of repeated calls were mixed")
 	}
 }
+
+// Ground: contract - EOF denotes success only on a natural read; a lost final status is not OK.
+func TestServerStreamExchangeEOFNeedsACompletedRead(t *testing.T) {
+	for _, tc := range []struct {
+		name                       string
+		openEOF, retried, answered bool
+		want                       engine.Category
+	}{
+		{"failed to open", true, false, false, engine.CategoryClientError},
+		{"lost status after retry", false, true, false, engine.CategoryCutOff},
+		{"valid empty response after retry", false, true, true, engine.CategorySuccess},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tick := time.Now()
+			call := &callStats{times: callTimes{retried: tc.retried, answered: tc.answered}}
+			out := exchangeStream(t.Context(), engine.Request{Method: "test/Watch", ScheduledAt: tick}, engine.StreamOptions{MaxDuration: time.Hour}, call, nil, nil, func(ctx context.Context, finish func(error)) (grpc.ClientStream, error) {
+				if tc.openEOF {
+					return nil, io.EOF
+				}
+				call.times.sentAt = tick
+				return &scriptedServerStream{ctx: ctx, finish: finish}, nil
+			})
+			if out.Category != tc.want || out.Stream.UnexpectedBreak != (tc.want == engine.CategoryCutOff) || out.CodeFromTarget != tc.answered || (out.Stream.End == engine.StreamEOF) != (tc.want == engine.CategorySuccess) {
+				t.Fatalf("outcome: %+v stream: %+v", out, out.Stream)
+			}
+		})
+	}
+}
