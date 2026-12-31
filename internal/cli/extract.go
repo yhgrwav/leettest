@@ -48,6 +48,14 @@ type extractPlace struct {
 func extractSources(
 	method *descriptor.Method, at string, extract map[string]string, into map[string]extractPlace,
 ) (func(resp []byte, vals []string) error, []error) {
+	e, errs := bindExtract(method, at, extract, into)
+	if e == nil {
+		return nil, errs
+	}
+	return e.run, errs
+}
+
+func bindExtract(method *descriptor.Method, at string, extract map[string]string, into map[string]extractPlace) (*extractor, []error) {
 	names := make([]string, 0, len(extract))
 	for name := range extract {
 		names = append(names, name)
@@ -84,7 +92,7 @@ func extractSources(
 		e.sources = append(e.sources, into[name])
 	}
 
-	return e.run, errs
+	return e, errs
 }
 
 // extractor reads the values of one reply: the names of a call or a step, each
@@ -105,6 +113,10 @@ func (e *extractor) run(resp []byte, vals []string) error {
 	// A reply a required field of is missing is still a reply: whether the
 	// target met its own schema is not what this run measures.
 	decoded := proto.UnmarshalOptions{AllowPartial: true}.Unmarshal(resp, msg) == nil
+	return e.readFields(msg, decoded, vals)
+}
+
+func (e *extractor) readFields(msg protoreflect.Message, decoded bool, vals []string) error {
 
 	for i := range e.sources {
 		src := &e.sources[i]

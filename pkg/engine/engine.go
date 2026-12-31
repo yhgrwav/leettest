@@ -61,6 +61,9 @@ type Call struct {
 	// has a row for each stage (Report.Profiles). Not for a call with Next.
 	Profile      bool
 	KeepResponse bool
+	// CheckedReplies marks report rows with reply checks even if none failed.
+	// Index 0 is the call's own reply; 1 is its first following step.
+	CheckedReplies map[int]bool
 	// Scenario names the scenario this call opens: a fixed sequence of calls
 	// run as one scheduled iteration. The call itself is step 1, Next are the
 	// steps after it. Empty for a plain call; Next needs it.
@@ -677,6 +680,9 @@ func (e *Engine) Report() Report {
 				if step.rowKey() == m.Method {
 					m.Scenario, m.Step, m.GRPCMethod = call.Scenario, k+2, step.Method
 					m.Timeout = step.Timeout
+					if call.CheckedReplies[k+1] && m.ExpectFailures == nil {
+						m.ExpectFailures = []ExpectFailure{}
+					}
 					if step.Dataset != nil {
 						m.Dataset = e.datasetReport(step.rowKey(), step.Dataset, len(step.Payloads))
 					}
@@ -691,6 +697,9 @@ func (e *Engine) Report() Report {
 				m.Scenario, m.Step = call.Scenario, 1
 			}
 			m.Timeout = call.Timeout
+			if call.CheckedReplies[0] && m.ExpectFailures == nil {
+				m.ExpectFailures = []ExpectFailure{}
+			}
 			m.PlannedDuration = 0
 			for _, stage := range call.Stages {
 				m.PlannedDuration += stage.Duration
