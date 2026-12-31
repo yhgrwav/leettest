@@ -57,15 +57,16 @@ func runBenchIterations(ctx context.Context, n int, call *Call, pool *WorkerPool
 	in := make(chan Request)
 	out := make(chan Result, 64)
 	// The production pool refuses an arrival when full; an unpaced benchmark
-	// must not mistake that refusal for an iteration. The final result is
-	// emitted only after the pool has released the whole scenario's slot.
+	// must not mistake that refusal for an iteration. The plain call's only
+	// result and the scenario's final result both follow slot release.
 	pending := make(chan struct{}, pool.MaxInFlight)
 	collected := make(chan int, 1)
+	plain := len(call.Next) == 0
 	go func() {
 		completed := 0
 		for r := range out {
 			stats.Record(r)
-			if r.Iteration {
+			if plain || r.Iteration {
 				completed++
 				<-pending
 			}
@@ -152,6 +153,23 @@ func TestBenchIterationsWaitsForWholeIterations(t *testing.T) {
 		report := stats.Report()
 		if report.Sent != 2*n || len(report.Scenarios) != 1 || report.Scenarios[0].Iterations != n {
 			t.Fatalf("collected %d step calls, scenarios %+v; want %d calls and %d iterations", report.Sent, report.Scenarios, 2*n, n)
+		}
+	})
+}
+
+// A plain call has one step result and no separate scenario-completion row.
+func TestBenchIterationsWaitsForPlainCalls(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const n = 2
+		call := &Call{Method: "a/One"}
+		pool := NewWorkerPool(replySender{}, 1)
+		stats := NewStats()
+		stats.Start(time.Now(), 0)
+		if err := runBenchIterations(t.Context(), n, call, pool, stats); err != nil {
+			t.Fatal(err)
+		}
+		if report := stats.Report(); report.Sent != n || len(report.Scenarios) != 0 {
+			t.Fatalf("collected %d calls and %d scenarios, want %d calls only", report.Sent, len(report.Scenarios), n)
 		}
 	})
 }
