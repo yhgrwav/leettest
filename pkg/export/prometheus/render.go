@@ -239,8 +239,8 @@ func (r *renderer) renderStreams(methods []Method) {
 	} {
 		name := entry[0]
 		r.family(name, entry[1], "histogram")
-		for i := range methods {
-			m := &methods[i]
+		for mi := range methods {
+			m := &methods[mi]
 			if m.Stream == nil {
 				continue
 			}
@@ -261,8 +261,8 @@ func (r *renderer) renderStreams(methods []Method) {
 		{"leettest_stream_unexpected_breaks_total", "Measured RPCs unexpectedly broken before a terminal status."},
 	} {
 		r.family(entry[0], entry[1], "counter")
-		for i := range methods {
-			m := &methods[i]
+		for mi := range methods {
+			m := &methods[mi]
 			if m.Stream == nil {
 				continue
 			}
