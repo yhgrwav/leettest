@@ -100,3 +100,19 @@ func TestStreamReportText(t *testing.T) {
 		}
 	}
 }
+
+// Ground: contract - configured limits differing below one microsecond must
+// remain distinguishable for comparing streams.
+func TestStreamReportExactLimits(t *testing.T) {
+	r := streamReportFixture()
+	r.Methods[1].Streaming.Limits.MaxDuration = 1900 * time.Nanosecond
+	r.Methods[1].Streaming.Limits.StallTimeout = time.Nanosecond
+	out := writeJSON(t, jsonRun(r))
+	m := field(t, out, "methods").([]any)[1]
+	if got := field(t, m, "streaming", "limits", "max_duration_ns"); got != float64(1900) {
+		t.Errorf("rounded max_duration: %v", got)
+	}
+	if got := field(t, m, "streaming", "limits", "stall_timeout_ns"); got != float64(1) {
+		t.Errorf("lost stall_timeout: %v", got)
+	}
+}
