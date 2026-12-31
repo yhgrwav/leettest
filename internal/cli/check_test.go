@@ -342,6 +342,27 @@ load:
 		}
 	})
 
+	t.Run("a semicolon in the missing method", func(t *testing.T) {
+		const typo = "grpc.health.v1.Health/Does;NotExist"
+		cfg := writeCheckConfig(t, dir, `app:
+  target: {ip: 127.0.0.1, port: 1}
+  tls: false
+  proto:
+    files: [health.proto]
+load:
+  calls:
+    - method: "`+typo+`"
+      rps: 50
+      duration: 300ms
+`)
+
+		stdout, _, err := checkRun(t, "-c", cfg)
+		if !errors.Is(err, descriptor.ErrMethodNotFound) || strings.Count(err.Error(), typo) != 1 ||
+			!strings.Contains(err.Error(), "grpc.health.v1.Health/Check") || stdout != "" {
+			t.Fatalf("stdout = %q, err = %v; want a refusal naming the typo once and the available method", stdout, err)
+		}
+	})
+
 	t.Run("two steps using the same missing method", func(t *testing.T) {
 		cfg := writeCheckConfig(t, dir, `app:
   target: {ip: 127.0.0.1, port: 1}

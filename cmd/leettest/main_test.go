@@ -858,6 +858,22 @@ func TestRun_DataForAMissingMethodFailsBeforeTheRun(t *testing.T) {
 	}
 }
 
+// Ground: contract — reflection must name even a typo with punctuation once,
+// retaining the sentinel and refusing before any request.
+func TestRun_MissingMethodWithSemicolon(t *testing.T) {
+	target := startReflectingTarget(t)
+	const typo = "grpc.health.v1.Health/Does;NotExist"
+	calls := "    - method: \"" + typo + "\"\n      rps: 50\n      duration: 300ms\n"
+
+	res := runCLI(t.Context(), t, 10*time.Second, "-c", dataConfig(t, target.addr, calls))
+	if !errors.Is(res.err, descriptor.ErrMethodNotFound) || strings.Count(res.err.Error(), typo) != 1 || res.stdout != "" {
+		t.Errorf("stdout = %q, err = %v; want a refusal naming the typo once", res.stdout, res.err)
+	}
+	if n := target.health.calls.Load(); n != 0 {
+		t.Errorf("target received %d calls, want none before a config error", n)
+	}
+}
+
 func TestRun_EveryDataErrorAtOnce(t *testing.T) {
 	target := startReflectingTarget(t)
 	calls := checkCall("      data:\n        first_bad: 1\n") +
