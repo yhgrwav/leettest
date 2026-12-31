@@ -421,10 +421,7 @@ func TestRunCheck_FlowPartsAreResolved(t *testing.T) {
 	})
 }
 
-// Ground: contract — AC4: a streaming method is refused by the local resolver.
-// A call with no data is only listed as unchecked (the run would send it an
-// empty message), so the check must resolve the shape and name the refusal, not
-// wave the config through.
+// Ground: contract — without a stream block, a server-streaming method is a config error, even with no request data.
 func TestRunCheck_StreamingIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "stream.proto"), []byte(`syntax = "proto3";
@@ -449,14 +446,8 @@ load:
 
 	unchecked, _, err := attachForCheck(t, dir, cfg)
 
-	if err != nil {
-		t.Fatalf("attach: %v", err)
-	}
-	if len(unchecked) != 1 || !errors.Is(unchecked[0].Err, descriptor.ErrStreamingUnsupported) {
-		t.Fatalf("unchecked = %+v, want stream.v1.Echo/Stream refused as streaming", unchecked)
-	}
-	if !strings.Contains(unchecked[0].Err.Error(), "stream.v1.Echo/Stream") {
-		t.Errorf("error %q does not name the method", unchecked[0].Err)
+	if len(unchecked) != 0 || err == nil || !strings.Contains(err.Error(), "stream.v1.Echo/Stream") || !strings.Contains(err.Error(), "stream.max_duration") {
+		t.Fatalf("unchecked %v, error %v; want a refusal naming the method and missing limit", unchecked, err)
 	}
 }
 

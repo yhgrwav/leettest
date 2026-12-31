@@ -161,6 +161,10 @@ func AttachFlows(
 			continue
 		}
 
+		if method.ServerStreaming {
+			errs = append(errs, fmt.Errorf("flow %q, part %d (%s): server-streaming requires a standalone call with stream.max_duration", flows.list[call.Flow.Flow].name, call.Flow.Part, call.Method))
+			continue
+		}
 		resolved[i], methods[i] = method, method
 
 		if len(call.Flow.Put) > 0 {
