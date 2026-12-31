@@ -37,6 +37,9 @@ func (c *Call) validateStream() error {
 	if s == nil {
 		return nil
 	}
+	if len(c.Expect) != 0 {
+		return errors.New("expect checks a unary response and cannot be combined with stream")
+	}
 	if c.RawSteps != nil || c.RawScenario != nil || len(c.Steps) > 0 || c.Scenario != "" {
 		return errors.New("stream needs a standalone call, not a scenario")
 	}
