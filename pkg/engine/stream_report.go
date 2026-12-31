@@ -15,8 +15,9 @@
 package engine
 
 import (
-	"github.com/yhgrwav/leettest/pkg/metrics"
 	"time"
+
+	"github.com/yhgrwav/leettest/pkg/metrics"
 )
 
 type StreamLatency struct {
@@ -24,7 +25,7 @@ type StreamLatency struct {
 	Min, P50, P90, P95, P99, P999, Max metrics.Quantile
 }
 type StreamActivity struct {
-	Max  int
+	Max  *int
 	Mean *float64
 }
 type StreamCensored struct{ Count, MaxMessages, MaxDuration, Unfinished, Aborted, TimedOut, CutOff int }
@@ -51,16 +52,17 @@ type StreamReport struct {
 // streamTally owns bounded per-method distributions. The sender reports each
 // completed gap immediately; no list of message times or bodies is retained.
 type streamTally struct {
-	limits                   StreamLimits
-	first, duration, gaps    *metrics.Latencies
-	messages, bytes          uint64
-	calls                    int64
-	minMessages, maxMessages uint64
-	unexpected, stalled      int
-	censored                 StreamCensored
-	active, peak             int
-	activeSince              time.Time
-	activeArea               float64 // stream-seconds inside the measured sending window
+	limits                            StreamLimits
+	first, duration, gaps             *metrics.Latencies
+	messages, bytes                   uint64
+	calls                             int64
+	minMessages, maxMessages          uint64
+	unexpected, stalled               int
+	censored                          StreamCensored
+	active, peak                      int
+	activeSince, lastActivity         time.Time
+	activityObserved, activityInvalid bool
+	activeArea                        float64 // stream-seconds inside the measured sending window
 }
 
 func (s *Stats) reserveStream(row string, limits StreamLimits) {
@@ -85,9 +87,20 @@ func (s *Stats) streamWindowEnd(row string, at time.Time) time.Time {
 	return start.Add(s.methodWindow(row, max(0, at.Sub(start))))
 }
 
-// Active transitions occur in observation order. Late observations do not
-// rewind the preceding integral. Mean and peak describe the sending window,
-// not the subsequent drain.
+// Active transitions are observations made by the client under its stream-only
+// observer lock. If a custom sender supplies out-of-order transitions, report
+// no activity statistics rather than inventing a peak or mean. The sending
+// window excludes the subsequent drain.
+func (m *streamTally) observe(at time.Time) bool {
+	m.activityObserved = true
+	if !m.lastActivity.IsZero() && at.Before(m.lastActivity) {
+		m.activityInvalid = true
+		return false
+	}
+	m.lastActivity = at
+	return !m.activityInvalid
+}
+
 func (m *streamTally) advance(at time.Time) {
 	if m.activeSince.IsZero() {
 		m.activeSince = at
@@ -104,7 +117,7 @@ func (s *Stats) StreamOpened(row string, tick, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := s.streamForTick(row, tick)
-	if m == nil {
+	if m == nil || !m.observe(at) {
 		return
 	}
 	end := s.streamWindowEnd(row, at)
@@ -119,13 +132,15 @@ func (s *Stats) StreamClosed(row string, tick, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := s.streamForTick(row, tick)
-	if m == nil {
+	if m == nil || !m.observe(at) {
 		return
 	}
 	m.advance(s.streamWindowEnd(row, at))
-	if m.active > 0 {
-		m.active--
+	if m.active == 0 {
+		m.activityInvalid = true
+		return
 	}
+	m.active--
 }
 
 func (s *Stats) StreamGap(row string, tick time.Time, gap time.Duration) {
@@ -196,7 +211,7 @@ func streamLatency(h *metrics.Latencies) StreamLatency {
 func (m *streamTally) report(window time.Duration, end time.Time) *StreamReport {
 	out := &StreamReport{FirstMessage: streamLatency(m.first), Duration: streamLatency(m.duration), Gaps: streamLatency(m.gaps),
 		MessagesReceived: m.messages, BytesReceived: m.bytes, Stalled: m.stalled, UnexpectedBreaks: m.unexpected, Unfinished: m.censored.Unfinished,
-		Censored: m.censored, Limits: m.limits, ActiveStreams: StreamActivity{Max: m.peak},
+		Censored: m.censored, Limits: m.limits,
 		MessagesPerStream: StreamCountDistribution{Count: m.calls}}
 	if m.calls > 0 {
 		lo, hi, mean := m.minMessages, m.maxMessages, float64(m.messages)/float64(m.calls)
@@ -206,12 +221,16 @@ func (m *streamTally) report(window time.Duration, end time.Time) *StreamReport 
 	}
 	if window > 0 {
 		rate := float64(m.messages) / window.Seconds()
+		out.MessagesPerSecond = &rate
+	}
+	if window > 0 && m.activityObserved && !m.activityInvalid && !m.activeSince.After(end) {
 		area := m.activeArea
 		if !m.activeSince.IsZero() && end.After(m.activeSince) {
 			area += float64(m.active) * end.Sub(m.activeSince).Seconds()
 		}
 		mean := area / window.Seconds()
-		out.MessagesPerSecond = &rate
+		peak := m.peak
+		out.ActiveStreams.Max = &peak
 		out.ActiveStreams.Mean = &mean
 	}
 	return out

@@ -97,7 +97,7 @@ func TestStreamStats_Activity(t *testing.T) {
 	s.StreamClosed("s", at(200), at(1500))
 	s.Finish(at(1500))
 	st := s.Report().Methods[0].Streaming
-	if st == nil || st.ActiveStreams.Max != 2 || st.ActiveStreams.Mean == nil || *st.ActiveStreams.Mean != 1.4 {
+	if st == nil || st.ActiveStreams.Max == nil || *st.ActiveStreams.Max != 2 || st.ActiveStreams.Mean == nil || *st.ActiveStreams.Mean != 1.4 {
 		t.Fatalf("unexpected activity %+v, want peak 2 and mean 1.4", st)
 	}
 }
@@ -118,7 +118,7 @@ func TestStreamStats_OutOfOrderActivity(t *testing.T) {
 	s.EndSending(at(1000))
 	s.Finish(at(1000))
 	st := s.Report().Methods[0].Streaming
-	if st == nil || st.ActiveStreams.Mean != nil {
+	if st == nil || st.ActiveStreams.Mean != nil || st.ActiveStreams.Max != nil {
 		t.Fatalf("out-of-order activity was reported as a known measurement: %+v", st)
 	}
 }

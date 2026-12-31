@@ -557,6 +557,9 @@ func New(opts Options) (*Engine, error) {
 	if len(e.stats.streams) > 0 {
 		if source, ok := opts.Sender.(StreamEventSource); ok {
 			source.SetStreamObserver(e.stats)
+			for _, stream := range e.stats.streams {
+				stream.activityObserved = true
+			}
 		}
 	}
 	e.targets = e.targetRates()

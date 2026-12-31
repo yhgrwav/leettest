@@ -219,7 +219,7 @@ methods[].streaming.messages_per_stream.max int?
 methods[].streaming.messages_per_stream.mean float?
 methods[].streaming.messages_per_second float?
 methods[].streaming.active_streams object
-methods[].streaming.active_streams.max int
+methods[].streaming.active_streams.max int?
 methods[].streaming.active_streams.mean float?
 methods[].streaming.unexpected_breaks int
 methods[].streaming.stalled int
