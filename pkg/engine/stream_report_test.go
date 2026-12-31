@@ -134,3 +134,30 @@ func TestStreamStats_ExportEOFSucceedsWithoutUnaryLatency(t *testing.T) {
 		t.Errorf("stream export success %d, unary hist count %d", m.Calls[ExportSuccess], m.Count)
 	}
 }
+
+// Ground: contract - choosing the streaming collector must not turn off
+// content checks on a different unary row in the same run.
+func TestStreamStats_MixedCollectorPreservesReplyChecks(t *testing.T) {
+	calls := []Call{{Method: "unary", CheckedReplies: map[int]bool{0: true}}, {Method: "stream", Stream: &StreamOptions{MaxDuration: time.Second}}}
+	tick := time.Now()
+	e := &Engine{stats: NewStats(), opts: Options{Calls: calls}, checks: checksFor(calls), startedAt: tick}
+	e.stats.Reserve(time.Second*2, "unary", "stream")
+	e.stats.reserveStream("stream", StreamLimits{})
+	e.stats.Start(tick, 0)
+	results := make(chan Result, 2)
+	results <- Result{Method: "unary", ScheduledAt: tick, BegunAt: tick, Outcome: Outcome{SentAt: tick, DoneAt: tick.Add(time.Millisecond), Category: CategoryBadResponse, Code: "OK", CodeFromTarget: true, Err: ExpectMismatch{{Path: "id", Operator: "equal"}}}}
+	results <- Result{Method: "stream", ScheduledAt: tick, BegunAt: tick, Outcome: Outcome{SentAt: tick, DoneAt: tick.Add(time.Millisecond), Category: CategorySuccess, Stream: &StreamOutcome{OpenedAt: tick, End: StreamEOF}}}
+	close(results)
+	e.collectStreams(results)
+	r := e.Report()
+	if r.Sent != 2 || r.Failed != 1 {
+		t.Errorf("mixed totals %d/%d", r.Sent, r.Failed)
+	}
+	stream, unary := r.Methods[0], r.Methods[1]
+	if stream.Streaming == nil || stream.Streaming.Duration.Count != 1 || stream.Latencies != 0 || unary.Streaming != nil {
+		t.Errorf("stream was not separated from unary")
+	}
+	if len(unary.ExpectFailures) != 1 || unary.ExpectFailures[0].Count != 1 || len(unary.FailureCodes) != 0 || unary.BadResponse.Count != 1 {
+		t.Errorf("unary expectations not counted: %+v", unary.ExpectFailures)
+	}
+}
