@@ -37,14 +37,9 @@ func (f *configOnly) Set(v string) error {
 	return nil
 }
 
-// RunCheck validates a scenario file offline: it parses the config, compiles
-// the local schema, resolves every call, step and flow part against it and
-// checks every dataset record and template — without contacting the target,
-// listening on a port or writing a report. It claims nothing about
-// connectivity, credentials or the deployed schema: that is what -dry-run is
-// for. On success stdout carries one short line; every failure names the
-// offending option, config path, method or dataset line in its error, which
-// cmd/leettest prints to stderr while stdout stays empty.
+// RunCheck validates local inputs without contacting the target. When a local
+// schema exists, it also resolves all methods and checks their payloads. A
+// successful check prints one line stating its scope; a failure leaves stdout empty.
 func RunCheck(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("leettest check", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -68,17 +63,6 @@ func RunCheck(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("check: %w", err)
 	}
 
-	// The dry run's promise that app.proto or app.protoset is set lives in
-	// config.validateProto, which fires only when there is at least one
-	// request; a config with none still needs a schema to have been checked
-	// against anything, and check never falls back to reflection. This guard
-	// comes before every other question about the load.
-	if cfg.App.Proto == nil && cfg.App.RawProtoset == nil {
-		return fmt.Errorf("check: app.proto or app.protoset is required: check validates the "+
-			"scenario against a local schema only and never asks the target for one (%s)",
-			cfgPath.value)
-	}
-
 	calls, err := CallsFromConfig(cfg)
 	if err != nil {
 		return fmt.Errorf("check: %w", err)
@@ -89,13 +73,14 @@ func RunCheck(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("check: %w", err)
 	}
 
-	_, methods, err := AttachMethods(context.Background(), resolver, cfg, calls)
-	if err != nil {
-		return fmt.Errorf("check: %w", err)
-	}
-
-	if _, err := AttachFlows(context.Background(), resolver, cfg, calls, methods); err != nil {
-		return fmt.Errorf("check: %w", err)
+	if resolver != nil {
+		_, methods, err := AttachMethods(context.Background(), resolver, cfg, calls)
+		if err != nil {
+			return fmt.Errorf("check: %w", err)
+		}
+		if _, err := AttachFlows(context.Background(), resolver, cfg, calls, methods); err != nil {
+			return fmt.Errorf("check: %w", err)
+		}
 	}
 
 	// The same static load checks a real run makes before building the engine.
@@ -118,7 +103,11 @@ func RunCheck(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 
-	fmt.Fprintln(stdout, "config OK: only local inputs were checked") // lang:en: the one line a passing check writes
+	if resolver == nil {
+		fmt.Fprintln(stdout, "config OK: no local schema; methods and request fields were not checked") // lang:en: partial offline check
+	} else {
+		fmt.Fprintln(stdout, "config OK: only local inputs were checked") // lang:en: full offline check
+	}
 
 	return nil
 }
