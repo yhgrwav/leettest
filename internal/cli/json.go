@@ -385,6 +385,7 @@ type jsonExpectFailure struct {
 }
 
 type jsonMethod struct {
+	Streaming *jsonStreaming `json:"streaming,omitempty"`
 	// Method is the row's key: the gRPC method, with the scenario and step
 	// added when the method is in the run more than once. GRPCMethod is the
 	// method the row called; Scenario and Step are null for a plain call.
@@ -842,7 +843,8 @@ func expectFailuresJSON(failures []engine.ExpectFailure) []jsonExpectFailure {
 
 func jsonMethodOf(m *engine.MethodReport, warmup time.Duration) jsonMethod {
 	out := jsonMethod{
-		Method: m.Method, GRPCMethod: m.GRPCMethod, InvalidReason: invalidReason(m), Sent: m.Sent, Failed: m.Failed, Aborted: m.Aborted,
+		Streaming: streamingJSON(m.Streaming),
+		Method:    m.Method, GRPCMethod: m.GRPCMethod, InvalidReason: invalidReason(m), Sent: m.Sent, Failed: m.Failed, Aborted: m.Aborted,
 		NotSent: m.NotSent, NotSentGenerator: m.NotSentGenerator, NotSentStream: m.NotSentStream,
 		NotSentConnection: m.NotSentConnection,
 		WarmupSent:        m.WarmupSent, WarmupFailed: m.WarmupFailed, WarmupNotSent: m.WarmupNotSent,
