@@ -390,8 +390,9 @@ func onePerMethod(list []Unchecked) []Unchecked {
 // mentioned only among those alternatives is not the failed method.
 func methodError(method string, err error) error {
 	if errors.Is(err, descriptor.ErrMethodNotFound) {
-		name, _, _ := strings.Cut(err.Error(), ";")
-		if name == descriptor.ErrMethodNotFound.Error()+": "+method {
+		named := descriptor.ErrMethodNotFound.Error() + ": " + method
+		message := err.Error()
+		if message == named || strings.HasPrefix(message, named+"; the files have ") {
 			return err
 		}
 	}
