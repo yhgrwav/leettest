@@ -45,6 +45,7 @@ type Percent = share.Percent
 type Limits struct {
 	P50, P90, P95, P99, P999 time.Duration
 	Errors                   *Percent
+	Stream                   *StreamRules
 }
 
 // SearchLimit is a search's limit: the rate it must hold at least; 0 is none.
@@ -111,8 +112,10 @@ type Result struct {
 	BadClient    int
 	Total        int
 	// LimitRPS and HeldRPS are the search's limit and what it held.
-	LimitRPS int
-	HeldRPS  int
+	LimitRPS          int
+	HeldRPS           int
+	LimitCount, Count *int
+	LimitRate, Rate   *float64
 }
 
 // Evaluate checks each method's limits against the run's report, one result
@@ -189,7 +192,16 @@ func appendMethod(results []Result, report engine.Report, m *engine.MethodReport
 		results = append(results, r)
 	}
 
-	return results
+	var held Reason
+	switch {
+	case lateGenerator:
+		held = ReasonGenerator
+	case state != Complete:
+		held = notComplete(state)
+	case runSide:
+		held = runReason
+	}
+	return appendStream(results, ml, m, held)
 }
 
 func notComplete(state State) Reason {

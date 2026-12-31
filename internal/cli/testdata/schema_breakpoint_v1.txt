@@ -43,6 +43,7 @@ breakpoint.why string?
 breakpoint.stop_reason string?
 breakpoint.scenario string?
 breakpoint.rate_unit string
+breakpoint.latency_metric string?
 breakpoint.broke_step object?
 breakpoint.broke_step.step int
 breakpoint.broke_step.method string
@@ -75,3 +76,7 @@ thresholds[].bad_client int?
 thresholds[].total int?
 thresholds[].limit_rps int?
 thresholds[].held_rps int?
+thresholds[].limit_count int?
+thresholds[].value_count int?
+thresholds[].limit_messages_per_second float?
+thresholds[].value_messages_per_second float?

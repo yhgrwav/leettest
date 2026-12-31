@@ -112,6 +112,7 @@ func sortedKeys(raw map[string]any) []string {
 // "scenario" for a step, whose p999 needs the plan of the call (the iteration is
 // the unit of the schedule, a step gets no more calls than the head).
 type passPlan struct {
+	stream    *Stream
 	timeout   time.Duration
 	rps       Rate
 	duration  time.Duration
@@ -124,7 +125,7 @@ type passPlan struct {
 
 func (c *Call) resolvePass(warmup time.Duration) (threshold.Limits, error) {
 	return readLimits(map[string]any(*c.RawPass),
-		passPlan{timeout: c.Timeout, rps: c.RPS, duration: c.Duration, warmup: warmup, row: "call", runs: "call", planned: plannedByStages(c)})
+		passPlan{stream: c.Stream, timeout: c.Timeout, rps: c.RPS, duration: c.Duration, warmup: warmup, row: "call", runs: "call", planned: plannedByStages(c)})
 }
 
 // resolveStepsPass reads the pass of each step of call i, an error of a step
@@ -162,7 +163,7 @@ func readLimits(raw map[string]any, plan passPlan) (threshold.Limits, error) {
 	}
 
 	for _, key := range sortedKeys(raw) {
-		if key != string(threshold.Errors) && !slices.Contains(latencyKeys, threshold.Key(key)) {
+		if key != "streaming" && key != string(threshold.Errors) && !slices.Contains(latencyKeys, threshold.Key(key)) {
 			errs = append(errs, passErr("pass.%s is not a limit; the keys are p50, p90, p95, p99, p999 and errors", key))
 		}
 	}
@@ -170,6 +171,14 @@ func readLimits(raw map[string]any, plan passPlan) (threshold.Limits, error) {
 		return limits, errors.Join(errs...)
 	}
 
+	if v, ok := raw["streaming"]; ok {
+		rules, err := readStreamRules(v, plan)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			limits.Stream = rules
+		}
+	}
 	dest := map[threshold.Key]*time.Duration{
 		threshold.P50: &limits.P50, threshold.P90: &limits.P90, threshold.P95: &limits.P95,
 		threshold.P99: &limits.P99, threshold.P999: &limits.P999,
@@ -180,6 +189,10 @@ func readLimits(raw map[string]any, plan passPlan) (threshold.Limits, error) {
 			continue
 		}
 
+		if plan.stream != nil {
+			errs = append(errs, passErr("pass.%s is a unary latency; set a limit under pass.streaming", key))
+			continue
+		}
 		d, err := plan.latencyLimit(key, v)
 		if err != nil {
 			errs = append(errs, err)
