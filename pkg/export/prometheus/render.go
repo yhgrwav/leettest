@@ -225,7 +225,10 @@ func formatInt(n int64) string {
 }
 
 func (r *renderer) renderStreams(methods []Method) {
-	hasStream := slices.ContainsFunc(methods, func(m Method) bool { return m.Stream != nil })
+	hasStream := false
+	for i := range methods {
+		hasStream = hasStream || methods[i].Stream != nil
+	}
 	if !hasStream {
 		return
 	}
@@ -236,7 +239,8 @@ func (r *renderer) renderStreams(methods []Method) {
 	} {
 		name := entry[0]
 		r.family(name, entry[1], "histogram")
-		for _, m := range methods {
+		for i := range methods {
+			m := &methods[i]
 			if m.Stream == nil {
 				continue
 			}
@@ -257,7 +261,8 @@ func (r *renderer) renderStreams(methods []Method) {
 		{"leettest_stream_unexpected_breaks_total", "Measured RPCs unexpectedly broken before a terminal status."},
 	} {
 		r.family(entry[0], entry[1], "counter")
-		for _, m := range methods {
+		for i := range methods {
+			m := &methods[i]
 			if m.Stream == nil {
 				continue
 			}
@@ -266,7 +271,8 @@ func (r *renderer) renderStreams(methods []Method) {
 		}
 	}
 	r.family("leettest_stream_censored_total", "Server streams observed only partially, by reason.", "counter")
-	for _, m := range methods {
+	for i := range methods {
+		m := &methods[i]
 		if m.Stream == nil {
 			continue
 		}
@@ -275,7 +281,8 @@ func (r *renderer) renderStreams(methods []Method) {
 		}
 	}
 	r.family("leettest_stream_active", "Simultaneously active measured streams observed by the client, including drain.", "gauge")
-	for _, m := range methods {
+	for i := range methods {
+		m := &methods[i]
 		if m.Stream != nil && m.Stream.Active != nil {
 			r.sample("leettest_stream_active", []Label{{"method", m.Name}}, formatInt(int64(*m.Stream.Active)))
 		}

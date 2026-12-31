@@ -341,7 +341,8 @@ func (l ReportLanguage) answerRowNotes(report engine.Report) []string {
 // before answering.
 func unaryAborted(report engine.Report) int {
 	n := 0
-	for _, m := range report.Methods {
+	for i := range report.Methods {
+		m := &report.Methods[i]
 		if m.Streaming == nil {
 			n += m.Aborted
 		}

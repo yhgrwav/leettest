@@ -579,7 +579,8 @@ func (m *model) finalParts(width int) finalParts {
 	}
 
 	p.head, p.groups = m.finalTable(width)
-	for i, method := range m.report.Methods {
+	for i := range m.report.Methods {
+		method := &m.report.Methods[i]
 		if i >= len(p.groups) {
 			break
 		}
