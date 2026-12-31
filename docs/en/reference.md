@@ -1318,8 +1318,9 @@ and there are no ordinary-run fields at the top level. Each run lies in `breakpo
 ## Markdown summary: `leettest summary` (not released)
 
 `leettest summary report.json` reads one `-json-file` report and prints a Markdown summary of it to
-stdout — for a CI job's own page, where the build log is hard to read. The file is the only argument;
-anything else is exit code `1`, and the file is not read.
+stdout — for a CI job's own page, where the build log is hard to read. To write JUnit XML instead,
+use `leettest summary --format junit report.json` (`-format junit` is also accepted). Both forms
+read exactly one saved report. Other argument forms exit with code `1`.
 
 | Exit code | What happened |
 |---|---|
@@ -1330,6 +1331,12 @@ The output is deterministic: the same file always gives the same bytes. It holds
 holds — method names, targets, notes and any other free text are never printed, so nothing of the run
 reaches the page beyond the numbers. A reason code the summary does not know is printed as
 `unrecognized`; the summary never invents a reason. Diagnostics name neither the file nor its content.
+
+For JUnit XML, see [JUnit for CI](report.md#junit-for-ci). The converter accepts a regular UTF-8
+schema 1 JSON report, at most 64 MiB with at most 10,000 threshold rows. A failed limit becomes
+`failure`, an undecided limit becomes `error`, and an invalid or stopped measurement adds an
+`error` test. Exit code `0` means XML was written, not that the measurement passed; conversion
+or output errors return `1`. Keep the original load test's exit code.
 
 ## Comparing reports: `leettest compare`
 

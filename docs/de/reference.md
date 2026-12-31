@@ -1474,8 +1474,10 @@ obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoin
 ## Markdown-Zusammenfassung: `leettest summary` (nicht veröffentlicht)
 
 `leettest summary report.json` liest einen `-json-file`-Bericht und gibt seine Markdown-Zusammenfassung
-nach stdout — für die Seite des Build-Jobs selbst, wo sich ein Build-Log schwer liest. Die Datei ist das
-einzige Argument; alles andere ist Exit-Code `1`, die Datei wird dann nicht gelesen.
+nach stdout — für die Seite des Build-Jobs selbst, wo sich ein Build-Log schwer liest. Für JUnit-XML
+stattdessen `leettest summary --format junit report.json` verwenden (`-format junit` wird ebenfalls
+akzeptiert). Beide Formen lesen genau einen gespeicherten Bericht. Andere Argumentformen ergeben
+Exit-Code `1`.
 
 | Exit-Code | Was passiert ist |
 |---|---|
@@ -1487,6 +1489,13 @@ Bericht enthält — Methodennamen, Ziel, Notizen und sonstiger Freitext werden 
 den Zahlen nichts vom Lauf auf die Seite gelangt. Ein der Zusammenfassung unbekannter Grundcode erscheint
 als `unrecognized`; die Zusammenfassung erfindet keinen Grund. Meldungen nennen weder die Datei noch
 ihren Inhalt.
+
+Für JUnit-XML siehe [JUnit für CI](report.md#junit-für-ci). Der Konverter akzeptiert eine reguläre
+UTF-8-JSON-Datei mit Schema 1, höchstens 64 MiB und 10.000 Grenzwertzeilen. Ein verfehlter Grenzwert
+wird zu `failure`, ein nicht entscheidbarer zu `error`; eine ungültige oder gestoppte Messung fügt
+einen Test mit `error` hinzu. Exit-Code `0` bedeutet, dass XML geschrieben wurde, nicht dass die
+Messung bestanden wurde; Konvertierungs- oder Ausgabefehler ergeben `1`. Den ursprünglichen
+Exit-Code des Lasttests beibehalten.
 
 ## Berichte vergleichen: `leettest compare`
 

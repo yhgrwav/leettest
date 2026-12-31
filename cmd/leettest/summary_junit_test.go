@@ -73,6 +73,7 @@ func TestSummaryJUnitRejectsBadInput(t *testing.T) {
 		{"summary", "--format", "junit", secretPath},
 		{"summary", "--format", "junit", big},
 		{"summary", "--format", "junit", secretPath + "missing"},
+		{"summary", "--format", "junit", filepath.Dir(secretPath)},
 		{"summary", "--format", "unknown", secretPath},
 		{"summary", "--format", "junit"},
 		{"summary", "--format", "junit", secretPath, "extra"},
@@ -91,4 +92,20 @@ func TestSummaryJUnitRejectsBadInput(t *testing.T) {
 	if exitCode(err) != 1 || err != nil && strings.Contains(err.Error(), "the write broke") {
 		t.Error("writer failure was not sanitized")
 	}
+}
+
+// Ground: boundary — a short output write is a conversion error even if the
+// writer returns no error of its own.
+func TestSummaryJUnitShortWrite(t *testing.T) {
+	var diag bytes.Buffer
+	err := run(t.Context(), nil, nil, []string{"summary", "--format", "junit", summaryFixtureFile(t, minimalRun)}, shortJUnitWriter{}, &diag)
+	if exitCode(err) != 1 {
+		t.Fatal("short write was reported as a successful conversion")
+	}
+}
+
+type shortJUnitWriter struct{}
+
+func (shortJUnitWriter) Write(p []byte) (int, error) {
+	return len(p) - 1, nil
 }
