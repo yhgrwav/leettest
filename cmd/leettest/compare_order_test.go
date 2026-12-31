@@ -103,3 +103,32 @@ func TestCompare_TheFirstFailedCheckSpeaks(t *testing.T) {
 		}
 	}
 }
+
+// Ground: contract — putting a limit after or between the report paths must
+// enforce the same verdict, with base and new still compared in that order.
+func TestCompareFlagsAmongReportPaths(t *testing.T) {
+	dir := t.TempDir()
+	base := okRun().write(t, dir, "base.json")
+	worse := okRun()
+	worse.failed += 50
+	next := worse.write(t, dir, "next.json")
+
+	for _, args := range [][]string{
+		{base, next, "-max-errors-rise", "1%"},
+		{base, "--max-errors-rise=1%", next},
+		{"-max-errors-rise", "99%", base, next, "-max-errors-rise=1%"},
+	} {
+		res := runCLI(t.Context(), t, 10*time.Second, append([]string{"compare"}, args...)...)
+		wantExit(t, res, 4)
+	}
+}
+
+// Ground: contract — -- ends option parsing so a file can start with a dash.
+func TestCompareEndOfOptionsAfterFirstPath(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	base := okRun().write(t, dir, "base.json")
+	okRun().write(t, dir, "-new.json")
+	res := runCLI(t.Context(), t, 10*time.Second, "compare", base, "--", "-new.json")
+	wantExit(t, res, 0)
+}
