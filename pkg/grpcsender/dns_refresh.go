@@ -516,12 +516,12 @@ func selectSlots(current, previous, addrs []string) []string {
 
 			donor := -1
 
-			for i := len(out) - 1; i >= 0; i-- {
+			for i, o := range slices.Backward(out) {
 				if taken[i] {
 					continue
 				}
 
-				if !slices.Contains(addrs, out[i]) || count[out[i]] > 1 {
+				if !slices.Contains(addrs, o) || count[o] > 1 {
 					donor = i
 
 					break

@@ -101,7 +101,7 @@ func TestMarkdown_DeterministicBytes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		again, err := Render([]byte(runFixture))
 		if err != nil {
 			t.Fatalf("Render: %v", err)
@@ -260,13 +260,13 @@ func TestMarkdown_StopReasons(t *testing.T) {
 // same and neither reads as all-pass.
 func TestMarkdown_ThresholdsNullAndAbsent(t *testing.T) {
 	// Build the null variant cleanly: cut the array out.
-	start := strings.Index(runFixture, `"thresholds": [`)
+	before, _, ok := strings.Cut(runFixture, `"thresholds": [`)
 	end := strings.Index(runFixture, "],\n  \"notes\"")
-	if start < 0 || end < 0 {
+	if !ok || end < 0 {
 		t.Fatal("fixture shape changed")
 	}
-	nullSrc := runFixture[:start] + `"thresholds": null,` + runFixture[end+2:]
-	absentSrc := runFixture[:start] + runFixture[end+2:]
+	nullSrc := before + `"thresholds": null,` + runFixture[end+2:]
+	absentSrc := before + runFixture[end+2:]
 
 	out, err := Render([]byte(nullSrc))
 	if err != nil {
