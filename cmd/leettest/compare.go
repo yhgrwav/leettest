@@ -130,6 +130,13 @@ func parseCompareArgs(flags *flag.FlagSet, args []string) ([]string, error) {
 	var paths []string
 
 	for len(args) > 0 {
+		// Preserve the original two-path form, even when its second path
+		// looks like an option. No argument would remain for a second path
+		// if this last token were parsed as an option instead.
+		if len(paths) == 1 && len(args) == 1 {
+			return append(paths, args[0]), nil
+		}
+
 		arg := args[0]
 		if arg == "--" {
 			return append(paths, args[1:]...), nil

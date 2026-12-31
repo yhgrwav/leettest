@@ -132,3 +132,28 @@ func TestCompareEndOfOptionsAfterFirstPath(t *testing.T) {
 	res := runCLI(t.Context(), t, 10*time.Second, "compare", base, "--", "-new.json")
 	wantExit(t, res, 0)
 }
+
+// Ground: contract — before interspersed flags, the final token following
+// the first report path was always the second path, even if it looked like
+// an option. Successful existing two-path commands must still work.
+func TestComparePreservesDashPrefixedSecondPath(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	base := okRun().write(t, dir, "base.json")
+	for _, name := range []string{"-new.json", "-output=json", "-h", "--"} {
+		t.Run(name, func(t *testing.T) {
+			okRun().write(t, dir, name)
+			plain := runCLI(t.Context(), t, 10*time.Second, "compare", base, name)
+			wantExit(t, plain, 0)
+			if !strings.Contains(plain.stdout, "no limit given") {
+				t.Errorf("the comparison did not run: %s", plain.stdout)
+			}
+
+			res := runCLI(t.Context(), t, 10*time.Second, "compare", "-max-errors-rise", "1%", base, name)
+			wantExit(t, res, 0)
+			if !strings.Contains(res.stdout, "limit 1%: pass") {
+				t.Errorf("the comparison did not enforce the limit: %s", res.stdout)
+			}
+		})
+	}
+}
