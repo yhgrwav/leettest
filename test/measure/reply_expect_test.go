@@ -47,7 +47,21 @@ func TestUnaryReplyExpectations(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name, data, expect, size string
-		} {
+		bad                      bool
+		failures                 []oracleFailure
+	}{
+		{"pass", "{id: ok-4, label: present, tags: [one], state: READY}", "{id: {regex: '^ok-'}, label: {not_empty: true}, tags: {not_empty: true}, state: READY}", "", false, nil},
+		{"enum number", "{state: READY}", "{state: 1}", "", false, nil},
+		{"scalar mismatch", "{id: junk}", "{id: ok}", "", true, []oracleFailure{{"id", "equal", 1}}},
+		{"regex mismatch", "{id: OK}", "{id: {regex: '^ok$'}}", "", true, []oracleFailure{{"id", "regex", 1}}},
+		{"missing optional differs from empty", "{}", "{label: ''}", "", true, []oracleFailure{{"label", "equal", 1}}},
+		{"present empty optional equals empty", "{label: ''}", "{label: ''}", "", false, nil},
+		{"empty wire message", "{}", "{id: '', state: UNKNOWN}", "", false, nil},
+		{"empty string and collection count once", "{}", "{id: {not_empty: true}, tags: {not_empty: true}}", "", true, []oracleFailure{{"id", "not_empty", 1}, {"tags", "not_empty", 1}}},
+		{"exact size limit", "{id: abcd}", "{id: abcd}", "6B", false, nil},
+		{"mismatch at the limit", "{id: abcd}", "{id: wrong}", "6B", true, []oracleFailure{{"id", "equal", 1}}},
+		{"one byte over the limit", "{id: abcd}", "{id: wrong}", "5B", true, nil},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// One tick starts at zero; a second tick at one second is outside the plan.
 			call := fmt.Sprintf("      data: %s\n      expect: %s\n", tc.data, tc.expect)
@@ -64,10 +78,15 @@ func TestUnaryReplyExpectations(t *testing.T) {
 				t.Errorf("one gRPC OK with this payload: sent=%d failed=%d (total %d) bad_response=%d; want 1,%d,%d,%d",
 					m.Sent, m.Failed, report.Failed, m.BadResponse.Count, bad, bad, bad)
 			}
-			for _, code := range m.FailureCodes {
-				if code.FromTarget && code.Count > 0 {
-					t.Errorf("content or the local size limit turned gRPC OK into target failure %s", code.Code)
+			if m.ExpectFailures == nil || !slices.Equal(m.ExpectFailures, tc.failures) {
+				t.Errorf("expect_failures = %+v, want explicit array with %+v", m.ExpectFailures, tc.failures)
+			}
+			if tc.size == "5B" {
+				if len(m.FailureCodes) != 1 || m.FailureCodes[0].Code != "RESOURCE_EXHAUSTED" || m.FailureCodes[0].Count != 1 || m.FailureCodes[0].FromTarget {
+					t.Errorf("failure codes for a rejected oversized reply = %+v, want one local RESOURCE_EXHAUSTED", m.FailureCodes)
 				}
+			} else if len(m.FailureCodes) != 0 {
+				t.Errorf("successful transport has failure codes: %+v", m.FailureCodes)
 			}
 		})
 	}
@@ -136,7 +155,7 @@ func TestUnaryReplyExpectations(t *testing.T) {
 
 type oracleFailure struct {
 	Path, Operator string
-	Count int
+	Count          int
 }
 
 type oracleMethodReport struct {
