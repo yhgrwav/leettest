@@ -98,7 +98,7 @@ func TestIsBinaryMetadataKey(t *testing.T) {
 func metadataLine(t *testing.T, screen string) (string, bool) {
 	t.Helper()
 
-	for _, line := range strings.Split(screen, "\n") {
+	for line := range strings.SplitSeq(screen, "\n") {
 		if strings.HasPrefix(line, "metadata: ") {
 			return line, true
 		}
