@@ -101,3 +101,24 @@ func TestStreamStats_Activity(t *testing.T) {
 		t.Fatalf("unexpected activity %+v, want peak 2 and mean 1.4", st)
 	}
 }
+
+// Ground: concurrency - a custom sender violating the chronological observer
+// contract must not produce an invented peak or mean from reordered events.
+func TestStreamStats_OutOfOrderActivity(t *testing.T) {
+	s := NewStats()
+	origin := time.Now()
+	at := func(ms int) time.Time { return origin.Add(time.Duration(ms) * time.Millisecond) }
+	s.Reserve(time.Second*3, "s")
+	s.reserveStream("s", StreamLimits{})
+	s.Start(origin, 0)
+	s.StreamOpened("s", at(0), at(0))
+	s.StreamOpened("s", at(200), at(200))
+	s.StreamClosed("s", at(0), at(100))
+	s.StreamClosed("s", at(200), at(300))
+	s.EndSending(at(1000))
+	s.Finish(at(1000))
+	st := s.Report().Methods[0].Streaming
+	if st == nil || st.ActiveStreams.Mean != nil {
+		t.Fatalf("out-of-order activity was reported as a known measurement: %+v", st)
+	}
+}
