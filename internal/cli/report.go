@@ -306,6 +306,10 @@ func printAnswerRows(w io.Writer, m *engine.MethodReport) {
 		fmt.Fprintf(w, "%s %8s %8d %9s %9s %9s %9s %9s\n", padRight("  "+reportLang(w).text(sub.label), 44), "", r.Count, "",
 			formatQuantile(r.P50), formatQuantile(r.P90), formatQuantile(r.P95), formatQuantile(r.P99))
 	}
+	// The bad response row is last. Keep the config keywords in every language.
+	for _, f := range m.ExpectFailures {
+		fmt.Fprintf(w, "  expect %s %s %d\n", f.Path, f.Operator, f.Count)
+	}
 }
 
 func printRunNotes(w io.Writer, run RunReport) {

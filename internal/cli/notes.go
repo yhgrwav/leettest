@@ -519,6 +519,10 @@ func (l ReportLanguage) invalidNote(m *engine.MethodReport, maxResponse string) 
 			"encode, or the client's own stack refused it; see the codes set by the client.\n"+
 			"Nothing reached the target.", name)
 	case bad:
+		if len(m.ExpectFailures) > 0 {
+			return l.format("invalid run: no measured call of %s returned a usable reply.\n"+
+				"See the expect rows for failed checks; other bad responses may have different causes.", name)
+		}
 		oversized, missed := 0, 0
 		for _, c := range m.FailureCodes {
 			switch {
