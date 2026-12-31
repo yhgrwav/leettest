@@ -457,7 +457,8 @@ func TestRun_UnreachableTargetFailsWithoutAReport(t *testing.T) {
 	addr := closedPort(t)
 
 	// Use the OS's own cause; the wording differs across platforms and locales.
-	conn, dialErr := net.DialTimeout("tcp", addr, time.Second)
+	dialer := net.Dialer{Timeout: time.Second}
+	conn, dialErr := dialer.DialContext(t.Context(), "tcp", addr)
 	if dialErr == nil {
 		_ = conn.Close()
 		t.Fatal("the test port unexpectedly accepted a connection")
