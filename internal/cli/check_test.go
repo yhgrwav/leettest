@@ -342,7 +342,7 @@ load:
 		}
 	})
 
-	t.Run("a later step", func(t *testing.T) {
+	t.Run("two steps using the same missing method", func(t *testing.T) {
 		cfg := writeCheckConfig(t, dir, `app:
   target: {ip: 127.0.0.1, port: 1}
   tls: false
@@ -355,15 +355,15 @@ load:
       duration: 300ms
       scenario: sequence
       steps:
-        - method: grpc.health.v1.Health/Check
+        - method: grpc.health.v1.Health/DoesNotExist
         - method: grpc.health.v1.Health/DoesNotExist
 `)
 
 		_, _, err := checkRun(t, "-c", cfg)
 
-		if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), "steps[1]") ||
-			strings.Count(err.Error(), "grpc.health.v1.Health/DoesNotExist") != 1 {
-			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming steps[1] and the missing method once", err)
+		if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), "steps[0]") || !strings.Contains(err.Error(), "steps[1]") ||
+			strings.Count(err.Error(), "grpc.health.v1.Health/DoesNotExist") != 2 {
+			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming each offending step and its method once", err)
 		}
 	})
 }
