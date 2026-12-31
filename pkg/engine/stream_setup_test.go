@@ -45,3 +45,27 @@ func TestEngineSelectsStreamTransportAtConstruction(t *testing.T) {
 		t.Fatal("stream transport not selected for this run")
 	}
 }
+
+// Ground: contract - invalid library input must be rejected before creating a stream sender.
+func TestEngineRejectsInvalidStreamBeforeTransportSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		breakCall func(*Call)
+	}{
+		{"missing duration", func(c *Call) { c.Stream.MaxDuration = 0 }},
+		{"duration at timeout", func(c *Call) { c.Stream.MaxDuration = c.Timeout }},
+		{"negative stall", func(c *Call) { c.Stream.StallTimeout = -time.Nanosecond }},
+		{"scenario", func(c *Call) { c.Scenario = "sequence"; c.Next = []Step{{Method: "test/Other"}} }},
+		{"flow", func(c *Call) { c.Gate = func() bool { return true } }},
+		{"retained unary body", func(c *Call) { c.KeepResponse = true }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &runStreamSelector{selected: &FakeSender{}}
+			c := Call{Method: "test/Watch", Stream: &StreamOptions{MaxDuration: time.Second}, Timeout: 2 * time.Second, Stages: []Stage{{TargetRPS: 1, Duration: time.Millisecond}}}
+			tc.breakCall(&c)
+			if _, err := New(Options{Calls: []Call{c}, Sender: s, MaxInFlight: 8}); err == nil || len(s.calls) > 0 {
+				t.Fatal("invalid stream reached transport selection")
+			}
+		})
+	}
+}
