@@ -15,6 +15,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"testing"
@@ -68,5 +69,46 @@ func TestExpectReasonsBelongOnlyToConfiguredRows(t *testing.T) {
 		if (m.ExpectFailures != nil) != want || len(m.ExpectFailures) != 0 {
 			t.Errorf("%s: reasons = %#v", m.Method, m.ExpectFailures)
 		}
+	}
+}
+
+// Ground: hot path - a delayed reply check must not move either RPC timestamp or the refusal histogram.
+func TestExpectInspectionIsOutsideRPCLatency(t *testing.T) {
+	tick := time.Now().Add(-time.Hour)
+	sent, answered := tick.Add(time.Millisecond), tick.Add(5*time.Millisecond)
+	entered, release := make(chan struct{}), make(chan struct{})
+	call := &Call{Method: "wallet/Get", KeepResponse: true, Put: func([]byte) error {
+		close(entered)
+		<-release
+		return ExpectMismatch{{Path: "id", Operator: "not_empty"}}
+	}}
+	pool := NewWorkerPool(senderFunc(func(context.Context, Request) (Outcome, error) {
+		return Outcome{Category: CategorySuccess, SentAt: sent, DoneAt: answered, Code: "OK", CodeFromTarget: true}, nil
+	}), 1)
+	in := make(chan Request, 1)
+	out := make(chan Result, 1)
+	in <- Request{Method: call.Method, scenario: call, ScheduledAt: tick, KeepResponse: true}
+	close(in)
+	done := make(chan error, 1)
+	go func() { done <- pool.Run(t.Context(), in, out) }()
+	select {
+	case <-entered:
+	case err := <-done:
+		t.Fatalf("reply check not called: %v", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	result := <-out
+	if result.Category != CategoryBadResponse || !result.DoneAt.Equal(answered) || !result.SentAt.Equal(sent) {
+		t.Fatalf("reply-check timestamps: sent=%s end=%s category=%s", result.SentAt, result.DoneAt, result.Category)
+	}
+	stats := NewStats()
+	stats.Start(tick, 0)
+	stats.Record(result)
+	bad := stats.Report().Methods[0].BadResponse
+	if bad.Count != 1 || !bad.Max.Defined || bad.Max.Value < 4900*time.Microsecond || bad.Max.Value > 5100*time.Microsecond {
+		t.Errorf("bad reply latency must describe the 5ms RPC: %#v", bad)
 	}
 }
