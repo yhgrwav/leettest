@@ -81,3 +81,32 @@ load:
 		}
 	}
 }
+
+// Ground: contract — diagnostics may quote a numeric rate written at the
+// rate key, but must never copy values from request data referenced by alias.
+func TestRateLocationRedactsNumericAlias(t *testing.T) {
+	const canary = "73168429.125"
+	for _, tc := range []struct {
+		name, raw, line string
+		wantValue       bool
+	}{
+		{"literal", "load:\n  calls:\n    - rps: " + canary + "\n", "line 3", true},
+		{"anchored literal", "load:\n  calls:\n    - rps: &rate '" + canary + "'\n", "line 3", true},
+		{"alias", "load:\n  calls:\n    - data: {number: &rate '" + canary + "'}\n      rps: *rate\n", "line 4", false},
+		{"tagged alias source", "load:\n  calls:\n    - data: {number: &rate !!str " + canary + "}\n      rps: *rate\n", "line 4", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Parse([]byte(tc.raw))
+			if !errors.Is(err, config.ErrFractionalRPS) || !errors.Is(err, config.ErrReadConfig) {
+				t.Fatalf("want invalid rate and config read error, got %v", err)
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, tc.line) || !strings.Contains(msg, "load.calls[0].rps") {
+				t.Error("rate path or line missing")
+			}
+			if strings.Contains(msg, canary) != tc.wantValue {
+				t.Errorf("rate diagnostic displays numeric value = %t; want %t", !tc.wantValue, tc.wantValue)
+			}
+		})
+	}
+}
