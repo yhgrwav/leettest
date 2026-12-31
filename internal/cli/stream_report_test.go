@@ -116,3 +116,18 @@ func TestStreamReportExactLimits(t *testing.T) {
 		t.Errorf("lost stall_timeout: %v", got)
 	}
 }
+
+// Ground: contract - the existing clock accuracy guard also applies to the
+// independent stream distributions, without populating unary latency.
+func TestStreamReportCoarseClock(t *testing.T) {
+	r := streamReportFixture()
+	r.Methods[0].P50.Value = 30 * time.Millisecond
+	run := RunReport{Report: r, ClockStep: 2 * time.Millisecond}
+	if !ClockTooCoarse(run) {
+		t.Error("stream first message median ignored by clock guard")
+	}
+	run.ClockStep = time.Millisecond
+	if ClockTooCoarse(run) {
+		t.Error("clock incorrectly marked coarse for stream median")
+	}
+}
