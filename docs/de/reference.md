@@ -1491,7 +1491,7 @@ ihren Inhalt.
 ## Berichte vergleichen: `leettest compare`
 
 `leettest compare [Flags] vorher.json nachher.json` liest zwei `-json-file`-Berichte derselben Art —
-zwei Suchen oder zwei Läufe — und gibt aus, was sich geändert hat. Die Flags stehen vor den Dateien.
+zwei Suchen oder zwei Läufe — und gibt aus, was sich geändert hat. Flags können vor, zwischen oder nach den Dateien stehen. Beginnt ein Dateiname mit einem Bindestrich, steht davor `--`.
 
 | Flag | Was es tut |
 |---|---|

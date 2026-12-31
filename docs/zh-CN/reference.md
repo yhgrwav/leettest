@@ -1265,7 +1265,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 ## 比较报告：`leettest compare`
 
 `leettest compare [参数] before.json after.json` 读取两份同类的 `-json-file` 报告——两次搜索或两次
-运行——并输出发生了什么变化。参数写在文件之前。
+运行——并输出发生了什么变化。选项可以放在两个文件名之前、之间或之后。如果文件名以连字符开头，请在它前面加上 `--`。
 
 | 参数 | 作用 |
 |---|---|
