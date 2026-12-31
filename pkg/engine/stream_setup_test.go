@@ -55,7 +55,7 @@ func TestEngineRejectsInvalidStreamBeforeTransportSelection(t *testing.T) {
 		{"missing duration", func(c *Call) { c.Stream.MaxDuration = 0 }},
 		{"duration at timeout", func(c *Call) { c.Stream.MaxDuration = c.Timeout }},
 		{"negative stall", func(c *Call) { c.Stream.StallTimeout = -time.Nanosecond }},
-		{"scenario", func(c *Call) { c.Scenario = "sequence"; c.Next = []Step{{Method: "test/Other"}} }},
+		{"scenario", func(c *Call) { c.Scenario = "sequence"; c.Next = []Step{{Method: "test/Other", Timeout: time.Second}} }},
 		{"flow", func(c *Call) { c.Gate = func() bool { return true } }},
 		{"retained unary body", func(c *Call) { c.KeepResponse = true }},
 	} {
