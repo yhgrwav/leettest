@@ -122,3 +122,15 @@ func TestStreamStats_OutOfOrderActivity(t *testing.T) {
 		t.Fatalf("out-of-order activity was reported as a known measurement: %+v", st)
 	}
 }
+
+// Ground: contract - a successful stream must remain a successful RPC in the
+// existing counters even though the ordinary latency histogram is empty.
+func TestStreamStats_ExportEOFSucceedsWithoutUnaryLatency(t *testing.T) {
+	s, start := startedStats(0, "s")
+	s.reserveStream("s", StreamLimits{})
+	s.Record(Result{Method: "s", ScheduledAt: start, BegunAt: start, Outcome: Outcome{SentAt: start, DoneAt: start.Add(time.Millisecond), Category: CategorySuccess, Stream: &StreamOutcome{OpenedAt: start, End: StreamEOF}}})
+	m := onlyMethod(t, exportOf(s))
+	if m.Calls[ExportSuccess] != 1 || m.Count != 0 {
+		t.Errorf("stream export success %d, unary hist count %d", m.Calls[ExportSuccess], m.Count)
+	}
+}
