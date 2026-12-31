@@ -193,7 +193,7 @@ load:
 	if err != nil || len(unchecked) != 0 {
 		t.Fatalf("reflected server stream not resolved: %v, %v", err, unchecked)
 	}
-	e, err := engine.New(engine.Options{Calls: calls, Sender: sender, MaxInFlight: 1})
+	e, err := engine.New(engine.Options{Calls: calls, Sender: sender, MaxInFlight: engine.InFlightNeed(calls)})
 	if err != nil {
 		t.Fatal(err)
 	}
