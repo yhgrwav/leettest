@@ -491,6 +491,12 @@ Try the [reference stand example](../../examples/reply-check.yaml) with `make st
 leettest -c examples/reply-check.yaml
 ```
 
+To check the field paths offline against the bundled descriptor before starting the stand:
+
+```sh
+leettest check -c examples/reply-check.yaml
+```
+
 ### Extract: a value from an earlier reply
 
 A step can send what an earlier reply of its own iteration held: "create a wallet, then transfer from it".

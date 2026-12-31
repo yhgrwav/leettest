@@ -534,6 +534,12 @@ Starten Sie `make stand` in einem zweiten Terminal. Das [Beispiel](../../example
 leettest -c examples/reply-check.yaml
 ```
 
+So prüfen Sie die Feldpfade vor dem Start des Testservers offline mit dem mitgelieferten Deskriptor:
+
+```sh
+leettest check -c examples/reply-check.yaml
+```
+
 ### Extract: ein Wert aus einer früheren Antwort
 
 Ein Schritt kann senden, was eine frühere Antwort seiner eigenen Iteration

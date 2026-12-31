@@ -459,6 +459,12 @@ gRPC 返回 `OK` 并不保证内容正确。在调用或场景步骤的 `expect`
 leettest -c examples/reply-check.yaml
 ```
 
+启动测试服务之前，可先用示例附带的描述符离线检查字段路径：
+
+```sh
+leettest check -c examples/reply-check.yaml
+```
+
 ### Extract：较早应答中的值
 
 步骤可以发送同一次迭代中较早的应答里带的内容：“创建钱包，然后从它转账”。调用或步骤
