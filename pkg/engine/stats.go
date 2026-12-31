@@ -151,9 +151,6 @@ type SeqOverflow struct {
 }
 
 type MethodReport struct {
-	Streaming *StreamReport
-	// ExpectFailures lists only breached reply rules; nil when none was configured.
-	ExpectFailures []ExpectFailure
 	// Method is the row's key (RowKeys): the call's gRPC method for a plain call
 	// and for a method that appears once in the run, otherwise the method with
 	// the scenario and step that tell the rows apart. Unique among the rows.
@@ -310,6 +307,9 @@ type MethodReport struct {
 	// part; nil when no warm-up call left an observation, a censored one
 	// included.
 	Warmup *WarmupReport
+	// ExpectFailures lists only breached reply rules; nil when none was configured.
+	ExpectFailures []ExpectFailure
+	Streaming      *StreamReport
 }
 
 // RequestBytes is a mean request size in bytes: Raw is the message, Wire the
@@ -516,8 +516,7 @@ type Report struct {
 }
 
 type Stats struct {
-	streams map[string]*streamTally
-	mu      sync.Mutex
+	mu sync.Mutex
 	// floor is the wait a call must exceed to count as waiting.
 	floor     time.Duration
 	startedAt time.Time
@@ -583,6 +582,7 @@ type Stats struct {
 	scenarioOrder []string
 	// stepHeads maps each later step of a scenario to the method that opens it.
 	stepHeads map[string]string
+	streams   map[string]*streamTally
 }
 
 // linkStats is what one connection carried, counted by the rules of the run's
@@ -635,7 +635,6 @@ func (s *Stats) LinkCounts() []LinkReport {
 }
 
 type methodStats struct {
-	expect expectCounts
 	// bodies counts the measured calls that handed a request body to the
 	// transport; rawBytes and wireBytes sum their sizes.
 	bodies, rawBytes, wireBytes int64
@@ -1096,9 +1095,7 @@ func (s *Stats) Record(r Result) {
 	}
 	if failed {
 		method.failed++
-		// A rejected OK reply counts as one failure, not a failure code from the target.
-		mismatch := r.Category == CategoryBadResponse && method.countMismatch(r.Err)
-		if !mismatch && r.Code != "" {
+		if r.Code != "" {
 			if method.codes == nil {
 				method.codes = make(map[codeKey]int)
 			}
@@ -1271,8 +1268,7 @@ func recordWarmup(dist *metrics.Latencies, r Result) {
 // snapshot of its distribution, so percentiles can be computed without holding
 // anything.
 type methodView struct {
-	expect []ExpectFailure
-	name   string
+	name string
 	// window is the time the method was sending, what its rate divides by.
 	window      time.Duration
 	sent        int
@@ -1315,7 +1311,7 @@ func (s *Stats) views() (elapsed, measured time.Duration, sent, failed int, out 
 		out = append(out, methodView{
 			name: name, window: s.methodWindow(name, measured), sent: method.sent, failed: method.failed, unanswered: method.unanswered, cutOff: method.cutOff,
 			unknown: method.unknown, clientError: method.clientError, lastAnswer: method.lastAnswer,
-			expect: method.expect.sorted(), codes: failureCodes(method.codes), warmupLat: method.warmupLat, samples: method.samples.cloned(),
+			codes: failureCodes(method.codes), warmupLat: method.warmupLat, samples: method.samples.cloned(),
 		})
 		sources = append(sources, method)
 	}
@@ -1577,7 +1573,6 @@ func (s *Stats) Report() Report {
 			P999: p999Of(v.dist),
 
 			P99WithoutClientWaits: v.served.Percentile(0.99),
-			ExpectFailures:        v.expect,
 			FailureCodes:          v.codes,
 			ErrorSamples:          v.samples,
 			Overload:              refusalOf(v.overload),

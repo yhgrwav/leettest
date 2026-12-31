@@ -417,3 +417,19 @@ func (s *Stats) Record(r Result) {
 		method.rejected.Record(r.Latency())
 	}
 }
+
+// collectStreams is selected for a run with at least one stream row. Unary
+// rows (including reply expectations) keep their normal recording semantics.
+func (e *Engine) collectStreams(results <-chan Result) {
+	measured := e.startedAt.Add(e.opts.Warmup)
+	for r := range results {
+		if e.stats.streams[r.Method] != nil {
+			e.stats.recordStreamResult(r)
+		} else {
+			if e.checks != nil {
+				e.checks.reject(&r, measured)
+			}
+			e.stats.Record(r)
+		}
+	}
+}
