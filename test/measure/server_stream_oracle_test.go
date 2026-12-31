@@ -42,6 +42,7 @@ func TestServerStreamReportMatchesTheStand(t *testing.T) {
 		name, limits                           string
 		plan                                   stand.WatchPlan
 		failed, first, duration, gaps, stalled int
+		messageLimit, durationLimit            int
 	}{
 		{name: "natural EOF", limits: "max_duration: 2s", plan: stand.WatchPlan{
 			Messages: []stand.WatchMessage{{After: 30 * time.Millisecond, Status: serve}, {After: 15 * time.Millisecond}, {After: 45 * time.Millisecond, Status: serve}},
@@ -54,8 +55,8 @@ func TestServerStreamReportMatchesTheStand(t *testing.T) {
 		}, failed: 1, first: 1, duration: 1},
 		{name: "message limit keeps the first but no EOF", limits: "max_messages: 1, max_duration: 2s", plan: stand.WatchPlan{
 			Messages: []stand.WatchMessage{{Status: serve}}, HoldOpen: true,
-		}, first: 1},
-		{name: "own duration limit in silence", limits: "max_duration: 100ms", plan: stand.WatchPlan{HoldOpen: true}},
+		}, first: 1, messageLimit: 1},
+		{name: "own duration limit in silence", limits: "max_duration: 100ms", plan: stand.WatchPlan{HoldOpen: true}, durationLimit: 1},
 		{name: "stall is a warning not a cancellation", limits: "max_duration: 2s, stall_timeout: 20ms", plan: stand.WatchPlan{
 			Messages: []stand.WatchMessage{{After: 100 * time.Millisecond, Status: serve}, {After: 100 * time.Millisecond, Status: serve}},
 		}, first: 1, duration: 1, gaps: 1, stalled: 1},
@@ -69,14 +70,29 @@ func TestServerStreamReportMatchesTheStand(t *testing.T) {
 				t.Fatalf("one stream is one RPC: %+v, stand %+v", report, observed)
 			}
 			row := report.Methods[0]
-			for key, q := range row.Latency {
-				if string(q) != "null" {
-					t.Errorf("stream was mixed into unary latency.%s: %s", key, q)
+			successful := 0
+			for _, second := range row.Seconds {
+				successful += second.Succeeded
+			}
+			if want := 1 - tc.failed - tc.messageLimit - tc.durationLimit; successful != want {
+				t.Errorf("timeline counted %d successes, want %d naturally completed OK streams", successful, want)
+			}
+			for _, key := range []string{"min", "p50", "p90", "p95", "p99", "p999", "max"} {
+				if q, exists := row.Latency[key]; !exists || string(q) != "null" {
+					t.Errorf("stream needs an explicit null unary latency.%s: got %s", key, q)
 				}
 			}
 			m := row.Streaming
 			if m == nil {
 				t.Fatal("streaming measurements missing from the method")
+			}
+			if m.UnexpectedBreaks == nil || *m.UnexpectedBreaks != 0 || m.Unfinished == nil || *m.Unfinished != 0 {
+				t.Errorf("known terminal status or local limit is not a transport break or unfinished RPC: %+v", m)
+			}
+			if m.Censored.Count == nil || *m.Censored.Count != tc.messageLimit+tc.durationLimit || m.Censored.MaxMessages == nil || *m.Censored.MaxMessages != tc.messageLimit ||
+				m.Censored.MaxDuration == nil || *m.Censored.MaxDuration != tc.durationLimit ||
+				m.Censored.Unfinished == nil || *m.Censored.Unfinished != 0 {
+				t.Errorf("censoring = %+v, want max_messages=%d max_duration=%d unfinished=0", m.Censored, tc.messageLimit, tc.durationLimit)
 			}
 			if m.Messages == nil || *m.Messages != observed.Sent || m.Stalled == nil || *m.Stalled != tc.stalled {
 				t.Errorf("messages_received=%v, stalled=%v; want %d and %d", m.Messages, m.Stalled, observed.Sent, tc.stalled)
@@ -113,12 +129,21 @@ type watchReport struct {
 	SchemaVersion int `json:"schema_version"`
 	Sent, Failed  int
 	Methods       []struct {
+		Seconds   []struct{ Succeeded int }
 		Latency   map[string]json.RawMessage
 		Streaming *struct {
-			First          streamDistribution `json:"first_message"`
-			Duration, Gaps streamDistribution
-			Messages       *int `json:"messages_received"`
-			Stalled        *int
+			First            streamDistribution `json:"first_message"`
+			Duration, Gaps   streamDistribution
+			Messages         *int `json:"messages_received"`
+			Stalled          *int
+			UnexpectedBreaks *int `json:"unexpected_breaks"`
+			Unfinished       *int
+			Censored         struct {
+				Count       *int
+				MaxMessages *int `json:"max_messages"`
+				MaxDuration *int `json:"max_duration"`
+				Unfinished  *int
+			}
 		}
 	}
 }
