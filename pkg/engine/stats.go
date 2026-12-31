@@ -979,10 +979,8 @@ func (s *Stats) Record(r Result) {
 		} else {
 			s.warmupSent++
 			method.warmupSent++
-			if r.Stream == nil {
-				observed = method.warmupLat
-			}
-			if r.Category == CategorySuccess && r.Stream == nil {
+			observed = method.warmupLat
+			if r.Category == CategorySuccess {
 				method.warmupReplies++
 				method.warmupReplyBytes += int64(r.ResponseBytes)
 			}
@@ -1065,9 +1063,6 @@ func (s *Stats) Record(r Result) {
 		return
 	}
 
-	if r.Stream != nil {
-		s.recordStreamLocked(r)
-	}
 	s.sent++
 	failed := r.Category != CategorySuccess && r.Category != CategoryAborted
 	if failed {
@@ -1089,7 +1084,7 @@ func (s *Stats) Record(r Result) {
 			stage.failed++
 		}
 	}
-	if r.Category == CategorySuccess && r.Stream == nil {
+	if r.Category == CategorySuccess {
 		method.replies++
 		method.replyBytes += int64(r.ResponseBytes)
 		method.replyWire += int64(r.ResponseWireBytes)
@@ -1173,7 +1168,7 @@ func (s *Stats) Record(r Result) {
 	}
 
 	var waited [3]*metrics.Latencies
-	if !unanswered && r.Stream == nil {
+	if !unanswered {
 		for i, w := range [3]bool{gen, conn, stream} {
 			if !w {
 				continue
@@ -1187,21 +1182,6 @@ func (s *Stats) Record(r Result) {
 
 	s.mu.Unlock()
 
-	if r.Stream != nil {
-		// Keep refusal categories and counts, while leaving unary latency,
-		// link, client-wait and profile histograms untouched.
-		switch r.Category {
-		case CategoryOverload:
-			method.overload.Record(r.Latency())
-		case CategoryServerFault:
-			method.failure.Record(r.Latency())
-		case CategoryBadResponse:
-			method.badResponse.Record(r.Latency())
-		case CategoryClientFault:
-			method.rejected.Record(r.Latency())
-		}
-		return
-	}
 	if unanswered {
 		return
 	}

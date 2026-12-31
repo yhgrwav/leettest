@@ -169,7 +169,7 @@ func (t *timeline) record(start time.Time, r Result) {
 		sched.lagSum += lag
 		sched.lagMax = max(sched.lagMax, lag)
 
-		if r.Category == CategorySuccess && r.Stream == nil {
+		if r.Category == CategorySuccess {
 			sched.observedCalls++
 			sched.observedLag += lag
 			sched.transportWait += r.TransportWait()
@@ -345,4 +345,13 @@ func (t *timeline) silentFrom() (int, bool) {
 // second 0 when from is 0: there is no second before it.
 func (t *timeline) sentRate(from int) int {
 	return int(t.secs[max(0, from-1)].sentOut)
+}
+
+// A stream row must not publish the unary service-time decomposition. All
+// results under this row are streams; the other timeline counters stay intact.
+func (t *timeline) clearStreamServiceTime(start, scheduled time.Time) {
+	if i, ok := t.secondOf(start, scheduled); ok {
+		sec := &t.secs[i]
+		sec.observedCalls, sec.observedLag, sec.transportWait, sec.service = 0, 0, 0, 0
+	}
 }

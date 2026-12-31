@@ -235,3 +235,185 @@ func (m *streamTally) report(window time.Duration, end time.Time) *StreamReport 
 	}
 	return out
 }
+
+func (s *Stats) Record(r Result) {
+	s.mu.Lock()
+
+	if r.Iteration {
+		s.recordIteration(r)
+
+		return
+	}
+
+	method, ok := s.byMethod[r.Method]
+	if !ok {
+		method = s.newMethod(r.Method)
+		s.byMethod[r.Method] = method
+	}
+
+	// The timeline keeps warmup: a target failing on the way up is exactly
+	// what it should show, and the report says which seconds were warmup.
+	method.timeline.record(s.startedAt, r)
+	method.timeline.clearStreamServiceTime(s.startedAt, r.ScheduledAt)
+	// Before the warm-up branch below: the early warning counts the warm-up too.
+	s.countLag(r)
+
+	if heard(r) {
+		// The send, not the schedule: a generator behind its schedule would
+		// otherwise pass its own lag off as the target's silence.
+		method.lastAnswer = max(method.lastAnswer, r.SentAt.Sub(s.startedAt))
+	}
+
+	// A step of an iteration is warm-up by the iteration's tick: its own
+	// schedule is the end of the step before it.
+	scheduled := r.ScheduledAt
+	if !r.IterationTick.IsZero() {
+		scheduled = r.IterationTick
+	}
+
+	if scheduled.Before(s.startedAt.Add(s.warmup)) {
+		s.warmupSent++
+		method.warmupSent++
+		if r.Category != CategorySuccess && r.Category != CategoryAborted {
+			s.warmupFailed++
+			method.warmupFailed++
+		}
+		s.mu.Unlock()
+		return
+	}
+
+	// The stage is the one of the planned tick, whenever it went or ended.
+	var stage *stageTally
+	if s.profiles != nil {
+		if profile := s.profiles[r.Method]; profile != nil {
+			if stage = profile.of(r.ScheduledAt.Sub(s.startedAt)); stage != nil {
+				stage.seen++
+			}
+		}
+	}
+
+	// Only with links: a result's Link means nothing to a run of one
+	// connection.
+	var link *linkStats
+	if r.Link >= 0 && r.Link < len(s.links) {
+		link = s.links[r.Link]
+		link.calls++
+	}
+
+	if lag := r.QueueTime(); lag >= 0 {
+		s.startLag.Record(lag)
+		s.startLagMax = max(s.startLagMax, lag)
+	}
+
+	if r.Category == CategoryTimeout && !r.Deadline.IsZero() {
+		s.lateCancelMax = max(s.lateCancelMax, r.DoneAt.Sub(r.Deadline))
+	}
+
+	gen, conn, stream := r.QueueTime() > s.floor, r.ConnWait > s.floor, r.StreamWait > s.floor
+
+	if r.Stream != nil {
+		s.recordStreamLocked(r)
+	}
+	s.sent++
+	failed := r.Category != CategorySuccess && r.Category != CategoryAborted
+	if failed {
+		s.failed++
+
+		if link != nil {
+			link.failed++
+		}
+	}
+	if r.Category == CategoryAborted {
+		s.aborted++
+		method.aborted++
+	}
+
+	method.sent++
+	if stage != nil {
+		stage.sent++
+		if failed {
+			stage.failed++
+		}
+	}
+	if r.RawBytes > 0 || r.WireBytes > 0 {
+		method.bodies++
+		method.rawBytes += int64(r.RawBytes)
+		method.wireBytes += int64(r.WireBytes)
+	}
+	if failed {
+		method.failed++
+		if r.Code != "" {
+			if method.codes == nil {
+				method.codes = make(map[codeKey]int)
+			}
+			method.codes[codeKey{r.Code, r.CodeFromTarget}]++
+		}
+		if s.errorMessage != nil {
+			if method.samples == nil {
+				method.samples = make(errorSamples)
+			}
+			method.samples.offer(r, s.errorMessage)
+		}
+	}
+
+	if s.windowWidth > 0 {
+		at := r.ScheduledAt.Sub(s.startedAt.Add(s.warmup))
+		index := int(at / s.windowWidth)
+		if at < 0 || index >= len(method.windows) {
+			method.outsideWindows++
+		} else {
+			win := &method.windows[index]
+			win.sent++
+			if failed {
+				win.failed++
+			}
+		}
+	}
+
+	if stream {
+		s.streamWait.Record(r.StreamWait)
+
+		if link != nil {
+			link.streamWaited++
+		}
+	}
+	s.countWaits(gen, conn, stream)
+
+	early := r.answeredEarly()
+	if r.Category == CategoryTimeout {
+		method.timedOut++
+		if early {
+			method.answeredEarly++
+		}
+		if !r.Deadline.IsZero() && r.Deadline.Sub(r.SentAt) < r.Deadline.Sub(r.ScheduledAt)/2 {
+			method.timedOutLate++
+			if !early {
+				method.timedOutLateStopped++
+			}
+		}
+	}
+
+	switch r.Category {
+	case CategoryUnreachable:
+		method.unanswered++
+	case CategoryCutOff:
+		method.cutOff++
+	case CategoryClientError:
+		method.clientError++
+	case CategoryUnknown:
+		method.unknown++
+	}
+
+	s.mu.Unlock()
+
+	switch r.Category {
+	case CategoryOverload:
+		method.overload.Record(r.Latency())
+	case CategoryServerFault:
+		method.failure.Record(r.Latency())
+	case CategoryBadResponse:
+		method.badResponse.Record(r.Latency())
+	case CategoryClientFault:
+		method.rejected.Record(r.Latency())
+	}
+}

@@ -40,7 +40,7 @@ func TestStreamStats_SeparateDistributions(t *testing.T) {
 			s.StreamGap(r.Method, r.ScheduledAt, 10*time.Millisecond)
 		}
 		s.StreamClosed(r.Method, r.ScheduledAt, r.DoneAt)
-		s.Record(r)
+		s.recordStreamResult(r)
 	}
 	record(0, 0, 10, 20, 2, CategorySuccess, StreamEOF, false, false)
 	record(1000, 1000, 1010, 1040, 3, CategorySuccess, StreamEOF, false, false)
@@ -128,7 +128,7 @@ func TestStreamStats_OutOfOrderActivity(t *testing.T) {
 func TestStreamStats_ExportEOFSucceedsWithoutUnaryLatency(t *testing.T) {
 	s, start := startedStats(0, "s")
 	s.reserveStream("s", StreamLimits{})
-	s.Record(Result{Method: "s", ScheduledAt: start, BegunAt: start, Outcome: Outcome{SentAt: start, DoneAt: start.Add(time.Millisecond), Category: CategorySuccess, Stream: &StreamOutcome{OpenedAt: start, End: StreamEOF}}})
+	s.recordStreamResult(Result{Method: "s", ScheduledAt: start, BegunAt: start, Outcome: Outcome{SentAt: start, DoneAt: start.Add(time.Millisecond), Category: CategorySuccess, Stream: &StreamOutcome{OpenedAt: start, End: StreamEOF}}})
 	m := onlyMethod(t, exportOf(s))
 	if m.Calls[ExportSuccess] != 1 || m.Count != 0 {
 		t.Errorf("stream export success %d, unary hist count %d", m.Calls[ExportSuccess], m.Count)

@@ -1058,6 +1058,16 @@ func (e *Engine) Run(ctx context.Context) error {
 	var collector sync.WaitGroup
 
 	collector.Go(func() {
+		if len(e.stats.streams) > 0 {
+			for result := range results {
+				if e.stats.streams[result.Method] != nil {
+					e.stats.recordStreamResult(result)
+				} else {
+					e.stats.Record(result)
+				}
+			}
+			return
+		}
 		for result := range results {
 			e.stats.Record(result)
 		}
