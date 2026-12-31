@@ -14,13 +14,34 @@
 
 package engine
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // StreamOptions bounds a server stream. Zero MaxMessages or StallTimeout disables that option.
 type StreamOptions struct {
 	MaxDuration  time.Duration
 	MaxMessages  uint64
 	StallTimeout time.Duration
+}
+
+// The Go API accepts the same bounded standalone streams as the CLI. Zero optional
+// limits mean disabled; MaxMessages cannot be negative because it is unsigned.
+func (c *Call) checkStream() error {
+	s := c.Stream
+	if s == nil {
+		return nil
+	}
+	switch {
+	case s.MaxDuration <= 0 || s.MaxDuration >= c.Timeout:
+		return errors.New("stream max_duration must be positive and shorter than timeout")
+	case s.StallTimeout < 0:
+		return errors.New("stream stall_timeout cannot be negative")
+	case c.Scenario != "" || len(c.Next) > 0 || c.Gate != nil || c.Put != nil || c.KeepResponse || c.Extract != nil || c.Values != 0:
+		return errors.New("stream needs a standalone call without unary response handling")
+	}
+	return nil
 }
 
 // StreamEnd separates observed terminal statuses from calls the client stopped watching.

@@ -482,6 +482,9 @@ func CheckOptions(opts Options) error {
 	}
 	for i := range opts.Calls {
 		call := &opts.Calls[i]
+		if err := call.checkStream(); err != nil {
+			return fmt.Errorf("call %d: %w", i, err)
+		}
 		switch {
 		case len(call.Next) > 0 && call.Scenario == "":
 			return fmt.Errorf("call %d: %w: %s", i, ErrScenarioNeedsName, call.Method)
