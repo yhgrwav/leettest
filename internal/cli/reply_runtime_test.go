@@ -104,8 +104,8 @@ func TestReplyCheckCollectionFields(t *testing.T) {
 		t.Fatal("missing reply callback")
 	}
 	var missed engine.ExpectMismatch
-	if err := check(nil); !errors.As(err, &missed) || len(missed) != 3 {
-		t.Errorf("empty map, bytes and list: %v", err)
+	if emptyErr := check(nil); !errors.As(emptyErr, &missed) || len(missed) != 3 {
+		t.Errorf("empty map, bytes and list: %v", emptyErr)
 	}
 	msg := dynamicpb.NewMessage(methods[0].Output)
 	fields := msg.Descriptor().Fields()

@@ -1094,9 +1094,9 @@ func (s *Stats) Record(r Result) {
 	}
 	if failed {
 		method.failed++
-		if missed, ok := r.Err.(ExpectMismatch); ok && r.Category == CategoryBadResponse {
-			method.countMismatch(missed)
-		} else if r.Code != "" {
+		// A rejected OK reply counts as one failure, not a failure code from the target.
+		mismatch := r.Category == CategoryBadResponse && method.countMismatch(r.Err)
+		if !mismatch && r.Code != "" {
 			if method.codes == nil {
 				method.codes = make(map[codeKey]int)
 			}
