@@ -126,7 +126,7 @@ func (r RunReport) ramp() time.Duration {
 
 // ClockTooCoarse says the clock step is over a quarter of some method's p50.
 func ClockTooCoarse(run RunReport) bool {
-	return coarseClockMethod(run) != nil || clockGrew(run)
+	return coarseClockMethod(run) != nil || coarseStreamClock(run) != nil || clockGrew(run)
 }
 
 // PrintReport writes the finished run to w as text. English uses ASCII;

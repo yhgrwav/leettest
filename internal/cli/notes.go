@@ -474,6 +474,9 @@ func (l ReportLanguage) runNotes(run RunReport) []string {
 			formatLatency(run.ClockStep), strings.TrimPrefix(m.Method, "/"), formatLatency(m.P50.Value),
 			100/engine.ClockStepRatio))
 	}
+	if obs := coarseStreamClock(run); obs != nil {
+		notes = append(notes, l.format("invalid run: the clock step (%s) exceeds a quarter of %s %s p50 (%s). Use a host with a finer clock, such as Linux next to the target.", formatLatency(run.ClockStep), strings.TrimPrefix(obs.method, "/"), l.text(obs.metric), formatLatency(obs.p50)))
+	}
 	if run.ClockStep >= time.Microsecond {
 		line := l.format("clock step %s on this host: every latency and wait is +/- %s",
 			formatLatency(run.ClockStep), formatLatency(run.ClockStep))
@@ -497,6 +500,30 @@ func coarseClockMethod(run RunReport) *engine.MethodReport {
 		}
 	}
 
+	return nil
+}
+
+type streamClockObservation struct {
+	method, metric string
+	p50            time.Duration
+}
+
+// Each stream distribution must meet the same clock accuracy requirement,
+// including a duration when an empty stream has no first message.
+func coarseStreamClock(run RunReport) *streamClockObservation {
+	for i := range run.Methods {
+		row := &run.Methods[i]
+		s := row.Streaming
+		if s == nil {
+			continue
+		}
+		for i, q := range []*engine.StreamLatency{&s.FirstMessage, &s.Duration, &s.Gaps} {
+			if q.P50.Defined && engine.ClockStepRatio*run.ClockStep > q.P50.Value {
+				label := [3]string{"first message", "stream duration", "message gaps"}[i] // lang:key
+				return &streamClockObservation{method: row.Method, metric: label, p50: q.P50.Value}
+			}
+		}
+	}
 	return nil
 }
 

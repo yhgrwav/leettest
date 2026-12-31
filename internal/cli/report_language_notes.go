@@ -17,6 +17,11 @@ package cli
 // reportNoteTranslations are the notes, verdicts and settings lines of the text
 // report; init folds them into reportTranslations, where a key is one entry.
 var reportNoteTranslations = map[string]translations{
+	"invalid run: the clock step (%s) exceeds a quarter of %s %s p50 (%s). Use a host with a finer clock, such as Linux next to the target.": {"недействительный прогон: шаг часов (%s) больше четверти p50 для %s (%s: %s). Используйте машину с более точными часами, например Linux рядом с целью.", "ungültiger Lauf: Der Uhrenschritt (%s) liegt über einem Viertel von %s %s p50 (%s). Verwenden Sie einen Host mit feinerer Uhr, etwa Linux neben dem Ziel.", "运行无效：时钟步长（%s）超过 %s %s p50（%s）的四分之一。请使用时钟精度更高的主机，例如目标附近的 Linux 主机。"},
+	"first message":   {"до первого сообщения", "Erste Nachricht", "首条消息"},
+	"stream duration": {"длительность потока", "Stream-Dauer", "流持续时间"},
+	"message gaps":    {"интервалы между сообщениями", "Nachrichtenabstände", "消息间隔"},
+
 	"  first message: %d observations, p50 %s, p90 %s, p95 %s, p99 %s, max %s":                                                                            {"  до первого сообщения: %d наблюдений, p50 %s, p90 %s, p95 %s, p99 %s, максимум %s", "  Erste Nachricht: %d Beobachtungen, p50 %s, p90 %s, p95 %s, p99 %s, Maximum %s", "  首条消息：%d 个观测值，p50 %s，p90 %s，p95 %s，p99 %s，最大值 %s"},
 	"  stream duration: %d observations, p50 %s, p90 %s, p95 %s, p99 %s, max %s":                                                                          {"  длительность потока: %d наблюдений, p50 %s, p90 %s, p95 %s, p99 %s, максимум %s", "  Stream-Dauer: %d Beobachtungen, p50 %s, p90 %s, p95 %s, p99 %s, Maximum %s", "  流持续时间：%d 个观测值，p50 %s，p90 %s，p95 %s，p99 %s，最大值 %s"},
 	"  message gaps: %d observations, p50 %s, p90 %s, p95 %s, p99 %s, max %s":                                                                             {"  интервалы между сообщениями: %d наблюдений, p50 %s, p90 %s, p95 %s, p99 %s, максимум %s", "  Nachrichtenabstände: %d Beobachtungen, p50 %s, p90 %s, p95 %s, p99 %s, Maximum %s", "  消息间隔：%d 个观测值，p50 %s，p90 %s，p95 %s，p99 %s，最大值 %s"},
