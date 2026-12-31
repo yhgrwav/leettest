@@ -530,11 +530,14 @@ func (l ReportLanguage) invalidNote(m *engine.MethodReport, maxResponse string) 
 				oversized += c.Count
 			case c.FromTarget && c.Code == "OK":
 				// The target said OK and the client refused the content: the
-				// reply lacked what an extract reads.
+				// reply could not be decoded or lacked a value to extract.
 				missed += c.Count
 			}
 		}
 		switch {
+		case missed == bad && m.ExpectFailures != nil:
+			return l.format("invalid run: every measured call of %s returned OK, but none produced a usable reply.\n"+
+				"Check the reply schema and any configured extraction paths.", name)
 		case missed == bad:
 			return l.format("invalid run: no reply of %s gave a value an extract or a put reads from it:\n"+
 				"the target answered OK, and the path leads to nothing in the reply (a field the\n"+
