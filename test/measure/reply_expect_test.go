@@ -176,7 +176,7 @@ type oracleReport struct {
 	StopReason   *string `json:"stop_reason"`
 }
 
-func runOracle(t *testing.T, bin, size, loadOptions, rate, duration, callOptions string) (oracleReport, int) {
+func runOracle(t *testing.T, bin, size, loadOptions, rate, duration, callOptions string) (report oracleReport, arrivals int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -216,7 +216,6 @@ func runOracle(t *testing.T, bin, size, loadOptions, rate, duration, callOptions
 	if err != nil && (!errors.As(err, &exit) || (exit.ExitCode() != 2 && exit.ExitCode() != 3)) {
 		t.Fatalf("expected a measurable response, got %v; stand arrivals=%d\n%s", err, len(s.Arrivals()), diag.String())
 	}
-	var report oracleReport
 	if err = json.Unmarshal(out, &report); err != nil {
 		t.Fatalf("read JSON report: %v\n%s", err, out)
 	}
