@@ -27,7 +27,7 @@ type StreamActivity struct {
 	Max  int
 	Mean *float64
 }
-type StreamCensored struct{ Count, MaxMessages, MaxDuration, Unfinished, TimedOut, CutOff int }
+type StreamCensored struct{ Count, MaxMessages, MaxDuration, Unfinished, Aborted, TimedOut, CutOff int }
 type StreamLimits struct {
 	Timeout, MaxDuration, StallTimeout time.Duration
 	MaxMessages                        uint64
@@ -160,6 +160,8 @@ func (s *Stats) recordStreamLocked(r Result) {
 	if stream.UnexpectedBreak {
 		m.unexpected++
 	}
+	// Only terminal statuses have a complete duration. Our aborts and
+	// deadlines are separate reasons for censoring, not durations.
 	switch {
 	case stream.End == StreamMaxMessages:
 		m.censored.MaxMessages++
@@ -167,18 +169,23 @@ func (s *Stats) recordStreamLocked(r Result) {
 		m.censored.MaxDuration++
 	case stream.End == StreamUnfinished:
 		m.censored.Unfinished++
-	case stream.End == StreamDeadline || r.Category == CategoryTimeout:
+	case r.Category == CategoryAborted:
+		m.censored.Aborted++
+	case stream.End == StreamDeadline:
 		m.censored.TimedOut++
 	case r.Category == CategoryCutOff || stream.UnexpectedBreak:
 		m.censored.CutOff++
 	case stream.End == StreamEOF || stream.End == StreamError && r.CodeFromTarget:
 		m.duration.Record(r.DoneAt.Sub(r.ScheduledAt))
+		return
 	default:
-		return // no observed terminal status
+		if r.Category == CategoryTimeout {
+			m.censored.TimedOut++
+		} else {
+			return // no observed terminal status
+		}
 	}
-	if stream.End == StreamMaxMessages || stream.End == StreamMaxDuration || stream.End == StreamUnfinished || stream.End == StreamDeadline || r.Category == CategoryTimeout || r.Category == CategoryCutOff || stream.UnexpectedBreak {
-		m.censored.Count++
-	}
+	m.censored.Count++
 }
 
 func streamLatency(h *metrics.Latencies) StreamLatency {

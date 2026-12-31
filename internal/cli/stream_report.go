@@ -49,6 +49,7 @@ type jsonStreamCensored struct {
 	MaxMessages int `json:"max_messages"`
 	MaxDuration int `json:"max_duration"`
 	Unfinished  int `json:"unfinished"`
+	Aborted     int `json:"aborted"`
 	TimedOut    int `json:"timed_out"`
 	CutOff      int `json:"cut_off"`
 }
@@ -101,19 +102,30 @@ func streamMetricLines(l ReportLanguage, s *engine.StreamReport) []string {
 		return nil
 	}
 	rate, mean := "-", "-"
+	lo, hi, perStream := "-", "-", "-"
 	if s.MessagesPerSecond != nil {
 		rate = fmt.Sprintf("%.2f", *s.MessagesPerSecond)
 	}
 	if s.ActiveStreams.Mean != nil {
 		mean = fmt.Sprintf("%.2f", *s.ActiveStreams.Mean)
 	}
+	if s.MessagesPerStream.Min != nil {
+		lo = fmt.Sprint(*s.MessagesPerStream.Min)
+	}
+	if s.MessagesPerStream.Max != nil {
+		hi = fmt.Sprint(*s.MessagesPerStream.Max)
+	}
+	if s.MessagesPerStream.Mean != nil {
+		perStream = fmt.Sprintf("%.2f", *s.MessagesPerStream.Mean)
+	}
 	return []string{
 		l.format("  first message: %d observations, p50 %s, p90 %s, p95 %s, p99 %s, max %s", s.FirstMessage.Count, formatQuantile(s.FirstMessage.P50), formatQuantile(s.FirstMessage.P90), formatQuantile(s.FirstMessage.P95), formatQuantile(s.FirstMessage.P99), formatQuantile(s.FirstMessage.Max)),
 		l.format("  stream duration: %d observations, p50 %s, p90 %s, p95 %s, p99 %s, max %s", s.Duration.Count, formatQuantile(s.Duration.P50), formatQuantile(s.Duration.P90), formatQuantile(s.Duration.P95), formatQuantile(s.Duration.P99), formatQuantile(s.Duration.Max)),
 		l.format("  message gaps: %d observations, p50 %s, p90 %s, p95 %s, p99 %s, max %s", s.Gaps.Count, formatQuantile(s.Gaps.P50), formatQuantile(s.Gaps.P90), formatQuantile(s.Gaps.P95), formatQuantile(s.Gaps.P99), formatQuantile(s.Gaps.Max)),
 		l.format("  received %d messages (%s/s), %d bytes; active streams max %d, mean %s", s.MessagesReceived, rate, s.BytesReceived, s.ActiveStreams.Max, mean),
+		l.format("  messages per stream: min %s, mean %s, max %s", lo, perStream, hi),
 		l.format("  stalled %d, unexpected breaks %d, unfinished %d", s.Stalled, s.UnexpectedBreaks, s.Unfinished),
-		l.format("  censored %d: max_messages %d, max_duration %d, unfinished %d, timed_out %d, cut_off %d", s.Censored.Count, s.Censored.MaxMessages, s.Censored.MaxDuration, s.Censored.Unfinished, s.Censored.TimedOut, s.Censored.CutOff),
+		l.format("  censored %d: max_messages %d, max_duration %d, unfinished %d, aborted %d, timed_out %d, cut_off %d", s.Censored.Count, s.Censored.MaxMessages, s.Censored.MaxDuration, s.Censored.Unfinished, s.Censored.Aborted, s.Censored.TimedOut, s.Censored.CutOff),
 	}
 }
 

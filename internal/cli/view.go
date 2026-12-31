@@ -579,6 +579,14 @@ func (m *model) finalParts(width int) finalParts {
 	}
 
 	p.head, p.groups = m.finalTable(width)
+	for i, method := range m.report.Methods {
+		if i >= len(p.groups) {
+			break
+		}
+		for _, line := range streamMetricLines(English, method.Streaming) {
+			p.groups[i] = append(p.groups[i], strings.Split(m.styles.note.Render(wrapNote(line, width)), "\n")...)
+		}
+	}
 
 	return p
 }

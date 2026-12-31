@@ -229,6 +229,7 @@ methods[].streaming.censored.count int
 methods[].streaming.censored.max_messages int
 methods[].streaming.censored.max_duration int
 methods[].streaming.censored.unfinished int
+methods[].streaming.censored.aborted int
 methods[].streaming.censored.timed_out int
 methods[].streaming.censored.cut_off int
 methods[].streaming.limits object

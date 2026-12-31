@@ -146,6 +146,9 @@ func (l ReportLanguage) timedOutNotes(report engine.Report) []string {
 	var notes []string
 	for i := range report.Methods {
 		m := &report.Methods[i]
+		if m.Streaming != nil {
+			continue
+		} // stream-specific deadline and gap counts are printed separately
 
 		planned := l.format("%d", m.RPSLow)
 		if m.RPSHigh != m.RPSLow {
@@ -336,10 +339,23 @@ func (l ReportLanguage) answerRowNotes(report engine.Report) []string {
 
 // abandonedNote speaks when calls other than the aborted ones were abandoned
 // before answering.
+func unaryAborted(report engine.Report) int {
+	n := 0
+	for _, m := range report.Methods {
+		if m.Streaming == nil {
+			n += m.Aborted
+		}
+	}
+	if len(report.Methods) == 0 {
+		return report.Aborted
+	}
+	return n
+}
+
 func (l ReportLanguage) abandonedNote(report engine.Report, totals noteTotals) []string {
 	// Aborted calls are censored too, but raising the timeout would not show
 	// their tail: the stop cut them off, not the deadline.
-	if timedOut := totals.censored - report.Aborted; timedOut > 0 {
+	if timedOut := totals.censored - unaryAborted(report); timedOut > 0 {
 		return []string{l.noteLine("%d requests were abandoned before answering. A percentile shown as \"> value\"\n"+
 			"is a lower bound: the real tail lies above it. Raise the timeout to see it.", timedOut)}
 	}
@@ -349,9 +365,9 @@ func (l ReportLanguage) abandonedNote(report engine.Report, totals noteTotals) [
 
 // abortCutOffNote speaks when the stop cut calls off.
 func (l ReportLanguage) abortCutOffNote(report engine.Report) []string {
-	if report.Aborted > 0 {
+	if aborted := unaryAborted(report); aborted > 0 {
 		return []string{l.noteLine("%d requests were cut off by the abort. They are no fault of the target and are\n"+
-			"not counted as failures; each is known only to have lasted until the abort.", report.Aborted)}
+			"not counted as failures; each is known only to have lasted until the abort.", aborted)}
 	}
 
 	return nil
