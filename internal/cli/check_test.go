@@ -337,12 +337,33 @@ load:
 
 		_, _, err := checkRun(t, "-c", cfg)
 
-		if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), "DoesNotExist") {
-			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming the method", err)
+		if !errors.Is(err, descriptor.ErrMethodNotFound) || strings.Count(err.Error(), "grpc.health.v1.Health/DoesNotExist") != 1 {
+			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming the missing method once", err)
 		}
 	})
 
-	t.Run("a later step", func(t *testing.T) {
+	t.Run("a semicolon in the missing method", func(t *testing.T) {
+		const typo = "grpc.health.v1.Health/Does;NotExist"
+		cfg := writeCheckConfig(t, dir, `app:
+  target: {ip: 127.0.0.1, port: 1}
+  tls: false
+  proto:
+    files: [health.proto]
+load:
+  calls:
+    - method: "`+typo+`"
+      rps: 50
+      duration: 300ms
+`)
+
+		stdout, _, err := checkRun(t, "-c", cfg)
+		if !errors.Is(err, descriptor.ErrMethodNotFound) || strings.Count(err.Error(), typo) != 1 ||
+			!strings.Contains(err.Error(), "grpc.health.v1.Health/Check") || stdout != "" {
+			t.Fatalf("stdout = %q, err = %v; want a refusal naming the typo once and the available method", stdout, err)
+		}
+	})
+
+	t.Run("two steps using the same missing method", func(t *testing.T) {
 		cfg := writeCheckConfig(t, dir, `app:
   target: {ip: 127.0.0.1, port: 1}
   tls: false
@@ -355,14 +376,15 @@ load:
       duration: 300ms
       scenario: sequence
       steps:
-        - method: grpc.health.v1.Health/Check
+        - method: grpc.health.v1.Health/DoesNotExist
         - method: grpc.health.v1.Health/DoesNotExist
 `)
 
 		_, _, err := checkRun(t, "-c", cfg)
 
-		if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), "steps[1]") {
-			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming steps[1]", err)
+		if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), "steps[0]") || !strings.Contains(err.Error(), "steps[1]") ||
+			strings.Count(err.Error(), "grpc.health.v1.Health/DoesNotExist") != 2 {
+			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming each offending step and its method once", err)
 		}
 	})
 }
@@ -397,8 +419,8 @@ func TestRunCheck_FlowPartsAreResolved(t *testing.T) {
 			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound", err)
 		}
 		// AttachFlows names the part by its 0-based index and its method.
-		if !strings.Contains(err.Error(), "part 1") || !strings.Contains(err.Error(), "DoesNotExist") {
-			t.Errorf("error %q does not name the offending part", err)
+		if !strings.Contains(err.Error(), "part 1") || strings.Count(err.Error(), "grpc.health.v1.Health/DoesNotExist") != 1 {
+			t.Errorf("error %q must name the offending part and its missing method once", err)
 		}
 	})
 
