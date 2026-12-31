@@ -1,5 +1,5 @@
 #!/bin/sh
-# Regenerates the stand's Go code from wallet.proto with pinned tools, on Linux
+# Regenerates the stand's Go code from the stand protos with pinned tools, on Linux
 # x86-64. Run from the repository root; `make proto` runs it in Docker, CI runs
 # it and checks that nothing changed.
 set -eu
@@ -27,4 +27,5 @@ GOBIN="$tools/bin" go install "google.golang.org/grpc/cmd/protoc-gen-go-grpc@$PR
 PATH="$tools/bin:$PATH" protoc -I test/stand/proto \
   --go_out=test/stand/proto --go_opt=paths=source_relative \
   --go-grpc_out=test/stand/proto --go-grpc_opt=paths=source_relative \
-  test/stand/proto/wallet/v1/wallet.proto
+  test/stand/proto/wallet/v1/wallet.proto \
+  test/stand/proto/reply/v1/reply.proto
