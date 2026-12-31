@@ -48,6 +48,14 @@ type extractPlace struct {
 func extractSources(
 	method *descriptor.Method, at string, extract map[string]string, into map[string]extractPlace,
 ) (func(resp []byte, vals []string) error, []error) {
+	e, errs := bindExtract(method, at, extract, into)
+	if e == nil {
+		return nil, errs
+	}
+	return e.run, errs
+}
+
+func bindExtract(method *descriptor.Method, at string, extract map[string]string, into map[string]extractPlace) (*extractor, []error) {
 	names := make([]string, 0, len(extract))
 	for name := range extract {
 		names = append(names, name)
@@ -84,7 +92,7 @@ func extractSources(
 		e.sources = append(e.sources, into[name])
 	}
 
-	return e.run, errs
+	return e, errs
 }
 
 // extractor reads the values of one reply: the names of a call or a step, each
@@ -105,6 +113,10 @@ func (e *extractor) run(resp []byte, vals []string) error {
 	// A reply a required field of is missing is still a reply: whether the
 	// target met its own schema is not what this run measures.
 	decoded := proto.UnmarshalOptions{AllowPartial: true}.Unmarshal(resp, msg) == nil
+	return e.readFields(msg, decoded, vals)
+}
+
+func (e *extractor) readFields(msg protoreflect.Message, decoded bool, vals []string) error {
 
 	for i := range e.sources {
 		src := &e.sources[i]
@@ -177,6 +189,27 @@ func valueText(fd protoreflect.FieldDescriptor, v protoreflect.Value) string {
 // else; a name is looked up by its JSON name and then by its proto name, as
 // the data of a request is.
 func extractLeaf(msg protoreflect.MessageDescriptor, path string) (hops []protoreflect.FieldDescriptor, leaf protoreflect.FieldDescriptor, err error) {
+	hops, fd, err := replyLeaf(msg, path)
+	if err != nil {
+		return nil, nil, err
+	}
+	name := string(fd.Name())
+	switch {
+	case fd.IsMap():
+		return nil, nil, fmt.Errorf("%q is a map: name a single value", name)
+	case fd.IsList():
+		return nil, nil, fmt.Errorf("%q is repeated: name a single value", name)
+	case fd.Message() != nil:
+		return nil, nil, fmt.Errorf("%q is a message: name one of its fields, as %s.<field>", name, name)
+	case fd.Kind() == protoreflect.BytesKind:
+		return nil, nil, fmt.Errorf("%q is bytes: a value that is not text cannot be extracted", name)
+	}
+	return hops, fd, nil
+}
+
+// replyLeaf resolves the shared path syntax for extract and expect. Only the
+// caller decides which types are legal at the final field.
+func replyLeaf(msg protoreflect.MessageDescriptor, path string) (hops []protoreflect.FieldDescriptor, leaf protoreflect.FieldDescriptor, err error) {
 	names := strings.Split(path, ".")
 
 	for i, name := range names {
@@ -206,17 +239,6 @@ func extractLeaf(msg protoreflect.MessageDescriptor, path string) (hops []protor
 			msg = fd.Message()
 
 			continue
-		}
-
-		switch {
-		case fd.IsMap():
-			return nil, nil, fmt.Errorf("%q is a map: name a single value", name)
-		case fd.IsList():
-			return nil, nil, fmt.Errorf("%q is repeated: name a single value", name)
-		case fd.Kind() == protoreflect.MessageKind || fd.Kind() == protoreflect.GroupKind:
-			return nil, nil, fmt.Errorf("%q is a message: name one of its fields, as %s.<field>", name, name)
-		case fd.Kind() == protoreflect.BytesKind:
-			return nil, nil, fmt.Errorf("%q is bytes: a value that is not text cannot be extracted", name)
 		}
 
 		return hops, fd, nil

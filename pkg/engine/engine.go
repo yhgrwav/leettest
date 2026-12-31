@@ -61,8 +61,9 @@ type Call struct {
 	// has a row for each stage (Report.Profiles). Not for a call with Next.
 	Profile      bool
 	KeepResponse bool
-	// Expect marks a report row with reply checks, even when no rule failed.
-	Expect bool
+	// CheckedReplies marks report rows with reply checks even if none failed.
+	// Index 0 is the call's own reply; 1 is its first following step.
+	CheckedReplies map[int]bool
 	// Scenario names the scenario this call opens: a fixed sequence of calls
 	// run as one scheduled iteration. The call itself is step 1, Next are the
 	// steps after it. Empty for a plain call; Next needs it.
@@ -103,8 +104,6 @@ func (c *Call) extractOf(k int) func([]byte, []string) error {
 // Step is a call of a scenario after its first. Each step is sent when the
 // one before it ended in success, and is judged by its own Timeout.
 type Step struct {
-	// Expect is as Call.Expect, for this step's row.
-	Expect  bool
 	Method  string
 	Payload []byte
 	Timeout time.Duration
@@ -681,7 +680,7 @@ func (e *Engine) Report() Report {
 				if step.rowKey() == m.Method {
 					m.Scenario, m.Step, m.GRPCMethod = call.Scenario, k+2, step.Method
 					m.Timeout = step.Timeout
-					if step.Expect && m.ExpectFailures == nil {
+					if call.CheckedReplies[k+1] && m.ExpectFailures == nil {
 						m.ExpectFailures = []ExpectFailure{}
 					}
 					if step.Dataset != nil {
@@ -698,7 +697,7 @@ func (e *Engine) Report() Report {
 				m.Scenario, m.Step = call.Scenario, 1
 			}
 			m.Timeout = call.Timeout
-			if call.Expect && m.ExpectFailures == nil {
+			if call.CheckedReplies[0] && m.ExpectFailures == nil {
 				m.ExpectFailures = []ExpectFailure{}
 			}
 			m.PlannedDuration = 0
