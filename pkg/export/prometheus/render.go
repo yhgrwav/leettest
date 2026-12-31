@@ -159,7 +159,9 @@ func Render(w io.Writer, v View) error {
 		r.sample("leettest_warmup", nil, formatInt(int64(warmup)))
 	}
 
-	r.renderStreams(v.Methods)
+	if v.Started {
+		r.renderStreams(v.Methods)
+	}
 	return r.w.Flush()
 }
 
