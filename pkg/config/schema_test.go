@@ -401,3 +401,40 @@ load:
 		})
 	}
 }
+
+// Ground: contract — schema references inside conditional subschemas are
+// just as important as field references. A config editor needs no other file
+// or remote schema dependency, and a mistyped local definition is not usable.
+func TestEditorSchema_AllReferencesLocal(t *testing.T) {
+	root := readEditorSchema(t)
+	raw, err := os.ReadFile("../../config.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+
+	var walk func(any)
+	walk = func(value any) {
+		switch v := value.(type) {
+		case map[string]any:
+			if item, has := v["$ref"]; has {
+				ref, isString := item.(string)
+				name, local := strings.CutPrefix(ref, "#/$defs/")
+				if !isString || !local || root.Defs[name] == nil {
+					t.Errorf("schema has a nonlocal or unresolved reference: %v", item)
+				}
+			}
+			for _, child := range v {
+				walk(child)
+			}
+		case []any:
+			for _, child := range v {
+				walk(child)
+			}
+		}
+	}
+	walk(doc)
+}
