@@ -108,6 +108,10 @@ func decode(raw []byte, cfg *MasterConfig) (err error) {
 	}()
 
 	if err := yaml.UnmarshalWithOptions(raw, cfg, yaml.Strict()); err != nil {
+		if errors.Is(err, ErrFractionalRPS) {
+			err = locateRateError(raw, err)
+		}
+
 		return fmt.Errorf("%w: %w", ErrReadConfig, err)
 	}
 
