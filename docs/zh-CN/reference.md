@@ -1215,7 +1215,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].streaming.messages_per_second` | float? | 测量发送窗口内的每秒消息数；窗口未知时为 null。 (未发布) |
 | `methods[].streaming.active_streams` | object | 客户端观测的同时活动流数。 (未发布) |
 | `methods[].streaming.active_streams.max` | int? | 最大值；未知时为 null。 (未发布) |
-| `methods[].streaming.active_streams.mean` | float? | 测量窗口内按时间加权的均值；未知时为 null。 (未发布) |
+| `methods[].streaming.active_streams.mean` | float? | 测量窗口内按时间加权的均值（不含排空阶段）；未知时为 null。 (未发布) |
 | `methods[].streaming.unexpected_breaks` | int | 最终状态之前的意外断开数。 (未发布) |
 | `methods[].streaming.stalled` | int | 标记为停滞的流，每个流只计一次。 (未发布) |
 | `methods[].streaming.unfinished` | int | 排空阶段被强制停止时尚未结束的流。 (未发布) |
@@ -1384,7 +1384,7 @@ p99 的增长按打印的 `ns` 计算和判定——即直方图桶的上沿，�
 | `verdict` | string? | 有限值的检查中最差的结论：`fail`，否则 `unknown`，否则 `pass`；`null` — 没有设限值 |
 | `checks` | []object | 检查，按文本顺序：搜索一项（`capacity`），运行对每个共同方法按“之前”的顺序先 `p99` 后 `errors`；没有可比较的则为 `[]` |
 | `checks[].method` | string | 检查的方法，名称见上 |
-| `checks[].key` | string | `capacity`、`p99` 或 `errors` |
+| `checks[].key` | string | `capacity`、`p99` 或 `errors`；流式 p99 对比使用 `first_message_p99`（未发布） |
 | `checks[].base_capacity`、`checks[].new_capacity` | object? | 搜索的容量；`null` — 未测量或是另一类检查 |
 | `checks[].base_capacity.rps`、`checks[].new_capacity.rps` | int | 容量，rps |
 | `checks[].base_capacity.bound`、`checks[].new_capacity.bound` | string | `exact` — 搜索崩溃了，`rps` 是撑住的最高速率；`lower` — 在崩溃前就结束了，容量不小于 `rps`；`upper` — 在第一级就崩溃了，容量小于 `rps` |

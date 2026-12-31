@@ -394,6 +394,8 @@ than the limit.
 
 ### Compare two runs
 
+For two server-streaming runs, `-max-p99-rise` compares the time to the first message (not released), not full duration. Different RPC kinds, missing stream limits or different timeout, lifetime or message-count limits make the comparison undecided.
+
 The same commands read the reports of an ordinary run (`-json-file`): `-max-p99-rise` judges the rise of
 each method's p99 in percent of the "before" p99, `-max-errors-rise` — the rise of the share of failed
 calls in percentage points. Without a limit the row is printed but not judged. A search report and a run

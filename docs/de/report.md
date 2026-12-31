@@ -418,6 +418,8 @@ Grenze.
 
 ### Zwei Läufe vergleichen
 
+Für zwei Server-Streaming-Läufe vergleicht `-max-p99-rise` die Zeit bis zur ersten Nachricht (nicht veröffentlicht), nicht die volle Dauer. Unterschiedliche RPC-Arten, fehlende Streamgrenzen oder abweichende Timeouts, Zeit- oder Nachrichtengrenzen lassen den Vergleich unentschieden.
+
 Dieselben Befehle lesen auch die Berichte eines gewöhnlichen Laufs (`-json-file`): `-max-p99-rise`
 beurteilt den Anstieg von p99 jeder Methode in Prozent des p99 „vorher“, `-max-errors-rise` — den
 Anstieg des Anteils fehlgeschlagener Aufrufe in Prozentpunkten. Ohne Grenze wird die Zeile gedruckt,

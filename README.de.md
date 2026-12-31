@@ -68,7 +68,7 @@ Die Entwicklung können Sie mit einer [Spende](docs/support.md) unterstützen.
 
 ## Grenzen
 
-- Nur unäre Aufrufe werden unterstützt. Streaming-Methoden werden beim Laden abgelehnt. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
+- Neben unären Aufrufen wird Server-Streaming in eigenständigen Aufrufen mit Zeitgrenze unterstützt (nicht veröffentlicht); nicht jedoch Client-Streaming oder bidirektionales Streaming. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
 - Der Inhalt unärer Antworten wird nur mit `expect` geprüft (nicht veröffentlicht). [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
 - Die Last kommt von einem einzelnen Rechner. Bei einer Messung hielt der Generator 35.550 RPS auf einem Kern und 108.400 RPS auf 12 Kernen. [Messung](docs/de/limitations.md#wie-viele-rps-die-kerne-des-generators-halten)
 - Exakte Zeitplanung gibt es nur unter Linux. Unter Windows kann ein Lauf gegen einen schnellen Dienst ungültig sein. [Details](docs/de/limitations.md#wo-die-zahlen-nicht-mehr-vom-dienst-handeln)

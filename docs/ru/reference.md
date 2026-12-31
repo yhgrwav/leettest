@@ -1344,7 +1344,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].streaming.messages_per_second` | float? | Сообщений в секунду за измеряемое окно отправки; null без известного окна. (не выпущено) |
 | `methods[].streaming.active_streams` | object | Наблюдаемое клиентом число активных потоков. (не выпущено) |
 | `methods[].streaming.active_streams.max` | int? | Максимум; null, если не известно. (не выпущено) |
-| `methods[].streaming.active_streams.mean` | float? | Среднее по времени в измеряемом окне; null, если не известно. (не выпущено) |
+| `methods[].streaming.active_streams.mean` | float? | Среднее по времени в измеряемом окне, без drain; null, если неизвестно. (не выпущено) |
 | `methods[].streaming.unexpected_breaks` | int | Неожиданные обрывы до финального статуса. (не выпущено) |
 | `methods[].streaming.stalled` | int | Зависшие потоки, каждый считается один раз. (не выпущено) |
 | `methods[].streaming.unfinished` | int | Потоки, не завершившиеся к принудительной остановке drain. (не выпущено) |
@@ -1524,7 +1524,7 @@ stdout — для страницы самой сборки, где лог чит
 | `verdict` | string? | Худший вердикт проверок, у которых есть предел: `fail`, иначе `unknown`, иначе `pass`; `null` — предел не задан |
 | `checks` | []object | Проверки в порядке текста: у поиска одна (`capacity`), у прогона для каждого общего метода в порядке «до» сначала `p99`, потом `errors`; `[]`, если сравнивать нечего |
 | `checks[].method` | string | Метод проверки, имена — см. выше |
-| `checks[].key` | string | `capacity`, `p99` или `errors` |
+| `checks[].key` | string | `capacity`, `p99` или `errors`; `first_message_p99` при сравнении p99 потоковых ответов (не выпущено) |
 | `checks[].base_capacity`, `checks[].new_capacity` | object? | Ёмкость поиска; `null` — не измерена или другой вид проверки |
 | `checks[].base_capacity.rps`, `checks[].new_capacity.rps` | int | Ёмкость в rps |
 | `checks[].base_capacity.bound`, `checks[].new_capacity.bound` | string | `exact` — поиск сломался, `rps` — наибольший выдержанный темп; `lower` — кончился раньше отказа, ёмкость не меньше `rps`; `upper` — сломался на первой ступени, ёмкость меньше `rps` |

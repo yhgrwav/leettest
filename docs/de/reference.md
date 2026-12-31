@@ -1433,7 +1433,7 @@ Die übrigen sind einfache Zähler.
 | `methods[].streaming.messages_per_second` | float? | Nachrichten pro Sekunde im gemessenen Sendefenster; null ohne bekanntes Fenster. (nicht veröffentlicht) |
 | `methods[].streaming.active_streams` | object | Vom Client beobachtete gleichzeitige Streams. (nicht veröffentlicht) |
 | `methods[].streaming.active_streams.max` | int? | Maximum; null, falls unbekannt. (nicht veröffentlicht) |
-| `methods[].streaming.active_streams.mean` | float? | Zeitgewichteter Mittelwert im Messfenster; null, falls unbekannt. (nicht veröffentlicht) |
+| `methods[].streaming.active_streams.mean` | float? | Zeitgewichteter Mittelwert im Messfenster, ohne Drain; null, falls unbekannt. (nicht veröffentlicht) |
 | `methods[].streaming.unexpected_breaks` | int | Unerwartete Abbrüche vor dem Abschlussstatus. (nicht veröffentlicht) |
 | `methods[].streaming.stalled` | int | Als festgefahren markierte Streams, einmal je Stream. (nicht veröffentlicht) |
 | `methods[].streaming.unfinished` | int | Beim erzwungenen Ende der Drain-Phase nicht beendete Streams. (nicht veröffentlicht) |
@@ -1443,7 +1443,7 @@ Die übrigen sind einfache Zähler.
 | `methods[].streaming.limits` | object | Konfigurierte Grenzen. (nicht veröffentlicht) |
 | `methods[].streaming.limits.timeout_ns`, `methods[].streaming.limits.timeout_us` | int | RPC-Timeout in Nanosekunden und abgeschnittenen Mikrosekunden. (nicht veröffentlicht) |
 | `methods[].streaming.limits.max_duration_ns`, `methods[].streaming.limits.max_duration_us` | int | Zeitgrenze in Nanosekunden und abgeschnittenen Mikrosekunden. (nicht veröffentlicht) |
-| `methods[].streaming.limits.max_messages` | int | Nachrichtengrenze; null im Sinne von Zahl 0, wenn nicht gesetzt. (nicht veröffentlicht) |
+| `methods[].streaming.limits.max_messages` | int | Nachrichtengrenze; 0, wenn nicht gesetzt. (nicht veröffentlicht) |
 | `methods[].streaming.limits.stall_timeout_ns`, `methods[].streaming.limits.stall_timeout_us` | int | Stille-Grenze in Nanosekunden und abgeschnittenen Mikrosekunden; 0, wenn nicht gesetzt. (nicht veröffentlicht) |
 
 ### Sekunde: `methods[].seconds[]`
@@ -1617,7 +1617,7 @@ Ein Feld, das es für die Art der Prüfung nicht gibt, ist `null`: bei `capacity
 | `verdict` | string? | Das schlechteste Urteil der Prüfungen mit Grenze: `fail`, sonst `unknown`, sonst `pass`; `null` — keine Grenze gesetzt |
 | `checks` | []object | Prüfungen in der Reihenfolge des Textes: bei einer Suche eine (`capacity`), bei einem Lauf für jede gemeinsame Methode in der Reihenfolge „vorher“ erst `p99`, dann `errors`; `[]`, wenn es nichts zu vergleichen gibt |
 | `checks[].method` | string | Methode der Prüfung, die Namen siehe oben |
-| `checks[].key` | string | `capacity`, `p99` oder `errors` |
+| `checks[].key` | string | `capacity`, `p99` oder `errors`; `first_message_p99` bei einem Vergleich des Streaming-p99 (nicht veröffentlicht) |
 | `checks[].base_capacity`, `checks[].new_capacity` | object? | Kapazität der Suche; `null` — nicht gemessen oder eine andere Art der Prüfung |
 | `checks[].base_capacity.rps`, `checks[].new_capacity.rps` | int | Kapazität in rps |
 | `checks[].base_capacity.bound`, `checks[].new_capacity.bound` | string | `exact` — die Suche brach, `rps` ist die höchste gehaltene Rate; `lower` — endete vor dem Bruch, die Kapazität ist mindestens `rps`; `upper` — brach auf der ersten Stufe, die Kapazität liegt unter `rps` |

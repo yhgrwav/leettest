@@ -1277,7 +1277,7 @@ The others are plain counters.
 | `methods[].streaming.messages_per_second` | float? | Messages per second over the measured sending window; null without a known window. (not released) |
 | `methods[].streaming.active_streams` | object | Client-observed concurrent streams. (not released) |
 | `methods[].streaming.active_streams.max` | int? | Maximum; null if unknown. (not released) |
-| `methods[].streaming.active_streams.mean` | float? | Time-weighted mean over the measured window; null if unknown. (not released) |
+| `methods[].streaming.active_streams.mean` | float? | Time-weighted mean over the measured window, excluding drain; null if unknown. (not released) |
 | `methods[].streaming.unexpected_breaks` | int | Unexpected breaks before terminal status. (not released) |
 | `methods[].streaming.stalled` | int | Streams marked stalled, counted once each. (not released) |
 | `methods[].streaming.unfinished` | int | Streams still unfinished when draining is forced to stop. (not released) |
@@ -1405,6 +1405,8 @@ reaches the page beyond the numbers. A reason code the summary does not know is 
 `leettest compare [flags] before.json after.json` reads two `-json-file` reports of one kind — two searches or two runs — and prints what changed.
 The flags go before the files.
 
+For server-streaming RPCs, `-max-p99-rise` compares first-message p99, not full duration (not released). Both reports must have the same kind of RPC and identical timeout, stream duration limit and message limit. Otherwise the measurements are not comparable.
+
 | Flag | What it does |
 |---|---|
 | `-max-capacity-drop` | Two searches: the limit of the fall of capacity (`held_rps`) in percent of the "before" capacity, for example `10%`. Without it the capacity is printed but not judged |
@@ -1451,7 +1453,7 @@ A field that a check does not have, given its kind, is `null`: for `capacity` th
 | `verdict` | string? | The worst verdict of the checks that have a limit: `fail`, otherwise `unknown`, otherwise `pass`; `null` — no limit set |
 | `checks` | []object | The checks in the order of the text: a search has one (`capacity`); a run has, for each common method in the "before" order, first `p99`, then `errors`; `[]` if there is nothing to compare |
 | `checks[].method` | string | The check's method; the names — see above |
-| `checks[].key` | string | `capacity`, `p99` or `errors` |
+| `checks[].key` | string | `capacity`, `p99` or `errors`; `first_message_p99` for streaming p99 comparisons (not released) |
 | `checks[].base_capacity`, `checks[].new_capacity` | object? | The search's capacity; `null` — not measured, or another kind of check |
 | `checks[].base_capacity.rps`, `checks[].new_capacity.rps` | int | The capacity in rps |
 | `checks[].base_capacity.bound`, `checks[].new_capacity.bound` | string | `exact` — the search broke; `rps` — the highest rate held; `lower` — it ended before a break, the capacity is at least `rps`; `upper` — it broke on the first step, the capacity is below `rps` |
