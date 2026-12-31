@@ -229,6 +229,11 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 
 		return v
 	}
+	if expectPath.MatchString(path) {
+		v.visitExpect(pair, path)
+
+		return v
+	}
 	if callExtractPath.MatchString(path) {
 		v.visitExtract(pair, path)
 
@@ -313,7 +318,7 @@ func (v *treeVisitor) visitScenarioKey(pair *ast.MappingValueNode, path string) 
 			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s is not supported in a step yet", line, ErrScenario, name))
 		} else {
 			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s is not a step key: a step has method, timeout, data, templates, "+
-				"extract, dataset, dataset_order, dataset_seed and pass", line, ErrScenario, name))
+				"extract, expect, dataset, dataset_order, dataset_seed and pass", line, ErrScenario, name))
 		}
 
 		return

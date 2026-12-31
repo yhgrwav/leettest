@@ -739,6 +739,18 @@ func buildSender(cfg *config.MasterConfig, flags runFlags,
 	target = string(cfg.App.Address)
 
 	if flags.fake {
+		// The fake target produces timings, not protobuf response messages.
+		for i := range cfg.Load.Calls {
+			c := &cfg.Load.Calls[i]
+			if len(c.Expect) > 0 {
+				return nil, nil, "", start, fmt.Errorf("load.calls[%d].expect: -fake has no response to check", i)
+			}
+			for k := range c.Steps {
+				if len(c.Steps[k].Expect) > 0 {
+					return nil, nil, "", start, fmt.Errorf("load.calls[%d].steps[%d].expect: -fake has no response to check", i, k)
+				}
+			}
+		}
 		target = cli.FakeTarget
 		sender = engine.FakeSender{Delay: flags.fakeDelay, Jitter: flags.fakeJitter, FailRatio: flags.fakeFail}
 	} else {

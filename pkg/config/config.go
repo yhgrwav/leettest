@@ -620,6 +620,8 @@ type Call struct {
 	// of the reply, for the later steps of the scenario to read as
 	// {{extract.<name>}}. Nil when left out; only a call with steps has it.
 	Extract map[string]string `yaml:"extract"`
+	// Expect maps reply field paths to typed scalar equality, not_empty or regex checks.
+	Expect map[string]any `yaml:"expect"`
 	// RawTimeout is the field as written; nil means it was left out.
 	RawTimeout *time.Duration `yaml:"timeout"`
 	Timeout    time.Duration  `yaml:"-"`
@@ -669,6 +671,8 @@ type Step struct {
 	Templates *bool `yaml:"templates"`
 	// Extract is the step's extract, as the call's.
 	Extract map[string]string `yaml:"extract"`
+	// Expect maps reply field paths to typed scalar equality, not_empty or regex checks.
+	Expect map[string]any `yaml:"expect"`
 	// RawDataset, Dataset, Records, DatasetSHA256, DatasetOrder and DatasetSeed
 	// are the step's dataset, as the call's: the path as written, kept for what
 	// prints it, the file's requests read by LoadFile, the file's sha256, and the
