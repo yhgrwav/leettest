@@ -156,7 +156,7 @@ func AttachFlows(
 
 		method, err := resolver.Resolve(ctx, call.Method)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("flow %q, part %d (%s): %w", flows.list[call.Flow.Flow].name, call.Flow.Part, call.Method, err))
+			errs = append(errs, fmt.Errorf("flow %q, part %d: %w", flows.list[call.Flow.Flow].name, call.Flow.Part, methodError(call.Method, err)))
 
 			continue
 		}

@@ -309,9 +309,7 @@ func AttachMethods(
 
 			continue
 		default:
-			// Named here rather than left to the resolver: which method the
-			// run cannot make is ours to say, whoever resolves it.
-			errs = append(errs, fmt.Errorf("%s: %w", call.Method, resolveErr))
+			errs = append(errs, methodError(call.Method, resolveErr))
 
 			continue
 		}
@@ -387,6 +385,21 @@ func onePerMethod(list []Unchecked) []Unchecked {
 	return kept
 }
 
+// methodError supplies the configured name when the resolver did not already
+// give it. File resolvers also list alternatives after a semicolon; a method
+// mentioned only among those alternatives is not the failed method.
+func methodError(method string, err error) error {
+	if errors.Is(err, descriptor.ErrMethodNotFound) {
+		named := descriptor.ErrMethodNotFound.Error() + ": " + method
+		message := err.Error()
+		if message == named || strings.HasPrefix(message, named+"; the files have ") {
+			return err
+		}
+	}
+
+	return fmt.Errorf("%s: %w", method, err)
+}
+
 // checkStepMethod asks the target about step k (counting from 0, after the
 // call) of call i and returns the method it found. A step with no data needs no
 // schema, so a resolver that could not answer only costs the check: that is the
@@ -408,7 +421,7 @@ func checkStepMethod(
 	case cfg.App.HasMetadata() && status.Code(err) == codes.Unauthenticated:
 		return nil, nil, fmt.Errorf("%s: %w (%s)", at, ErrCredentialsRejected, codes.Unauthenticated)
 	case errors.Is(err, descriptor.ErrMethodNotFound):
-		return nil, nil, fmt.Errorf("%s: %w", at, err)
+		return nil, nil, fmt.Errorf("load.calls[%d].steps[%d]: %w", i, k, methodError(step.Method, err))
 	case step.Dataset != "" && errors.Is(err, descriptor.ErrReflectionUnsupported):
 		return nil, nil, fmt.Errorf("%s: %w: the schema for its dataset comes from reflection; "+
 			"set app.proto or app.protoset to give it another way, or drop the dataset: "+
