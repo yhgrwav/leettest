@@ -62,12 +62,18 @@ func benchIterate(b *testing.B, call *Call) {
 		_ = pool.Run(context.Background(), in, out)
 	}()
 
+	// Plain calls without a distinct row or reply handler carry no scenario.
+	sc := call
+	if len(call.Next) == 0 && call.Put == nil {
+		sc = nil
+	}
+
 	b.ReportAllocs()
 	b.ResetTimer()
 
 	for i := range b.N {
 		in <- Request{
-			Method: call.Method, scenario: call, ScheduledAt: time.Now(), Seq: uint64(i) + 1, //nolint:gosec // i >= 0
+			Method: call.Method, scenario: sc, ScheduledAt: time.Now(), Seq: uint64(i) + 1, //nolint:gosec // i >= 0
 			KeepResponse: call.KeepResponse,
 		}
 	}
@@ -105,4 +111,9 @@ func BenchmarkIterate_Extract(b *testing.B) {
 			Build:  func(_ uint64, vals []string) []byte { return []byte("from:" + vals[0]) },
 		}},
 	})
+}
+
+// BenchmarkCall_Plain measures an ordinary call without retaining or decoding its reply.
+func BenchmarkCall_Plain(b *testing.B) {
+	benchIterate(b, &Call{Method: "a/One"})
 }
