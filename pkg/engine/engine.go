@@ -538,6 +538,11 @@ func New(opts Options) (*Engine, error) {
 	if err := CheckOptions(opts); err != nil {
 		return nil, err
 	}
+	// Select once per engine, whether the caller is the CLI, a search step, or a Go program.
+	// An all-unary run keeps the original sender and workers have no extra branch.
+	if selector, ok := opts.Sender.(interface{ WithServerStreams([]Call) Sender }); ok {
+		opts.Sender = selector.WithServerStreams(opts.Calls)
+	}
 	opts.Calls = countedCalls(keyedCalls(opts.Calls))
 
 	e := &Engine{
