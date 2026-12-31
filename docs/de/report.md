@@ -369,6 +369,8 @@ Exit-Codes: `0` für `broke`, `broke_at_first`, `held_all`, `run_limit` — das 
 
 ### Zwei Suchen vergleichen
 
+Beim Vergleich der Kapazität zweier Server-Streaming-Suchen müssen beide die erste Nachricht ausdrücklich als Latenzsignal ausweisen. RPC-Timeout, Zeitgrenze und Nachrichtengrenze müssen über alle Stufen identisch sein (nicht veröffentlicht). Ein gespeicherter Streaming-Bericht ohne diese Metrik oder mit inkompatiblen Grenzen kann nicht verglichen werden.
+
 Zwei Berichte der Suche, mit `-json-file` geschrieben — vor der Änderung und nach ihr. `leettest
 compare` sagt, um wie viel die Kapazität (`held_rps`) fiel, und urteilt mit `-max-capacity-drop`
 über sie. Am Teststand aus dem Repository-Wurzelverzeichnis: eine Suche bei einer Kapazität von 270

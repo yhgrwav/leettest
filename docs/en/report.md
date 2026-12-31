@@ -347,6 +347,8 @@ Exit codes: `0` for `broke`, `broke_at_first`, `held_all`, `run_limit` — these
 
 ### Compare two searches
 
+For server-streaming capacity comparisons, both searches must explicitly record first-message latency as their signal and have identical RPC timeout, duration limit and message-count limit across every step (not released). A saved streaming search without this metric or with incompatible settings cannot be compared.
+
 Two search reports written with `-json-file`, before a change and after it. `leettest compare` says by how
 much the capacity (`held_rps`) fell, and with `-max-capacity-drop` judges it. On the stand from the root of
 the repository: a search at capacity 270 rps (in the stand's terminal), then in another terminal the search
