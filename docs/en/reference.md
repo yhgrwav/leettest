@@ -80,7 +80,8 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].dataset_reuse` | `true` (not set) or `false`: with `false` no record goes out twice over the whole process. Needs `dataset` |
 | `load.calls[].templates` | `true` or `false` (not set — `false`; a key without a value is an error): turns on the substitutions `{{uuid}}` and `{{seq}}` in `data`, see [below](#a-request-that-changes-templates). Needs at least one placeholder — in its `data` or in the `data` of a step with `templates: true`; not together with `dataset` |
 | `load.calls[].scenario` | The scenario's name: the call itself becomes step 1, followed by `steps`. Needs `steps`, and the other way round. The name is not empty, printed in the report as is; it must not match the method. See [below](#scenario-steps-after-a-call) |
-| `load.calls[].steps` | A non-empty list of steps after the call. Any step key except the nine below is not supported yet — an error |
+| `load.calls[].steps` | A non-empty list of steps after the call. Any step key except those listed below is not supported yet — an error |
+| `load.calls[].expect` | Checks on fields of this call's unary reply; all must pass. (not released) |
 | `load.calls[].extract` | A dictionary `name: path`: values from this call's reply, which the steps after it read as `{{extract.<name>}}`, see [below](#extract-a-value-from-an-earlier-reply). Only for a call with `steps`; the name is `[A-Za-z_][A-Za-z0-9_]*`, unique in the scenario and read by some next step. Not null and not empty |
 | `load.calls[].steps[].method` | The step's method, the full name; required. Checked before the load, like the call's method |
 | `load.calls[].steps[].timeout` | How long to wait for the step's reply, like `load.calls[].timeout`; not set — `2s`, not the call's timeout |
@@ -89,6 +90,7 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].steps[].dataset` | A file with request bodies for the step instead of its `data`, see [below](#dataset-in-a-step). Read and checked as for a call, against the step's own method. Not allowed together with the step's `data` and with `templates: true` |
 | `load.calls[].steps[].dataset_order` | `file` (not set) or `random`: the order of the step's records. Needs the step's `dataset` |
 | `load.calls[].steps[].dataset_seed` | The seed of the random order, a whole number from 0 to 9007199254740991, like `load.calls[].dataset_seed`. Needs `dataset_order: random` on the step |
+| `load.calls[].steps[].expect` | The same checks, on this step's own reply. (not released) |
 | `load.calls[].steps[].extract` | Like `load.calls[].extract`, for the reply of the step itself: the next step reads the names as `{{extract.<name>}}`, see [below](#extract-a-value-from-an-earlier-reply). A name is taken in the scenario once: by the call or by one step |
 | `load.calls[].steps[].pass` | The limits of the step's own row, with the keys of `load.calls[].pass` (see [below](#pass-limits)); the call's own `pass` judges the first step and is not inherited by the steps. A latency limit must be below the step's timeout; `p999` takes `rps` and `duration` of the call |
 | `load.flows` | A list of flows: parts with their own `rps` that pass values to each other through pools, see [below](#flows-parts-with-their-own-rates). Not set — no flows. Not with `load.breakpoint` (not released) |
@@ -476,6 +478,18 @@ counter lives on the call.
   (`steps[k]`). In the JSON `seq_overflow.method` is still the call's method.
 - **A step's body is built in the worker** after the end of the previous step; the build time goes into the step's start
   latency. `-dry-run` sends one iteration of the scenario: the call and its steps in order (see "Check before the load" below).
+
+### Check unary replies (not released)
+
+A gRPC `OK` need not mean the reply is useful. Add `expect` to a call or scenario step to check protobuf field paths. A scalar tests typed equality (no conversion from strings to numbers); an enum accepts an exact name or a declared numeric value. Use `not_empty: true` for strings, bytes, repeated fields and maps. Use `regex` for a Go regular expression on a string: it searches without Unicode normalization; add `^` and `$` for a whole-string match.
+
+A missing optional field or intermediate message fails the check. A proto3 scalar without presence uses its default value. Transport failures and replies over `app.max_response_size` are not checked. If a step uses `extract`, extraction must succeed first. A failed check ends the iteration without sending the next step; the RPC latency excludes the check.
+
+Try the [reference stand example](../../examples/reply-check.yaml) with `make stand` running in another terminal. It accepts a balance of 1000; change the expected amount to 999 to see a `bad response` with `expect amount equal`. A reply failing several rules counts as one bad response.
+
+```sh
+leettest -c examples/reply-check.yaml
+```
 
 ### Extract: a value from an earlier reply
 
@@ -1196,6 +1210,10 @@ The others are plain counters.
 | `methods[].<category>.count` | int | How many calls are in it |
 | `methods[].<category>.p50`, `methods[].<category>.p90`, `methods[].<category>.p95`, `methods[].<category>.p99`, `methods[].<category>.max` | percentile? | Its reply time |
 | `methods[].client_error` | int | The client refused to send |
+| `methods[].expect_failures` | []object | Absent without checks; `[]` if no measured reply failed a rule. Sorted by field path, then operator; values, response bodies and regex patterns are not included. (not released) |
+| `methods[].expect_failures[].path` | string | Protobuf field path (not released) |
+| `methods[].expect_failures[].operator` | string | `equal`, `not_empty`, or `regex` (not released) |
+| `methods[].expect_failures[].count` | int | Measured replies failing this rule; do not sum these counts as additional failed calls (not released) |
 | `methods[].failure_codes` | []object | The failed calls by gRPC codes |
 | `methods[].failure_codes[].code` | string | The canonical name of the code (`UNAVAILABLE`); the list may grow |
 | `methods[].failure_codes[].count` | int | How many |

@@ -123,8 +123,7 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
 - **Token-Erneuerung** in einem langen Lauf: `app.metadata_refresh` liest Header-Dateien `${file:PATH}`
   im konfigurierten Intervall erneut. Das Abrufen eines Tokens von einem OAuth/IdP-Endpunkt wird
   noch nicht unterstützt, siehe [Plan](roadmap.md).
-- **Keine Prüfung des Antwortinhalts.** Status, Größe und Dekodierungsfehler (wenn eine Antwort
-  dekodiert wird) werden beurteilt.
+- **Nur unäre Antworten.** `expect` prüft die angegebenen Felder, keine beliebige Geschäftslogik. Für Listen und Maps ist nur `not_empty` möglich. (noch nicht veröffentlicht)
 - **Namensauflösung einmalig.** Bei `app.connections` ab 2 löst der Generator ein Ziel `host:port`
   (keine IP-Adresse, kein Schema) einmal beim Start auf. Die Adressen werden reihum den Verbindungen
   zugeteilt; bei einer Wiederverbindung bleibt die Adresse gleich. Später zu DNS hinzugefügte Pods

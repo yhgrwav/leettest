@@ -77,7 +77,8 @@ load:
 | `load.calls[].dataset_reuse` | `true`（省略时）或 `false`：为 `false` 时，整个进程中没有任何一条记录会发出两次。需要 `dataset` |
 | `load.calls[].templates` | `true` 或 `false`（省略时为 `false`；写了键却没有值是错误）：在 `data` 中启用占位符 `{{uuid}}` 和 `{{seq}}`，见[下文](#会变化的请求模板)。至少需要一个占位符——在它自己的 `data` 中，或在带 `templates: true` 的步骤的 `data` 中；不能与 `dataset` 同用。 |
 | `load.calls[].scenario` | 场景名称：调用本身成为第 1 步，后面跟着 `steps`。需要 `steps`，反之亦然。名称不能为空，报告中原样打印；不能与某个方法同名。见[下文](#场景调用之后的步骤) |
-| `load.calls[].steps` | 调用之后的非空步骤列表。步骤的任何键，除下面九个外，暂不支持——是错误 |
+| `load.calls[].steps` | 调用之后的非空步骤列表。步骤的任何键，除下列键外，暂不支持——是错误 |
+| `load.calls[].expect` | 检查此调用的一元响应字段；所有规则都必须通过。 (尚未发布) |
 | `load.calls[].extract` | 字典 `名称: 路径`：取自这个调用应答的值，其后的步骤把它们读作 `{{extract.<name>}}`，见[下文](#extract较早应答中的值)。只用于带 `steps` 的调用；名称为 `[A-Za-z_][A-Za-z0-9_]*`，在场景内唯一，并被后面的某个步骤读取。不能是 null，也不能为空 |
 | `load.calls[].steps[].method` | 步骤的方法，完整名称；必填。在压测前检查，与调用的方法一样 |
 | `load.calls[].steps[].timeout` | 等待步骤应答的时长，同 `load.calls[].timeout`；省略时为 `2s`，而不是调用的超时 |
@@ -86,6 +87,7 @@ load:
 | `load.calls[].steps[].dataset` | 用请求体文件代替步骤的 `data`，见[下文](#步骤中的-dataset)。读取和检查方式与调用相同，按步骤自己的方法。不能与步骤的 `data` 以及 `templates: true` 同用 |
 | `load.calls[].steps[].dataset_order` | `file`（省略时）或 `random`：步骤中记录的顺序。需要步骤的 `dataset` |
 | `load.calls[].steps[].dataset_seed` | 随机顺序的 seed，0 到 9007199254740991 的整数，同 `load.calls[].dataset_seed`。需要步骤上有 `dataset_order: random` |
+| `load.calls[].steps[].expect` | 同样的规则，检查当前步骤自己的响应。 (尚未发布) |
 | `load.calls[].steps[].extract` | 同 `load.calls[].extract`，针对步骤自己的应答：下一个步骤把这些名称读作 `{{extract.<name>}}`，见[下文](#extract较早应答中的值)。一个名称在场景内只取一次：由调用或某一个步骤取 |
 | `load.calls[].steps[].pass` | 步骤自己那一行的限值，键同 `load.calls[].pass`（见[下文](#pass-限值)）；调用自己的 `pass` 评判第一个步骤，不会传给其他步骤。延迟限值须低于该步骤的超时，`p999` 取调用的 `rps` 和 `duration` |
 | `load.flows` | 流程列表：各部分有自己的 `rps`，通过池互相传递值，见[下文](#流程各有自己速率的部分)。未设置——没有流程。不能与 `load.breakpoint` 同用 (未发布) |
@@ -444,6 +446,18 @@ reflection 已关闭、拒绝了请求，或根本没有应答。
   仍然是调用的方法。
 - **步骤的请求体在 worker 中构建**，在上一个步骤结束之后；构建所花的时间计入该步骤的启动延迟。
   `-dry-run` 发送场景的一次迭代：调用，然后按顺序发出它的各步骤（见「压测前检查」）。
+
+### 检查一元 RPC 的响应内容 (尚未发布)
+
+gRPC 返回 `OK` 并不保证内容正确。在调用或场景步骤的 `expect` 中指定 protobuf 字段路径。标量按类型和值比较，不会将字符串转换为数字。枚举接受精确名称或已声明的数值。用 `not_empty: true` 检查字符串、字节串、列表或映射是否非空。`regex` 使用 Go 正则表达式查找子串，不进行 Unicode 规范化；要匹配整个字符串，请使用 `^` 和 `$`。
+
+可选字段或中间消息缺失时，检查失败。对于无法区分缺失状态的 proto3 标量，按默认值比较。传输失败或响应超过 `app.max_response_size` 时不检查。如果步骤配置了 `extract`，必须先成功提取。检查失败就结束本次迭代，不再发出下一步请求。RPC 延迟不包括检查耗时。
+
+在另一终端运行 `make stand` 后，试试[测试服务示例](../../examples/reply-check.yaml)。测试服务返回的余额是 1000。将预期金额改为 999，无效响应行下面就会显示 `expect amount equal`。即使一个响应违反多条规则，也只计为一次无效响应。
+
+```sh
+leettest -c examples/reply-check.yaml
+```
 
 ### Extract：较早应答中的值
 
@@ -1134,6 +1148,10 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].<category>.count` | int | 其中的调用数 |
 | `methods[].<category>.p50`、`methods[].<category>.p90`、`methods[].<category>.p95`、`methods[].<category>.p99`、`methods[].<category>.max` | percentile? | 其应答时间 |
 | `methods[].client_error` | int | 客户端拒绝发送 |
+| `methods[].expect_failures` | []object | 未配置检查时省略此字段；没有被测响应违反规则时为 `[]`。按字段路径和运算符排序；不包含值、响应正文或正则表达式。 (未发布) |
+| `methods[].expect_failures[].path` | string | Protobuf 字段路径 (未发布) |
+| `methods[].expect_failures[].operator` | string | `equal`、`not_empty` 或 `regex` (未发布) |
+| `methods[].expect_failures[].count` | int | 违反本条规则的被测响应数；不要把这些计数累加为额外的失败调用 (未发布) |
 | `methods[].failure_codes` | []object | 按 gRPC 代码统计的失败调用 |
 | `methods[].failure_codes[].code` | string | 规范的代码名（`UNAVAILABLE`）；列表可能扩充 |
 | `methods[].failure_codes[].count` | int | 数量 |

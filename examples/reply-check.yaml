@@ -1,0 +1,30 @@
+# Check a balance and a transfer reply on the local reference stand (make stand).
+# leettest -c examples/reply-check.yaml
+# Change the expected amount to 999 to see the balance fail and the transfer skipped.
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      rps: 1
+      duration: 3s
+      data:
+        wallet_id: wallet-42
+      expect:
+        wallet_id:
+          regex: "^wallet-"
+        amount: 1000
+      scenario: wallet-check
+      steps:
+        - method: wallet.v1.WalletService/Transfer
+          data:
+            from: wallet-42
+            to: wallet-77
+            amount: 1
+          expect:
+            id:
+              not_empty: true
