@@ -150,7 +150,7 @@ type watchReport struct {
 
 // Use the same config, resolver, sender and report builder as the CLI. The
 // plan has one tick; no subprocess or external target is needed.
-func singleWatchReport(t *testing.T, plan stand.WatchPlan, limits string) (watchReport, stand.WatchStats) {
+func singleWatchReport(t *testing.T, plan stand.WatchPlan, limits string) (report watchReport, observed stand.WatchStats) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), ceiling)
 	defer cancel()
@@ -204,7 +204,6 @@ load:
 	if err != nil {
 		t.Fatal(err)
 	}
-	var report watchReport
 	if err = json.Unmarshal(out, &report); err != nil {
 		t.Fatal(err)
 	}
