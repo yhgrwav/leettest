@@ -16,9 +16,12 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +44,11 @@ type editorNode struct {
 	Minimum     *int64                 `json:"minimum"`
 	Maximum     *int64                 `json:"maximum"`
 	MaxItems    *int                   `json:"maxItems"`
+	Pattern     string                 `json:"pattern"`
+	Not         *editorNode            `json:"not"`
+	AnyOf       []*editorNode          `json:"anyOf"`
+	Examples    []any                  `json:"examples"`
+	Required    []string               `json:"required"`
 }
 
 func readEditorSchema(t *testing.T) *editorNode {
@@ -262,5 +270,134 @@ func TestEditorSchema_MatchesConfigLimits(t *testing.T) {
 	n := root.Defs["Call"].Properties["stages"]
 	if n.MaxItems == nil || *n.MaxItems != maxStages {
 		t.Errorf("Call.stages maximum count must match %d", maxStages)
+	}
+}
+
+// Ground: contract — an explicit idle timeout must not be suggested as the
+// default when the core refuses it. Compare the editor's simple duration
+// refusals and examples with Parse; compound-duration arithmetic still
+// belongs to the runtime parser.
+func TestEditorSchema_IdleTimeout(t *testing.T) {
+	root := readEditorSchema(t)
+	app := root.Defs["App"]
+	property := app.Properties["idle_timeout"]
+	node := property.resolved(t, root, "app.idle_timeout")
+	if !strings.Contains(property.Description, MinIdleTimeout.String()) || !strings.Contains(property.Description, "omit") ||
+		!strings.Contains(property.Description, "30m") {
+		t.Errorf("idle_timeout hint must name its minimum and omission default, got %q", property.Description)
+	}
+	if slices.Contains(app.Required, "idle_timeout") {
+		t.Error("idle_timeout must be optional")
+	}
+	if node == root.Defs["Duration"] {
+		t.Error("idle_timeout must not inherit generic 0s/subsecond examples")
+	}
+	base := `app:
+  target: {ip: localhost, port: 1}
+  tls: false
+load:
+  calls:
+    - method: sample.Service/Call
+      rps: 10
+      duration: 1s
+`
+	if cfg, err := Parse([]byte(base)); err != nil || cfg.App.RawIdleTimeout != nil || cfg.App.IdleTimeout != 0 {
+		t.Fatalf("omitted idle_timeout did not keep default: %v", err)
+	}
+
+	pattern := regexp.MustCompile(node.Pattern)
+	var refused []*regexp.Regexp
+	if node.Not != nil {
+		for _, branch := range node.Not.AnyOf {
+			refused = append(refused, regexp.MustCompile(branch.Pattern))
+		}
+	}
+	schemaAllows := func(text string) bool {
+		return pattern.MatchString(text) && !slices.ContainsFunc(refused, func(r *regexp.Regexp) bool { return r.MatchString(text) })
+	}
+	coreAllows := func(text string) bool {
+		t.Helper()
+		written := strings.Replace(base, "  tls: false\n", "  tls: false\n  idle_timeout: "+strconv.Quote(text)+"\n", 1)
+		_, err := Parse([]byte(written))
+		if err != nil && !errors.Is(err, ErrInvalidIdleTimeout) {
+			t.Fatalf("idle_timeout %q: unexpected core error: %v", text, err)
+		}
+		return err == nil
+	}
+	for _, text := range []string{"0", "0s", "0ms0us", "-1s", "999ms", ".5s", "999999us", "999999999ns",
+		MinIdleTimeout.String(), "1000ms", "500ms500ms", "30m"} {
+		if got, want := schemaAllows(text), coreAllows(text); got != want {
+			t.Errorf("idle_timeout %q: schema accepts = %v, core accepts = %v", text, got, want)
+		}
+	}
+	if len(node.Examples) == 0 {
+		t.Error("idle_timeout needs an accepted duration example")
+	}
+	for _, example := range node.Examples {
+		text, ok := example.(string)
+		if !ok || !schemaAllows(text) || !coreAllows(text) {
+			t.Errorf("idle_timeout suggests an unaccepted example: %v", example)
+		}
+	}
+}
+
+// Ground: contract — stages replace both keys as written, even when YAML
+// would decode one to zero. A search's method-only call remains legal.
+func TestEditorSchema_StagesExcludeWrittenRates(t *testing.T) {
+	root := readEditorSchema(t)
+	call := root.Defs["Call"]
+	var exclusions []*editorNode
+	if call.Not != nil {
+		exclusions = call.Not.AnyOf
+	}
+	const (
+		base = `app:
+  target: {ip: localhost, port: 1}
+  tls: false
+load:
+  calls:
+    - method: sample.Service/Call
+`
+		profile = `      stages:
+        - from: 0
+          to: 10
+          duration: 1s
+`
+	)
+	for _, tc := range []struct {
+		name, tail string
+		keys       []string
+	}{
+		{"stages alone", profile, []string{"method", "stages"}},
+		{"stages with rps", profile + "      rps: 10\n", []string{"method", "stages", "rps"}},
+		{"stages with zero rps", profile + "      rps: 0\n", []string{"method", "stages", "rps"}},
+		{"stages with duration", profile + "      duration: 1s\n", []string{"method", "stages", "duration"}},
+		{"stages with zero duration", profile + "      duration: 0s\n", []string{"method", "stages", "duration"}},
+		{"stages with empty rps", profile + "      rps:\n", []string{"method", "stages", "rps"}},
+		{"ordinary call", "      rps: 10\n      duration: 1s\n", []string{"method", "rps", "duration"}},
+		{"search call", "  breakpoint: {from: 100, to: 200, hold: 10s}\n", []string{"method"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Parse([]byte(base + tc.tail))
+			if err != nil && !errors.Is(err, ErrStages) {
+				t.Fatalf("unexpected core error: %v", err)
+			}
+			// The Call schema expresses these exclusions as unconditional
+			// required-key sets rather than value tests.
+			excluded := slices.ContainsFunc(exclusions, func(rule *editorNode) bool {
+				if len(rule.Required) == 0 || len(rule.Properties) != 0 {
+					return false
+				}
+				for _, key := range rule.Required {
+					if !slices.Contains(tc.keys, key) {
+						return false
+					}
+				}
+				return true
+			})
+			if excluded != (err != nil) {
+				t.Errorf("schema excludes key combination = %v, core error = %v", excluded, err)
+			}
+		})
 	}
 }
