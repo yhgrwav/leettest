@@ -205,6 +205,10 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 		return v
 	}
 	path := pair.GetPath()
+	if streamPath.MatchString(path) {
+		v.visitStream(pair, strings.TrimPrefix(path, "$."))
+		return v
+	}
 	if m := callRateKeyPath.FindStringSubmatch(path); m != nil {
 		v.rateKeys = append(v.rateKeys, rateKey{call: m[1], key: m[2], line: pair.Key.GetToken().Position.Line})
 	}

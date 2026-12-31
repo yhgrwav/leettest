@@ -263,6 +263,14 @@ func AttachMethods(
 			method, resolveErr = resolver.Resolve(ctx, call.Method)
 		}
 		if resolveErr == nil {
+			if method.ServerStreaming != (call.Stream != nil) {
+				if method.ServerStreaming {
+					errs = append(errs, fmt.Errorf("load.calls[%d] (%s): a server-streaming method requires stream.max_duration", i, call.Method))
+				} else {
+					errs = append(errs, fmt.Errorf("load.calls[%d].stream: %s is unary; remove stream", i, call.Method))
+				}
+				continue
+			}
 			methods[i] = method
 		}
 
@@ -278,6 +286,12 @@ func AttachMethods(
 
 			continue
 		case resolveErr == nil:
+		case errors.Is(resolveErr, descriptor.ErrStreamingUnsupported):
+			errs = append(errs, resolveErr)
+			continue
+		case call.Stream != nil:
+			errs = append(errs, fmt.Errorf("load.calls[%d].stream: cannot verify method %s: %w", i, call.Method, resolveErr))
+			continue
 		// An extract is a promise about the reply, which only a schema can check.
 		case len(call.Extract) > 0 && errors.Is(resolveErr, descriptor.ErrReflectionUnsupported):
 			errs = append(errs, fmt.Errorf("load.calls[%d] (%s): %w: the schema for its extract comes from reflection; "+
@@ -399,6 +413,9 @@ func checkStepMethod(
 ) (*descriptor.Method, *Unchecked, error) {
 	method, err := resolver.Resolve(ctx, step.Method)
 	if err == nil {
+		if method.ServerStreaming {
+			return nil, nil, fmt.Errorf("load.calls[%d].steps[%d]: %s is server-streaming; use a standalone call with stream.max_duration", i, k, step.Method)
+		}
 		return method, nil, nil
 	}
 
@@ -407,7 +424,7 @@ func checkStepMethod(
 	switch {
 	case cfg.App.HasMetadata() && status.Code(err) == codes.Unauthenticated:
 		return nil, nil, fmt.Errorf("%s: %w (%s)", at, ErrCredentialsRejected, codes.Unauthenticated)
-	case errors.Is(err, descriptor.ErrMethodNotFound):
+	case errors.Is(err, descriptor.ErrMethodNotFound), errors.Is(err, descriptor.ErrStreamingUnsupported):
 		return nil, nil, fmt.Errorf("%s: %w", at, err)
 	case step.Dataset != "" && errors.Is(err, descriptor.ErrReflectionUnsupported):
 		return nil, nil, fmt.Errorf("%s: %w: the schema for its dataset comes from reflection; "+

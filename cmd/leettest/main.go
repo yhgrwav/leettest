@@ -738,6 +738,12 @@ func buildSender(cfg *config.MasterConfig, flags runFlags,
 ) (sender engine.Sender, grpcSender *grpcsender.Sender, target string, start startMetadata, err error) {
 	target = string(cfg.App.Address)
 
+	// The unary sender must not execute a stream as though it had one reply.
+	for i := range cfg.Load.Calls {
+		if cfg.Load.Calls[i].Stream != nil {
+			return nil, nil, "", start, fmt.Errorf("load.calls[%d].stream: this sender cannot execute a server stream; use leettest check for offline validation", i)
+		}
+	}
 	if flags.fake {
 		target = cli.FakeTarget
 		sender = engine.FakeSender{Delay: flags.fakeDelay, Jitter: flags.fakeJitter, FailRatio: flags.fakeFail}

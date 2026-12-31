@@ -36,12 +36,13 @@ var (
 	ErrMalformedMethod       = errors.New(`method must look like "package.Service/Method"`)
 )
 
-// Method is one unary method found by a Resolver. Path is its gRPC path,
+// Method is one unary or server-streaming method found by a Resolver. Path is its gRPC path,
 // "/package.Service/Method".
 type Method struct {
-	Path   string
-	Input  protoreflect.MessageDescriptor
-	Output protoreflect.MessageDescriptor
+	Path            string
+	Input           protoreflect.MessageDescriptor
+	Output          protoreflect.MessageDescriptor
+	ServerStreaming bool
 	// Types finds the message types a payload may name, such as the @type of an
 	// Any. Nil means protojson's default, the process's global registry.
 	Types Types
@@ -127,16 +128,17 @@ func resolveOne(client *grpcreflect.Client, method string) (*Method, error) {
 		return nil, fmt.Errorf("%w: %s", ErrMethodNotFound, method)
 	}
 
-	if md.IsClientStreaming() || md.IsServerStreaming() {
+	if md.IsClientStreaming() {
 		return nil, streamingError(method, md.IsClientStreaming(), md.IsServerStreaming())
 	}
 
 	unwrapped := md.UnwrapMethod()
 
 	return &Method{
-		Path:   "/" + method,
-		Input:  unwrapped.Input(),
-		Output: unwrapped.Output(),
+		Path:            "/" + method,
+		Input:           unwrapped.Input(),
+		Output:          unwrapped.Output(),
+		ServerStreaming: md.IsServerStreaming(),
 	}, nil
 }
 

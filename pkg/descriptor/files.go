@@ -345,11 +345,11 @@ func (r *FileResolver) resolveOne(method string) (*Method, error) {
 		return nil, fmt.Errorf("%w: %s; the files have %s", ErrMethodNotFound, method, r.found())
 	}
 
-	if md.IsStreamingClient() || md.IsStreamingServer() {
+	if md.IsStreamingClient() {
 		return nil, streamingError(method, md.IsStreamingClient(), md.IsStreamingServer())
 	}
 
-	return &Method{Path: "/" + method, Input: md.Input(), Output: md.Output(), Types: r.types}, nil
+	return &Method{Path: "/" + method, Input: md.Input(), Output: md.Output(), ServerStreaming: md.IsStreamingServer(), Types: r.types}, nil
 }
 
 // found lists the methods the files can call, listedNames of them and how
