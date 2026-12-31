@@ -1334,7 +1334,7 @@ reaches the page beyond the numbers. A reason code the summary does not know is 
 ## Comparing reports: `leettest compare`
 
 `leettest compare [flags] before.json after.json` reads two `-json-file` reports of one kind — two searches or two runs — and prints what changed.
-The flags go before the files.
+Flags can go before, between, or after the files. Use `--` before a filename that starts with a dash.
 
 | Flag | What it does |
 |---|---|
