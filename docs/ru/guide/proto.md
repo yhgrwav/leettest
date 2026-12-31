@@ -87,8 +87,10 @@ load:
 
 Список методов из файлов (порядок лексический, вид RPC у каждого):
 
+Примеры ниже используют файлы репозитория. Запустите команды из его корня.
+
 ```sh
-leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto
+leettest inspect -proto test/stand/proto/wallet/v1/wallet.proto -import-path test/stand/proto
 ```
 
 ```text
@@ -99,15 +101,17 @@ wallet.v1.WalletService/Transfer wallet.v1.TransferRequest -> wallet.v1.Transfer
 Тот же список из набора дескрипторов или через reflection у живого сервиса:
 
 ```sh
-leettest inspect -protoset wallet.protoset
+leettest inspect -protoset examples/wallet.protoset
 leettest inspect -target localhost:50051
 ```
 
 Один метод с сигнатурой и определениями типов (поля по номеру, map как `map<ключ, значение>`, enum в
 порядке объявления; каждый тип один раз, циклы — ссылками, `google.protobuf.Any` не раскрывается):
 
+Примеры ниже используют файлы репозитория. Запустите команды из его корня.
+
 ```sh
-leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
+leettest inspect -proto test/stand/proto/wallet/v1/wallet.proto -import-path test/stand/proto \
   -method wallet.v1.WalletService/GetBalance
 ```
 
