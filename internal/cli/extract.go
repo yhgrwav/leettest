@@ -177,6 +177,27 @@ func valueText(fd protoreflect.FieldDescriptor, v protoreflect.Value) string {
 // else; a name is looked up by its JSON name and then by its proto name, as
 // the data of a request is.
 func extractLeaf(msg protoreflect.MessageDescriptor, path string) (hops []protoreflect.FieldDescriptor, leaf protoreflect.FieldDescriptor, err error) {
+	hops, fd, err := replyLeaf(msg, path)
+	if err != nil {
+		return nil, nil, err
+	}
+	name := string(fd.Name())
+	switch {
+	case fd.IsMap():
+		return nil, nil, fmt.Errorf("%q is a map: name a single value", name)
+	case fd.IsList():
+		return nil, nil, fmt.Errorf("%q is repeated: name a single value", name)
+	case fd.Message() != nil:
+		return nil, nil, fmt.Errorf("%q is a message: name one of its fields, as %s.<field>", name, name)
+	case fd.Kind() == protoreflect.BytesKind:
+		return nil, nil, fmt.Errorf("%q is bytes: a value that is not text cannot be extracted", name)
+	}
+	return hops, fd, nil
+}
+
+// replyLeaf resolves the shared path syntax for extract and expect. Only the
+// caller decides which types are legal at the final field.
+func replyLeaf(msg protoreflect.MessageDescriptor, path string) (hops []protoreflect.FieldDescriptor, leaf protoreflect.FieldDescriptor, err error) {
 	names := strings.Split(path, ".")
 
 	for i, name := range names {
@@ -206,17 +227,6 @@ func extractLeaf(msg protoreflect.MessageDescriptor, path string) (hops []protor
 			msg = fd.Message()
 
 			continue
-		}
-
-		switch {
-		case fd.IsMap():
-			return nil, nil, fmt.Errorf("%q is a map: name a single value", name)
-		case fd.IsList():
-			return nil, nil, fmt.Errorf("%q is repeated: name a single value", name)
-		case fd.Kind() == protoreflect.MessageKind || fd.Kind() == protoreflect.GroupKind:
-			return nil, nil, fmt.Errorf("%q is a message: name one of its fields, as %s.<field>", name, name)
-		case fd.Kind() == protoreflect.BytesKind:
-			return nil, nil, fmt.Errorf("%q is bytes: a value that is not text cannot be extracted", name)
 		}
 
 		return hops, fd, nil
