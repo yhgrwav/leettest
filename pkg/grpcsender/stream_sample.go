@@ -22,6 +22,7 @@ import (
 
 type streamSample struct {
 	engine.StreamOutcome
+	deadline   time.Time
 	row        string
 	tick, last time.Time
 	stall      time.Duration
