@@ -41,8 +41,8 @@ const (
 	CategoryOverload
 	// CategoryUnreachable means the call never reached the target and no reply
 	// was coming: the connection was refused, dropped, or never established.
-	// It carries no latency to speak of — a refused connection comes back in
-	// microseconds — so it is counted apart from the distribution rather than
+	// It carries no latency to speak of вЂ” a refused connection comes back in
+	// microseconds вЂ” so it is counted apart from the distribution rather than
 	// recorded as a fast response.
 	CategoryUnreachable
 	// CategoryAborted means the run was aborted while the call was in flight.
@@ -87,7 +87,7 @@ type Outcome struct {
 	// ConnWait is how long the call waited for a ready connection: name
 	// resolution and picking a transport, summed over its attempts. It does
 	// not overlap StreamWait. For a call that went out it is the whole wait;
-	// for one that did not it is a lower bound — the attempt the deadline cut
+	// for one that did not it is a lower bound вЂ” the attempt the deadline cut
 	// short never reported its wait. The gap between one attempt failing and
 	// the next beginning is in neither.
 	//
@@ -95,8 +95,8 @@ type Outcome struct {
 	// for the resolver, which counts from the moment the call was handed to
 	// the transport. That first stretch then also holds whatever the caller's
 	// own interceptors spent: an overstatement. Without a resolver wait the
-	// stretch before the attempt starts is the transport's own work — 0.5 to
-	// 2.2 ms measured under -race on two CPUs — and is not counted.
+	// stretch before the attempt starts is the transport's own work вЂ” 0.5 to
+	// 2.2 ms measured under -race on two CPUs вЂ” and is not counted.
 	ConnWait time.Duration
 	DoneAt   time.Time
 	// RawBytes and WireBytes are the request body of the last attempt before
@@ -121,8 +121,8 @@ type Outcome struct {
 	Response []byte
 	// Code is the transport's own name for the outcome, carried through so the
 	// report can print the fact next to the category. Category is a judgement
-	// and sometimes a guess — gRPC's UNAVAILABLE covers overload, a failed
-	// dependency and a rolling deploy alike — while this is what actually came
+	// and sometimes a guess вЂ” gRPC's UNAVAILABLE covers overload, a failed
+	// dependency and a rolling deploy alike вЂ” while this is what actually came
 	// back. A string rather than a transport type: the engine stays independent
 	// of the protocol.
 	Code string
@@ -141,6 +141,8 @@ type Outcome struct {
 	// sender with one connection. A call the sender returned an error for,
 	// after it had picked its connection, carries it too.
 	Link int
+	// Stream is populated only for a server-streaming attempt.
+	Stream *StreamOutcome
 }
 
 // Sender delivers one call to the target and reports what happened to it.
