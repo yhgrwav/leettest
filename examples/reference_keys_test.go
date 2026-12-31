@@ -46,6 +46,7 @@ var undocumentedExampleKeys = map[string]string{}
 // the name of an extracted value; and a step's pass, whose keys are the call's, described by its one row.
 var openKeys = []string{
 	"labels", "app.metadata", "load.calls[].data", "load.calls[].steps[].data",
+	"load.calls[].expect", "load.calls[].steps[].expect",
 	"load.calls[].extract", "load.calls[].steps[].extract", "load.calls[].steps[].pass",
 	"load.flows[].pools", "load.flows[].parts[].data", "load.flows[].parts[].put", "load.flows[].parts[].take",
 }
