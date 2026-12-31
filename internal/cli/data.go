@@ -204,6 +204,12 @@ func AttachMethods(
 			if stepMethod == nil {
 				continue
 			}
+			if len(step.Expect) > 0 {
+				_, checkErr := compileExpect(stepMethod.Output, fmt.Sprintf("load.calls[%d].steps[%d].expect", i, k), step.Expect)
+				if checkErr != nil {
+					errs = append(errs, checkErr)
+				}
+			}
 			if len(step.Extract) > 0 {
 				extract, extractErrs := extractSources(stepMethod, fmt.Sprintf("load.calls[%d].steps[%d].extract", i, k), step.Extract, sources)
 				errs = append(errs, extractErrs...)
@@ -278,6 +284,15 @@ func AttachMethods(
 
 			continue
 		case resolveErr == nil:
+			if len(call.Expect) > 0 {
+				_, checkErr := compileExpect(method.Output, fmt.Sprintf("load.calls[%d].expect", i), call.Expect)
+				if checkErr != nil {
+					errs = append(errs, checkErr)
+				}
+			}
+		case len(call.Expect) > 0:
+			errs = append(errs, fmt.Errorf("load.calls[%d].expect: cannot check the response without its schema; set app.proto or app.protoset: %w", i, resolveErr))
+			continue
 		// An extract is a promise about the reply, which only a schema can check.
 		case len(call.Extract) > 0 && errors.Is(resolveErr, descriptor.ErrReflectionUnsupported):
 			errs = append(errs, fmt.Errorf("load.calls[%d] (%s): %w: the schema for its extract comes from reflection; "+
@@ -409,6 +424,8 @@ func checkStepMethod(
 		return nil, nil, fmt.Errorf("%s: %w (%s)", at, ErrCredentialsRejected, codes.Unauthenticated)
 	case errors.Is(err, descriptor.ErrMethodNotFound):
 		return nil, nil, fmt.Errorf("%s: %w", at, err)
+	case len(step.Expect) > 0:
+		return nil, nil, fmt.Errorf("%s.expect: cannot check the response without its schema; set app.proto or app.protoset: %w", at, err)
 	case step.Dataset != "" && errors.Is(err, descriptor.ErrReflectionUnsupported):
 		return nil, nil, fmt.Errorf("%s: %w: the schema for its dataset comes from reflection; "+
 			"set app.proto or app.protoset to give it another way, or drop the dataset: "+
