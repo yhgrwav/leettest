@@ -456,12 +456,27 @@ func TestRun_ClosesTheConnectionAfterTheRun(t *testing.T) {
 func TestRun_UnreachableTargetFailsWithoutAReport(t *testing.T) {
 	addr := closedPort(t)
 
+	// Use the OS's own cause; the wording differs across platforms and locales.
+	conn, dialErr := net.DialTimeout("tcp", addr, time.Second)
+	if dialErr == nil {
+		_ = conn.Close()
+		t.Fatal("the test port unexpectedly accepted a connection")
+	}
+	cause := dialErr
+	for errors.Unwrap(cause) != nil {
+		cause = errors.Unwrap(cause)
+	}
+
 	res := runCLI(t.Context(), t, 3*time.Second, "-c", writeConfig(t, addr, checkMethod, plaintext))
 	if res.err == nil {
 		t.Fatal("run against a closed port succeeded")
 	}
-	if !strings.Contains(res.err.Error(), addr) {
-		t.Errorf("error %q does not name the address %s", res.err, addr)
+	msg := res.err.Error()
+	if !strings.Contains(msg, addr) || !strings.Contains(msg, cause.Error()) {
+		t.Errorf("error %q must name the address and why the connection failed", msg)
+	}
+	if strings.Contains(msg, "desc =") || strings.Contains(msg, "transport:") {
+		t.Errorf("connection error exposes the gRPC wrapper: %s", msg)
 	}
 	if res.stdout != "" {
 		t.Errorf("stdout = %q, want no report: there was no run", res.stdout)
@@ -835,8 +850,8 @@ func TestRun_DataForAMissingMethodFailsBeforeTheRun(t *testing.T) {
 	calls := "    - method: " + missingMethod + "\n      rps: 50\n      duration: 300ms\n      data:\n        service: x\n"
 
 	res := runCLI(t.Context(), t, 10*time.Second, "-c", dataConfig(t, target.addr, calls))
-	if !errors.Is(res.err, descriptor.ErrMethodNotFound) || !strings.Contains(res.err.Error(), missingMethod) {
-		t.Errorf("err = %v, want descriptor.ErrMethodNotFound naming %s", res.err, missingMethod)
+	if !errors.Is(res.err, descriptor.ErrMethodNotFound) || strings.Count(res.err.Error(), missingMethod) != 1 {
+		t.Errorf("err = %v, want descriptor.ErrMethodNotFound naming %s once", res.err, missingMethod)
 	}
 	if n := target.health.calls.Load(); n != 0 {
 		t.Errorf("target received %d calls, want none before a config error", n)

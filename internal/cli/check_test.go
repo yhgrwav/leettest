@@ -337,8 +337,8 @@ load:
 
 		_, _, err := checkRun(t, "-c", cfg)
 
-		if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), "DoesNotExist") {
-			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming the method", err)
+		if !errors.Is(err, descriptor.ErrMethodNotFound) || strings.Count(err.Error(), "grpc.health.v1.Health/DoesNotExist") != 1 {
+			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming the missing method once", err)
 		}
 	})
 
@@ -361,8 +361,9 @@ load:
 
 		_, _, err := checkRun(t, "-c", cfg)
 
-		if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), "steps[1]") {
-			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming steps[1]", err)
+		if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), "steps[1]") ||
+			strings.Count(err.Error(), "grpc.health.v1.Health/DoesNotExist") != 1 {
+			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming steps[1] and the missing method once", err)
 		}
 	})
 }
@@ -397,8 +398,8 @@ func TestRunCheck_FlowPartsAreResolved(t *testing.T) {
 			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound", err)
 		}
 		// AttachFlows names the part by its 0-based index and its method.
-		if !strings.Contains(err.Error(), "part 1") || !strings.Contains(err.Error(), "DoesNotExist") {
-			t.Errorf("error %q does not name the offending part", err)
+		if !strings.Contains(err.Error(), "part 1") || strings.Count(err.Error(), "grpc.health.v1.Health/DoesNotExist") != 1 {
+			t.Errorf("error %q must name the offending part and its missing method once", err)
 		}
 	})
 
