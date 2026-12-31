@@ -43,6 +43,7 @@ breakpoint.why string?
 breakpoint.stop_reason string?
 breakpoint.scenario string?
 breakpoint.rate_unit string
+breakpoint.latency_metric string
 breakpoint.broke_step object?
 breakpoint.broke_step.step int
 breakpoint.broke_step.method string
