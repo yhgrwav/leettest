@@ -74,9 +74,20 @@ type ExportHistogram struct {
 	Sum        time.Duration
 }
 
+// ExportStream holds separately observed server-streaming measurements.
+// Active is nil for a sender without chronological activity observations.
+type ExportStream struct {
+	FirstMessage, Duration, Gaps ExportHistogram
+	Messages, Bytes              uint64
+	Stalled, UnexpectedBreaks    int
+	Censored                     StreamCensored
+	Active                       *int
+}
+
 // ExportMethod is one method's counters. Warm-up is in WarmupSent only.
 type ExportMethod struct {
-	Name string
+	Stream *ExportStream
+	Name   string
 	// PlannedRPS is the rate the plan offers now; 0 once the plan is over.
 	PlannedRPS float64
 	// Calls counts measured calls by category, indexed by the Export*
@@ -95,9 +106,12 @@ type ExportMethod struct {
 }
 
 type exportMethod struct {
-	name    string
-	method  *methodStats
-	aborted int
+	stream          *ExportStream
+	streamLatencies [3]*metrics.Latencies
+	streamSuccess   int64
+	name            string
+	method          *methodStats
+	aborted         int
 	// timedOut, cutOff, unanswered, unknown and clientError are the method's
 	// plain counters; the other categories are read from their distributions.
 	timedOut, cutOff, unanswered, unknown, clientError int
@@ -135,7 +149,20 @@ func (s *Stats) ExportInto(dst *ExportView, buf *metrics.Buffer, bounds []time.D
 
 	methods := make([]exportMethod, 0, len(s.byMethod))
 	for name, method := range s.byMethod {
+		var stream *ExportStream
+		var streamLatencies [3]*metrics.Latencies
+		var streamSuccess int64
+		if st := s.streams[name]; st != nil {
+			stream = &ExportStream{Messages: st.messages, Bytes: st.bytes, Stalled: st.stalled, UnexpectedBreaks: st.unexpected, Censored: st.censored}
+			if st.activityObserved && !st.activityInvalid {
+				n := st.active
+				stream.Active = &n
+			}
+			streamLatencies = [3]*metrics.Latencies{st.first, st.duration, st.gaps}
+			streamSuccess = int64(method.sent - method.failed - method.aborted)
+		}
 		methods = append(methods, exportMethod{
+			stream: stream, streamLatencies: streamLatencies, streamSuccess: streamSuccess,
 			name: name, method: method,
 			aborted:     method.aborted,
 			timedOut:    method.timedOut,
@@ -198,6 +225,15 @@ func (s *Stats) ExportInto(dst *ExportView, buf *metrics.Buffer, bounds []time.D
 
 		m.Calls = [ExportCategories]int64{}
 		m.Calls[ExportSuccess] = m.Count
+		m.Stream = src.stream
+		if m.Stream != nil {
+			m.Calls[ExportSuccess] = src.streamSuccess
+			for i, h := range []*ExportHistogram{&m.Stream.FirstMessage, &m.Stream.Duration, &m.Stream.Gaps} {
+				h.Cumulative = make([]int64, len(bounds))
+				src.streamLatencies[i].CopyInto(buf)
+				h.Count, h.Sum = buf.Cumulative(bounds, h.Cumulative)
+			}
+		}
 		m.Calls[ExportRequestError] = src.method.rejected.Count()
 		m.Calls[ExportOverload] = src.method.overload.Count()
 		m.Calls[ExportFailure] = src.method.failure.Count()

@@ -126,7 +126,7 @@ func (r RunReport) ramp() time.Duration {
 
 // ClockTooCoarse says the clock step is over a quarter of some method's p50.
 func ClockTooCoarse(run RunReport) bool {
-	return coarseClockMethod(run) != nil || clockGrew(run)
+	return coarseClockMethod(run) != nil || coarseStreamClock(run) != nil || clockGrew(run)
 }
 
 // PrintReport writes the finished run to w as text. English uses ASCII;
@@ -249,14 +249,19 @@ func printMethodRow(w io.Writer, m *engine.MethodReport, compression string, ram
 		}
 	}
 
-	if !m.P99.Defined {
-		reportf(w, "  p99: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.99))
-	}
-
-	if m.P999.Defined {
-		reportf(w, "  p99.9: %s\n", formatQuantile(m.P999))
+	if m.Streaming != nil {
+		printStreamLines(w, m.Streaming)
 	} else {
-		reportf(w, "  p99.9: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.999))
+		if !m.P99.Defined {
+			reportf(w, "  p99: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.99))
+		}
+
+		if m.P999.Defined {
+			reportf(w, "  p99.9: %s\n", formatQuantile(m.P999))
+		} else {
+			reportf(w, "  p99.9: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.999))
+		}
+
 	}
 
 	// Without compression raw and wire are the same number: no line.

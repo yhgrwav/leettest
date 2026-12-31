@@ -551,6 +551,19 @@ func New(opts Options) (*Engine, error) {
 		e.stats.SetWaitFloor(opts.WaitFloor)
 	}
 	e.stats.errorMessage = opts.ErrorSamples
+	for _, call := range opts.Calls {
+		if stream := call.Stream; stream != nil {
+			e.stats.reserveStream(call.rowKey(), StreamLimits{Timeout: call.Timeout, MaxDuration: stream.MaxDuration, MaxMessages: stream.MaxMessages, StallTimeout: stream.StallTimeout})
+		}
+	}
+	if len(e.stats.streams) > 0 {
+		if source, ok := opts.Sender.(StreamEventSource); ok {
+			source.SetStreamObserver(e.stats)
+			for _, stream := range e.stats.streams {
+				stream.activityObserved = true
+			}
+		}
+	}
 	e.targets = e.targetRates()
 
 	// The sender has connected by now: it is asked for its connections once.
@@ -1048,7 +1061,13 @@ func (e *Engine) Run(ctx context.Context) error {
 
 	var collector sync.WaitGroup
 
-	collector.Go(func() { e.collect(results) })
+	collector.Go(func() {
+		if len(e.stats.streams) > 0 {
+			e.collectStreams(results)
+			return
+		}
+		e.collect(results)
+	})
 
 	sendErr := e.pool.Run(runCtx, requests, results)
 	cancel()

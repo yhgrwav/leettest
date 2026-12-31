@@ -197,8 +197,8 @@ func TestRun_JSONKeysAreSchemaV1(t *testing.T) {
 		}
 	}
 	for p := range schema {
-		// This config has no reply checks; its optional diagnostics must be absent.
-		if p == "methods[].expect_failures" {
+		// This config has no reply checks; its optional reply diagnostics and streaming block must be absent.
+		if p == "methods[].expect_failures" || p == "methods[].streaming" {
 			if paths[p] {
 				t.Errorf("output includes %q for a run without checks", p)
 			}
