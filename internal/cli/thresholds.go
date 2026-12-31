@@ -24,8 +24,8 @@ import (
 	"github.com/yhgrwav/leettest/pkg/threshold"
 )
 
-// jsonThreshold is the verdict on one limit, the same twelve keys for every
-// key: the ones that do not belong to it are null. Durations are whole
+// jsonThreshold is the verdict on one limit. Legacy keys remain present;
+// stream-only numeric fields are null for other limits. Durations are whole
 // microseconds, the percent is as the config wrote it.
 type jsonThreshold struct {
 	// Method is null for a search's limit.
@@ -45,8 +45,12 @@ type jsonThreshold struct {
 	BadClient    *int    `json:"bad_client"`
 	Total        *int    `json:"total"`
 	// LimitRPS and HeldRPS belong to a search's limit.
-	LimitRPS *int `json:"limit_rps"`
-	HeldRPS  *int `json:"held_rps"`
+	LimitRPS   *int     `json:"limit_rps"`
+	HeldRPS    *int     `json:"held_rps"`
+	LimitCount *int     `json:"limit_count"`
+	ValueCount *int     `json:"value_count"`
+	LimitRate  *float64 `json:"limit_messages_per_second"`
+	ValueRate  *float64 `json:"value_messages_per_second"`
 }
 
 // thresholdsJSON is the list a report writes; nil, which writes null, when
@@ -81,7 +85,12 @@ func jsonThresholdOf(r *threshold.Result) jsonThreshold {
 		if r.Total > 0 {
 			t.Bad, t.BadClient, t.Total = new(r.Bad), new(r.BadClient), new(r.Total)
 		}
-	case threshold.P50, threshold.P90, threshold.P95, threshold.P99, threshold.P999:
+	case threshold.MessagesPerSecond:
+		t.LimitRate, t.ValueRate = r.LimitRate, r.Rate
+	case threshold.UnexpectedBreaks, threshold.Stalled:
+		t.LimitCount, t.ValueCount = r.LimitCount, r.Count
+	case threshold.P50, threshold.P90, threshold.P95, threshold.P99, threshold.P999,
+		threshold.FirstMessageP99, threshold.StreamDurationP99, threshold.GapP50, threshold.GapP95, threshold.GapP99:
 		t.LimitUS = new(micros(r.Limit))
 		t.Value = quantile(r.Value)
 	}
@@ -184,7 +193,14 @@ func thresholdCells(language ReportLanguage, r *threshold.Result, run *RunReport
 	case threshold.Errors:
 		cells = append(cells, "<= "+r.LimitPercent)
 		detail = shareText(language, r, run)
-	case threshold.P50, threshold.P90, threshold.P95, threshold.P99, threshold.P999:
+	case threshold.MessagesPerSecond:
+		cells = append(cells, rateCell(">= ", r.LimitRate))
+		detail = rateCell("", r.Rate)
+	case threshold.UnexpectedBreaks, threshold.Stalled:
+		cells = append(cells, thresholdCountCell("<= ", r.LimitCount))
+		detail = thresholdCountCell("", r.Count)
+	case threshold.P50, threshold.P90, threshold.P95, threshold.P99, threshold.P999,
+		threshold.FirstMessageP99, threshold.StreamDurationP99, threshold.GapP50, threshold.GapP95, threshold.GapP99:
 		cells = append(cells, "<= "+exactLatency(r.Limit))
 		detail = latencyText(r)
 	}
@@ -194,6 +210,19 @@ func thresholdCells(language ReportLanguage, r *threshold.Result, run *RunReport
 	}
 
 	return append(cells, language.text(string(r.Verdict)), detail)
+}
+
+func rateCell(prefix string, rate *float64) string {
+	if rate == nil {
+		return "-"
+	}
+	return prefix + strconv.FormatFloat(*rate, 'f', -1, 64) + " msg/s"
+}
+func thresholdCountCell(prefix string, count *int) string {
+	if count == nil {
+		return "-"
+	}
+	return prefix + strconv.Itoa(*count)
 }
 
 // exactLatency prints whole microseconds with no rounding: 199950us is

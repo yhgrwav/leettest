@@ -258,7 +258,8 @@ func differences(base, nw SearchFile) []CompareDiff {
 	out = differ(out, "leettest_version", base.Report.LeetTestVersion, nw.Report.LeetTestVersion, "")
 	out = append(out, passportDifferences(base.Path, nw.Path, base.Report.Passport, nw.Report.Passport)...)
 
-	return differ(out, "dataset", datasetHash(base.Report), datasetHash(nw.Report), "")
+	out = differ(out, "dataset", datasetHash(base.Report), datasetHash(nw.Report), "")
+	return searchStreamDifferences(out, &base.Report, &nw.Report)
 }
 
 // differ adds the field whose two values differ; the note is only in its text

@@ -55,6 +55,7 @@ type jsonStreamCensored struct {
 }
 
 type jsonStreamLimits struct {
+	missing        bool
 	TimeoutNS      int64  `json:"timeout_ns"`
 	TimeoutUS      int64  `json:"timeout_us"`
 	MaxDurationNS  int64  `json:"max_duration_ns"`
