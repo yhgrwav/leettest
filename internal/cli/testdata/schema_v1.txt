@@ -233,9 +233,12 @@ methods[].streaming.censored.aborted int
 methods[].streaming.censored.timed_out int
 methods[].streaming.censored.cut_off int
 methods[].streaming.limits object
+methods[].streaming.limits.timeout_ns int
 methods[].streaming.limits.timeout_us int
+methods[].streaming.limits.max_duration_ns int
 methods[].streaming.limits.max_duration_us int
 methods[].streaming.limits.max_messages int
+methods[].streaming.limits.stall_timeout_ns int
 methods[].streaming.limits.stall_timeout_us int
 methods[].method string
 methods[].scenario string?

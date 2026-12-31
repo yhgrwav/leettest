@@ -55,9 +55,12 @@ type jsonStreamCensored struct {
 }
 
 type jsonStreamLimits struct {
+	TimeoutNS      int64  `json:"timeout_ns"`
 	TimeoutUS      int64  `json:"timeout_us"`
+	MaxDurationNS  int64  `json:"max_duration_ns"`
 	MaxDurationUS  int64  `json:"max_duration_us"`
 	MaxMessages    uint64 `json:"max_messages"`
+	StallTimeoutNS int64  `json:"stall_timeout_ns"`
 	StallTimeoutUS int64  `json:"stall_timeout_us"`
 }
 
@@ -93,7 +96,7 @@ func streamingJSON(s *engine.StreamReport) *jsonStreaming {
 		MessagesPerStream: jsonStreamCounts(s.MessagesPerStream), MessagesPerSecond: s.MessagesPerSecond,
 		ActiveStreams: jsonStreamActivity(s.ActiveStreams), UnexpectedBreaks: s.UnexpectedBreaks, Stalled: s.Stalled, Unfinished: s.Unfinished,
 		Censored: jsonStreamCensored(s.Censored),
-		Limits:   jsonStreamLimits{TimeoutUS: micros(s.Limits.Timeout), MaxDurationUS: micros(s.Limits.MaxDuration), MaxMessages: s.Limits.MaxMessages, StallTimeoutUS: micros(s.Limits.StallTimeout)},
+		Limits:   jsonStreamLimits{TimeoutNS: s.Limits.Timeout.Nanoseconds(), MaxDurationNS: s.Limits.MaxDuration.Nanoseconds(), StallTimeoutNS: s.Limits.StallTimeout.Nanoseconds(), TimeoutUS: micros(s.Limits.Timeout), MaxDurationUS: micros(s.Limits.MaxDuration), MaxMessages: s.Limits.MaxMessages, StallTimeoutUS: micros(s.Limits.StallTimeout)},
 	}
 }
 
