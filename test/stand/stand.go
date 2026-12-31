@@ -167,6 +167,7 @@ type Stand struct {
 	grpc_health_v1.UnimplementedHealthServer
 
 	answer Answer
+	watch  *watchOracle
 	srv    *grpc.Server
 	lis    net.Listener
 	// buf is set when the stand listens in process; nil on a network listener.
@@ -218,23 +219,24 @@ func StartWith(answer Answer, opts ...grpc.ServerOption) *Stand {
 // StartOn serves a stand on lis until Stop, so a separate process, such as
 // another load tool, can reach it over the network.
 func StartOn(lis net.Listener, answer Answer, opts ...grpc.ServerOption) *Stand {
-	return startOn(lis, answer, true, opts)
+	return startOn(lis, answer, true, opts, nil)
 }
 
 // StartBareOn is StartOn without server reflection: a client learns the
 // methods from .proto files or a protoset, as it must for a service that
 // does not serve them.
 func StartBareOn(lis net.Listener, answer Answer, opts ...grpc.ServerOption) *Stand {
-	return startOn(lis, answer, false, opts)
+	return startOn(lis, answer, false, opts, nil)
 }
 
-func startOn(lis net.Listener, answer Answer, reflect bool, opts []grpc.ServerOption) *Stand {
+func startOn(lis net.Listener, answer Answer, reflect bool, opts []grpc.ServerOption, watch *watchOracle) *Stand {
 	if answer == nil {
 		answer = Constant(0)
 	}
 
 	s := &Stand{
 		answer:  answer,
+		watch:   watch,
 		srv:     grpc.NewServer(opts...),
 		lis:     lis,
 		stopped: make(chan struct{}),
