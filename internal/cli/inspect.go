@@ -55,48 +55,6 @@ type inspectFlags struct {
 	methodGiven bool
 }
 
-func (f *inspectFlags) String() string { return "" }
-
-// Set records one flag value. Repeated -proto and -import-path accumulate;
-// the rest take the last value, as the flag package does for plain flags.
-func (f *inspectFlags) Set(name, value string) error {
-	switch name {
-	case "proto":
-		f.protos = append(f.protos, value)
-	case "import-path":
-		f.importPaths = append(f.importPaths, value)
-	case "protoset":
-		f.protoset = value
-	case "target":
-		f.target = value
-	case "tls":
-		f.useTLS = value == "true"
-	case "method":
-		f.method = value
-		f.methodGiven = true
-	}
-
-	return nil
-}
-
-// methodFlag records that -method was given, so an empty value is a malformed
-// name rather than the listing mode.
-type methodFlag struct{ f *inspectFlags }
-
-func (m methodFlag) String() string     { return m.f.method }
-func (m methodFlag) Set(v string) error { return m.f.Set("method", v) }
-
-// protoFlag and importPathFlag are repeatable string flags.
-type protoFlag struct{ f *inspectFlags }
-
-func (p protoFlag) String() string     { return strings.Join(p.f.protos, ",") }
-func (p protoFlag) Set(v string) error { return p.f.Set("proto", v) }
-
-type importPathFlag struct{ f *inspectFlags }
-
-func (p importPathFlag) String() string     { return strings.Join(p.f.importPaths, ",") }
-func (p importPathFlag) Set(v string) error { return p.f.Set("import-path", v) }
-
 // RunInspect implements `leettest inspect`: it lists a schema's methods or
 // prints one method's signature and reachable type definitions. It never
 // calls an application method, starts the load engine or writes config.
@@ -155,12 +113,22 @@ func parseInspectFlags(args []string, stderr io.Writer) (*inspectFlags, error) {
 	flags.SetOutput(stderr)
 
 	f := &inspectFlags{}
-	flags.Var(protoFlag{f}, "proto", "a .proto file to read; repeat for several")
-	flags.Var(importPathFlag{f}, "import-path", "a directory imports are looked up in; repeat for several")
+	flags.Func("proto", "a .proto file to read; repeat for several", func(path string) error {
+		f.protos = append(f.protos, path)
+		return nil
+	})
+	flags.Func("import-path", "a directory imports are looked up in; repeat for several", func(path string) error {
+		f.importPaths = append(f.importPaths, path)
+		return nil
+	})
 	flags.StringVar(&f.protoset, "protoset", "", "a protoset file, as protoc --descriptor_set_out writes")
 	flags.StringVar(&f.target, "target", "", "a gRPC target to reflect over")
 	flags.BoolVar(&f.useTLS, "tls", false, "use TLS for -target (minimum version 1.2)")
-	flags.Var(methodFlag{f}, "method", "print one method's signature and types, package.Service/Method")
+	flags.Func("method", "print one method's signature and types, package.Service/Method", func(name string) error {
+		f.method = name
+		f.methodGiven = true
+		return nil
+	})
 
 	if err := flags.Parse(args); err != nil {
 		return nil, err
