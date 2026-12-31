@@ -24,22 +24,26 @@ import (
 
 // Ground: contract - rule totals describe measured replies, not extra failed calls or transport errors.
 func TestExpectReasonsCountMeasuredReplies(t *testing.T) {
-	stats := NewStats()
+	calls := []Call{{Method: "wallet/Get", CheckedReplies: map[int]bool{0: true}}}
 	start := time.Now()
-	stats.Start(start, time.Second)
+	e := &Engine{stats: NewStats(), opts: Options{Calls: calls, Warmup: time.Second}, checks: checksFor(calls), startedAt: start}
+	e.stats.Start(start, time.Second)
+	results := make(chan Result, 5)
 	id := ExpectRule{"id", "not_empty"}
 	status := ExpectRule{"status", "equal"}
 	tick := start.Add(time.Second)
 	record := func(scheduled, iteration time.Time, category Category, code string, err error) {
-		stats.Record(Result{Method: "wallet/Get", ScheduledAt: scheduled, IterationTick: iteration,
-			Outcome: Outcome{SentAt: scheduled, DoneAt: scheduled.Add(time.Millisecond), Category: category, Code: code, CodeFromTarget: true, Err: err}})
+		results <- Result{Method: "wallet/Get", ScheduledAt: scheduled, IterationTick: iteration,
+			Outcome: Outcome{SentAt: scheduled, DoneAt: scheduled.Add(time.Millisecond), Category: category, Code: code, CodeFromTarget: true, Err: err}}
 	}
 	record(tick, start, CategoryBadResponse, "OK", ExpectMismatch{id}) // A warm-up iteration's later step.
 	record(tick, tick, CategorySuccess, "OK", nil)
 	record(tick, tick, CategoryBadResponse, "OK", ExpectMismatch{status, id})
 	record(tick, tick, CategoryBadResponse, "OK", fmt.Errorf("reply: %w", ExpectMismatch{id}))
 	record(tick, tick, CategoryServerFault, "Internal", nil)
-	m := stats.Report().Methods[0]
+	close(results)
+	e.collect(results)
+	m := e.Report().Methods[0]
 	want := []ExpectFailure{{"id", "not_empty", 2}, {"status", "equal", 1}}
 	if !reflect.DeepEqual(m.ExpectFailures, want) || m.Failed != 3 || m.BadResponse.Count != 2 {
 		t.Errorf("reasons=%v failed=%d bad_response=%d", m.ExpectFailures, m.Failed, m.BadResponse.Count)
@@ -55,6 +59,7 @@ func TestExpectReasonsBelongOnlyToConfiguredRows(t *testing.T) {
 		{Method: "one", Scenario: "flow", Next: []Step{{Method: "two"}, {Method: "three"}}, CheckedReplies: map[int]bool{0: true, 2: true}},
 		{Method: "plain"},
 	}}}
+	e.checks = checksFor(e.opts.Calls)
 	tick := time.Now()
 	e.stats.Start(tick, 0)
 	for _, m := range []string{"one", "two", "three", "plain"} {
@@ -110,5 +115,22 @@ func TestExpectInspectionIsOutsideRPCLatency(t *testing.T) {
 	bad := stats.Report().Methods[0].BadResponse
 	if bad.Count != 1 || !bad.Max.Defined || bad.Max.Value < 4900*time.Microsecond || bad.Max.Value > 5100*time.Microsecond {
 		t.Errorf("bad reply latency must describe the 5ms RPC: %#v", bad)
+	}
+}
+
+type errorProbe struct{ inspections int }
+
+func (*errorProbe) Error() string { return "reply could not be decoded" }
+func (e *errorProbe) As(any) bool { e.inspections++; return false }
+
+// Ground: hot path - ordinary bad replies must not trigger the additional rule inspection when expect is off.
+func TestNoReplyChecksDoesNotInspectErrors(t *testing.T) {
+	stats := NewStats()
+	tick := time.Now()
+	stats.Start(tick, 0)
+	probe := &errorProbe{}
+	stats.Record(Result{Method: "test/Get", ScheduledAt: tick, Outcome: Outcome{SentAt: tick, DoneAt: tick.Add(time.Millisecond), Category: CategoryBadResponse, Code: "OK", Err: probe}})
+	if probe.inspections != 0 {
+		t.Fatalf("disabled reply checks inspected the error %d times", probe.inspections)
 	}
 }

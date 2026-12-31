@@ -61,9 +61,6 @@ type Call struct {
 	// has a row for each stage (Report.Profiles). Not for a call with Next.
 	Profile      bool
 	KeepResponse bool
-	// CheckedReplies marks report rows with reply checks even if none failed.
-	// Index 0 is the call's own reply; 1 is its first following step.
-	CheckedReplies map[int]bool
 	// Scenario names the scenario this call opens: a fixed sequence of calls
 	// run as one scheduled iteration. The call itself is step 1, Next are the
 	// steps after it. Empty for a plain call; Next needs it.
@@ -89,6 +86,9 @@ type Call struct {
 	// key is the key of the call's report row (RowKeys), stored by New; empty
 	// means Method, as for a call built by hand.
 	key string
+	// CheckedReplies marks report rows with reply checks even if none failed.
+	// Index 0 is the call's own reply; 1 is its first following step.
+	CheckedReplies map[int]bool
 }
 
 // extractOf is the function that takes the values out of the reply of step k of
@@ -425,9 +425,10 @@ type Options struct {
 }
 
 type Engine struct {
-	opts  Options
-	stats *Stats
-	pool  *WorkerPool
+	checks *expectLedger
+	opts   Options
+	stats  *Stats
+	pool   *WorkerPool
 
 	// targets is each method's highest planned rate, worked out once: the
 	// live view asks for it on every frame.
@@ -538,6 +539,7 @@ func New(opts Options) (*Engine, error) {
 	opts.Calls = countedCalls(keyedCalls(opts.Calls))
 
 	e := &Engine{
+		checks:  checksFor(opts.Calls),
 		opts:    opts,
 		stats:   NewStats(),
 		pool:    NewWorkerPool(opts.Sender, opts.MaxInFlight),
@@ -655,6 +657,9 @@ func (e *Engine) longestTimeout() time.Duration {
 // under the lock every worker records through. For live data use Snapshot.
 func (e *Engine) Report() Report {
 	report := e.stats.Report()
+	if e.checks != nil {
+		e.checks.fill(report.Methods)
+	}
 	report.Incomplete = e.incomplete.Load()
 	report.DatasetExhausted = e.exhausted.Load()
 	report.SeqOverflow = e.seqOverflow.Load()
@@ -680,9 +685,6 @@ func (e *Engine) Report() Report {
 				if step.rowKey() == m.Method {
 					m.Scenario, m.Step, m.GRPCMethod = call.Scenario, k+2, step.Method
 					m.Timeout = step.Timeout
-					if call.CheckedReplies[k+1] && m.ExpectFailures == nil {
-						m.ExpectFailures = []ExpectFailure{}
-					}
 					if step.Dataset != nil {
 						m.Dataset = e.datasetReport(step.rowKey(), step.Dataset, len(step.Payloads))
 					}
@@ -697,9 +699,6 @@ func (e *Engine) Report() Report {
 				m.Scenario, m.Step = call.Scenario, 1
 			}
 			m.Timeout = call.Timeout
-			if call.CheckedReplies[0] && m.ExpectFailures == nil {
-				m.ExpectFailures = []ExpectFailure{}
-			}
 			m.PlannedDuration = 0
 			for _, stage := range call.Stages {
 				m.PlannedDuration += stage.Duration
@@ -1042,11 +1041,7 @@ func (e *Engine) Run(ctx context.Context) error {
 
 	var collector sync.WaitGroup
 
-	collector.Go(func() {
-		for result := range results {
-			e.stats.Record(result)
-		}
-	})
+	collector.Go(func() { e.collect(results) })
 
 	sendErr := e.pool.Run(runCtx, requests, results)
 	cancel()
