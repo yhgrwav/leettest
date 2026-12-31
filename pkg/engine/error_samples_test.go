@@ -173,12 +173,10 @@ func TestErrorSamples_ConcurrentFailuresStayAtTheCap(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for i := range 50 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			failCall(stats, start, "a", CategoryServerFault, codes[i%len(codes)], "x")
 			_ = stats.Report()
-		}()
+		})
 	}
 	wg.Wait()
 

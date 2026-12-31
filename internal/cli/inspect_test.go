@@ -277,23 +277,23 @@ func inspectProtosetBytes(t *testing.T, name string) string {
 	t.Helper()
 
 	file := &descriptorpb.FileDescriptorProto{
-		Name:    proto.String(name),
-		Package: proto.String("set.v1"),
-		Syntax:  proto.String("proto3"),
+		Name:    new(name),
+		Package: new("set.v1"),
+		Syntax:  new("proto3"),
 		MessageType: []*descriptorpb.DescriptorProto{
-			{Name: proto.String("Req"), Field: []*descriptorpb.FieldDescriptorProto{{
-				Name: proto.String("id"), Number: proto.Int32(1),
+			{Name: new("Req"), Field: []*descriptorpb.FieldDescriptorProto{{
+				Name: new("id"), Number: proto.Int32(1),
 				Type:  descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
 				Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
 			}}},
-			{Name: proto.String("Resp")},
+			{Name: new("Resp")},
 		},
 		Service: []*descriptorpb.ServiceDescriptorProto{{
-			Name: proto.String("SetService"),
+			Name: new("SetService"),
 			Method: []*descriptorpb.MethodDescriptorProto{{
-				Name:       proto.String("Do"),
-				InputType:  proto.String(".set.v1.Req"),
-				OutputType: proto.String(".set.v1.Resp"),
+				Name:       new("Do"),
+				InputType:  new(".set.v1.Req"),
+				OutputType: new(".set.v1.Resp"),
 			}},
 		}},
 	}
@@ -326,7 +326,7 @@ func TestInspect_ProtosetListsItsMethods(t *testing.T) {
 // the missing file.
 func TestInspect_ProtosetMissingDependencyIsAnError(t *testing.T) {
 	dep := &descriptorpb.FileDescriptorProto{
-		Name: proto.String("main.proto"), Package: proto.String("main.v1"), Syntax: proto.String("proto3"),
+		Name: new("main.proto"), Package: new("main.v1"), Syntax: new("proto3"),
 		Dependency: []string{"dep.proto"},
 	}
 	raw, err := proto.Marshal(&descriptorpb.FileDescriptorSet{File: []*descriptorpb.FileDescriptorProto{dep}})
