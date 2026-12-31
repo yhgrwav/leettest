@@ -86,6 +86,8 @@ type Call struct {
 	// key is the key of the call's report row (RowKeys), stored by New; empty
 	// means Method, as for a call built by hand.
 	key string
+	// Stream configures a bounded server-streaming RPC. Nil is a unary call.
+	Stream *StreamOptions
 }
 
 // extractOf is the function that takes the values out of the reply of step k of
@@ -364,7 +366,7 @@ func NewWeightedCounter(n int, seed uint64, weights []int64) *RecordCounter {
 
 // NewZipfCounter is a counter for a dataset of n records where every request
 // picks its record on its own by rank: rank 1 is the file's first record, and
-// record i has the weight 1/i over the sum of 1/j for all j in the file — a
+// record i has the weight 1/i over the sum of 1/j for all j in the file вЂ” a
 // Zipf with an exponent of 1. seed is the draw's, as in NewWeightedCounter.
 func NewZipfCounter(n int, seed uint64) *RecordCounter {
 	return newChoiceCounter(newZipfChooser(n), seed)
@@ -622,7 +624,7 @@ func (e *Engine) plannedDuration() time.Duration {
 
 // timelineSlack covers what a lagging generator begins past the plan. The
 // drain ends within the longest timeout and an abort records the abort moment,
-// so only a generator more than this far behind lands outside — and a run
+// so only a generator more than this far behind lands outside вЂ” and a run
 // that far behind is invalid by its lag anyway.
 const timelineSlack = 10 * time.Second
 
