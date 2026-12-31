@@ -89,6 +89,8 @@ type Call struct {
 	// CheckedReplies marks report rows with reply checks even if none failed.
 	// Index 0 is the call's own reply; 1 is its first following step.
 	CheckedReplies map[int]bool
+	// Stream configures a bounded server-streaming RPC. Nil is a unary call.
+	Stream *StreamOptions
 }
 
 // extractOf is the function that takes the values out of the reply of step k of
@@ -1036,6 +1038,11 @@ func (e *Engine) Run(ctx context.Context) error {
 
 	go func() {
 		schedulers.Wait()
+		if ctx.Err() == nil {
+			if streams, ok := e.opts.Sender.(StreamDrainer); ok {
+				streams.BeginStreamDrain()
+			}
+		}
 		close(requests)
 	}()
 
