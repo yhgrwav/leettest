@@ -366,7 +366,7 @@ func NewWeightedCounter(n int, seed uint64, weights []int64) *RecordCounter {
 
 // NewZipfCounter is a counter for a dataset of n records where every request
 // picks its record on its own by rank: rank 1 is the file's first record, and
-// record i has the weight 1/i over the sum of 1/j for all j in the file вЂ” a
+// record i has the weight 1/i over the sum of 1/j for all j in the file — a
 // Zipf with an exponent of 1. seed is the draw's, as in NewWeightedCounter.
 func NewZipfCounter(n int, seed uint64) *RecordCounter {
 	return newChoiceCounter(newZipfChooser(n), seed)
@@ -624,7 +624,7 @@ func (e *Engine) plannedDuration() time.Duration {
 
 // timelineSlack covers what a lagging generator begins past the plan. The
 // drain ends within the longest timeout and an abort records the abort moment,
-// so only a generator more than this far behind lands outside вЂ” and a run
+// so only a generator more than this far behind lands outside — and a run
 // that far behind is invalid by its lag anyway.
 const timelineSlack = 10 * time.Second
 
@@ -1030,6 +1030,11 @@ func (e *Engine) Run(ctx context.Context) error {
 
 	go func() {
 		schedulers.Wait()
+		if ctx.Err() == nil {
+			if streams, ok := e.opts.Sender.(StreamDrainer); ok {
+				streams.BeginStreamDrain()
+			}
+		}
 		close(requests)
 	}()
 

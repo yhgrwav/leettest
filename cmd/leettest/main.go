@@ -413,7 +413,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 
 	if search {
 		return runBreakpointSearch(ctx, abort, &stopper, flags.flagSet, flags.fake, flags.connectTimeout, searchSetup{
-			cfg: cfg, configPath: flags.configPath, target: target, sender: sender, calls: calls,
+			cfg: cfg, configPath: flags.configPath, target: target, sender: opts.Sender, calls: calls,
 			errorSamples: errorMessage, unchecked: unchecked, maxInFlight: flags.maxInFlight, json: flags.output == "json",
 			jsonFile: flags.jsonFile, interactive: flags.interactive, stepBefore: stepBefore,
 			source: source, passport: passport, refresh: refresh, dns: dns, closes: closes, language: flags.language,
@@ -740,7 +740,7 @@ func buildSender(cfg *config.MasterConfig, flags runFlags,
 
 	// The unary sender must not execute a stream as though it had one reply.
 	for i := range cfg.Load.Calls {
-		if cfg.Load.Calls[i].Stream != nil {
+		if cfg.Load.Calls[i].Stream != nil && (flags.fake || flags.dryRun) {
 			return nil, nil, "", start, fmt.Errorf("load.calls[%d].stream: this sender cannot execute a server stream; use leettest check for offline validation", i)
 		}
 	}
@@ -783,6 +783,9 @@ func engineOptions(cfg *config.MasterConfig, sender engine.Sender, maxInFlight i
 		return engine.Options{}, nil, false, fitErr
 	}
 
+	if real, ok := sender.(*grpcsender.Sender); ok {
+		sender = real.WithServerStreams(calls)
+	}
 	opts := engine.Options{
 		Calls:       calls,
 		Sender:      sender,

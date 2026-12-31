@@ -32,6 +32,7 @@ const (
 	StreamMaxMessages StreamEnd = "max_messages"
 	StreamMaxDuration StreamEnd = "max_duration"
 	StreamUnfinished  StreamEnd = "unfinished"
+	StreamAborted     StreamEnd = "aborted"
 	StreamDeadline    StreamEnd = "deadline"
 )
 
@@ -64,3 +65,7 @@ func (r Request) ReportRow() string {
 	}
 	return r.Method
 }
+
+// StreamDrainer is notified when scheduling ends without a hard abort. A subsequent
+// forced cancellation concerns a stream that did not finish in the drain window.
+type StreamDrainer interface{ BeginStreamDrain() }
