@@ -67,6 +67,9 @@ func TestStreamStats_SeparateDistributions(t *testing.T) {
 	if st.FirstMessage.Count != 4 || st.Duration.Count != 2 || st.Gaps.Count != 3 || st.MessagesReceived != 7 || st.BytesReceived != 35 {
 		t.Errorf("wrong stream distributions: %+v", st)
 	}
+	if !st.FirstMessage.P50.Defined || st.FirstMessage.P50.Value < 10*time.Millisecond || st.FirstMessage.P50.Value > 10100*time.Microsecond {
+		t.Errorf("first message should retain 10ms, got %+v", st.FirstMessage.P50)
+	}
 	if st.FirstMessage.P99.Defined || !st.Duration.Max.Defined || st.Duration.Max.Value < 50*time.Millisecond || st.Duration.Max.Value > 51*time.Millisecond {
 		t.Errorf("invented or wrong latency: %+v", st.Duration)
 	}
