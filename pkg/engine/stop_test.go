@@ -257,6 +257,21 @@ func TestAbortedResult_ThresholdIsTimeUntilTheAbort(t *testing.T) {
 	}
 }
 
+// Ground: boundary - a caller abort can race with a deadline while the sender
+// is unwinding. Time after the deadline says nothing about the target.
+func TestAbortedResult_ThresholdDoesNotExtendPastTheDeadline(t *testing.T) {
+	scheduled := time.Unix(1, 0)
+	const budget = 100 * time.Millisecond
+	r := Result{
+		ScheduledAt: scheduled,
+		Deadline:    scheduled.Add(budget),
+		Outcome:     Outcome{Category: CategoryAborted, DoneAt: scheduled.Add(budget + 50*time.Millisecond)},
+	}
+	if got := r.CensorThreshold(); got != budget {
+		t.Errorf("censor threshold = %v, want the budget %v, not time spent unwinding", got, budget)
+	}
+}
+
 // lateSender holds calls until ctx is cancelled and then returns slowly for
 // every other call, the way cancellation reaches goroutines at different times.
 type lateSender struct {
