@@ -15,3 +15,13 @@ load:
         max_duration: 1s
         max_messages: 3
         stall_timeout: 700ms
+      pass:
+        streaming:
+          first_message_p99_max: 900ms
+          duration_p99_max: 900ms
+          gap_p50_max: 300ms
+          gap_p95_max: 500ms
+          gap_p99_max: 800ms
+          messages_per_second_min: 1
+          unexpected_breaks_max: 0
+          stalled_max: 0

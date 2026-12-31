@@ -236,6 +236,8 @@ U+FFFF 的用代理对，与 JSON 相同）。JSON 中的 `notes` 带有同样�
 
 ### 断点搜索
 
+服务端流式 RPC 的断点搜索使用首条消息耗时的 p99，而不是一元 RPC 的时延（未发布）。该阶梯缺少足够的首条消息观测时，报告运行限制，不会将该负载视作已承受。
+
 调用中用 `load.breakpoint` 部分代替 `rps` 和 `duration`：LeetTest 分级提高负载，并指出目标在哪一级撑住了、
 在哪一级崩溃。调用恰好一个，没有 `rps`、`duration` 和 `load.warmup`。
 

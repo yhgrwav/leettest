@@ -144,14 +144,24 @@ load:
         errors: 1%
 ```
 
-所有键都在 [`examples/pass.yaml`](../../examples/pass.yaml) 中，搜索的限值在
+一元 RPC 的键在 [`examples/pass.yaml`](../../examples/pass.yaml) 中，搜索的限值在
 [`examples/breakpoint.yaml`](../../examples/breakpoint.yaml) 中。
 
 | 键 | 限值 |
 |---|---|
 | `p50`、`p90`、`p95`、`p99`、`p999` | 延迟不超过限值：带单位的时长（`200ms`），整数微秒，大于零，小于该调用的 `timeout`，且小于一小时。旁边必须有 `errors`：否则立即拒绝调用的目标也能通过延迟限值。`p999` 需要 1000 个被测量的调用：`rps` ×（`duration` − `warmup`） |
 | `errors` | 失败调用的占比不超过限值：带 `%` 的百分数（`1%`、`0.5%`），小数点后最多三位，不超过 `100%`。不带 `%` 的数字不会被猜测。`errors: 100%` 会关掉失败检查，这时延迟限值就毫无价值 |
+| `streaming.first_message_p99_max` | 首条完整消息耗时的 p99 上限。 (未发布) |
+| `streaming.duration_p99_max` | 已结束流的完整时长 p99 上限。 (未发布) |
+| `streaming.gap_p50_max`, `streaming.gap_p95_max`, `streaming.gap_p99_max` | 对应分位数的消息间隔上限。 (未发布) |
+| `streaming.messages_per_second_min` | 每秒完整消息数的下限，有限非负数。 (未发布) |
+| `streaming.unexpected_breaks_max` | 意外断开数上限，非负整数。 (未发布) |
+| `streaming.stalled_max` | 停滞流数量上限，非负整数。需要配置静默阈值。 (未发布) |
 | `breakpoint.pass.held_rps` | 搜索必须至少守住这么多每秒调用。整数，且是搜索计划中的某一级。调用下的 `pass` 不能与 `load.breakpoint` 同时出现 |
+
+流式限值可选且独立于一元 RPC 限值：见表中嵌套配置（未发布）。时长须大于零、以整数微秒表示，并小于 RPC 超时。等于限值时通过。分位数观测不足、运行未完成或无效时，判定可能为未知（退出码 2）。流式 RPC 禁止配置一元延迟限值，但可另外设置 `errors`。
+
+[examples/server-stream.yaml](../../examples/server-stream.yaml) 展示了全部流式限值（未发布）。 限值 JSON 中，流式限值的键包含 `streaming.` 前缀（未发布）。
 
 `pass` 写错的配置会在启动前报错（退出码 1），而不是不做检查就运行。空的 `pass: {}` 同样报错。
 
@@ -1104,6 +1114,8 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `thresholds[].verdict` | string | `pass`、`fail`、`unknown` |
 | `thresholds[].reason` | string? | 为什么是 `unknown`，取自列表：`incomplete`、`invalid`、`few_observations`、`run_limit`、`generator`、`stream`、`client_errors`、`nothing_sent`、`censored`；`pass` 和 `fail` 时为 `null` |
 | `thresholds[].limit_us` | int? | 延迟限值，整数微秒；其他键为 `null` |
+| `thresholds[].limit_count`, `thresholds[].value_count` | int? | 配置的最大计数和观测计数；对应计数限值，包括显式的零。 (未发布) |
+| `thresholds[].limit_messages_per_second`, `thresholds[].value_messages_per_second` | float? | 配置的最低消息速率和观测速率；对应消息速率限值，包括显式的零。 (未发布) |
 | `thresholds[].value` | percentile? | 用来比较的被测百分位；`null`——未被测量，或该键与延迟无关 |
 | `thresholds[].limit_percent` | string? | `errors` 限值，按配置中的写法，如 `"0.5%"`；其他键为 `null` |
 | `thresholds[].bad`、`thresholds[].bad_client`、`thresholds[].total` | int? | `errors` 的占比：失败的调用（含因没有连接而未发出的）、其中不由目标决定的、所有被统计的调用。其他键以及一个调用也没被统计时为 `null` |
@@ -1298,6 +1310,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `breakpoint.broke_rps` | int? | 目标崩溃或运行上限使搜索停下的最低速率；`null` — 未崩溃 |
 | `breakpoint.errors_limit` | string | 搜索使用的错误上限，百分数：默认 `"1%"`。某一级超过它即崩溃；`100%` — 错误不会使某一级崩溃 |
 | `breakpoint.why` | string? | 结束搜索的那次运行的原因，来自封闭列表：`errors`、`p99_limit`、`p99_vs_base`、`connection`、`no_recovery`、`generator`、`in_flight_cap`、`stream_limit`、`stream_wait`、`client_errors`、`clock_step`、`request_errors`；`null` — 没有原因。`client_errors`：上限只被客户端一侧的错误突破，目标自己的错误在上限之内；结果为 `run_limit` |
+| `breakpoint.latency_metric` | string | 搜索使用的时延指标：服务端流式 RPC 为 first_message；一元 RPC 无此字段。 (未发布) |
 | `breakpoint.stop_reason` | string? | 谁结束了搜索：`dataset_exhausted`（`dataset_reuse: false` 的文件用完了）、`seq_overflow`（`{{seq}}` 放不进字段；仅在比最近一次发布更新的构建中）、`requested`（用户停止）；`null`——搜索自行结束 |
 | `breakpoint.scenario` | string? | 被搜索的场景名称；`null` — 搜索针对单个调用 |
 | `breakpoint.rate_unit` | string | 搜索的速率所计的单位：`iterations` — 场景每秒迭代数，`calls` — 每秒调用数 |

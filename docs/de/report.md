@@ -300,6 +300,8 @@ JSON). `notes` im JSON tragen denselben escapten Text.
 
 ### Suche nach dem Bruchpunkt
 
+Die Bruchpunktsuche für Server-Streaming verwendet p99 bis zur ersten Nachricht statt Unary-Latenz (nicht veröffentlicht). Wenn für eine Stufe zu wenige erste Nachrichten beobachtet wurden, meldet die Suche eine Laufgrenze, statt die Last als gehalten zu werten.
+
 Der Abschnitt `load.breakpoint` anstelle von `rps` und `duration` beim Aufruf: LeetTest erhöht die
 Last in Stufen und nennt, auf welcher Stufe das Ziel hielt und auf welcher es zusammenbrach. Der
 Aufruf ist genau einer, ohne `rps`, `duration` und `load.warmup`.

@@ -149,14 +149,24 @@ wurden.
         errors: 1%
 ```
 
-Alle Schlüssel stehen in [`examples/pass.yaml`](../../examples/pass.yaml), die Grenze einer Suche in
+Unary-Schlüssel stehen in [`examples/pass.yaml`](../../examples/pass.yaml), die Grenze einer Suche in
 [`examples/breakpoint.yaml`](../../examples/breakpoint.yaml).
 
 | Schlüssel | Grenze |
 |---|---|
 | `p50`, `p90`, `p95`, `p99`, `p999` | Die Latenz ist höchstens die Grenze: eine Dauer mit Einheit (`200ms`), ganze Mikrosekunden, über null, unter dem `timeout` des Aufrufs und unter einer Stunde. Braucht `errors` daneben: Ein Ziel, das Aufrufe sofort ablehnt, bestünde sonst eine Latenzgrenze. `p999` braucht 1000 gemessene Aufrufe: `rps` × (`duration` − `warmup`) |
 | `errors` | Der Anteil fehlgeschlagener Aufrufe ist höchstens die Grenze: ein Prozentwert mit `%` (`1%`, `0.5%`), bis zu drei Stellen nach dem Punkt, höchstens `100%`. Eine Zahl ohne `%` wird nicht erraten. `errors: 100%` schaltet die Fehlerprüfung ab, und dann sind die Latenzgrenzen nichts wert |
+| `streaming.first_message_p99_max` | Maximaler p99 bis zur ersten vollständigen Nachricht. (nicht veröffentlicht) |
+| `streaming.duration_p99_max` | Maximaler p99 der vollen Dauer abgeschlossener Streams. (nicht veröffentlicht) |
+| `streaming.gap_p50_max`, `streaming.gap_p95_max`, `streaming.gap_p99_max` | Maximaler Nachrichtenabstand am jeweiligen Perzentil. (nicht veröffentlicht) |
+| `streaming.messages_per_second_min` | Minimale Rate vollständig empfangener Nachrichten pro Sekunde, eine endliche nichtnegative Zahl. (nicht veröffentlicht) |
+| `streaming.unexpected_breaks_max` | Maximale Anzahl unerwarteter Abbrüche, eine nichtnegative ganze Zahl. (nicht veröffentlicht) |
+| `streaming.stalled_max` | Maximale Anzahl als festgefahren markierter Streams, eine nichtnegative ganze Zahl. Erfordert eine konfigurierte Stille-Grenze. (nicht veröffentlicht) |
 | `breakpoint.pass.held_rps` | Die Suche muss mindestens so viele Aufrufe pro Sekunde halten. Eine ganze Zahl, eine der Stufen des Plans der Suche. Ein `pass` unter einem Aufruf zusammen mit `load.breakpoint` wird abgelehnt |
+
+Streaming-Grenzen sind optional und von Unary getrennt: der verschachtelte Block steht in der Tabelle (nicht veröffentlicht). Eine Zeitgrenze ist positiv, in ganzen Mikrosekunden und kleiner als der RPC-Timeout. Gleichheit mit der Grenze zählt als bestanden. Bei zu wenigen Beobachtungen für ein Perzentil oder einem unvollständigen oder ungültigen Lauf kann das Urteil unbekannt sein (Exit 2). Unary-Latenzgrenzen sind bei Streams unzulässig; zusätzlich kann `errors` gesetzt werden.
+
+[examples/server-stream.yaml](../../examples/server-stream.yaml) zeigt alle Streaming-Grenzen (nicht veröffentlicht). Im Schwellenwert-JSON beginnt der Schlüssel für Streaming-Grenzen mit `streaming.` (nicht veröffentlicht).
 
 Eine Konfiguration mit falschem `pass` ist ein Fehler vor dem Start (Exit-Code 1), kein Lauf ohne
 die Prüfung. Auch ein leeres `pass: {}` ist ein Fehler.
@@ -1321,6 +1331,8 @@ unten den Typ „percentile?" hat.
 | `thresholds[].verdict` | string | `pass`, `fail`, `unknown` |
 | `thresholds[].reason` | string? | Warum `unknown`, aus der Liste: `incomplete`, `invalid`, `few_observations`, `run_limit`, `generator`, `stream`, `client_errors`, `nothing_sent`, `censored`; `null` bei `pass` und `fail` |
 | `thresholds[].limit_us` | int? | Eine Latenzgrenze, ganze Mikrosekunden; `null` bei den anderen Schlüsseln |
+| `thresholds[].limit_count`, `thresholds[].value_count` | int? | Konfigurierte maximale und gemessene Anzahl; für Zählgrenzen, einschließlich expliziter Null. (nicht veröffentlicht) |
+| `thresholds[].limit_messages_per_second`, `thresholds[].value_messages_per_second` | float? | Konfigurierte minimale und gemessene Nachrichtenrate; für Ratengrenzen, einschließlich expliziter Null. (nicht veröffentlicht) |
 | `thresholds[].value` | percentile? | Das gemessene Perzentil, mit dem verglichen wurde; `null` — nicht gemessen, oder der Schlüssel betrifft nicht die Latenz |
 | `thresholds[].limit_percent` | string? | Eine `errors`-Grenze, wie in der Konfiguration geschrieben, etwa `"0.5%"`; `null` bei den anderen Schlüsseln |
 | `thresholds[].bad`, `thresholds[].bad_client`, `thresholds[].total` | int? | Der `errors`-Anteil: fehlgeschlagene Aufrufe (mit den mangels Verbindung nicht gesendeten), davon die, die nicht das Ziel entschieden hat, alle gezählten. `null` bei den anderen Schlüsseln und wenn kein einziger Aufruf gezählt wurde |
@@ -1521,6 +1533,7 @@ obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoin
 | `breakpoint.broke_rps` | int? | Die niedrigste Rate, bei der das Ziel brach oder ein Lauflimit die Suche stoppte; `null` — es brach nicht |
 | `breakpoint.errors_limit` | string | Die Fehlergrenze der Suche als Prozent: standardmäßig `"1%"`. Eine Stufe brach darüber; `100%` — Fehler brechen keine Stufe |
 | `breakpoint.why` | string? | Ursache des Laufs, der die Suche beendet hat, aus einer geschlossenen Liste: `errors`, `p99_limit`, `p99_vs_base`, `connection`, `no_recovery`, `generator`, `in_flight_cap`, `stream_limit`, `stream_wait`, `client_errors`, `clock_step`, `request_errors`; `null` — keine Ursache. `client_errors`: die Grenze wurde nur durch Fehler auf der Seite des Clients überschritten, die eigenen Fehler des Ziels liegen innerhalb davon; das Ergebnis ist `run_limit` |
+| `breakpoint.latency_metric` | string | Latenzmetrik bei der Suche: first_message für Server-Streaming. Fehlt bei Unary. (nicht veröffentlicht) |
 | `breakpoint.stop_reason` | string? | Wer die Suche beendet hat: `dataset_exhausted` (eine Datei mit `dataset_reuse: false` war aufgebraucht), `seq_overflow` (ein `{{seq}}` passte nicht in sein Feld; nur in Builds, die neuer sind als das letzte Release), `requested` (vom Nutzer gestoppt); `null` — die Suche endete von selbst |
 | `breakpoint.scenario` | string? | Name des gesuchten Szenarios; `null` — die Suche läuft über einen Aufruf |
 | `breakpoint.rate_unit` | string | Was die Raten der Suche zählen: `iterations` — Iterationen eines Szenarios pro Sekunde, `calls` — Aufrufe pro Sekunde |

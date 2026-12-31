@@ -283,6 +283,8 @@ The `notes` in the JSON carry the same escaped text.
 
 ### Breaking-point search
 
+A server-streaming breaking-point search uses first-message p99 instead of unary latency (not released). If there are too few first-message observations to decide a step, the search reports a run limit instead of treating that load as held.
+
 The `load.breakpoint` section replaces `rps` and `duration` on a call: LeetTest raises the load in steps
 and names the step the target held and the step it broke at. There is exactly one call, without `rps`,
 `duration` and `load.warmup`.

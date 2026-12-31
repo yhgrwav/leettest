@@ -21,3 +21,7 @@ Das lokale Ziel sendet zwei Statusmeldungen und beendet den Stream regulär. Der
 Ein vom Client erreichtes Nachrichten- oder Zeitlimit beendet den Stream, gilt aber weder als Servererfolg noch als Serverfehler. Ein abgelaufener RPC-Timeout ist ein Fehler. Beim Ende der Drain-Phase nicht abgeschlossene Streams werden separat gezählt und fehlen in der Verteilung der vollen Dauern. Längere Stille als der optionale Grenzwert markiert den Stream, ohne ihn zu beenden. Ein leerer Stream mit OK ist zulässig und liefert keinen Messwert für die erste Nachricht. Die maximale Antwortgröße gilt pro Nachricht, nicht für die Gesamtheit.
 
 - [Server-Streaming-RPCs — Referenz](../reference.md)
+
+Streaming-Grenzen sind optional und von Unary getrennt: der verschachtelte Block steht in der Tabelle (nicht veröffentlicht). Eine Zeitgrenze ist positiv, in ganzen Mikrosekunden und kleiner als der RPC-Timeout. Gleichheit mit der Grenze zählt als bestanden. Bei zu wenigen Beobachtungen für ein Perzentil oder einem unvollständigen oder ungültigen Lauf kann das Urteil unbekannt sein (Exit 2). Unary-Latenzgrenzen sind bei Streams unzulässig; zusätzlich kann `errors` gesetzt werden.
+
+Die Bruchpunktsuche für Server-Streaming verwendet p99 bis zur ersten Nachricht statt Unary-Latenz (nicht veröffentlicht). Wenn für eine Stufe zu wenige erste Nachrichten beobachtet wurden, meldet die Suche eine Laufgrenze, statt die Last als gehalten zu werten.

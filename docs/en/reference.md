@@ -150,14 +150,24 @@ invalid. Next to it is printed how many slots were held past their deadline at t
         errors: 1%
 ```
 
-All keys are in [`examples/pass.yaml`](../../examples/pass.yaml); the search's limit is in
+Unary keys are in [`examples/pass.yaml`](../../examples/pass.yaml); the search's limit is in
 [`examples/breakpoint.yaml`](../../examples/breakpoint.yaml).
 
 | Key | Limit |
 |---|---|
 | `p50`, `p90`, `p95`, `p99`, `p999` | Latency not above the limit: a duration with a unit (`200ms`), a whole number of microseconds, greater than zero, shorter than the call's `timeout` and shorter than an hour. `errors` must be next to it: a target that instantly answers with a failure would otherwise pass the latency limit. `p999` needs 1000 measured calls: `rps` × (`duration` − `warmup`) |
 | `errors` | The share of failed calls not above the limit: a percentage with a `%` sign (`1%`, `0.5%`), up to three decimal places, at most `100%`. A number without `%` is not guessed. `errors: 100%` switches off the failure check, and then the latency limits are worth nothing |
+| `streaming.first_message_p99_max` | Maximum p99 time to the first complete message. (not released) |
+| `streaming.duration_p99_max` | Maximum p99 full duration of completed streams. (not released) |
+| `streaming.gap_p50_max`, `streaming.gap_p95_max`, `streaming.gap_p99_max` | Maximum message gap at the stated percentile. (not released) |
+| `streaming.messages_per_second_min` | Minimum rate of complete messages per second, a finite nonnegative number. (not released) |
+| `streaming.unexpected_breaks_max` | Maximum unexpected breaks, a nonnegative integer. (not released) |
+| `streaming.stalled_max` | Maximum stalled streams, a nonnegative integer. Requires a configured silence threshold. (not released) |
 | `breakpoint.pass.held_rps` | The search must hold at least this many calls per second. A whole number, one of the steps of the search plan. `pass` under a call together with `load.breakpoint` is not allowed |
+
+Streaming limits are optional and separate from unary `pass`: use the nested block described in the table (not released). A duration is positive, in whole microseconds, and shorter than the RPC timeout. Equality at a limit passes. Without enough observations for a quantile, or with an incomplete or invalid run, the verdict can be unknown (exit 2). Plain unary latency keys are refused for streaming; a stream can additionally set `errors`.
+
+[examples/server-stream.yaml](../../examples/server-stream.yaml) demonstrates all streaming limits (not released). The threshold JSON's key uses the nested name prefixed with `streaming.` (not released).
 
 A config with a wrong `pass` is an error before the start (exit code 1), not a run without checks.
 An empty `pass: {}` is also an error.
@@ -1165,6 +1175,8 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `thresholds[].verdict` | string | `pass`, `fail`, `unknown` |
 | `thresholds[].reason` | string? | Why `unknown`, from the list: `incomplete`, `invalid`, `few_observations`, `run_limit`, `generator`, `stream`, `client_errors`, `nothing_sent`, `censored`; `null` for `pass` and `fail` |
 | `thresholds[].limit_us` | int? | The latency limit, whole microseconds; `null` for the other keys |
+| `thresholds[].limit_count`, `thresholds[].value_count` | int? | Configured maximum count and observed count; present for count limits, including explicit zero. (not released) |
+| `thresholds[].limit_messages_per_second`, `thresholds[].value_messages_per_second` | float? | Configured minimum message rate and observed rate; present for message-rate limits, including explicit zero. (not released) |
 | `thresholds[].value` | percentile? | The measured percentile compared against; `null` — not measured, or the key is not about latency |
 | `thresholds[].limit_percent` | string? | The `errors` limit as written in the config, for example `"0.5%"`; `null` for the other keys |
 | `thresholds[].bad`, `thresholds[].bad_client`, `thresholds[].total` | int? | The `errors` share: the unsuccessful calls (with the ones not sent because of the connection), of them those decided not by the target, all counted. `null` for the other keys and when no call was counted |
@@ -1365,6 +1377,7 @@ and there are no ordinary-run fields at the top level. Each run lies in `breakpo
 | `breakpoint.broke_rps` | int? | The lowest rate at which the target broke or the run hit its limit; `null` — it did not break |
 | `breakpoint.errors_limit` | string | The error limit the search ran with, as a percentage: `"1%"` by default. A step broke above it; `100%` — errors do not break a step |
 | `breakpoint.why` | string? | The cause of the run that ended the search, from the closed list: `errors`, `p99_limit`, `p99_vs_base`, `connection`, `no_recovery`, `generator`, `in_flight_cap`, `stream_limit`, `stream_wait`, `client_errors`, `clock_step`, `request_errors`; `null` — there is no cause. `client_errors`: the limit was crossed only by client-side errors, the target's own errors are within it; the result is `run_limit` |
+| `breakpoint.latency_metric` | string | The latency metric used by the search: first_message for server-streaming. Absent for unary. (not released) |
 | `breakpoint.stop_reason` | string? | What ended the search: `dataset_exhausted` (the file ran out with `dataset_reuse: false`), `seq_overflow` (`{{seq}}` did not fit a field; only in builds newer than the last release), `requested` (the user stopped it); `null` — the search ended by itself |
 | `breakpoint.scenario` | string? | The name of the scenario that was searched; `null` — a search of a single call |
 | `breakpoint.rate_unit` | string | What the search's rates count: `iterations` — the scenario's iterations per second, `calls` — calls per second |
