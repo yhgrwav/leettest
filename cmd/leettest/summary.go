@@ -24,12 +24,19 @@ import (
 	"github.com/yhgrwav/leettest/pkg/report"
 )
 
-// runSummary is `leettest summary`: one saved JSON report becomes a Markdown
-// summary on stdout. It reads the file only — no config, no network, no run.
-// Exit codes: 0 the summary was written, whatever the report's outcome; 1 the
-// file could not be read or is not a report this leettest summarizes, or the
-// write failed. Diagnostics name neither the file nor its content.
+// runSummary is `leettest summary`: one saved JSON report becomes Markdown
+// (or JUnit with --format junit) on stdout. It reads the file only — no
+// config, no network, no run. Exit codes: 0 the output was written, whatever
+// the report's outcome; 1 the input is unreadable or unsupported, or writing
+// failed. Diagnostics name neither the file nor its content.
 func runSummary(args []string, stdout, stderr io.Writer) error {
+	if len(args) == 3 && (args[0] == "--format" || args[0] == "-format") && args[1] == "junit" {
+		if err := report.ToJUnit(stdout, args[2]); err != nil {
+			return fmt.Errorf("summary: %w", err)
+		}
+
+		return nil
+	}
 	if len(args) != 1 {
 		return errors.New("summary: want one report file")
 	}

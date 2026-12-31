@@ -503,6 +503,27 @@ other flag next to `-report-html` (not released) is refused with code 1.
 Before sharing the page: it carries the run name, the method and scenario names, the rates and the timings, and these
 alone can identify the service. It does not carry the target address, the passport, the settings or the notes.
 
+## JUnit for CI
+
+To publish the pass limits from a saved JSON report as CI test results (not released):
+
+```sh
+leettest summary --format junit report.json > junit.xml
+```
+
+Use a report written by `-json-file` from a run or a breaking-point search. Publish `junit.xml` with
+your CI system's JUnit publisher in a separate step that runs even when the load test fails. Each
+configured limit is one test, named by its row number and key: a pass succeeds, a missed limit
+fails, and an undecided limit is an error (never a pass). Invalid or stopped measurements also
+have an error test. When no limits were configured in a valid measurement, there are zero tests.
+
+The command reads only the saved report. Code 0 means the XML was written, not that the
+measurement passed; code 1 means conversion failed. Keep the original load test's exit code as
+the build's result. The ordinary `leettest summary report.json` still prints Markdown.
+Input must be a UTF-8 schema 1 report, at most 64 MiB and 10,000 threshold rows. The XML omits
+method names, target addresses, settings, labels and notes; find each row in the original JSON
+by its threshold number.
+
 ## Next
 
 [Reference](reference.md) — every config field and flag. [Prometheus metrics](reference.md#prometheus-metrics) —
