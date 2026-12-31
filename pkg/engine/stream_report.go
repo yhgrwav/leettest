@@ -236,14 +236,15 @@ func (m *streamTally) report(window time.Duration, end time.Time) *StreamReport 
 	return out
 }
 
-func (s *Stats) Record(r Result) {
-	s.mu.Lock()
-
-	if r.Iteration {
-		s.recordIteration(r)
-
+// recordStreamResult is deliberately separate from Record: an ordinary run
+// never tests a flag in the result loop or in its latency accounting. Stream
+// rows retain category and timing counters without populating unary latency.
+func (s *Stats) recordStreamResult(r Result) {
+	if r.NotSent || r.Iteration {
+		s.Record(r)
 		return
 	}
+	s.mu.Lock()
 
 	method, ok := s.byMethod[r.Method]
 	if !ok {
