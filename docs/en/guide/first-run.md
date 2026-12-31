@@ -138,6 +138,20 @@ not, for example they waited for a free connection.
 The report goes to stdout, progress and errors to stderr. On the first run in a terminal LeetTest asks
 for a colour theme.
 
+### Editor hints (not released)
+
+For key suggestions and validation while editing YAML, save the [configuration JSON Schema](../../../config.schema.json)
+for your LeetTest version beside the config. In an editor using YAML Language Server (such as VS Code with the
+YAML extension), add this first line to your config:
+
+```yaml
+# yaml-language-server: $schema=./config.schema.json
+```
+
+The schema checks the documented YAML structure, not every parser rule. E.g. JSON Schema treats `10.0`
+as an integer, but LeetTest requires whole-number spelling for RPS. Files, templates, protobuf fields and
+relationships between settings still need LeetTest's checks. No schema is needed to run the config.
+
 ## What the report shows
 
 At the end there is a line for each method: sent, failures, `sent/s`, p50, p90, p95, p99. The main points:

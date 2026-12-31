@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../config.schema.json
 app:
   target:
     ip: 127.0.0.1

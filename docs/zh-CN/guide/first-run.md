@@ -129,6 +129,19 @@ leettest -c leettest.yaml
 
 报告输出到 stdout，进度和错误输出到 stderr。第一次在终端运行时，LeetTest 会询问配色主题。
 
+### 编辑器提示（未发布）
+
+要在编辑 YAML 时获得字段补全和校验提示，请将与 LeetTest 版本对应的[配置 JSON Schema](../../../config.schema.json)
+保存到配置文件所在目录。使用支持 YAML Language Server 的编辑器（例如装有 YAML 扩展的 VS Code），在配置文件首行添加：
+
+```yaml
+# yaml-language-server: $schema=./config.schema.json
+```
+
+Schema 校验的是文档所述的 YAML 结构，并不覆盖解析器的所有规则。例如 JSON Schema 将 `10.0` 视为整数，
+但 LeetTest 要求 RPS 使用整数字面量。文件、模板、Protobuf 字段和设置之间的关系仍由 LeetTest 检查。
+运行配置不需要此 Schema。
+
 ## 报告里有什么
 
 结尾每个方法一行：发出数、失败数、`sent/s`、p50、p90、p95、p99。要点：
