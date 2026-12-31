@@ -284,6 +284,10 @@ methods[].bad_response.max object?
 methods[].bad_response.max.us int
 methods[].bad_response.max.ns int
 methods[].bad_response.max.lower_bound bool
+methods[].expect_failures []object
+methods[].expect_failures[].path string
+methods[].expect_failures[].operator string
+methods[].expect_failures[].count int
 methods[].client_error int
 methods[].failure_codes []object
 methods[].failure_codes[].code string

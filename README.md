@@ -74,7 +74,7 @@ You can support development with a [donation](docs/support.md).
 ## Limits
 
 - Only unary calls are supported. Streaming methods are rejected at load. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
-- Reply contents are not checked against expected values. Status, size and decoding errors are judged. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
+- Unary reply content is checked only when you configure `expect` (not released). [Details](docs/en/limitations.md#what-it-does-not-do-yet)
 - Load comes from a single machine. In a measurement the generator held 35,550 RPS on one core and 108,400 RPS on 12 cores. [Measurement](docs/en/limitations.md#how-many-rps-the-generators-cores-hold)
 - Exact scheduling is Linux-only. On Windows a run against a fast service may be invalid. [Details](docs/en/limitations.md#where-the-numbers-stop-being-about-the-service)
 - For a target address without a scheme and two or more connections, DNS is resolved once at startup. Pods added later by autoscaling receive no load. [Details](docs/en/limitations.md#what-it-does-not-do-yet)
