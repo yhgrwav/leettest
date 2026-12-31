@@ -1,0 +1,47 @@
+// Copyright 2026 yhgrwav
+//
+// Licensed under the Apache License, Version 2.0, subject to the
+// Commons Clause License Condition v1.0. See LICENSE in this repository
+// for the full terms, including the restriction on selling the software.
+// You may not use this file except in compliance with those terms.
+//
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package engine
+
+import (
+	"testing"
+	"time"
+)
+
+type runStreamSelector struct {
+	FakeSender
+	calls    []Call
+	selected Sender
+}
+
+func (s *runStreamSelector) WithServerStreams(calls []Call) Sender {
+	s.calls = calls
+	return s.selected
+}
+
+// Ground: contract - constructing the engine directly must select the same transport as the CLI,
+// before the first request. The worker and the observer must see the same selected sender.
+func TestEngineSelectsStreamTransportAtConstruction(t *testing.T) {
+	stream := &StreamOptions{MaxDuration: time.Second}
+	s := &runStreamSelector{selected: &FakeSender{}}
+	call := Call{Method: "test/Watch", Stream: stream, Timeout: 2 * time.Second,
+		Stages: []Stage{{TargetRPS: 1, Duration: time.Millisecond}}}
+	e, err := New(Options{Calls: []Call{call}, Sender: s, MaxInFlight: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.calls) != 1 || s.calls[0].Stream != stream || e.pool.Sender != s.selected || e.opts.Sender != s.selected {
+		t.Fatal("stream transport not selected for this run")
+	}
+}
