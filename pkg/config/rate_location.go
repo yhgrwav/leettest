@@ -29,8 +29,8 @@ import (
 // arbitrary request data can contain an rps, from, to or step of its own.
 var rateLocationPath = regexp.MustCompile(`^\$\.load\.(?:calls\[\d+\]\.(?:rps|stages\[\d+\]\.(?:from|to))|flows\[\d+\]\.parts\[\d+\]\.rps|breakpoint\.(?:from|to|step))$`)
 
-// A numeric spelling explains the refusal; arbitrary scalar text may be a
-// secret referenced by an alias and must not be copied into an error.
+// A directly written numeric spelling explains the refusal. Values reached
+// through aliases and arbitrary scalar text are not safe to print.
 var rateNumberText = regexp.MustCompile(`^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$`)
 
 // locateRateError enriches an existing decoding refusal; it is not another
@@ -88,13 +88,37 @@ func (v *rateLocationVisitor) Visit(node ast.Node) ast.Visitor {
 		if candidate == nil || candidate.Error() != v.decodeErr.Error() {
 			return v
 		}
-		if text := value.GetToken().Value; len(text) <= 64 && rateNumberText.MatchString(text) {
+		if text := rateLiteralText(pair.Value); text != "" {
 			err = fmt.Errorf("%w: %s", ErrFractionalRPS, text)
 		}
 	}
 	v.errs = append(v.errs, fmt.Errorf("line %d: %s: %w", pair.Key.GetToken().Position.Line, strings.TrimPrefix(pair.GetPath(), "$."), err))
 
 	return v
+}
+
+// rateLiteralText reads only a value written at the rate field itself. An
+// alias can reference user data, even when it happens to contain a number.
+func rateLiteralText(value ast.Node) string {
+	for {
+		switch n := value.(type) {
+		case *ast.AnchorNode:
+			value = n.Value
+		case *ast.TagNode:
+			value = n.Value
+		case *ast.AliasNode:
+			return ""
+		case ast.ScalarNode:
+			text := n.GetToken().Value
+			if len(text) <= 64 && rateNumberText.MatchString(text) {
+				return text
+			}
+
+			return ""
+		default:
+			return ""
+		}
+	}
 }
 
 // resolveAlias follows the scalar's anchors and aliases without removing tags.
