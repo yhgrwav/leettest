@@ -31,6 +31,12 @@ func TestRateErrorLocation(t *testing.T) {
 		{"flow part", "load:\n  flows:\n    - parts:\n        - {rps: 0.5}\n", "load.flows[0].parts[0].rps", "line 4"},
 		{"alias use", "load:\n  calls:\n    - data: {ratio: &rate '0.5'}\n      rps: *rate\n", "load.calls[0].rps", "line 4"},
 		{"invalid collection", "load:\n  calls:\n    - rps: {header: do-not-print}\n", "load.calls[0].rps", "line 3"},
+		{"invalid block collection", "load:\n  calls:\n    - rps:\n        header: do-not-print\n", "load.calls[0].rps", "line 3"},
+		{"invalid sequence alias", "load:\n  calls:\n    - data: {wrong: &rate [do-not-print]}\n      rps: *rate\n", "load.calls[0].rps", "line 4"},
+		{"incorrect text alias", "load:\n  calls:\n    - data: {wrong: &rate 'do-not-print'}\n      rps: *rate\n", "load.calls[0].rps", "line 4"},
+		{"quoted path", "'load':\n  'calls':\n    - 'rps': 0.5\n", "load.calls[0].rps", "line 3"},
+		{"tagged scalar", "load:\n  calls:\n    - rps: !!str 0.5\n", "load.calls[0].rps", "line 3"},
+		{"tagged scalar alias", "load:\n  calls:\n    - data: {wrong: &rate !!str 0.5}\n      rps: *rate\n", "load.calls[0].rps", "line 4"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := config.Parse([]byte(tt.raw))
@@ -42,8 +48,36 @@ func TestRateErrorLocation(t *testing.T) {
 				t.Errorf("error %q lacks %s or %s", msg, tt.path, tt.line)
 			}
 			if strings.Contains(msg, "do-not-print") {
-				t.Error("error contains the contents of the invalid mapping")
+				t.Error("error contains arbitrary request data")
 			}
 		})
+	}
+}
+
+// Ground: contract — diagnostics may not change accepted whole rates or data.
+func TestRateLocationKeepsValidScalars(t *testing.T) {
+	raw := `app:
+  target: {ip: localhost, port: 50051}
+load:
+  calls:
+    - method: a.B/C
+      rps: &rate '3'
+      duration: 1s
+      data: {rps: 0.5, from: 0.7}
+    - method: a.B/D
+      rps: *rate
+      duration: 1s
+    - method: a.B/E
+      rps: "+3"
+      duration: 1s
+`
+	cfg, err := config.Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, call := range cfg.Load.Calls {
+		if call.RPS != 3 {
+			t.Errorf("call %d: rps = %d, want 3", i, call.RPS)
+		}
 	}
 }
