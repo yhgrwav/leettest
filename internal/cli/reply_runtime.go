@@ -39,8 +39,8 @@ func bindReply(method *descriptor.Method, at string, extracts map[string]string,
 		msg := dynamicpb.NewMessage(method.Output)
 		err := (proto.UnmarshalOptions{AllowPartial: true, DiscardUnknown: true}).Unmarshal(raw, msg)
 		if extractor != nil {
-			if err := extractor.readFields(msg, err == nil, vals); err != nil {
-				return err
+			if readErr := extractor.readFields(msg, err == nil, vals); readErr != nil {
+				return readErr
 			}
 		}
 		if err != nil {
@@ -85,7 +85,7 @@ func (r *expectRule) matches(msg protoreflect.Message) bool {
 		case r.leaf.Kind() == protoreflect.BytesKind:
 			return len(v.Bytes()) > 0
 		default:
-			return len(v.String()) > 0
+			return v.String() != ""
 		}
 	}
 	return false

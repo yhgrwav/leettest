@@ -15,6 +15,7 @@
 package engine
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -35,7 +36,7 @@ func TestExpectReasonsCountMeasuredReplies(t *testing.T) {
 	record(tick, start, CategoryBadResponse, "OK", ExpectMismatch{id}) // A warm-up iteration's later step.
 	record(tick, tick, CategorySuccess, "OK", nil)
 	record(tick, tick, CategoryBadResponse, "OK", ExpectMismatch{status, id})
-	record(tick, tick, CategoryBadResponse, "OK", ExpectMismatch{id})
+	record(tick, tick, CategoryBadResponse, "OK", fmt.Errorf("reply: %w", ExpectMismatch{id}))
 	record(tick, tick, CategoryServerFault, "Internal", nil)
 	m := stats.Report().Methods[0]
 	want := []ExpectFailure{{"id", "not_empty", 2}, {"status", "equal", 1}}
@@ -44,5 +45,28 @@ func TestExpectReasonsCountMeasuredReplies(t *testing.T) {
 	}
 	if len(m.FailureCodes) != 1 || m.FailureCodes[0] != (CodeCount{Code: "Internal", Count: 1, FromTarget: true}) {
 		t.Errorf("failure codes = %v", m.FailureCodes)
+	}
+}
+
+// Ground: contract - configured checks with no violations differ from a row without checks.
+func TestExpectReasonsBelongOnlyToConfiguredRows(t *testing.T) {
+	e := &Engine{stats: NewStats(), opts: Options{Calls: []Call{
+		{Method: "one", Scenario: "flow", Next: []Step{{Method: "two"}, {Method: "three"}}, CheckedReplies: map[int]bool{0: true, 2: true}},
+		{Method: "plain"},
+	}}}
+	tick := time.Now()
+	e.stats.Start(tick, 0)
+	for _, m := range []string{"one", "two", "three", "plain"} {
+		e.stats.Record(Result{Method: m, ScheduledAt: tick, Outcome: Outcome{SentAt: tick, DoneAt: tick.Add(time.Millisecond), Category: CategorySuccess}})
+	}
+	methods := e.Report().Methods
+	if len(methods) != 4 {
+		t.Fatalf("rows: %d", len(methods))
+	}
+	for _, m := range methods {
+		want := m.Method == "one" || m.Method == "three"
+		if (m.ExpectFailures != nil) != want || len(m.ExpectFailures) != 0 {
+			t.Errorf("%s: reasons = %#v", m.Method, m.ExpectFailures)
+		}
 	}
 }

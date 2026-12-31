@@ -15,6 +15,7 @@
 package engine
 
 import (
+	"errors"
 	"slices"
 	"strings"
 )
@@ -37,13 +38,18 @@ type ExpectFailure struct {
 
 type expectCounts map[ExpectRule]int
 
-func (m *methodStats) countMismatch(e ExpectMismatch) {
+func (m *methodStats) countMismatch(err error) bool {
+	e, ok := errors.AsType[ExpectMismatch](err)
+	if !ok {
+		return false
+	}
 	if m.expect == nil {
 		m.expect = make(expectCounts, len(e))
 	}
 	for _, rule := range e {
 		m.expect[rule]++
 	}
+	return true
 }
 
 func (counts expectCounts) sorted() []ExpectFailure {
