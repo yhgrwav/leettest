@@ -74,10 +74,8 @@ type Outcome struct {
 	// not track this; the worker pool then falls back to the moment Send was
 	// called.
 	SentAt time.Time
-	// NotSent marks a timeout whose request never went out. The engine tells
-	// whose fault it was by who ate more of the budget: the generator's lag
-	// or the wait on the connection. False when the sender does not track this.
-	NotSent bool
+	// Stream is populated only for a server-streaming attempt.
+	Stream *StreamOutcome
 	// NotSentOn is what an unsent call was waiting for when its deadline came,
 	// if the generator's lag was not the larger part of it.
 	NotSentOn Blocker
@@ -137,6 +135,10 @@ type Outcome struct {
 	// sender that does not track it leaves it false, and a category that is
 	// a status from the target counts as heard anyway.
 	Heard bool
+	// NotSent marks a timeout whose request never went out. The engine tells
+	// whose fault it was by who ate more of the budget: the generator's lag
+	// or the wait on the connection. False when the sender does not track this.
+	NotSent bool
 	// Link is the index of the connection the call was assigned to: 0 for a
 	// sender with one connection. A call the sender returned an error for,
 	// after it had picked its connection, carries it too.

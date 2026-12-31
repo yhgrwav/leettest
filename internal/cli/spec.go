@@ -50,6 +50,16 @@ func CallsFromConfig(cfg *config.MasterConfig) ([]engine.Call, error) {
 				Duration:  call.Duration,
 			}},
 		}
+		if cs := call.Stream; cs != nil {
+			stream := &engine.StreamOptions{MaxDuration: cs.MaxDuration}
+			if cs.MaxMessages != nil {
+				stream.MaxMessages = *cs.MaxMessages
+			}
+			if cs.StallTimeout != nil {
+				stream.StallTimeout = *cs.StallTimeout
+			}
+			built.Stream = stream
+		}
 		if call.Stages != nil {
 			stages, err := profileStages(*call.Stages)
 			if err != nil {
