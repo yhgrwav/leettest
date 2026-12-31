@@ -812,6 +812,16 @@ func TestInspect_HelpIsNotAnError(t *testing.T) {
 	if stdout.String() != "" {
 		t.Errorf("stdout = %q, want empty for help", stdout.String())
 	}
+
+	usage := stderr.String()
+	for _, name := range []string{"-proto ", "-import-path ", "-method "} {
+		if !strings.Contains(usage, name) {
+			t.Errorf("help omits %s", name)
+		}
+	}
+	if strings.Contains(usage, "panic") {
+		t.Errorf("help contains a panic diagnostic:\n%s", usage)
+	}
 }
 
 var _ io.Writer = errWriter{}
