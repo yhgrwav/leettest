@@ -27,7 +27,7 @@ func streamReportFixture() engine.Report {
 	q := func(ms int) metrics.Quantile {
 		return metrics.Quantile{Value: time.Duration(ms) * time.Millisecond, Exact: true, Defined: true}
 	}
-	rate, mean := 14.0, 1.5
+	rate, mean, peak := 14.0, 1.5, 2
 	return engine.Report{Sent: 6, Failed: 1, Methods: []engine.MethodReport{
 		{Method: "a.B/Unary", Sent: 1, P50: q(2)},
 		{Method: "a.B/Stream", Sent: 5, Failed: 1, Streaming: &engine.StreamReport{
@@ -35,7 +35,7 @@ func streamReportFixture() engine.Report {
 			Duration:         engine.StreamLatency{Count: 2, P50: q(50), Max: q(100)},
 			Gaps:             engine.StreamLatency{Count: 10, Max: q(15)},
 			MessagesReceived: 14, MessagesPerSecond: &rate, Stalled: 1, Unfinished: 1, UnexpectedBreaks: 1,
-			ActiveStreams: engine.StreamActivity{Max: 2, Mean: &mean},
+			ActiveStreams: engine.StreamActivity{Max: &peak, Mean: &mean},
 			Censored:      engine.StreamCensored{Count: 3, MaxMessages: 1, Unfinished: 1, CutOff: 1},
 			Limits:        engine.StreamLimits{Timeout: time.Second, MaxDuration: time.Second / 2, MaxMessages: 10},
 		}},
@@ -98,5 +98,21 @@ func TestStreamReportText(t *testing.T) {
 		if !strings.Contains(s, word) {
 			t.Errorf("missing %q in %s", word, s)
 		}
+	}
+}
+
+// Ground: contract - configured limits differing below one microsecond must
+// remain distinguishable for comparing streams.
+func TestStreamReportExactLimits(t *testing.T) {
+	r := streamReportFixture()
+	r.Methods[1].Streaming.Limits.MaxDuration = 1900 * time.Nanosecond
+	r.Methods[1].Streaming.Limits.StallTimeout = time.Nanosecond
+	out := writeJSON(t, jsonRun(r))
+	m := field(t, out, "methods").([]any)[1]
+	if got := field(t, m, "streaming", "limits", "max_duration_ns"); got != float64(1900) {
+		t.Errorf("rounded max_duration: %v", got)
+	}
+	if got := field(t, m, "streaming", "limits", "stall_timeout_ns"); got != float64(1) {
+		t.Errorf("lost stall_timeout: %v", got)
 	}
 }

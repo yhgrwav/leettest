@@ -40,7 +40,7 @@ type jsonStreamCounts struct {
 }
 
 type jsonStreamActivity struct {
-	Max  int      `json:"max"`
+	Max  *int     `json:"max"`
 	Mean *float64 `json:"mean"`
 }
 
@@ -49,14 +49,18 @@ type jsonStreamCensored struct {
 	MaxMessages int `json:"max_messages"`
 	MaxDuration int `json:"max_duration"`
 	Unfinished  int `json:"unfinished"`
+	Aborted     int `json:"aborted"`
 	TimedOut    int `json:"timed_out"`
 	CutOff      int `json:"cut_off"`
 }
 
 type jsonStreamLimits struct {
+	TimeoutNS      int64  `json:"timeout_ns"`
 	TimeoutUS      int64  `json:"timeout_us"`
+	MaxDurationNS  int64  `json:"max_duration_ns"`
 	MaxDurationUS  int64  `json:"max_duration_us"`
 	MaxMessages    uint64 `json:"max_messages"`
+	StallTimeoutNS int64  `json:"stall_timeout_ns"`
 	StallTimeoutUS int64  `json:"stall_timeout_us"`
 }
 
@@ -92,7 +96,7 @@ func streamingJSON(s *engine.StreamReport) *jsonStreaming {
 		MessagesPerStream: jsonStreamCounts(s.MessagesPerStream), MessagesPerSecond: s.MessagesPerSecond,
 		ActiveStreams: jsonStreamActivity(s.ActiveStreams), UnexpectedBreaks: s.UnexpectedBreaks, Stalled: s.Stalled, Unfinished: s.Unfinished,
 		Censored: jsonStreamCensored(s.Censored),
-		Limits:   jsonStreamLimits{TimeoutUS: micros(s.Limits.Timeout), MaxDurationUS: micros(s.Limits.MaxDuration), MaxMessages: s.Limits.MaxMessages, StallTimeoutUS: micros(s.Limits.StallTimeout)},
+		Limits:   jsonStreamLimits{TimeoutNS: s.Limits.Timeout.Nanoseconds(), MaxDurationNS: s.Limits.MaxDuration.Nanoseconds(), StallTimeoutNS: s.Limits.StallTimeout.Nanoseconds(), TimeoutUS: micros(s.Limits.Timeout), MaxDurationUS: micros(s.Limits.MaxDuration), MaxMessages: s.Limits.MaxMessages, StallTimeoutUS: micros(s.Limits.StallTimeout)},
 	}
 }
 
@@ -100,20 +104,34 @@ func streamMetricLines(l ReportLanguage, s *engine.StreamReport) []string {
 	if s == nil {
 		return nil
 	}
-	rate, mean := "-", "-"
+	rate, mean, peak := "-", "-", "-"
+	lo, hi, perStream := "-", "-", "-"
 	if s.MessagesPerSecond != nil {
 		rate = fmt.Sprintf("%.2f", *s.MessagesPerSecond)
 	}
+	if s.ActiveStreams.Max != nil {
+		peak = fmt.Sprint(*s.ActiveStreams.Max)
+	}
 	if s.ActiveStreams.Mean != nil {
 		mean = fmt.Sprintf("%.2f", *s.ActiveStreams.Mean)
+	}
+	if s.MessagesPerStream.Min != nil {
+		lo = fmt.Sprint(*s.MessagesPerStream.Min)
+	}
+	if s.MessagesPerStream.Max != nil {
+		hi = fmt.Sprint(*s.MessagesPerStream.Max)
+	}
+	if s.MessagesPerStream.Mean != nil {
+		perStream = fmt.Sprintf("%.2f", *s.MessagesPerStream.Mean)
 	}
 	return []string{
 		l.format("  first message: %d observations, p50 %s, p90 %s, p95 %s, p99 %s, max %s", s.FirstMessage.Count, formatQuantile(s.FirstMessage.P50), formatQuantile(s.FirstMessage.P90), formatQuantile(s.FirstMessage.P95), formatQuantile(s.FirstMessage.P99), formatQuantile(s.FirstMessage.Max)),
 		l.format("  stream duration: %d observations, p50 %s, p90 %s, p95 %s, p99 %s, max %s", s.Duration.Count, formatQuantile(s.Duration.P50), formatQuantile(s.Duration.P90), formatQuantile(s.Duration.P95), formatQuantile(s.Duration.P99), formatQuantile(s.Duration.Max)),
 		l.format("  message gaps: %d observations, p50 %s, p90 %s, p95 %s, p99 %s, max %s", s.Gaps.Count, formatQuantile(s.Gaps.P50), formatQuantile(s.Gaps.P90), formatQuantile(s.Gaps.P95), formatQuantile(s.Gaps.P99), formatQuantile(s.Gaps.Max)),
-		l.format("  received %d messages (%s/s), %d bytes; active streams max %d, mean %s", s.MessagesReceived, rate, s.BytesReceived, s.ActiveStreams.Max, mean),
+		l.format("  received %d messages (%s/s), %d bytes; active streams max %s, mean %s", s.MessagesReceived, rate, s.BytesReceived, peak, mean),
+		l.format("  messages per stream: min %s, mean %s, max %s", lo, perStream, hi),
 		l.format("  stalled %d, unexpected breaks %d, unfinished %d", s.Stalled, s.UnexpectedBreaks, s.Unfinished),
-		l.format("  censored %d: max_messages %d, max_duration %d, unfinished %d, timed_out %d, cut_off %d", s.Censored.Count, s.Censored.MaxMessages, s.Censored.MaxDuration, s.Censored.Unfinished, s.Censored.TimedOut, s.Censored.CutOff),
+		l.format("  censored %d: max_messages %d, max_duration %d, unfinished %d, aborted %d, timed_out %d, cut_off %d", s.Censored.Count, s.Censored.MaxMessages, s.Censored.MaxDuration, s.Censored.Unfinished, s.Censored.Aborted, s.Censored.TimedOut, s.Censored.CutOff),
 	}
 }
 

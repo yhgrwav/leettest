@@ -169,7 +169,7 @@ func (t *timeline) record(start time.Time, r Result) {
 		sched.lagSum += lag
 		sched.lagMax = max(sched.lagMax, lag)
 
-		if r.Category == CategorySuccess {
+		if r.Category == CategorySuccess && r.Stream == nil {
 			sched.observedCalls++
 			sched.observedLag += lag
 			sched.transportWait += r.TransportWait()

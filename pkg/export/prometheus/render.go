@@ -23,7 +23,7 @@ import (
 	"strings"
 )
 
-// Render writes v in the text exposition format 0.0.4: ten metric families
+// Render writes v in the text exposition format 0.0.4: metric families
 // in a fixed order, each with its HELP and TYPE lines, and methods in the
 // order of v.Methods. A series' own labels (method, category or cause, le)
 // come first and the user's labels after them, sorted by name.
@@ -62,6 +62,9 @@ func Render(w io.Writer, v View) error {
 	if v.Started {
 		for mi := range v.Methods {
 			m := &v.Methods[mi]
+			if m.Stream != nil {
+				continue
+			}
 			for i, bound := range Bounds {
 				r.sample("leettest_latency_seconds_bucket",
 					[]Label{{"method", m.Name}, {"le", formatFloat(bound)}}, formatInt(m.Latency.Cumulative[i]))
@@ -81,6 +84,9 @@ func Render(w io.Writer, v View) error {
 	if v.Started {
 		for mi := range v.Methods {
 			m := &v.Methods[mi]
+			if m.Stream != nil {
+				continue
+			}
 			for _, c := range []string{"timed_out", "aborted"} {
 				r.sample("leettest_censored_total",
 					[]Label{{"method", m.Name}, {"category", c}}, formatInt(m.Calls[slices.Index(Categories[:], c)]))
@@ -94,6 +100,9 @@ func Render(w io.Writer, v View) error {
 	if v.Started {
 		for mi := range v.Methods {
 			m := &v.Methods[mi]
+			if m.Stream != nil {
+				continue
+			}
 			for _, c := range []string{"unreachable", "cut_off", "client_error", "unclassified"} {
 				r.sample("leettest_excluded_total",
 					[]Label{{"method", m.Name}, {"category", c}}, formatInt(m.Calls[slices.Index(Categories[:], c)]))
@@ -150,6 +159,9 @@ func Render(w io.Writer, v View) error {
 		r.sample("leettest_warmup", nil, formatInt(int64(warmup)))
 	}
 
+	if v.Started {
+		r.renderStreams(v.Methods)
+	}
 	return r.w.Flush()
 }
 
@@ -210,4 +222,62 @@ func formatFloat(f float64) string {
 
 func formatInt(n int64) string {
 	return strconv.FormatInt(n, 10)
+}
+
+func (r *renderer) renderStreams(methods []Method) {
+	hasStream := slices.ContainsFunc(methods, func(m Method) bool { return m.Stream != nil })
+	if !hasStream {
+		return
+	}
+	for i, entry := range [3][2]string{
+		{"leettest_stream_first_message_seconds", "Time from schedule to first received message of a server stream; warm-up excluded."},
+		{"leettest_stream_duration_seconds", "Time from schedule to observed terminal status, excluding censored streams and warm-up."},
+		{"leettest_stream_gap_seconds", "Observed gaps between adjacent messages of the same stream; warm-up excluded."},
+	} {
+		name := entry[0]
+		r.family(name, entry[1], "histogram")
+		for _, m := range methods {
+			if m.Stream == nil {
+				continue
+			}
+			h := [3]Histogram{m.Stream.FirstMessage, m.Stream.Duration, m.Stream.Gaps}[i]
+			l := []Label{{"method", m.Name}}
+			for j, bound := range Bounds {
+				r.sample(name+"_bucket", []Label{{"method", m.Name}, {"le", formatFloat(bound)}}, formatInt(h.Cumulative[j]))
+			}
+			r.sample(name+"_bucket", []Label{{"method", m.Name}, {"le", "+Inf"}}, formatInt(h.Count))
+			r.sample(name+"_sum", l, formatFloat(h.SumSeconds))
+			r.sample(name+"_count", l, formatInt(h.Count))
+		}
+	}
+	for i, entry := range [4][2]string{
+		{"leettest_stream_messages_received_total", "Complete messages received by measured streams, counted when the RPC ends."},
+		{"leettest_stream_bytes_received_total", "Decompressed bytes of received stream messages, counted when the RPC ends."},
+		{"leettest_stream_stalled_total", "Measured RPCs marked stalled; a stall alone is not an error."},
+		{"leettest_stream_unexpected_breaks_total", "Measured RPCs unexpectedly broken before a terminal status."},
+	} {
+		r.family(entry[0], entry[1], "counter")
+		for _, m := range methods {
+			if m.Stream == nil {
+				continue
+			}
+			values := [4]string{strconv.FormatUint(m.Stream.Messages, 10), strconv.FormatUint(m.Stream.Bytes, 10), formatInt(int64(m.Stream.Stalled)), formatInt(int64(m.Stream.UnexpectedBreaks))}
+			r.sample(entry[0], []Label{{"method", m.Name}}, values[i])
+		}
+	}
+	r.family("leettest_stream_censored_total", "Server streams observed only partially, by reason.", "counter")
+	for _, m := range methods {
+		if m.Stream == nil {
+			continue
+		}
+		for i, cause := range StreamCensorCauses {
+			r.sample("leettest_stream_censored_total", []Label{{"method", m.Name}, {"cause", cause}}, formatInt(int64(m.Stream.Censored[i])))
+		}
+	}
+	r.family("leettest_stream_active", "Simultaneously active measured streams observed by the client, including drain.", "gauge")
+	for _, m := range methods {
+		if m.Stream != nil && m.Stream.Active != nil {
+			r.sample("leettest_stream_active", []Label{{"method", m.Name}}, formatInt(int64(*m.Stream.Active)))
+		}
+	}
 }

@@ -516,7 +516,8 @@ type Report struct {
 }
 
 type Stats struct {
-	mu sync.Mutex
+	streams map[string]*streamTally
+	mu      sync.Mutex
 	// floor is the wait a call must exceed to count as waiting.
 	floor     time.Duration
 	startedAt time.Time
@@ -978,8 +979,10 @@ func (s *Stats) Record(r Result) {
 		} else {
 			s.warmupSent++
 			method.warmupSent++
-			observed = method.warmupLat
-			if r.Category == CategorySuccess {
+			if r.Stream == nil {
+				observed = method.warmupLat
+			}
+			if r.Category == CategorySuccess && r.Stream == nil {
 				method.warmupReplies++
 				method.warmupReplyBytes += int64(r.ResponseBytes)
 			}
@@ -1062,6 +1065,9 @@ func (s *Stats) Record(r Result) {
 		return
 	}
 
+	if r.Stream != nil {
+		s.recordStreamLocked(r)
+	}
 	s.sent++
 	failed := r.Category != CategorySuccess && r.Category != CategoryAborted
 	if failed {
@@ -1083,7 +1089,7 @@ func (s *Stats) Record(r Result) {
 			stage.failed++
 		}
 	}
-	if r.Category == CategorySuccess {
+	if r.Category == CategorySuccess && r.Stream == nil {
 		method.replies++
 		method.replyBytes += int64(r.ResponseBytes)
 		method.replyWire += int64(r.ResponseWireBytes)
@@ -1167,7 +1173,7 @@ func (s *Stats) Record(r Result) {
 	}
 
 	var waited [3]*metrics.Latencies
-	if !unanswered {
+	if !unanswered && r.Stream == nil {
 		for i, w := range [3]bool{gen, conn, stream} {
 			if !w {
 				continue
@@ -1181,6 +1187,21 @@ func (s *Stats) Record(r Result) {
 
 	s.mu.Unlock()
 
+	if r.Stream != nil {
+		// Keep refusal categories and counts, while leaving unary latency,
+		// link, client-wait and profile histograms untouched.
+		switch r.Category {
+		case CategoryOverload:
+			method.overload.Record(r.Latency())
+		case CategoryServerFault:
+			method.failure.Record(r.Latency())
+		case CategoryBadResponse:
+			method.badResponse.Record(r.Latency())
+		case CategoryClientFault:
+			method.rejected.Record(r.Latency())
+		}
+		return
+	}
 	if unanswered {
 		return
 	}
@@ -1490,6 +1511,10 @@ func (s *Stats) Report() Report {
 			WarmupFailed:      method.warmupFailed,
 			WarmupNotSent:     method.warmupNotSent,
 		}
+		if st := s.streams[name]; st != nil {
+			window := s.methodWindow(name, measured)
+			entry.Streaming = st.report(window, s.startedAt.Add(s.warmup+window))
+		}
 		if method.bodies > 0 {
 			n := float64(method.bodies)
 			entry.RequestBytes = &RequestBytes{Raw: float64(method.rawBytes) / n, Wire: float64(method.wireBytes) / n}
@@ -1553,6 +1578,7 @@ func (s *Stats) Report() Report {
 		}
 		entry := MethodReport{
 			Method:       v.name,
+			Streaming:    timelines[v.name].Streaming,
 			Sent:         v.sent,
 			Failed:       v.failed,
 			Latencies:    int(v.dist.Count()),
@@ -1605,6 +1631,9 @@ func (s *Stats) Report() Report {
 			LastAnswerAt:      timelines[v.name].LastAnswerAt,
 			Windows:           windowsOfView(windowViews[v.name]),
 			OutsideWindows:    windowViews[v.name].outside,
+		}
+		if entry.Streaming != nil {
+			entry.Warmup = nil
 		}
 		if v.window > 0 {
 			entry.RPS = float64(v.sent) / v.window.Seconds()

@@ -125,12 +125,12 @@ func TestResolveAllFailsOnFirstBadMethod(t *testing.T) {
 }
 
 // Ground: contract — pkg/descriptor is a library API; callers get this without our CLI.
-func TestResolveRejectsStreaming(t *testing.T) {
+func TestResolveServerStream(t *testing.T) {
 	resolver := descriptor.NewReflectionResolver(dialTarget(t, true))
 
-	_, err := resolver.Resolve(t.Context(), streamingMethod)
-	if !errors.Is(err, descriptor.ErrStreamingUnsupported) {
-		t.Fatalf("err = %v, want ErrStreamingUnsupported", err)
+	m, err := resolver.Resolve(t.Context(), streamingMethod)
+	if err != nil || !m.ServerStreaming {
+		t.Fatalf("resolved %v, err %v; want a server stream", m, err)
 	}
 }
 

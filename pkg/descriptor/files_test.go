@@ -762,15 +762,14 @@ func TestProtoResolver_ImportedMethodsAreListedSortedAndTheTextIsStable(t *testi
 	}
 }
 
-// Ground: contract — streaming is refused as it is under reflection.
-func TestProtoResolver_AStreamingMethodIsRefused(t *testing.T) {
+// Ground: contract — a server stream is identified the same way as under reflection.
+func TestProtoResolver_AServerStreamIsIdentified(t *testing.T) {
 	dir := tree(t, map[string]string{"shop.proto": shopProto})
 	r := compile(t, dir, []string{"shop.proto"}, []string{"."})
 
-	_, err := r.Resolve(t.Context(), "shop.v1.Shop/Watch")
-
-	if !errors.Is(err, descriptor.ErrStreamingUnsupported) {
-		t.Errorf("err = %v, want descriptor.ErrStreamingUnsupported", err)
+	m, err := r.Resolve(t.Context(), "shop.v1.Shop/Watch")
+	if err != nil || !m.ServerStreaming {
+		t.Fatalf("resolved %v, err %v; want a server stream", m, err)
 	}
 }
 

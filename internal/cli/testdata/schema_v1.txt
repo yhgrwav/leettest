@@ -219,7 +219,7 @@ methods[].streaming.messages_per_stream.max int?
 methods[].streaming.messages_per_stream.mean float?
 methods[].streaming.messages_per_second float?
 methods[].streaming.active_streams object
-methods[].streaming.active_streams.max int
+methods[].streaming.active_streams.max int?
 methods[].streaming.active_streams.mean float?
 methods[].streaming.unexpected_breaks int
 methods[].streaming.stalled int
@@ -229,12 +229,16 @@ methods[].streaming.censored.count int
 methods[].streaming.censored.max_messages int
 methods[].streaming.censored.max_duration int
 methods[].streaming.censored.unfinished int
+methods[].streaming.censored.aborted int
 methods[].streaming.censored.timed_out int
 methods[].streaming.censored.cut_off int
 methods[].streaming.limits object
+methods[].streaming.limits.timeout_ns int
 methods[].streaming.limits.timeout_us int
+methods[].streaming.limits.max_duration_ns int
 methods[].streaming.limits.max_duration_us int
 methods[].streaming.limits.max_messages int
+methods[].streaming.limits.stall_timeout_ns int
 methods[].streaming.limits.stall_timeout_us int
 methods[].method string
 methods[].scenario string?

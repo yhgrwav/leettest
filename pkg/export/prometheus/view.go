@@ -55,8 +55,22 @@ type Histogram struct {
 	SumSeconds float64
 }
 
+// Stream describes an explicitly configured server-streaming method.
+// Its three histograms are independent of the unary latency family.
+type Stream struct {
+	FirstMessage, Duration, Gaps Histogram
+	Messages, Bytes              uint64
+	Stalled, UnexpectedBreaks    int
+	// Censored is indexed by StreamCensorCauses.
+	Censored [6]int
+	Active   *int
+}
+
+var StreamCensorCauses = [...]string{"max_messages", "max_duration", "unfinished", "aborted", "timed_out", "cut_off"}
+
 // Method is the counters of one method of the plan.
 type Method struct {
+	Stream     *Stream
 	Name       string
 	PlannedRPS float64
 	// Calls is indexed like Categories.
