@@ -22,14 +22,18 @@ import (
 	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
-type observedStream struct {
+type observedStreamEvents struct {
 	opened, closed []time.Time
 	gaps           []time.Duration
 }
 
-func (o *observedStream) StreamOpened(_ string, _, at time.Time) { o.opened = append(o.opened, at) }
-func (o *observedStream) StreamClosed(_ string, _, at time.Time) { o.closed = append(o.closed, at) }
-func (o *observedStream) StreamGap(_ string, _ time.Time, gap time.Duration) {
+func (o *observedStreamEvents) StreamOpened(_ string, _, at time.Time) {
+	o.opened = append(o.opened, at)
+}
+func (o *observedStreamEvents) StreamClosed(_ string, _, at time.Time) {
+	o.closed = append(o.closed, at)
+}
+func (o *observedStreamEvents) StreamGap(_ string, _ time.Time, gap time.Duration) {
 	o.gaps = append(o.gaps, gap)
 }
 
@@ -37,7 +41,7 @@ func (o *observedStream) StreamGap(_ string, _ time.Time, gap time.Duration) {
 func TestStreamObservationUsesOnlyAdjacentBodiesForGaps(t *testing.T) {
 	tick := time.Unix(100, 0)
 	ms := func(n int) time.Time { return tick.Add(time.Duration(n) * time.Millisecond) }
-	observer := &observedStream{}
+	observer := &observedStreamEvents{}
 	sample := streamSample{row: "wallet/Watch", tick: tick, stall: 10 * time.Millisecond, observer: observer}
 	sample.open(ms(2))
 	sample.message(ms(6), 0)
@@ -65,7 +69,7 @@ func TestStreamObservationCountsSilenceOnlyAboveThreshold(t *testing.T) {
 		{"late first", 11, 12, true}, {"silent after message", 1, 12, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			recorder := &observedStream{}
+			recorder := &observedStreamEvents{}
 			s := streamSample{tick: tick, stall: 10 * time.Millisecond, observer: recorder}
 			s.open(tick.Add(time.Millisecond))
 			if tt.first != 0 {
