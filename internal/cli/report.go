@@ -249,14 +249,19 @@ func printMethodRow(w io.Writer, m *engine.MethodReport, compression string, ram
 		}
 	}
 
-	if !m.P99.Defined {
-		reportf(w, "  p99: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.99))
-	}
-
-	if m.P999.Defined {
-		reportf(w, "  p99.9: %s\n", formatQuantile(m.P999))
+	if m.Streaming != nil {
+		printStreamLines(w, m.Streaming)
 	} else {
-		reportf(w, "  p99.9: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.999))
+		if !m.P99.Defined {
+			reportf(w, "  p99: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.99))
+		}
+
+		if m.P999.Defined {
+			reportf(w, "  p99.9: %s\n", formatQuantile(m.P999))
+		} else {
+			reportf(w, "  p99.9: too few observations (%d of %d)\n", m.Latencies, metrics.MinCount(0.999))
+		}
+
 	}
 
 	// Without compression raw and wire are the same number: no line.

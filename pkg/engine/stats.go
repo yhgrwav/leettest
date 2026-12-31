@@ -151,6 +151,7 @@ type SeqOverflow struct {
 }
 
 type MethodReport struct {
+	Streaming *StreamReport
 	// ExpectFailures lists only breached reply rules; nil when none was configured.
 	ExpectFailures []ExpectFailure
 	// Method is the row's key (RowKeys): the call's gRPC method for a plain call
