@@ -92,8 +92,10 @@ writes no config; the schema source is exactly one — `-proto`, `-protoset` or 
 
 The method listing from files (lexical order, RPC kind on each line):
 
+The examples below use repository files. Run the commands from the repository root.
+
 ```sh
-leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto
+leettest inspect -proto test/stand/proto/wallet/v1/wallet.proto -import-path test/stand/proto
 ```
 
 ```text
@@ -104,7 +106,7 @@ wallet.v1.WalletService/Transfer wallet.v1.TransferRequest -> wallet.v1.Transfer
 The same listing from a descriptor set, or through reflection on a live service:
 
 ```sh
-leettest inspect -protoset wallet.protoset
+leettest inspect -protoset examples/wallet.protoset
 leettest inspect -target localhost:50051
 ```
 
@@ -112,8 +114,10 @@ One method with its signature and type definitions (fields by number, maps as `m
 enums in declaration order; each type once, cycles as references, `google.protobuf.Any` not
 expanded):
 
+The examples below use repository files. Run the commands from the repository root.
+
 ```sh
-leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
+leettest inspect -proto test/stand/proto/wallet/v1/wallet.proto -import-path test/stand/proto \
   -method wallet.v1.WalletService/GetBalance
 ```
 
