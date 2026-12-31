@@ -55,6 +55,44 @@ func TestCompareServerStreamUsesFirstMessage(t *testing.T) {
 	}
 }
 
+// Ground: contract - a saved capacity search is comparable only when its
+// runs used the same first-message signal and the same bounds throughout.
+func TestCompareServerStreamSearchGuards(t *testing.T) {
+	makeFile := func(path string) SearchFile {
+		r := streamCompareFile(t, path, time.Millisecond, 2*time.Millisecond)
+		return SearchFile{Path: path, Report: BreakpointReport{Passport: r.Report.Passport, Method: trimSlash(r.Report.Methods[0].Method), Breakpoint: jsonBreakpoint{LatencyMetric: "first_message", Runs: []jsonRunBP{{Report: r.Report}}}}}
+	}
+	for _, tc := range []struct {
+		name      string
+		change    func(*BreakpointReport)
+		wantEqual bool
+	}{
+		{"same", func(*BreakpointReport) {}, true},
+		{"different timeout", func(r *BreakpointReport) { r.Breakpoint.Runs[0].Report.Methods[0].Streaming.Limits.TimeoutNS++ }, false},
+		{"one search no longer records the metric", func(r *BreakpointReport) { r.Breakpoint.LatencyMetric = "" }, false},
+		{"an uninstrumented search", func(r *BreakpointReport) {
+			r.Breakpoint.LatencyMetric = ""
+			r.Breakpoint.Runs[0].Report.Methods[0].Streaming = nil
+		}, false},
+		{"no step has rules", func(r *BreakpointReport) { r.Breakpoint.Runs = nil }, false},
+		{"another step changed bounds", func(r *BreakpointReport) {
+			other := makeFile("step")
+			other.Report.Breakpoint.Runs[0].Report.Methods[0].Streaming.Limits.MaxMessages++
+			r.Breakpoint.Runs = append(r.Breakpoint.Runs, other.Report.Breakpoint.Runs[0])
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, n := makeFile("base"), makeFile("new")
+			tc.change(&n.Report)
+			var out bytes.Buffer
+			got, _ := CompareSearchesReport(&out, b, n, nil)
+			if got.Comparable != tc.wantEqual {
+				t.Fatalf("comparable=%v want %v: %s", got.Comparable, tc.wantEqual, out.String())
+			}
+		})
+	}
+}
+
 // Ground: contract - one RPC kind and one pair of termination rules; an
 // absent cap in a saved file is not proof of an explicit zero (no count cap).
 func TestCompareServerStreamRequiresMatchingTermination(t *testing.T) {
