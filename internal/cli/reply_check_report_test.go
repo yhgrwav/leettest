@@ -91,3 +91,19 @@ func TestReplyCheckReportInvalidDiagnosis(t *testing.T) {
 		t.Errorf("wrong diagnosis for a mixture of bad replies: %q", got)
 	}
 }
+
+// Ground: contract - if decoding or extraction failed first, no expect rule
+// failed. The OK status alone does not distinguish these cases.
+func TestReplyCheckReportOKBeforeRules(t *testing.T) {
+	m := engine.MethodReport{Method: "pkg.S/One", Sent: 2, Failed: 2, BadResponse: engine.RefusalLatency{Count: 2},
+		ExpectFailures: []engine.ExpectFailure{},
+		FailureCodes:   []engine.CodeCount{{Code: "OK", FromTarget: true, Count: 2}}}
+	got := invalidNote(&m, "")
+	if !strings.Contains(got, "OK") || !strings.Contains(got, "schema") || strings.Contains(got, "path leads to nothing") {
+		t.Errorf("OK without rule failures: unjustified diagnosis: %q", got)
+	}
+	m.FailureCodes = []engine.CodeCount{{Code: "ResourceExhausted", Count: 2}}
+	if got := invalidNote(&m, "12MiB"); !strings.Contains(got, "12MiB") {
+		t.Errorf("configured checks hid a known size rejection: %q", got)
+	}
+}
