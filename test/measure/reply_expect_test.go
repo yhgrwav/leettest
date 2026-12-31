@@ -104,6 +104,7 @@ func TestUnaryReplyExpectations(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				call := fmt.Sprintf(`      scenario: chain
+      templates: true
       steps:
         - method: %s
           data: %s
