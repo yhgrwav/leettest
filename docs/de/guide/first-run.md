@@ -138,6 +138,21 @@ weil sie auf eine freie Verbindung warteten.
 Der Bericht geht nach stdout, Fortschritt und Fehler nach stderr. Beim ersten Start im Terminal fragt
 LeetTest nach dem Farbschema.
 
+### Editor-Hinweise (nicht veröffentlicht)
+
+Für Feldvorschläge und YAML-Prüfung speichern Sie das [JSON-Schema der Konfiguration](../../../config.schema.json)
+Ihrer LeetTest-Version neben der Konfigurationsdatei. Fügen Sie im Editor mit YAML Language Server
+(z. B. VS Code mit der YAML-Erweiterung) diese erste Zeile in die Konfiguration ein:
+
+```yaml
+# yaml-language-server: $schema=./config.schema.json
+```
+
+Das Schema prüft die dokumentierte YAML-Struktur, nicht alle Parserregeln. JSON Schema betrachtet etwa
+`10.0` als Ganzzahl, LeetTest verlangt jedoch bei RPS eine ganzzahlige Schreibweise. Dateien, Vorlagen,
+Protobuf-Felder und Beziehungen zwischen Einstellungen prüft weiterhin LeetTest. Das Schema ist für den Lauf
+nicht erforderlich.
+
 ## Was im Bericht steht
 
 Am Ende steht eine Zeile je Methode: gesendet, Fehlschläge, `sent/s`, p50, p90, p95, p99. Das

@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LeetTest configuration",
+  "description": "Editor hints for the documented configuration shape. Runtime validation remains authoritative.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["app", "load"],
+  "properties": {
+    "name": {"type": "string", "description": "Optional display name of the run.", "minLength": 1},
+    "labels": {"type": "object", "description": "User-defined labels; quote values that look like numbers.", "additionalProperties": {"type": "string", "maxLength": 256}, "propertyNames": {"pattern": "^[A-Za-z0-9_.-]{1,64}$"}},
+    "app": {"$ref": "#/$defs/App", "description": "Target and connection settings."},
+    "load": {"$ref": "#/$defs/Load", "description": "Load plan and limits."},
+    "export": {"$ref": "#/$defs/Export", "description": "Optional metrics exporters."}
+  },
+  "$defs": {
+    "Duration": {"type": "string", "pattern": "^[+-]?(?:0|(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:ns|us|µs|μs|ms|s|m|h))+)$", "examples": ["300ms", "1m30s", "0s"]},
+    "Rate": {"type": ["integer", "string"], "minimum": 0, "pattern": "^(?:\\+?[0-9]+|-0+)$", "examples": [100, "100"]},
+    "PositiveRate": {"type": ["integer", "string"], "minimum": 1, "pattern": "^\\+?0*[1-9][0-9]*$", "examples": [100, "100"]},
+    "Percent": {"type": "string", "pattern": "^(?:(?:[0-9]{1,2}|0[0-9]{2})(?:\\.[0-9]{1,3})?|100(?:\\.0{1,3})?)%$", "examples": ["1%", "0.5%", "100%"]},
+    "App": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target"],
+      "properties": {
+        "target": {"$ref": "#/$defs/ConnectionStringTarget", "description": "Target gRPC host and port."},
+        "tls": {"type": ["boolean", "null"], "description": "Whether to connect over TLS. Omitted or null uses the default (true).", "default": true},
+        "ca": {"type": "string", "description": "Path to custom PEM CA certificates, relative to the config."},
+        "cert": {"type": "string", "description": "Path to the PEM client certificate, relative to the config."},
+        "key": {"type": "string", "description": "Path to the PEM client private key, relative to the config."},
+        "server_name": {"type": "string", "description": "Name used to check the TLS certificate and for SNI."},
+        "authority": {"type": "string", "description": "Override the HTTP/2 :authority header; TLS still verifies server_name."},
+        "metadata": {"type": "object", "description": "Call metadata headers and string values, including environment or file placeholders.", "additionalProperties": {"type": "string"}},
+        "histograms_file": {"type": "string", "description": "Path for the new histogram export file.", "minLength": 1},
+        "metadata_refresh": {"$ref": "#/$defs/Duration", "description": "Interval for rereading file-backed metadata (at least 1s)."},
+        "idle_timeout": {"$ref": "#/$defs/Duration", "description": "Idle connection time; 0s uses the gRPC default."},
+        "dns_refresh_interval": {"$ref": "#/$defs/Duration", "description": "Interval for refreshing a bare host with multiple connections; 0s disables it."},
+        "keepalive": {"$ref": "#/$defs/Keepalive", "description": "HTTP/2 keepalive settings."},
+        "max_response_size": {"type": "string", "description": "Response size limit with a unit, e.g. 16MiB; leave out for 4MiB.", "pattern": "^\\s*0*[1-9][0-9]*\\s*(?:[bB]|[kKmMgG](?:[iI])?[bB])\\s*$"},
+        "connections": {"type": ["integer", "string", "null"], "description": "Number of connections from 1 to 256; omitted uses 1.", "minimum": 1, "maximum": 256, "pattern": "^\\+?0*(?:[1-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-6])$", "default": 1},
+        "compression": {"type": "string", "description": "Compress requests with gzip; leave out for no compression.", "enum": ["gzip"]},
+        "proto": {"$ref": "#/$defs/ProtoSource", "description": "Local .proto entry files and import search paths."},
+        "protoset": {"type": "string", "description": "Local FileDescriptorSet, including imports.", "minLength": 1},
+        "mode": {"type": "string", "description": "Local mode or real mode with required load safety settings.", "enum": ["local", "real"], "default": "local"}
+      },
+      "dependentRequired": {"cert": ["key"], "key": ["cert"]},
+      "not": {"required": ["proto", "protoset"]}
+    },
+    "ConnectionStringTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ip", "port"],
+      "properties": {
+        "ip": {"type": "string", "description": "Target hostname or IP address.", "minLength": 1},
+        "port": {"type": ["integer", "string"], "description": "Target TCP port, 1 to 65535.", "minimum": 1, "maximum": 65535, "pattern": "^\\+?0*(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$"}
+      }
+    },
+    "ProtoSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files"],
+      "properties": {
+        "files": {"type": "array", "description": "Entry .proto file paths, relative to the config.", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "import_paths": {"type": "array", "description": "Directories used to resolve imports.", "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "Keepalive": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["time"],
+      "properties": {
+        "time": {"$ref": "#/$defs/Duration", "description": "Time between keepalive pings, at least the server minimum and 10s."},
+        "timeout": {"$ref": "#/$defs/Duration", "description": "Time to wait for a keepalive response."},
+        "permit_without_stream": {"type": "boolean", "description": "Allow keepalive pings without active calls."},
+        "server_min_time": {"$ref": "#/$defs/Duration", "description": "Smallest interval the server permits; local validation hint only."}
+      }
+    },
+    "Load": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ramp": {"$ref": "#/$defs/Duration", "description": "Ramp from zero to the target rate before the main call duration."},
+        "warmup": {"$ref": "#/$defs/Duration", "description": "Initial interval excluded from measured results."},
+        "calls": {"type": "array", "description": "Calls and scenario iterations to schedule.", "items": {"$ref": "#/$defs/Call"}},
+        "flows": {"type": "array", "description": "Concurrent flows with parts and shared value pools.", "items": {"$ref": "#/$defs/Flow"}},
+        "breakpoint": {"$ref": "#/$defs/Breakpoint", "description": "Find the highest held load for a single call or scenario."},
+        "stop_on_errors": {"$ref": "#/$defs/Percent", "description": "Positive error share at which to stop; 100% disables it.", "not": {"pattern": "^0{1,3}(\\.0{1,3})?%$"}}
+      },
+      "anyOf": [{"required": ["calls"], "properties": {"calls": {"minItems": 1}}}, {"required": ["flows"], "properties": {"flows": {"minItems": 1}}}],
+      "allOf": [{"if": {"required": ["breakpoint"]}, "then": {"required": ["calls"], "properties": {"calls": {"minItems": 1, "maxItems": 1}}, "not": {"required": ["stop_on_errors"]}}}, {"if": {"not": {"required": ["breakpoint"]}}, "then": {"properties": {"calls": {"items": {"anyOf": [{"required": ["stages"]}, {"required": ["rps", "duration"], "properties": {"rps": {"$ref": "#/$defs/PositiveRate"}}}]}}}}}]
+    },
+    "Breakpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "hold"],
+      "properties": {
+        "from": {"$ref": "#/$defs/PositiveRate", "description": "First search rate in RPS."},
+        "to": {"$ref": "#/$defs/PositiveRate", "description": "Maximum search rate in RPS."},
+        "factor": {"type": "number", "description": "Increase the rate by this factor (>1); defaults to 1.25 when no step is selected."},
+        "step": {"$ref": "#/$defs/Rate", "description": "Absolute increase in rate at each step, instead of factor."},
+        "settle": {"$ref": "#/$defs/Duration", "description": "Beginning of every search step excluded from its verdict."},
+        "hold": {"$ref": "#/$defs/Duration", "description": "Duration of each search step."},
+        "p99_limit": {"$ref": "#/$defs/Duration", "description": "Latency limit that breaks the search."},
+        "errors_limit": {"$ref": "#/$defs/Percent", "description": "Maximum error share for a held search step."},
+        "pass": {"$ref": "#/$defs/BreakpointPass", "description": "Required held rate to pass the search."}
+      }
+    },
+    "Call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method"],
+      "properties": {
+        "method": {"type": "string", "description": "RPC name as package.Service/Method.", "minLength": 1, "pattern": "^.+\\..+/[^/]+$"},
+        "rps": {"$ref": "#/$defs/Rate", "description": "Target requests (or scenario iterations) per second."},
+        "duration": {"$ref": "#/$defs/Duration", "description": "Duration at target load."},
+        "data": {"description": "Request body in protobuf JSON form. Its fields and shape depend on the method schema; null sends an empty message."},
+        "dataset": {"type": "string", "description": "JSON Lines file with request bodies, relative to the config.", "minLength": 1},
+        "dataset_order": {"type": "string", "description": "Order or distribution used to read the dataset.", "enum": ["file", "random", "weighted", "zipf"]},
+        "dataset_seed": {"type": "integer", "description": "Optional deterministic seed for random selection.", "minimum": 0, "maximum": 9007199254740991},
+        "dataset_weights": {"type": "array", "description": "One nonnegative integer weight per dataset row.", "items": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "minItems": 1},
+        "dataset_reuse": {"type": "boolean", "description": "Whether dataset entries can be reused.", "default": true},
+        "templates": {"type": "boolean", "description": "Expand supported placeholders in the request body."},
+        "extract": {"type": "object", "description": "Map from extracted value names to paths in a reply.", "additionalProperties": {"type": "string", "minLength": 1}},
+        "timeout": {"$ref": "#/$defs/Duration", "description": "Per-RPC timeout; omitted uses 2s."},
+        "pass": {"$ref": "#/$defs/Pass", "description": "Limits used to judge this call or scenario."},
+        "scenario": {"type": "string", "description": "Unique name for an iteration with steps.", "minLength": 1},
+        "steps": {"type": "array", "description": "Later sequential calls in a scenario.", "items": {"$ref": "#/$defs/Step"}, "minItems": 1},
+        "stages": {"type": "array", "description": "Load profile replacing rps and duration.", "items": {"$ref": "#/$defs/LoadStage"}, "minItems": 1, "maxItems": 100}
+      },
+      "dependentRequired": {"scenario": ["steps"], "steps": ["scenario"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset"], "dataset_reuse": ["dataset"]},
+      "not": {"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}
+    },
+    "LoadStage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duration", "from", "to"],
+      "properties": {
+        "duration": {"$ref": "#/$defs/Duration", "description": "Stage duration."},
+        "from": {"$ref": "#/$defs/Rate", "description": "Rate at the start of the stage (may be 0)."},
+        "to": {"$ref": "#/$defs/Rate", "description": "Rate at the end of the stage (may be 0)."}
+      }
+    },
+    "Step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method"],
+      "properties": {
+        "method": {"type": "string", "description": "RPC name as package.Service/Method.", "minLength": 1, "pattern": "^.+\\..+/[^/]+$"},
+        "timeout": {"$ref": "#/$defs/Duration", "description": "Timeout of this step, independent of the call timeout."},
+        "data": {"description": "Request body in protobuf JSON form. Its fields and shape depend on the method schema; null sends an empty message."},
+        "templates": {"type": "boolean", "description": "Expand placeholders in this step when enabled on the scenario."},
+        "extract": {"type": "object", "description": "Extract reply fields for later steps.", "additionalProperties": {"type": "string", "minLength": 1}},
+        "dataset": {"type": "string", "description": "JSON Lines file with request bodies for this step.", "minLength": 1},
+        "dataset_order": {"type": "string", "description": "File or random order; other distributions are not supported in steps.", "enum": ["file", "random"]},
+        "dataset_seed": {"type": "integer", "description": "Optional random-order seed.", "minimum": 0, "maximum": 9007199254740991},
+        "pass": {"$ref": "#/$defs/Pass", "description": "Limits used to judge this step."}
+      },
+      "dependentRequired": {"dataset_order": ["dataset"], "dataset_seed": ["dataset"]},
+      "not": {"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}
+    },
+    "Pass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["errors"],
+      "properties": {
+        "p50": {"$ref": "#/$defs/Duration", "description": "Median latency limit."},
+        "p90": {"$ref": "#/$defs/Duration", "description": "90th-percentile latency limit."},
+        "p95": {"$ref": "#/$defs/Duration", "description": "95th-percentile latency limit."},
+        "p99": {"$ref": "#/$defs/Duration", "description": "99th-percentile latency limit."},
+        "p999": {"$ref": "#/$defs/Duration", "description": "99.9th-percentile latency limit."},
+        "errors": {"$ref": "#/$defs/Percent", "description": "Maximum error share; required next to any latency limit."}
+      }
+    },
+    "BreakpointPass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["held_rps"],
+      "properties": {
+        "held_rps": {"type": "integer", "description": "Minimum required held rate; must be one rate of the search.", "minimum": 1, "maximum": 2147483647}
+      }
+    },
+    "Export": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prometheus": {"$ref": "#/$defs/Prometheus", "description": "Serve Prometheus metrics during the run."}
+      }
+    },
+    "Prometheus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "listen": {"type": "string", "description": "Metrics listener host:port; port 0 takes a free port."},
+        "linger": {"$ref": "#/$defs/Duration", "description": "How long metrics remain available after the run."}
+      }
+    },
+    "Flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "parts"],
+      "properties": {
+        "name": {"type": "string", "description": "Unique flow name, letters, digits, hyphens and underscores.", "pattern": "^[A-Za-z0-9_-]+$"},
+        "pools": {"type": "object", "description": "Named pools storing values between flow parts.", "additionalProperties": {"$ref": "#/$defs/Pool"}},
+        "parts": {"type": "array", "description": "Concurrent load parts within this flow.", "items": {"$ref": "#/$defs/Part"}, "minItems": 1}
+      }
+    },
+    "Pool": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_records": {"type": "integer", "description": "Maximum stored records; omitted or 0 uses the default.", "minimum": 0, "maximum": 1000000, "default": 10000},
+        "consume": {"type": "boolean", "description": "Give each extracted record out only once."}
+      }
+    },
+    "Part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "rps", "duration"],
+      "properties": {
+        "method": {"type": "string", "description": "RPC name as package.Service/Method.", "minLength": 1, "pattern": "^.+\\..+/[^/]+$"},
+        "rps": {"$ref": "#/$defs/PositiveRate", "description": "Target calls per second of this part."},
+        "duration": {"$ref": "#/$defs/Duration", "description": "Length of this part at its target rate."},
+        "timeout": {"$ref": "#/$defs/Duration", "description": "Per-RPC timeout for this part."},
+        "templates": {"type": "boolean", "description": "Expand placeholders when building the request body."},
+        "data": {"description": "Request body in protobuf JSON form. Its fields and shape depend on the method schema; null sends an empty message."},
+        "put": {"type": "object", "description": "For each pool, map record fields to paths in a reply.", "additionalProperties": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}}},
+        "take": {"type": "object", "description": "Map record aliases to pools read by this part.", "additionalProperties": {"type": "string", "minLength": 1}}
+      }
+    }
+  }
+}

@@ -29,6 +29,7 @@ import (
 // editorNode is the structural subset of the JSON Schema needed to compare
 // it with config's raw YAML fields. It is not a JSON Schema validator.
 type editorNode struct {
+	Dialect     string                 `json:"$schema"`
 	Ref         string                 `json:"$ref"`
 	Defs        map[string]*editorNode `json:"$defs"`
 	Type        json.RawMessage        `json:"type"`
@@ -39,6 +40,7 @@ type editorNode struct {
 	Enum        []string               `json:"enum"`
 	Minimum     *int64                 `json:"minimum"`
 	Maximum     *int64                 `json:"maximum"`
+	MaxItems    *int                   `json:"maxItems"`
 }
 
 func readEditorSchema(t *testing.T) *editorNode {
@@ -51,6 +53,9 @@ func readEditorSchema(t *testing.T) *editorNode {
 	var root editorNode
 	if err := json.Unmarshal(b, &root); err != nil {
 		t.Fatal(err)
+	}
+	if root.Dialect != "https://json-schema.org/draft/2020-12/schema" {
+		t.Fatalf("unexpected editor schema dialect %q", root.Dialect)
 	}
 	return &root
 }
@@ -172,7 +177,7 @@ func checkEditorShape(t *testing.T, root, n *editorNode, typ reflect.Type, at st
 		checkEditorShape(t, root, n.Items, typ.Elem(), at+"[]")
 	case typ.Kind() == reflect.Map:
 		checkEditorShape(t, root, n.mapValue(t, root, at), typ.Elem(), at+".*")
-	case typ.Kind() == reflect.Interface:
+	case typ.Kind() == reflect.Interface && strings.HasSuffix(at, ".data"):
 		// Request bodies can be any JSON shape (including scalar well-known
 		// types); their own property names cannot be known by this schema.
 		n.types(t, at)
@@ -198,7 +203,13 @@ func checkEditorFields(t *testing.T, root, node *editorNode, typ reflect.Type, a
 	var keys []string
 	for field := range typ.Fields() {
 		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
-		if key == "-" || key == "" {
+		if key == "-" {
+			continue
+		}
+		if key == "" {
+			if field.IsExported() {
+				t.Errorf("%s: exported config field %s needs an explicit yaml tag", at, field.Name)
+			}
 			continue
 		}
 		keys = append(keys, key)
@@ -248,4 +259,8 @@ func TestEditorSchema_MatchesConfigLimits(t *testing.T) {
 	checkMax("Step", "dataset_seed", MaxDatasetSeed)
 	checkMax("Pool", "max_records", MaxPoolRecords)
 	checkMax("App", "connections", maxConnections)
+	n := root.Defs["Call"].Properties["stages"]
+	if n.MaxItems == nil || *n.MaxItems != maxStages {
+		t.Errorf("Call.stages maximum count must match %d", maxStages)
+	}
 }
