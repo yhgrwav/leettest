@@ -69,6 +69,10 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].stages[].from` | Geplante Rate am Anfang der Stufe, ganze Zahl ab 0; Pflicht; nicht veröffentlicht |
 | `load.calls[].stages[].to` | Geplante Rate am Ende, ganze Zahl ab 0; `from` und `to` nicht beide 0; Pflicht; nicht veröffentlicht |
 | `load.calls[].timeout` | Wie lange auf eine Antwort gewartet wird. Weggelassen — `2s`. Null schaltet es nicht ab, es ist ein Fehler. Unter einer Stunde: `59m59s` wird angenommen, `1h` ist ein Fehler, weil das Histogramm keine Latenz ab einer Stunde speichert |
+| `load.calls[].stream` | Für Server-Streaming erforderlich; bei unären Aufrufen unzulässig. Nur für eigenständige Aufrufe. (nicht veröffentlicht) |
+| `load.calls[].stream.max_duration` | Erforderlich, positiv und strikt kürzer als der Aufruf-Timeout. Die Zeit läuft ab dem geplanten Aufrufbeginn. (nicht veröffentlicht) |
+| `load.calls[].stream.max_messages` | Optionale positive ganze Zahl. Den Stream nach so vielen vollständig empfangenen Nachrichten beenden. (nicht veröffentlicht) |
+| `load.calls[].stream.stall_timeout` | Optionale positive Dauer. Bei längerer Stille den Stream markieren, nicht abbrechen. Standardmäßig deaktiviert. (nicht veröffentlicht) |
 | `load.calls[].data` | Der Anfrage-Body, siehe [unten](#anfrage-body). Weggelassen — eine leere Nachricht |
 | `load.calls[].dataset` | Eine Datei mit Anfrage-Bodies statt `data`, siehe [unten](#bei-jedem-aufruf-eine-andere-anfrage-dataset). Zusammen mit `data` nicht erlaubt |
 | `load.calls[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Anfragen aus der Datei; die Reihenfolgen, die pro Anfrage einen Datensatz ziehen, stehen weiter unten. Braucht `dataset` |
@@ -145,14 +149,24 @@ wurden.
         errors: 1%
 ```
 
-Alle Schlüssel stehen in [`examples/pass.yaml`](../../examples/pass.yaml), die Grenze einer Suche in
+Unary-Schlüssel stehen in [`examples/pass.yaml`](../../examples/pass.yaml), die Grenze einer Suche in
 [`examples/breakpoint.yaml`](../../examples/breakpoint.yaml).
 
 | Schlüssel | Grenze |
 |---|---|
 | `p50`, `p90`, `p95`, `p99`, `p999` | Die Latenz ist höchstens die Grenze: eine Dauer mit Einheit (`200ms`), ganze Mikrosekunden, über null, unter dem `timeout` des Aufrufs und unter einer Stunde. Braucht `errors` daneben: Ein Ziel, das Aufrufe sofort ablehnt, bestünde sonst eine Latenzgrenze. `p999` braucht 1000 gemessene Aufrufe: `rps` × (`duration` − `warmup`) |
 | `errors` | Der Anteil fehlgeschlagener Aufrufe ist höchstens die Grenze: ein Prozentwert mit `%` (`1%`, `0.5%`), bis zu drei Stellen nach dem Punkt, höchstens `100%`. Eine Zahl ohne `%` wird nicht erraten. `errors: 100%` schaltet die Fehlerprüfung ab, und dann sind die Latenzgrenzen nichts wert |
+| `streaming.first_message_p99_max` | Maximaler p99 bis zur ersten vollständigen Nachricht. (nicht veröffentlicht) |
+| `streaming.duration_p99_max` | Maximaler p99 der vollen Dauer abgeschlossener Streams. (nicht veröffentlicht) |
+| `streaming.gap_p50_max`, `streaming.gap_p95_max`, `streaming.gap_p99_max` | Maximaler Nachrichtenabstand am jeweiligen Perzentil. (nicht veröffentlicht) |
+| `streaming.messages_per_second_min` | Minimale Rate vollständig empfangener Nachrichten pro Sekunde, eine endliche nichtnegative Zahl. (nicht veröffentlicht) |
+| `streaming.unexpected_breaks_max` | Maximale Anzahl unerwarteter Abbrüche, eine nichtnegative ganze Zahl. (nicht veröffentlicht) |
+| `streaming.stalled_max` | Maximale Anzahl als festgefahren markierter Streams, eine nichtnegative ganze Zahl. Erfordert eine konfigurierte Stille-Grenze. (nicht veröffentlicht) |
 | `breakpoint.pass.held_rps` | Die Suche muss mindestens so viele Aufrufe pro Sekunde halten. Eine ganze Zahl, eine der Stufen des Plans der Suche. Ein `pass` unter einem Aufruf zusammen mit `load.breakpoint` wird abgelehnt |
+
+Streaming-Grenzen sind optional und von Unary getrennt: der verschachtelte Block steht in der Tabelle (nicht veröffentlicht). Eine Zeitgrenze ist positiv, in ganzen Mikrosekunden und kleiner als der RPC-Timeout. Gleichheit mit der Grenze zählt als bestanden. Bei zu wenigen Beobachtungen für ein Perzentil oder einem unvollständigen oder ungültigen Lauf kann das Urteil unbekannt sein (Exit 2). Unary-Latenzgrenzen sind bei Streams unzulässig; zusätzlich kann `errors` gesetzt werden.
+
+[examples/server-stream.yaml](../../examples/server-stream.yaml) zeigt alle Streaming-Grenzen (nicht veröffentlicht). Im Schwellenwert-JSON beginnt der Schlüssel für Streaming-Grenzen mit `streaming.` (nicht veröffentlicht).
 
 Eine Konfiguration mit falschem `pass` ist ein Fehler vor dem Start (Exit-Code 1), kein Lauf ohne
 die Prüfung. Auch ein leeres `pass: {}` ist ein Fehler.
@@ -920,6 +934,15 @@ russisch; die englische Fassung ist [`examples/export.yaml`](../../examples/expo
 | `leettest_start_lag_seconds` | histogram | `le` | Wie spät Aufrufe gegenüber ihrem Plan begannen, alle Methoden zusammen. Das Warm-up zählt nicht mit, Aufrufe, die nie hinausgingen, schon. Ein Aufruf zählt, wenn er abgeschlossen ist |
 | `leettest_warmup_sent_total` | counter | `method` | Während des Aufwärmens gesendet. In keinem anderen Zähler sind diese Aufrufe |
 | `leettest_warmup` | gauge | — | `1`, solange der Lauf im Aufwärmen ist, sonst `0` |
+| `leettest_stream_first_message_seconds` | histogram | `method` | Vom geplanten Start bis zur ersten vollständigen Nachricht (ohne Warm-up). (nicht veröffentlicht) |
+| `leettest_stream_duration_seconds` | histogram | `method` | Vom geplanten Start bis zum Abschlussstatus, ohne zensierte Streams und Warm-up. (nicht veröffentlicht) |
+| `leettest_stream_gap_seconds` | histogram | `method` | Abstände benachbarter vollständiger Nachrichten (ohne Warm-up). (nicht veröffentlicht) |
+| `leettest_stream_messages_received_total` | counter | `method` | Vollständig empfangene Nachrichten, beim Abschluss des RPC gezählt. (nicht veröffentlicht) |
+| `leettest_stream_bytes_received_total` | counter | `method` | Empfangene dekomprimierte Nutzdatenbytes, beim Abschluss des RPC gezählt. (nicht veröffentlicht) |
+| `leettest_stream_stalled_total` | counter | `method` | Als festgefahren markierte RPCs. (nicht veröffentlicht) |
+| `leettest_stream_unexpected_breaks_total` | counter | `method` | Unerwartete Abbrüche vor dem Abschlussstatus. (nicht veröffentlicht) |
+| `leettest_stream_censored_total` | counter | `method`, `cause` | Zensierte Streams nach Ursache: max_messages, max_duration, unfinished, aborted, timed_out, cut_off. (nicht veröffentlicht) |
+| `leettest_stream_active` | gauge | `method` | Aktive gemessene Streams einschließlich Drain; bei unbekanntem Wert keine Samples. (nicht veröffentlicht) |
 
 Die `labels` der Konfiguration und `-label` kommen an jede Serie. Ein Label-Name muss ein
 Prometheus-Label-Name sein: `[a-zA-Z_][a-zA-Z0-9_]*`, nicht mit `__` beginnen und nicht `method`,
@@ -1044,7 +1067,7 @@ config OK: only local inputs were checked
   Konfigurationspfad, die Methode oder die dataset-Datei mit Zeile — zum Beispiel `check: load.calls[1].method wallet.Wallet/Ping: method not
   found` oder eine kaputte letzte Zeile als `users.jsonl:3`. Payloads, Metadatenwerte und Geheimnisse werden nie ausgegeben.
 - **Was statisch geprüft wird.** Alles, was ein Lauf misst, bevor er die Engine baut: Die Schema-Dateien existieren und parsen, jede Methode
-  existiert und ist unary (ein Streaming-Methode wird abgelehnt), Inline-Bodies, Vorlagen und Feldbindungen decodieren gegen das Schema, jeder
+  existiert und ist unär oder ein Server-Stream mit gültigen Grenzen (nicht veröffentlicht; die anderen Streaming-Arten werden abgelehnt), Inline-Bodies, Vorlagen und Feldbindungen decodieren gegen das Schema, jeder
   Datensatz passt — alle Zeilen, deshalb wirft eine kaputte letzte Zeile die ganze Datei um —, und Export- und Histogramm-Einstellungen werden
   nur als Einstellungen geprüft: ein belegtes `export.prometheus.listen` oder ein vorhandener Pfad hinter `-histograms-file` fällt hier nicht
   auf, weil niemand lauscht und keine Datei geöffnet wird.
@@ -1308,6 +1331,8 @@ unten den Typ „percentile?" hat.
 | `thresholds[].verdict` | string | `pass`, `fail`, `unknown` |
 | `thresholds[].reason` | string? | Warum `unknown`, aus der Liste: `incomplete`, `invalid`, `few_observations`, `run_limit`, `generator`, `stream`, `client_errors`, `nothing_sent`, `censored`; `null` bei `pass` und `fail` |
 | `thresholds[].limit_us` | int? | Eine Latenzgrenze, ganze Mikrosekunden; `null` bei den anderen Schlüsseln |
+| `thresholds[].limit_count`, `thresholds[].value_count` | int? | Konfigurierte maximale und gemessene Anzahl, einschließlich expliziter Null; null, falls nicht anwendbar oder unbekannt. (nicht veröffentlicht) |
+| `thresholds[].limit_messages_per_second`, `thresholds[].value_messages_per_second` | float? | Konfigurierte minimale und gemessene Nachrichtenrate, einschließlich expliziter Null; null, falls nicht anwendbar oder unbekannt. (nicht veröffentlicht) |
 | `thresholds[].value` | percentile? | Das gemessene Perzentil, mit dem verglichen wurde; `null` — nicht gemessen, oder der Schlüssel betrifft nicht die Latenz |
 | `thresholds[].limit_percent` | string? | Eine `errors`-Grenze, wie in der Konfiguration geschrieben, etwa `"0.5%"`; `null` bei den anderen Schlüsseln |
 | `thresholds[].bad`, `thresholds[].bad_client`, `thresholds[].total` | int? | Der `errors`-Anteil: fehlgeschlagene Aufrufe (mit den mangels Verbindung nicht gesendeten), davon die, die nicht das Ziel entschieden hat, alle gezählten. `null` bei den anderen Schlüsseln und wenn kein einziger Aufruf gezählt wurde |
@@ -1401,6 +1426,38 @@ Die übrigen sind einfache Zähler.
 | `methods[].windows` | []object | Der gemessene Teil des Laufs in höchstens 60 Fenstern, siehe unten; `[]`, wenn der Lauf keine hat (ein Schritt der Bruchpunkt-Suche, nichts gemessen oder die Methode liegt außerhalb der acht schnellsten geplanten — siehe `windows_omitted`). |
 | `windows_omitted` | []string | Die Methoden, denen das Speicherlimit die Fenster nahm: ein Lauf fenstert nur die acht Methoden mit der höchsten geplanten Rate; leer, wenn nichts geschnitten wurde |
 
+| `methods[].streaming` | object? | Server-Streaming-Ergebnisse; bei Unary nicht vorhanden. (nicht veröffentlicht) |
+| `methods[].streaming.first_message` | object | Verteilung der Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.first_message.count` | int | Zahl der Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.first_message.min`, `methods[].streaming.first_message.p50`, `methods[].streaming.first_message.p90`, `methods[].streaming.first_message.p95`, `methods[].streaming.first_message.p99`, `methods[].streaming.first_message.p999`, `methods[].streaming.first_message.max` | percentile? | Minimum, Perzentile und Maximum; null, wenn unbekannt (p99/p99,9 benötigen hinreichend viele Beobachtungen). (nicht veröffentlicht) |
+| `methods[].streaming.duration` | object | Verteilung der Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.duration.count` | int | Zahl der Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.duration.min`, `methods[].streaming.duration.p50`, `methods[].streaming.duration.p90`, `methods[].streaming.duration.p95`, `methods[].streaming.duration.p99`, `methods[].streaming.duration.p999`, `methods[].streaming.duration.max` | percentile? | Minimum, Perzentile und Maximum; null, wenn unbekannt (p99/p99,9 benötigen hinreichend viele Beobachtungen). (nicht veröffentlicht) |
+| `methods[].streaming.gaps` | object | Verteilung der Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.gaps.count` | int | Zahl der Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.gaps.min`, `methods[].streaming.gaps.p50`, `methods[].streaming.gaps.p90`, `methods[].streaming.gaps.p95`, `methods[].streaming.gaps.p99`, `methods[].streaming.gaps.p999`, `methods[].streaming.gaps.max` | percentile? | Minimum, Perzentile und Maximum; null, wenn unbekannt (p99/p99,9 benötigen hinreichend viele Beobachtungen). (nicht veröffentlicht) |
+| `methods[].streaming.messages_received` | int | Vollständig empfangene Nachrichten. (nicht veröffentlicht) |
+| `methods[].streaming.bytes_received` | int | Empfangene dekomprimierte Protobuf-Nutzdaten in Bytes. (nicht veröffentlicht) |
+| `methods[].streaming.messages_per_stream` | object | Verteilung der Nachrichtenanzahl je gestartetem gemessenen Stream, auch bei null Nachrichten. (nicht veröffentlicht) |
+| `methods[].streaming.messages_per_stream.count` | int | Anzahl der Streams in der Verteilung. (nicht veröffentlicht) |
+| `methods[].streaming.messages_per_stream.min`, `methods[].streaming.messages_per_stream.max` | int? | Minimum und Maximum; null ohne Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.messages_per_stream.mean` | float? | Mittelwert; null ohne Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.messages_per_second` | float? | Nachrichten pro Sekunde im gemessenen Sendefenster; null ohne bekanntes Fenster. (nicht veröffentlicht) |
+| `methods[].streaming.active_streams` | object | Vom Client beobachtete gleichzeitige Streams. (nicht veröffentlicht) |
+| `methods[].streaming.active_streams.max` | int? | Maximum; null, falls unbekannt. (nicht veröffentlicht) |
+| `methods[].streaming.active_streams.mean` | float? | Zeitgewichteter Mittelwert im Messfenster, ohne Drain; null, falls unbekannt. (nicht veröffentlicht) |
+| `methods[].streaming.unexpected_breaks` | int | Unerwartete Abbrüche vor dem Abschlussstatus. (nicht veröffentlicht) |
+| `methods[].streaming.stalled` | int | Als festgefahren markierte Streams, einmal je Stream. (nicht veröffentlicht) |
+| `methods[].streaming.unfinished` | int | Beim erzwungenen Ende der Drain-Phase nicht beendete Streams. (nicht veröffentlicht) |
+| `methods[].streaming.censored` | object | Streams ohne beobachtete volle Dauer. (nicht veröffentlicht) |
+| `methods[].streaming.censored.count` | int | Gesamtzahl der zensierten Streams. (nicht veröffentlicht) |
+| `methods[].streaming.censored.max_messages`, `methods[].streaming.censored.max_duration`, `methods[].streaming.censored.unfinished`, `methods[].streaming.censored.aborted`, `methods[].streaming.censored.timed_out`, `methods[].streaming.censored.cut_off` | int | Zensierte Streams nach eindeutiger Ursache. (nicht veröffentlicht) |
+| `methods[].streaming.limits` | object | Konfigurierte Grenzen. (nicht veröffentlicht) |
+| `methods[].streaming.limits.timeout_ns`, `methods[].streaming.limits.timeout_us` | int | RPC-Timeout in Nanosekunden und abgeschnittenen Mikrosekunden. (nicht veröffentlicht) |
+| `methods[].streaming.limits.max_duration_ns`, `methods[].streaming.limits.max_duration_us` | int | Zeitgrenze in Nanosekunden und abgeschnittenen Mikrosekunden. (nicht veröffentlicht) |
+| `methods[].streaming.limits.max_messages` | int | Nachrichtengrenze; 0, wenn nicht gesetzt. (nicht veröffentlicht) |
+| `methods[].streaming.limits.stall_timeout_ns`, `methods[].streaming.limits.stall_timeout_us` | int | Stille-Grenze in Nanosekunden und abgeschnittenen Mikrosekunden; 0, wenn nicht gesetzt. (nicht veröffentlicht) |
+
 ### Sekunde: `methods[].seconds[]`
 
 Die Zeitleiste deckt den ganzen Lauf ab, Aufwärmen eingeschlossen, bis zur letzten Sekunde, in der
@@ -1476,6 +1533,7 @@ obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoin
 | `breakpoint.broke_rps` | int? | Die niedrigste Rate, bei der das Ziel brach oder ein Lauflimit die Suche stoppte; `null` — es brach nicht |
 | `breakpoint.errors_limit` | string | Die Fehlergrenze der Suche als Prozent: standardmäßig `"1%"`. Eine Stufe brach darüber; `100%` — Fehler brechen keine Stufe |
 | `breakpoint.why` | string? | Ursache des Laufs, der die Suche beendet hat, aus einer geschlossenen Liste: `errors`, `p99_limit`, `p99_vs_base`, `connection`, `no_recovery`, `generator`, `in_flight_cap`, `stream_limit`, `stream_wait`, `client_errors`, `clock_step`, `request_errors`; `null` — keine Ursache. `client_errors`: die Grenze wurde nur durch Fehler auf der Seite des Clients überschritten, die eigenen Fehler des Ziels liegen innerhalb davon; das Ergebnis ist `run_limit` |
+| `breakpoint.latency_metric` | string? | Latenzmetrik bei der Suche: first_message für Server-Streaming; null bei Unary. (nicht veröffentlicht) |
 | `breakpoint.stop_reason` | string? | Wer die Suche beendet hat: `dataset_exhausted` (eine Datei mit `dataset_reuse: false` war aufgebraucht), `seq_overflow` (ein `{{seq}}` passte nicht in sein Feld; nur in Builds, die neuer sind als das letzte Release), `requested` (vom Nutzer gestoppt); `null` — die Suche endete von selbst |
 | `breakpoint.scenario` | string? | Name des gesuchten Szenarios; `null` — die Suche läuft über einen Aufruf |
 | `breakpoint.rate_unit` | string | Was die Raten der Suche zählen: `iterations` — Iterationen eines Szenarios pro Sekunde, `calls` — Aufrufe pro Sekunde |
@@ -1572,7 +1630,7 @@ Ein Feld, das es für die Art der Prüfung nicht gibt, ist `null`: bei `capacity
 | `verdict` | string? | Das schlechteste Urteil der Prüfungen mit Grenze: `fail`, sonst `unknown`, sonst `pass`; `null` — keine Grenze gesetzt |
 | `checks` | []object | Prüfungen in der Reihenfolge des Textes: bei einer Suche eine (`capacity`), bei einem Lauf für jede gemeinsame Methode in der Reihenfolge „vorher“ erst `p99`, dann `errors`; `[]`, wenn es nichts zu vergleichen gibt |
 | `checks[].method` | string | Methode der Prüfung, die Namen siehe oben |
-| `checks[].key` | string | `capacity`, `p99` oder `errors` |
+| `checks[].key` | string | `capacity`, `p99` oder `errors`; `first_message_p99` bei einem Vergleich des Streaming-p99 (nicht veröffentlicht) |
 | `checks[].base_capacity`, `checks[].new_capacity` | object? | Kapazität der Suche; `null` — nicht gemessen oder eine andere Art der Prüfung |
 | `checks[].base_capacity.rps`, `checks[].new_capacity.rps` | int | Kapazität in rps |
 | `checks[].base_capacity.bound`, `checks[].new_capacity.bound` | string | `exact` — die Suche brach, `rps` ist die höchste gehaltene Rate; `lower` — endete vor dem Bruch, die Kapazität ist mindestens `rps`; `upper` — brach auf der ersten Stufe, die Kapazität liegt unter `rps` |

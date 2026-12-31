@@ -79,6 +79,10 @@ Labels: `method`, `category`, `cause`, `le`. Histogramme haben die üblichen `_b
 `_count`. Welche Serie was zählt, welche Labels und welchen Typ sie hat, steht in den
 [Prometheus-Metriken](../en/reference.md#prometheus-metrics) (englisch).
 
+Für Server-Streaming-Zeilen gibt es zusätzliche eigene Metrikfamilien (nicht veröffentlicht); Streaming-Zeiten fließen nicht in Unary-Latenz-Samples ein.
+
+`leettest_stream_first_message_seconds`, `leettest_stream_duration_seconds`, `leettest_stream_gap_seconds`, `leettest_stream_messages_received_total`, `leettest_stream_bytes_received_total`, `leettest_stream_stalled_total`, `leettest_stream_unexpected_breaks_total`, `leettest_stream_censored_total`, `leettest_stream_active`.
+
 ## In einer Minor-Version änderbar
 
 - JSON-Felder, Flags, Konfigurationsschlüssel, Serien und Labels hinzufügen.

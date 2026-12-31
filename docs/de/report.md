@@ -115,6 +115,12 @@ Verschiebung unbekannt, und einen Hinweis gibt es nicht.
 spürbar, wird die Zeile `clock step 502us on this host: every latency and wait is +/- 502us`
 gedruckt. Unter Linux beträgt der Schritt Dutzende Nanosekunden, die Zeile fehlt.
 
+### Server-Streaming-Ergebnisse lesen (nicht veröffentlicht)
+
+Gemessen wird vom geplanten RPC-Start bis zur ersten vollständigen Nachricht beziehungsweise bis zum beobachteten Abschlussstatus. Diese beiden Zeiten und die Abstände aufeinanderfolgender Nachrichten haben getrennte Histogramme. Auch ein später abgebrochener oder vom Client beendeter Stream kann einen gültigen Messwert für die erste Nachricht haben; ohne Nachricht gibt es keinen solchen Messwert. Streaming-Zeiten werden nicht mit Unary-Latenzen vermischt. RPS zählt weiterhin RPC-Starts; die Nachrichtenrate zählt vollständig empfangene Nachrichten. Ein lokales Limit und ein unbeendeter Stream sind keine zusätzlichen Fehler. Leere Verteilungen werden nicht durch Nullen ersetzt.
+
+[Server-Streaming-RPCs](guide/server-streaming.md) (nicht veröffentlicht).
+
 ### Der Laufpass
 
 Über dem Bericht steht der Pass: auf welcher Maschine und mit welcher Konfiguration der Lauf
@@ -294,6 +300,8 @@ JSON). `notes` im JSON tragen denselben escapten Text.
 
 ### Suche nach dem Bruchpunkt
 
+Die Bruchpunktsuche für Server-Streaming verwendet p99 bis zur ersten Nachricht statt Unary-Latenz (nicht veröffentlicht). Wenn für eine Stufe zu wenige erste Nachrichten beobachtet wurden, meldet die Suche eine Laufgrenze, statt die Last als gehalten zu werten.
+
 Der Abschnitt `load.breakpoint` anstelle von `rps` und `duration` beim Aufruf: LeetTest erhöht die
 Last in Stufen und nennt, auf welcher Stufe das Ziel hielt und auf welcher es zusammenbrach. Der
 Aufruf ist genau einer, ohne `rps`, `duration` und `load.warmup`.
@@ -361,6 +369,8 @@ Exit-Codes: `0` für `broke`, `broke_at_first`, `held_all`, `run_limit` — das 
 
 ### Zwei Suchen vergleichen
 
+Beim Vergleich der Kapazität zweier Server-Streaming-Suchen müssen beide die erste Nachricht ausdrücklich als Latenzsignal ausweisen. RPC-Timeout, Zeitgrenze und Nachrichtengrenze müssen über alle Stufen identisch sein (nicht veröffentlicht). Ein gespeicherter Streaming-Bericht ohne diese Metrik oder mit inkompatiblen Grenzen kann nicht verglichen werden.
+
 Zwei Berichte der Suche, mit `-json-file` geschrieben — vor der Änderung und nach ihr. `leettest
 compare` sagt, um wie viel die Kapazität (`held_rps`) fiel, und urteilt mit `-max-capacity-drop`
 über sie. Am Teststand aus dem Repository-Wurzelverzeichnis: eine Suche bei einer Kapazität von 270
@@ -411,6 +421,8 @@ vergleichbar oder die Grenze lässt sich nicht entscheiden, `4` — die Kapazit�
 Grenze.
 
 ### Zwei Läufe vergleichen
+
+Für zwei Server-Streaming-Läufe vergleicht `-max-p99-rise` die Zeit bis zur ersten Nachricht (nicht veröffentlicht), nicht die volle Dauer. Unterschiedliche RPC-Arten, fehlende Streamgrenzen oder abweichende Timeouts, Zeit- oder Nachrichtengrenzen lassen den Vergleich unentschieden.
 
 Dieselben Befehle lesen auch die Berichte eines gewöhnlichen Laufs (`-json-file`): `-max-p99-rise`
 beurteilt den Anstieg von p99 jeder Methode in Prozent des p99 „vorher“, `-max-errors-rise` — den

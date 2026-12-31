@@ -116,7 +116,7 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
 
 ## Was es noch nicht kann
 
-- **Nur Unary-Aufrufe.** Methoden mit Streaming werden beim Laden abgelehnt.
+- **Neben Unary nur Server-Streaming (nicht veröffentlicht).** Ein Stream braucht einen eigenständigen Aufruf mit expliziter Zeitgrenze. Client-Streaming, bidirektionales Streaming, Streams in Szenarien und Flows, `expect` für Streams sowie Streaming mit `-fake` oder `-dry-run` werden nicht unterstützt.
 - ~~**Verkettung von Aufrufen.** Ein Feld aus der Antwort einer Methode lässt sich nicht in die
   Anfrage einer anderen einsetzen.~~ Das geht, innerhalb eines Szenarios und einer Iteration: siehe [Verkettung von Aufrufen](chaining.md). Einen gemeinsamen Pool von Werten
   für Aufrufe mit verschiedenem Tempo gibt es nicht.

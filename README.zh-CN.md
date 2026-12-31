@@ -67,7 +67,7 @@ LeetTest 是用于 gRPC 服务负载测试的命令行工具。
 
 ## 限制
 
-- 仅支持一元调用。加载时会拒绝流式方法。[详情](docs/zh-CN/limitations.md#目前还做不到的)
+- 除一元 RPC 外，支持有明确时长上限的独立服务端流式 RPC（未发布）；不支持客户端流式 RPC 和双向流式 RPC。[详情](docs/zh-CN/limitations.md#目前还做不到的)
 - 仅在配置 `expect` 时检查一元响应内容（未发布）。 [详情](docs/zh-CN/limitations.md#目前还做不到的)
 - 负载来自单台机器。在一次测量中，生成器在单核上维持了 35,550 RPS，在 12 核上维持了 108,400 RPS。[测量](docs/zh-CN/limitations.md#生成器核心能撑住多少-rps)
 - 只有 Linux 支持精确调度。在 Windows 上，对快速服务的运行可能无效。[详情](docs/zh-CN/limitations.md#数字在哪里不再说的是服务)
