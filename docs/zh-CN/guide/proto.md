@@ -87,8 +87,10 @@ load:
 
 从文件列出方法（字典序，每个方法标注 RPC 类型）：
 
+以下示例使用仓库中的文件。请在仓库根目录运行命令。
+
 ```sh
-leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto
+leettest inspect -proto test/stand/proto/wallet/v1/wallet.proto -import-path test/stand/proto
 ```
 
 ```text
@@ -99,15 +101,17 @@ wallet.v1.WalletService/Transfer wallet.v1.TransferRequest -> wallet.v1.Transfer
 同样的列表也可以来自描述符集合，或通过 reflection 来自运行中的服务：
 
 ```sh
-leettest inspect -protoset wallet.protoset
+leettest inspect -protoset examples/wallet.protoset
 leettest inspect -target localhost:50051
 ```
 
 单个方法及其签名和类型定义（字段按编号，map 为 `map<键, 值>`，enum 按声明顺序；每个类型只出现一次，
 循环以引用表示，`google.protobuf.Any` 不展开）：
 
+以下示例使用仓库中的文件。请在仓库根目录运行命令。
+
 ```sh
-leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
+leettest inspect -proto test/stand/proto/wallet/v1/wallet.proto -import-path test/stand/proto \
   -method wallet.v1.WalletService/GetBalance
 ```
 
