@@ -115,6 +115,12 @@ Verschiebung unbekannt, und einen Hinweis gibt es nicht.
 spürbar, wird die Zeile `clock step 502us on this host: every latency and wait is +/- 502us`
 gedruckt. Unter Linux beträgt der Schritt Dutzende Nanosekunden, die Zeile fehlt.
 
+### Server-Streaming-Ergebnisse lesen (nicht veröffentlicht)
+
+Gemessen wird vom geplanten RPC-Start bis zur ersten vollständigen Nachricht beziehungsweise bis zum beobachteten Abschlussstatus. Diese beiden Zeiten und die Abstände aufeinanderfolgender Nachrichten haben getrennte Histogramme. Auch ein später abgebrochener oder vom Client beendeter Stream kann einen gültigen Messwert für die erste Nachricht haben; ohne Nachricht gibt es keinen solchen Messwert. Streaming-Zeiten werden nicht mit Unary-Latenzen vermischt. RPS zählt weiterhin RPC-Starts; die Nachrichtenrate zählt vollständig empfangene Nachrichten. Ein lokales Limit und ein unbeendeter Stream sind keine zusätzlichen Fehler. Leere Verteilungen werden nicht durch Nullen ersetzt.
+
+[Server-Streaming-RPCs](guide/server-streaming.md) (nicht veröffentlicht).
+
 ### Der Laufpass
 
 Über dem Bericht steht der Pass: auf welcher Maschine und mit welcher Konfiguration der Lauf

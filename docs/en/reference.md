@@ -72,6 +72,10 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].stages[].from` | The planned rate at the start of the stage, a whole number from 0; required; not released |
 | `load.calls[].stages[].to` | The planned rate at its end, a whole number from 0; `from` and `to` cannot both be 0; required; not released |
 | `load.calls[].timeout` | How long to wait for a reply. Not set — `2s`. Zero does not disable it, it is an error. Shorter than an hour: `59m59s` is accepted, `1h` is an error, because the histogram does not hold latency of an hour or more |
+| `load.calls[].stream` | Required for a server-streaming method; not allowed for unary. The block is supported on standalone calls only. (not released) |
+| `load.calls[].stream.max_duration` | Required, positive and strictly shorter than the call timeout. The timer starts at the planned call time. (not released) |
+| `load.calls[].stream.max_messages` | Optional positive whole number. End the stream after this many complete received messages. (not released) |
+| `load.calls[].stream.stall_timeout` | Optional positive duration. Mark a stream if it has been silent for longer than this limit; do not cancel it. The detector is off by default. (not released) |
 | `load.calls[].data` | The request body, see [below](#request-body). Not set — an empty message |
 | `load.calls[].dataset` | A file with request bodies instead of `data`, see [below](#a-different-request-each-call-a-dataset). Not allowed together with `data` |
 | `load.calls[].dataset_order` | `file` (not set) or `random`: the order of requests from the file; the orders that draw a record for each request are described below. Needs `dataset` |
@@ -832,6 +836,15 @@ values, and the endpoint holds them for `linger`. An example — [`examples/ru/e
 | `leettest_start_lag_seconds` | histogram | `le` | How much later than the plan the calls started, over all methods together. The warm-up is not included; calls that were not sent are included. A call is counted when it ends |
 | `leettest_warmup_sent_total` | counter | `method` | Sent during the warm-up. These calls are in no other counter |
 | `leettest_warmup` | gauge | — | `1` while the warm-up is running, otherwise `0` |
+| `leettest_stream_first_message_seconds` | histogram | `method` | Schedule to first complete message (warm-up omitted). (not released) |
+| `leettest_stream_duration_seconds` | histogram | `method` | Schedule to observed terminal status, excluding censored streams and warm-up. (not released) |
+| `leettest_stream_gap_seconds` | histogram | `method` | Gaps between adjacent complete messages of a stream (warm-up omitted). (not released) |
+| `leettest_stream_messages_received_total` | counter | `method` | Complete messages received; counted as RPCs end. (not released) |
+| `leettest_stream_bytes_received_total` | counter | `method` | Decompressed body bytes received; counted as RPCs end. (not released) |
+| `leettest_stream_stalled_total` | counter | `method` | RPCs marked stalled. (not released) |
+| `leettest_stream_unexpected_breaks_total` | counter | `method` | Unexpected breaks before terminal status. (not released) |
+| `leettest_stream_censored_total` | counter | `method`, `cause` | Censored streams by cause: max_messages, max_duration, unfinished, aborted, timed_out, cut_off. (not released) |
+| `leettest_stream_active` | gauge | `method` | Active measured streams, including drain; samples absent if unknown. (not released) |
 
 The labels from the config's `labels` and from `-label` are added to every series. A label name must be a Prometheus label
 name: `[a-zA-Z_][a-zA-Z0-9_]*`, not starting with `__`, and not `method`, `category`, `cause` or `le`; otherwise an error before
@@ -930,7 +943,7 @@ config OK: only local inputs were checked
   option, config path, method or dataset file and line — for example `check: load.calls[1].method wallet.Wallet/Ping: method not found`, or a
   bad last row of a dataset as `users.jsonl:3`. Payloads, metadata values and secrets are never echoed.
 - **What is checked statically.** Everything a run measures before it builds the engine: the schema files exist and parse, each method exists
-  and is unary (a streaming method is refused), inline bodies, templates and field bindings decode against the schema, every dataset record
+  and is unary or server-streaming with valid limits (not released; client-streaming and bidirectional are refused), inline bodies, templates and field bindings decode against the schema, every dataset record
   fits — all rows, so a broken last line fails the file — and the export and histogram settings are validated as settings only: an occupied
   `export.prometheus.listen` or a taken `-histograms-file` path is not noticed here because nothing listens and no file is opened.
 - **A search** (`load.breakpoint`) is measured through its first run, the way the run itself checks the engine options; the rest of the ladder
@@ -1244,6 +1257,38 @@ The others are plain counters.
 | `methods[].seconds` | []object | The per-second scale, see below |
 | `methods[].windows` | []object | The measured part of the run in at most 60 windows, see below; `[]` when there are no windows (a breaking-point search step, nothing measured, or a method outside the eight fastest by plan — see `windows_omitted`). |
 | `windows_omitted` | []string | Methods that the memory limit gave no windows: the run has windows only for the eight methods with the highest planned rate; empty when there was nothing to cut |
+
+| `methods[].streaming` | object? | Server-streaming results; absent for unary methods. (not released) |
+| `methods[].streaming.first_message` | object | Observations in this distribution. (not released) |
+| `methods[].streaming.first_message.count` | int | Number of observations. (not released) |
+| `methods[].streaming.first_message.min`, `methods[].streaming.first_message.p50`, `methods[].streaming.first_message.p90`, `methods[].streaming.first_message.p95`, `methods[].streaming.first_message.p99`, `methods[].streaming.first_message.p999`, `methods[].streaming.first_message.max` | percentile? | Minimum, quantiles and maximum; null when unknown (p99/p99.9 need sufficient observations). (not released) |
+| `methods[].streaming.duration` | object | Observations in this distribution. (not released) |
+| `methods[].streaming.duration.count` | int | Number of observations. (not released) |
+| `methods[].streaming.duration.min`, `methods[].streaming.duration.p50`, `methods[].streaming.duration.p90`, `methods[].streaming.duration.p95`, `methods[].streaming.duration.p99`, `methods[].streaming.duration.p999`, `methods[].streaming.duration.max` | percentile? | Minimum, quantiles and maximum; null when unknown (p99/p99.9 need sufficient observations). (not released) |
+| `methods[].streaming.gaps` | object | Observations in this distribution. (not released) |
+| `methods[].streaming.gaps.count` | int | Number of observations. (not released) |
+| `methods[].streaming.gaps.min`, `methods[].streaming.gaps.p50`, `methods[].streaming.gaps.p90`, `methods[].streaming.gaps.p95`, `methods[].streaming.gaps.p99`, `methods[].streaming.gaps.p999`, `methods[].streaming.gaps.max` | percentile? | Minimum, quantiles and maximum; null when unknown (p99/p99.9 need sufficient observations). (not released) |
+| `methods[].streaming.messages_received` | int | Complete messages received. (not released) |
+| `methods[].streaming.bytes_received` | int | Received protobuf body bytes (decompressed). (not released) |
+| `methods[].streaming.messages_per_stream` | object | Distribution of complete messages per measured started stream, including streams with zero messages. (not released) |
+| `methods[].streaming.messages_per_stream.count` | int | Measured streams contributing to the distribution. (not released) |
+| `methods[].streaming.messages_per_stream.min`, `methods[].streaming.messages_per_stream.max` | int? | Minimum and maximum; null without observations. (not released) |
+| `methods[].streaming.messages_per_stream.mean` | float? | Mean; null without observations. (not released) |
+| `methods[].streaming.messages_per_second` | float? | Messages per second over the measured sending window; null without a known window. (not released) |
+| `methods[].streaming.active_streams` | object | Client-observed concurrent streams. (not released) |
+| `methods[].streaming.active_streams.max` | int? | Maximum; null if unknown. (not released) |
+| `methods[].streaming.active_streams.mean` | float? | Time-weighted mean over the measured window; null if unknown. (not released) |
+| `methods[].streaming.unexpected_breaks` | int | Unexpected breaks before terminal status. (not released) |
+| `methods[].streaming.stalled` | int | Streams marked stalled, counted once each. (not released) |
+| `methods[].streaming.unfinished` | int | Streams still unfinished when draining is forced to stop. (not released) |
+| `methods[].streaming.censored` | object | Streams whose full duration is not observed. (not released) |
+| `methods[].streaming.censored.count` | int | Total censored streams. (not released) |
+| `methods[].streaming.censored.max_messages`, `methods[].streaming.censored.max_duration`, `methods[].streaming.censored.unfinished`, `methods[].streaming.censored.aborted`, `methods[].streaming.censored.timed_out`, `methods[].streaming.censored.cut_off` | int | Censored streams by reason; disjoint counts. (not released) |
+| `methods[].streaming.limits` | object | Configured limits. (not released) |
+| `methods[].streaming.limits.timeout_ns`, `methods[].streaming.limits.timeout_us` | int | RPC timeout, in nanoseconds and rounded-down microseconds. (not released) |
+| `methods[].streaming.limits.max_duration_ns`, `methods[].streaming.limits.max_duration_us` | int | Lifetime limit, in nanoseconds and rounded-down microseconds. (not released) |
+| `methods[].streaming.limits.max_messages` | int | Message limit; zero if unset. (not released) |
+| `methods[].streaming.limits.stall_timeout_ns`, `methods[].streaming.limits.stall_timeout_us` | int | Silence threshold, in nanoseconds and rounded-down microseconds; zero if unset. (not released) |
 
 ### Second: `methods[].seconds[]`
 

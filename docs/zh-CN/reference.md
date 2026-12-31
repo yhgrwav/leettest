@@ -69,6 +69,10 @@ load:
 | `load.calls[].stages[].from` | 阶段开始时的计划速率，从 0 起的整数；必填；未发布 |
 | `load.calls[].stages[].to` | 阶段结束时的计划速率，从 0 起的整数；`from` 和 `to` 不能同时为 0；必填；未发布 |
 | `load.calls[].timeout` | 等待应答的时长。省略时为 `2s`。零不会关闭超时，而是错误。短于一小时：`59m59s` 被接受，`1h` 是错误，因为直方图不存一小时及以上的延迟 |
+| `load.calls[].stream` | 服务端流式 RPC 必填，一元 RPC 禁止配置。仅适用于独立调用。 (未发布) |
+| `load.calls[].stream.max_duration` | 必填，必须大于零且严格小于调用超时；从计划调用时间开始计时。 (未发布) |
+| `load.calls[].stream.max_messages` | 可选的正整数。完整收到该数量的消息后结束流。 (未发布) |
+| `load.calls[].stream.stall_timeout` | 可选的正时长。流的静默时间超过该阈值时标记为停滞，但不取消调用。默认关闭。 (未发布) |
 | `load.calls[].data` | 请求体，见[下文](#请求体)。省略时为空消息 |
 | `load.calls[].dataset` | 用请求体文件代替 `data`，见[下文](#每次调用不同的请求dataset)。不能与 `data` 同时使用 |
 | `load.calls[].dataset_order` | `file`（省略时）或 `random`：文件中请求的顺序；为每个请求抽取一条记录的顺序见下文。需要 `dataset` |
@@ -782,6 +786,15 @@ leettest -c leettest.yaml -repeat 5
 | `leettest_start_lag_seconds` | histogram | `le` | 调用比计划晚开始多久，所有方法合计。预热不计入，从未发出的调用计入。调用在结束时计入 |
 | `leettest_warmup_sent_total` | counter | `method` | 预热期间发出的调用。这些调用不在任何其他计数器中 |
 | `leettest_warmup` | gauge | — | 运行处于预热时为 `1`，否则为 `0` |
+| `leettest_stream_first_message_seconds` | histogram | `method` | 从计划启动到完整收到首条消息（不含预热）。 (未发布) |
+| `leettest_stream_duration_seconds` | histogram | `method` | 从计划启动到最终状态（不含截尾流和预热）。 (未发布) |
+| `leettest_stream_gap_seconds` | histogram | `method` | 流中相邻完整消息的间隔（不含预热）。 (未发布) |
+| `leettest_stream_messages_received_total` | counter | `method` | 完整收到的消息数，在 RPC 结束时计入。 (未发布) |
+| `leettest_stream_bytes_received_total` | counter | `method` | 解压后收到的消息体字节数，在 RPC 结束时计入。 (未发布) |
+| `leettest_stream_stalled_total` | counter | `method` | 被标记为停滞的 RPC 数。 (未发布) |
+| `leettest_stream_unexpected_breaks_total` | counter | `method` | 最终状态之前的意外断开数。 (未发布) |
+| `leettest_stream_censored_total` | counter | `method`, `cause` | 按原因统计的截尾流：max_messages, max_duration, unfinished, aborted, timed_out, cut_off。 (未发布) |
+| `leettest_stream_active` | gauge | `method` | 测量期间活动流，含排空阶段；未知时无样本。 (未发布) |
 
 配置的 `labels` 和 `-label` 会加到每个序列上。标签名必须是合法的 Prometheus 标签名：
 `[a-zA-Z_][a-zA-Z0-9_]*`，不能以 `__` 开头，也不能是 `method`、`category`、`cause`、`le`；否则在
@@ -869,7 +882,7 @@ config OK: only local inputs were checked
 - **退出码。** `0`，stdout 输出上面那一行。任何一处有问题都是 `1`：stdout 保持为空，stderr 点名有问题的选项、配置路径、方法或数据集文件
   及行号——例如 `check: load.calls[1].method wallet.Wallet/Ping: method not found`，或数据集最后一行损坏报 `users.jsonl:3`。请求体、
   元数据值和密钥永远不会被回显。
-- **静态检查的内容。** 压测构建引擎之前会计量的全部内容：模式文件存在且可解析，每个方法存在且是 unary（流式方法被拒绝），内联请求体、
+- **静态检查的内容。** 压测构建引擎之前会计量的全部内容：模式文件存在且可解析，每个方法存在，且为一元 RPC 或配置了有效上限的服务端流式 RPC（未发布；拒绝客户端流式和双向流式 RPC），内联请求体、
   模板和字段绑定都能按模式解码，数据集每条记录都合适——所有行都查，所以最后一行坏了整个文件就失败——导出与直方图设置只作为设置校验：
   被占用的 `export.prometheus.listen` 或已存在的 `-histograms-file` 路径在这里都不会被发现，因为既不监听也不打开任何文件。
 - **搜索**（`load.breakpoint`）按其第一次运行来计量，与压测自己校验引擎选项的方式一致；阶梯的其余部分是压测的事，`check` 对此不作任何
@@ -1182,6 +1195,38 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].seconds` | []object | 按秒的时间线，见下文 |
 | `methods[].windows` | []object | 运行的测量部分，最多分为 60 个窗口，见下文；运行没有窗口时为 `[]`（崩溃点搜索的一步、没有测到任何内容，或该方法不在计划速度最快的八个之内——见 `windows_omitted`）。 |
 | `windows_omitted` | []string | 内存上限未给窗口的方法：运行只为计划速度最高的八个方法记窗口；没有削减时为空 |
+
+| `methods[].streaming` | object? | 服务端流式结果；一元 RPC 无此字段。 (未发布) |
+| `methods[].streaming.first_message` | object | 观测分布。 (未发布) |
+| `methods[].streaming.first_message.count` | int | 观测数。 (未发布) |
+| `methods[].streaming.first_message.min`, `methods[].streaming.first_message.p50`, `methods[].streaming.first_message.p90`, `methods[].streaming.first_message.p95`, `methods[].streaming.first_message.p99`, `methods[].streaming.first_message.p999`, `methods[].streaming.first_message.max` | percentile? | 最小值、分位数和最大值；未知时为 null（p99/p99.9 需要足够观测）。 (未发布) |
+| `methods[].streaming.duration` | object | 观测分布。 (未发布) |
+| `methods[].streaming.duration.count` | int | 观测数。 (未发布) |
+| `methods[].streaming.duration.min`, `methods[].streaming.duration.p50`, `methods[].streaming.duration.p90`, `methods[].streaming.duration.p95`, `methods[].streaming.duration.p99`, `methods[].streaming.duration.p999`, `methods[].streaming.duration.max` | percentile? | 最小值、分位数和最大值；未知时为 null（p99/p99.9 需要足够观测）。 (未发布) |
+| `methods[].streaming.gaps` | object | 观测分布。 (未发布) |
+| `methods[].streaming.gaps.count` | int | 观测数。 (未发布) |
+| `methods[].streaming.gaps.min`, `methods[].streaming.gaps.p50`, `methods[].streaming.gaps.p90`, `methods[].streaming.gaps.p95`, `methods[].streaming.gaps.p99`, `methods[].streaming.gaps.p999`, `methods[].streaming.gaps.max` | percentile? | 最小值、分位数和最大值；未知时为 null（p99/p99.9 需要足够观测）。 (未发布) |
+| `methods[].streaming.messages_received` | int | 完整收到的消息数。 (未发布) |
+| `methods[].streaming.bytes_received` | int | 收到的解压后 protobuf 消息体字节数。 (未发布) |
+| `methods[].streaming.messages_per_stream` | object | 每个已启动且被测量的流所含完整消息数的分布，包括零消息的流。 (未发布) |
+| `methods[].streaming.messages_per_stream.count` | int | 分布所含的流数量。 (未发布) |
+| `methods[].streaming.messages_per_stream.min`, `methods[].streaming.messages_per_stream.max` | int? | 最小值和最大值；无观测时为 null。 (未发布) |
+| `methods[].streaming.messages_per_stream.mean` | float? | 均值；无观测时为 null。 (未发布) |
+| `methods[].streaming.messages_per_second` | float? | 测量发送窗口内的每秒消息数；窗口未知时为 null。 (未发布) |
+| `methods[].streaming.active_streams` | object | 客户端观测的同时活动流数。 (未发布) |
+| `methods[].streaming.active_streams.max` | int? | 最大值；未知时为 null。 (未发布) |
+| `methods[].streaming.active_streams.mean` | float? | 测量窗口内按时间加权的均值；未知时为 null。 (未发布) |
+| `methods[].streaming.unexpected_breaks` | int | 最终状态之前的意外断开数。 (未发布) |
+| `methods[].streaming.stalled` | int | 标记为停滞的流，每个流只计一次。 (未发布) |
+| `methods[].streaming.unfinished` | int | 排空阶段被强制停止时尚未结束的流。 (未发布) |
+| `methods[].streaming.censored` | object | 未观测到完整时长的流。 (未发布) |
+| `methods[].streaming.censored.count` | int | 截尾流总数。 (未发布) |
+| `methods[].streaming.censored.max_messages`, `methods[].streaming.censored.max_duration`, `methods[].streaming.censored.unfinished`, `methods[].streaming.censored.aborted`, `methods[].streaming.censored.timed_out`, `methods[].streaming.censored.cut_off` | int | 按互斥原因统计的截尾流。 (未发布) |
+| `methods[].streaming.limits` | object | 配置的上限。 (未发布) |
+| `methods[].streaming.limits.timeout_ns`, `methods[].streaming.limits.timeout_us` | int | RPC 超时，纳秒及截断到整数的微秒。 (未发布) |
+| `methods[].streaming.limits.max_duration_ns`, `methods[].streaming.limits.max_duration_us` | int | 时长上限，纳秒及截断到整数的微秒。 (未发布) |
+| `methods[].streaming.limits.max_messages` | int | 消息数上限；未设置时为 0。 (未发布) |
+| `methods[].streaming.limits.stall_timeout_ns`, `methods[].streaming.limits.stall_timeout_us` | int | 静默阈值，纳秒及截断到整数的微秒；未设置时为 0。 (未发布) |
 
 ### 秒：`methods[].seconds[]`
 

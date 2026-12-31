@@ -1,0 +1,17 @@
+# Server-streaming example. From the repository root, start go run ./examples/serverstream.
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50072
+  tls: false
+
+load:
+  calls:
+    - method: grpc.health.v1.Health/Watch
+      rps: 10
+      duration: 15s
+      timeout: 2s
+      stream:
+        max_duration: 1s
+        max_messages: 3
+        stall_timeout: 700ms

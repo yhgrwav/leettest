@@ -69,6 +69,10 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].stages[].from` | Geplante Rate am Anfang der Stufe, ganze Zahl ab 0; Pflicht; nicht veröffentlicht |
 | `load.calls[].stages[].to` | Geplante Rate am Ende, ganze Zahl ab 0; `from` und `to` nicht beide 0; Pflicht; nicht veröffentlicht |
 | `load.calls[].timeout` | Wie lange auf eine Antwort gewartet wird. Weggelassen — `2s`. Null schaltet es nicht ab, es ist ein Fehler. Unter einer Stunde: `59m59s` wird angenommen, `1h` ist ein Fehler, weil das Histogramm keine Latenz ab einer Stunde speichert |
+| `load.calls[].stream` | Für Server-Streaming erforderlich; bei unären Aufrufen unzulässig. Nur für eigenständige Aufrufe. (nicht veröffentlicht) |
+| `load.calls[].stream.max_duration` | Erforderlich, positiv und strikt kürzer als der Aufruf-Timeout. Die Zeit läuft ab dem geplanten Aufrufbeginn. (nicht veröffentlicht) |
+| `load.calls[].stream.max_messages` | Optionale positive ganze Zahl. Den Stream nach so vielen vollständig empfangenen Nachrichten beenden. (nicht veröffentlicht) |
+| `load.calls[].stream.stall_timeout` | Optionale positive Dauer. Bei längerer Stille den Stream markieren, nicht abbrechen. Standardmäßig deaktiviert. (nicht veröffentlicht) |
 | `load.calls[].data` | Der Anfrage-Body, siehe [unten](#anfrage-body). Weggelassen — eine leere Nachricht |
 | `load.calls[].dataset` | Eine Datei mit Anfrage-Bodies statt `data`, siehe [unten](#bei-jedem-aufruf-eine-andere-anfrage-dataset). Zusammen mit `data` nicht erlaubt |
 | `load.calls[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Anfragen aus der Datei; die Reihenfolgen, die pro Anfrage einen Datensatz ziehen, stehen weiter unten. Braucht `dataset` |
@@ -920,6 +924,15 @@ russisch; die englische Fassung ist [`examples/export.yaml`](../../examples/expo
 | `leettest_start_lag_seconds` | histogram | `le` | Wie spät Aufrufe gegenüber ihrem Plan begannen, alle Methoden zusammen. Das Warm-up zählt nicht mit, Aufrufe, die nie hinausgingen, schon. Ein Aufruf zählt, wenn er abgeschlossen ist |
 | `leettest_warmup_sent_total` | counter | `method` | Während des Aufwärmens gesendet. In keinem anderen Zähler sind diese Aufrufe |
 | `leettest_warmup` | gauge | — | `1`, solange der Lauf im Aufwärmen ist, sonst `0` |
+| `leettest_stream_first_message_seconds` | histogram | `method` | Vom geplanten Start bis zur ersten vollständigen Nachricht (ohne Warm-up). (nicht veröffentlicht) |
+| `leettest_stream_duration_seconds` | histogram | `method` | Vom geplanten Start bis zum Abschlussstatus, ohne zensierte Streams und Warm-up. (nicht veröffentlicht) |
+| `leettest_stream_gap_seconds` | histogram | `method` | Abstände benachbarter vollständiger Nachrichten (ohne Warm-up). (nicht veröffentlicht) |
+| `leettest_stream_messages_received_total` | counter | `method` | Vollständig empfangene Nachrichten, beim Abschluss des RPC gezählt. (nicht veröffentlicht) |
+| `leettest_stream_bytes_received_total` | counter | `method` | Empfangene dekomprimierte Nutzdatenbytes, beim Abschluss des RPC gezählt. (nicht veröffentlicht) |
+| `leettest_stream_stalled_total` | counter | `method` | Als festgefahren markierte RPCs. (nicht veröffentlicht) |
+| `leettest_stream_unexpected_breaks_total` | counter | `method` | Unerwartete Abbrüche vor dem Abschlussstatus. (nicht veröffentlicht) |
+| `leettest_stream_censored_total` | counter | `method`, `cause` | Zensierte Streams nach Ursache: max_messages, max_duration, unfinished, aborted, timed_out, cut_off. (nicht veröffentlicht) |
+| `leettest_stream_active` | gauge | `method` | Aktive gemessene Streams einschließlich Drain; bei unbekanntem Wert keine Samples. (nicht veröffentlicht) |
 
 Die `labels` der Konfiguration und `-label` kommen an jede Serie. Ein Label-Name muss ein
 Prometheus-Label-Name sein: `[a-zA-Z_][a-zA-Z0-9_]*`, nicht mit `__` beginnen und nicht `method`,
@@ -1044,7 +1057,7 @@ config OK: only local inputs were checked
   Konfigurationspfad, die Methode oder die dataset-Datei mit Zeile — zum Beispiel `check: load.calls[1].method wallet.Wallet/Ping: method not
   found` oder eine kaputte letzte Zeile als `users.jsonl:3`. Payloads, Metadatenwerte und Geheimnisse werden nie ausgegeben.
 - **Was statisch geprüft wird.** Alles, was ein Lauf misst, bevor er die Engine baut: Die Schema-Dateien existieren und parsen, jede Methode
-  existiert und ist unary (ein Streaming-Methode wird abgelehnt), Inline-Bodies, Vorlagen und Feldbindungen decodieren gegen das Schema, jeder
+  existiert und ist unär oder ein Server-Stream mit gültigen Grenzen (nicht veröffentlicht; die anderen Streaming-Arten werden abgelehnt), Inline-Bodies, Vorlagen und Feldbindungen decodieren gegen das Schema, jeder
   Datensatz passt — alle Zeilen, deshalb wirft eine kaputte letzte Zeile die ganze Datei um —, und Export- und Histogramm-Einstellungen werden
   nur als Einstellungen geprüft: ein belegtes `export.prometheus.listen` oder ein vorhandener Pfad hinter `-histograms-file` fällt hier nicht
   auf, weil niemand lauscht und keine Datei geöffnet wird.
@@ -1400,6 +1413,38 @@ Die übrigen sind einfache Zähler.
 | `methods[].seconds` | []object | Die Zeitleiste pro Sekunde, siehe unten |
 | `methods[].windows` | []object | Der gemessene Teil des Laufs in höchstens 60 Fenstern, siehe unten; `[]`, wenn der Lauf keine hat (ein Schritt der Bruchpunkt-Suche, nichts gemessen oder die Methode liegt außerhalb der acht schnellsten geplanten — siehe `windows_omitted`). |
 | `windows_omitted` | []string | Die Methoden, denen das Speicherlimit die Fenster nahm: ein Lauf fenstert nur die acht Methoden mit der höchsten geplanten Rate; leer, wenn nichts geschnitten wurde |
+
+| `methods[].streaming` | object? | Server-Streaming-Ergebnisse; bei Unary nicht vorhanden. (nicht veröffentlicht) |
+| `methods[].streaming.first_message` | object | Verteilung der Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.first_message.count` | int | Zahl der Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.first_message.min`, `methods[].streaming.first_message.p50`, `methods[].streaming.first_message.p90`, `methods[].streaming.first_message.p95`, `methods[].streaming.first_message.p99`, `methods[].streaming.first_message.p999`, `methods[].streaming.first_message.max` | percentile? | Minimum, Perzentile und Maximum; null, wenn unbekannt (p99/p99,9 benötigen hinreichend viele Beobachtungen). (nicht veröffentlicht) |
+| `methods[].streaming.duration` | object | Verteilung der Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.duration.count` | int | Zahl der Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.duration.min`, `methods[].streaming.duration.p50`, `methods[].streaming.duration.p90`, `methods[].streaming.duration.p95`, `methods[].streaming.duration.p99`, `methods[].streaming.duration.p999`, `methods[].streaming.duration.max` | percentile? | Minimum, Perzentile und Maximum; null, wenn unbekannt (p99/p99,9 benötigen hinreichend viele Beobachtungen). (nicht veröffentlicht) |
+| `methods[].streaming.gaps` | object | Verteilung der Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.gaps.count` | int | Zahl der Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.gaps.min`, `methods[].streaming.gaps.p50`, `methods[].streaming.gaps.p90`, `methods[].streaming.gaps.p95`, `methods[].streaming.gaps.p99`, `methods[].streaming.gaps.p999`, `methods[].streaming.gaps.max` | percentile? | Minimum, Perzentile und Maximum; null, wenn unbekannt (p99/p99,9 benötigen hinreichend viele Beobachtungen). (nicht veröffentlicht) |
+| `methods[].streaming.messages_received` | int | Vollständig empfangene Nachrichten. (nicht veröffentlicht) |
+| `methods[].streaming.bytes_received` | int | Empfangene dekomprimierte Protobuf-Nutzdaten in Bytes. (nicht veröffentlicht) |
+| `methods[].streaming.messages_per_stream` | object | Verteilung der Nachrichtenanzahl je gestartetem gemessenen Stream, auch bei null Nachrichten. (nicht veröffentlicht) |
+| `methods[].streaming.messages_per_stream.count` | int | Anzahl der Streams in der Verteilung. (nicht veröffentlicht) |
+| `methods[].streaming.messages_per_stream.min`, `methods[].streaming.messages_per_stream.max` | int? | Minimum und Maximum; null ohne Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.messages_per_stream.mean` | float? | Mittelwert; null ohne Beobachtungen. (nicht veröffentlicht) |
+| `methods[].streaming.messages_per_second` | float? | Nachrichten pro Sekunde im gemessenen Sendefenster; null ohne bekanntes Fenster. (nicht veröffentlicht) |
+| `methods[].streaming.active_streams` | object | Vom Client beobachtete gleichzeitige Streams. (nicht veröffentlicht) |
+| `methods[].streaming.active_streams.max` | int? | Maximum; null, falls unbekannt. (nicht veröffentlicht) |
+| `methods[].streaming.active_streams.mean` | float? | Zeitgewichteter Mittelwert im Messfenster; null, falls unbekannt. (nicht veröffentlicht) |
+| `methods[].streaming.unexpected_breaks` | int | Unerwartete Abbrüche vor dem Abschlussstatus. (nicht veröffentlicht) |
+| `methods[].streaming.stalled` | int | Als festgefahren markierte Streams, einmal je Stream. (nicht veröffentlicht) |
+| `methods[].streaming.unfinished` | int | Beim erzwungenen Ende der Drain-Phase nicht beendete Streams. (nicht veröffentlicht) |
+| `methods[].streaming.censored` | object | Streams ohne beobachtete volle Dauer. (nicht veröffentlicht) |
+| `methods[].streaming.censored.count` | int | Gesamtzahl der zensierten Streams. (nicht veröffentlicht) |
+| `methods[].streaming.censored.max_messages`, `methods[].streaming.censored.max_duration`, `methods[].streaming.censored.unfinished`, `methods[].streaming.censored.aborted`, `methods[].streaming.censored.timed_out`, `methods[].streaming.censored.cut_off` | int | Zensierte Streams nach eindeutiger Ursache. (nicht veröffentlicht) |
+| `methods[].streaming.limits` | object | Konfigurierte Grenzen. (nicht veröffentlicht) |
+| `methods[].streaming.limits.timeout_ns`, `methods[].streaming.limits.timeout_us` | int | RPC-Timeout in Nanosekunden und abgeschnittenen Mikrosekunden. (nicht veröffentlicht) |
+| `methods[].streaming.limits.max_duration_ns`, `methods[].streaming.limits.max_duration_us` | int | Zeitgrenze in Nanosekunden und abgeschnittenen Mikrosekunden. (nicht veröffentlicht) |
+| `methods[].streaming.limits.max_messages` | int | Nachrichtengrenze; null im Sinne von Zahl 0, wenn nicht gesetzt. (nicht veröffentlicht) |
+| `methods[].streaming.limits.stall_timeout_ns`, `methods[].streaming.limits.stall_timeout_us` | int | Stille-Grenze in Nanosekunden und abgeschnittenen Mikrosekunden; 0, wenn nicht gesetzt. (nicht veröffentlicht) |
 
 ### Sekunde: `methods[].seconds[]`
 

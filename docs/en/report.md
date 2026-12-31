@@ -108,6 +108,12 @@ shift is unknown and there is no note.
 printed as a line `clock step 502us on this host: every latency and wait is +/- 502us`. On Linux the
 step is tens of nanoseconds, and there is no line.
 
+### Reading server-streaming results (not released)
+
+The first-message time is measured from the planned start of the RPC to its first complete message, and full duration to its observed terminal status. They use separate histograms, as do gaps between received messages. The first-message observation can exist even if the stream subsequently ends by a client limit or breaks; a stream without a message contributes no first-message observation. New stream measurements are never mixed with unary latency. RPS still counts RPC starts; message rate counts complete messages received. Counts for a client limit or an unfinished stream are not additional errors. Empty distributions render as unknown, not as zero.
+
+[Server-streaming RPCs](guide/server-streaming.md) (not released).
+
 ### The run passport
 
 Above the report stands a passport: on which machine and with which config the run was made, so that

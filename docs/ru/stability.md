@@ -75,6 +75,10 @@
 Метки: `method`, `category`, `cause`, `le`. У гистограмм — обычные `_bucket`, `_sum`, `_count`. Какая
 серия что считает, какие у неё метки и тип — в [метриках Prometheus](reference.md#метрики-prometheus).
 
+Для строк серверных потоков добавлены отдельные серии (не выпущено); потоковые задержки не попадают в серии задержек unary.
+
+`leettest_stream_first_message_seconds`, `leettest_stream_duration_seconds`, `leettest_stream_gap_seconds`, `leettest_stream_messages_received_total`, `leettest_stream_bytes_received_total`, `leettest_stream_stalled_total`, `leettest_stream_unexpected_breaks_total`, `leettest_stream_censored_total`, `leettest_stream_active`.
+
 ## Можно менять в минорной версии
 
 - Добавлять поля JSON, флаги, ключи конфига, серии и метки.

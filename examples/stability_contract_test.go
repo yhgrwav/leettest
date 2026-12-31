@@ -102,6 +102,14 @@ func exportedMetrics(t *testing.T) (series, labels []string) {
 			Name: "pkg.Svc/Get", PlannedRPS: 1,
 			Calls:   [11]int64{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
 			Latency: hist, NotSent: [3]int64{1, 1, 1}, WarmupSent: 1,
+		}, {
+			Name:       "pkg.Svc/Watch",
+			PlannedRPS: 1,
+			Stream: &prometheus.Stream{
+				FirstMessage: hist, Duration: hist, Gaps: hist,
+				Messages: 2, Bytes: 4, Stalled: 1, UnexpectedBreaks: 1,
+				Censored: [6]int{1, 1, 1, 1, 1, 1}, Active: new(1),
+			},
 		}},
 	}
 	var b strings.Builder
