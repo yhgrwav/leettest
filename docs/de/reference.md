@@ -1004,26 +1004,28 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
 
 ## Der Offline-Check: `leettest check` (nicht veröffentlicht)
 
-`leettest check -c scenario.yaml` (nicht veröffentlicht) beantwortet eine Frage: Baut diese Konfiguration eine gültige Last aus den Dateien auf
-dieser Festplatte. Es liest die Konfiguration, kompiliert `app.proto` oder lädt `app.protoset`, findet gegen dieses lokale Schema jeden Aufruf,
-jeden Schritt jedes Szenarios und jedes Teil jedes Flows, prüft jeden Datensatz jeder dataset-Datei und jede Vorlage — und berührt nichts: kein
-DNS, keine Verbindung, kein Reflection beim Server, keine Anfrage, kein Metrik-Port, keine Berichtsdatei. Was `-dry-run` über den Weg zum Dienst
-beweist, behauptet `check` nie: Es sagt nichts über Erreichbarkeit, Zugangsdaten oder das eingerollte Schema aus, und eine Konfiguration ohne
-`app.proto` und `app.protoset` weist es zurück, statt das Schema beim Ziel zu erfragen. Nützlich in CI, wo es kein Ziel gibt, oder vor einem Dry
-Run, wenn der Rechner das Ziel nicht einmal sehen kann.
+`leettest check -c scenario.yaml` (nicht veröffentlicht) prüft Konfiguration und lokale Datensätze, ohne das Ziel zu
+kontaktieren, einen Metrik-Port zu öffnen oder einen Bericht zu schreiben. Eine Konfiguration, die normalerweise
+Server-Reflection nutzt, lässt sich auch ohne lokales Schema prüfen: Lastparameter, Syntax der Datensätze und Anzahl
+der Einträge werden geprüft, Methoden und Anfragefelder dagegen nicht. Mit `app.proto` oder `app.protoset` werden
+auch die Methoden von Aufrufen, Schritten und Flow-Teilen sowie die Anfrageinhalte gegen das Schema geprüft. Ein
+fehlerhaftes angegebenes Schema ist ein Fehler. Erreichbarkeit und Zugangsdaten prüft keiner der beiden Modi.
 
 ```console
 $ leettest check -c examples/proto.yaml
 config OK: only local inputs were checked
+
+$ leettest check -c examples/leettest.yaml
+config OK: no local schema; methods and request fields were not checked
 ```
 
 - **Flags.** Genau ein `-c`. Jedes andere Flag — `-dry-run`, `-output`, `-json-file` und ihresgleichen — und ein weiteres Positionsargument
   werden mit Exit 1 abgelehnt; `check -h` druckt die Benutzung und endet mit 0. Eine fehlende Datei, eine unlesbare Konfiguration, ein
   unbekannter Schlüssel und eine ungültige Rate scheitern wie am Start eines Laufs.
-- **Exit-Code.** `0` mit der einen Zeile oben auf stdout. `1` bei jedem Problem: stdout bleibt leer, und stderr nennt das beanstandete Flag, den
+- **Exit-Code.** `0` mit einer Zeile zum Prüfumfang auf stdout. `1` bei jedem Problem: stdout bleibt leer, und stderr nennt das beanstandete Flag, den
   Konfigurationspfad, die Methode oder die dataset-Datei mit Zeile — zum Beispiel `check: load.calls[1].method wallet.Wallet/Ping: method not
   found` oder eine kaputte letzte Zeile als `users.jsonl:3`. Payloads, Metadatenwerte und Geheimnisse werden nie ausgegeben.
-- **Was statisch geprüft wird.** Alles, was ein Lauf misst, bevor er die Engine baut: Die Schema-Dateien existieren und parsen, jede Methode
+- **Mit lokalem Schema.** Zusätzlich zur Grundprüfung gilt: Die Schema-Dateien existieren und parsen, jede Methode
   existiert und ist unary (ein Streaming-Methode wird abgelehnt), Inline-Bodies, Vorlagen und Feldbindungen decodieren gegen das Schema, jeder
   Datensatz passt — alle Zeilen, deshalb wirft eine kaputte letzte Zeile die ganze Datei um —, und Export- und Histogramm-Einstellungen werden
   nur als Einstellungen geprüft: ein belegtes `export.prometheus.listen` oder ein vorhandener Pfad hinter `-histograms-file` fällt hier nicht
