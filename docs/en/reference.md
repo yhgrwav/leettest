@@ -814,6 +814,28 @@ The report prints a block per flow: `pool wallets: 40 put, 76 taken, 0 replaced,
 
 Misspelled configuration keys receive a suggestion only for a known closed configuration object. A local-schema method typo or a typo in a service already resolved through reflection can receive a suggestion for a known method. No new discovery requests are made for suggestions.
 
+Enable shell completion for the current terminal session (the script reads no configuration and sends no RPCs):
+
+Bash:
+
+```bash
+source <(leettest completion bash)
+```
+
+Zsh:
+
+```zsh
+autoload -Uz compinit
+compinit
+source <(leettest completion zsh)
+```
+
+Fish:
+
+```fish
+leettest completion fish | source
+```
+
 | Flag | What it does |
 |---|---|
 | `-c` | The path to the config |

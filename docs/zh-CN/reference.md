@@ -762,6 +762,28 @@ load:
 
 拼写错误的配置键仅在已知封闭配置对象中获得建议。本地模式中的方法或已经通过 reflection 解析的服务中的方法拼写错误时，可能获得已知方法名称的建议。不会为了生成建议发起额外的发现请求。
 
+为当前终端会话启用 shell 补全（脚本不读取配置，也不发送 RPC）：
+
+Bash:
+
+```bash
+source <(leettest completion bash)
+```
+
+Zsh:
+
+```zsh
+autoload -Uz compinit
+compinit
+source <(leettest completion zsh)
+```
+
+Fish:
+
+```fish
+leettest completion fish | source
+```
+
 | 参数 | 作用 |
 |---|---|
 | `-c` | 配置文件路径 |

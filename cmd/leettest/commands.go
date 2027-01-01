@@ -48,6 +48,7 @@ func commands() []command {
 		{name: "compare", description: "compare two saved JSON reports", exec: func(c commandContext, args []string) error { return runCompare(args, c.stdout, c.stderr) }},
 		{name: "compare-connections", description: "compare p99 across connection counts", exec: func(c commandContext, args []string) error { return runConnectionComparison(args, c.stdout, c.stderr) }},
 		{name: "compare-payloads", description: "compare separately recorded request sizes", exec: func(c commandContext, args []string) error { return cli.ComparePayloads(c.ctx, args, c.stdout) }, usage: "Usage of leettest compare-payloads: leettest compare-payloads SMALL.yaml SMALL.json LARGE.yaml LARGE.json"},
+		{name: "completion", description: "print a Bash, Zsh or Fish completion script", exec: runCompletion, usage: completionUsage},
 		{name: "help", description: "print help for the tool or a command", exec: runHelp, usage: "Usage of leettest help: leettest help [command]"},
 		{name: "init", description: "create a scenario file interactively", exec: func(c commandContext, args []string) error {
 			return runInit(c.ctx, c.stops, c.aborts, args, os.Stdin, c.stdout, c.stderr)
