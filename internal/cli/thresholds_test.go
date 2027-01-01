@@ -106,7 +106,7 @@ func keysOf(m map[string]any) []string {
 }
 
 // Ground: contract — one shape for every threshold, so a script reads them
-// with one path: the same twelve keys, the ones that do not belong to this
+// with one path: the same keys, the ones that do not belong to this
 // key null. The numbers are what the text prints: whole microseconds,
 // the percent as the config wrote it.
 func TestThresholdsJSON_OneFormForEveryKey(t *testing.T) {
@@ -125,7 +125,7 @@ func TestThresholdsJSON_OneFormForEveryKey(t *testing.T) {
 		t.Fatalf("thresholds = %v, want 2 entries in the config's order", rows)
 	}
 
-	want := []string{"bad", "bad_client", "held_rps", "key", "limit_percent", "limit_rps", "limit_us", "method", "reason", "total", "value", "verdict"}
+	want := []string{"bad", "bad_client", "held_rps", "key", "limit_count", "limit_messages_per_second", "limit_percent", "limit_rps", "limit_us", "method", "reason", "total", "value", "value_count", "value_messages_per_second", "verdict"}
 	for i, row := range rows {
 		if got := keysOf(row.(map[string]any)); !slices.Equal(got, want) {
 			t.Errorf("thresholds[%d] keys %v, want %v", i, got, want)

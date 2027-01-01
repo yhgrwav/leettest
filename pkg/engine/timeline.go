@@ -346,3 +346,12 @@ func (t *timeline) silentFrom() (int, bool) {
 func (t *timeline) sentRate(from int) int {
 	return int(t.secs[max(0, from-1)].sentOut)
 }
+
+// A stream row must not publish the unary service-time decomposition. All
+// results under this row are streams; the other timeline counters stay intact.
+func (t *timeline) clearStreamServiceTime(start, scheduled time.Time) {
+	if i, ok := t.secondOf(start, scheduled); ok {
+		sec := &t.secs[i]
+		sec.observedCalls, sec.observedLag, sec.transportWait, sec.service = 0, 0, 0, 0
+	}
+}

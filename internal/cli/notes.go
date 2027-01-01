@@ -146,6 +146,9 @@ func (l ReportLanguage) timedOutNotes(report engine.Report) []string {
 	var notes []string
 	for i := range report.Methods {
 		m := &report.Methods[i]
+		if m.Streaming != nil {
+			continue
+		} // stream-specific deadline and gap counts are printed separately
 
 		planned := l.format("%d", m.RPSLow)
 		if m.RPSHigh != m.RPSLow {
@@ -334,12 +337,32 @@ func (l ReportLanguage) answerRowNotes(report engine.Report) []string {
 	return nil
 }
 
+// unaryAborted keeps the legacy aggregate for unary-only reports. Only a
+// mixed or streaming run needs to select the unary rows: stream aborts have
+// their own counters and are not censored unary latencies.
+func unaryAborted(report engine.Report) int {
+	n := 0
+	hasStream := false
+	for i := range report.Methods {
+		m := &report.Methods[i]
+		if m.Streaming != nil {
+			hasStream = true
+			continue
+		}
+		n += m.Aborted
+	}
+	if !hasStream {
+		return report.Aborted
+	}
+	return n
+}
+
 // abandonedNote speaks when calls other than the aborted ones were abandoned
 // before answering.
 func (l ReportLanguage) abandonedNote(report engine.Report, totals noteTotals) []string {
 	// Aborted calls are censored too, but raising the timeout would not show
 	// their tail: the stop cut them off, not the deadline.
-	if timedOut := totals.censored - report.Aborted; timedOut > 0 {
+	if timedOut := totals.censored - unaryAborted(report); timedOut > 0 {
 		return []string{l.noteLine("%d requests were abandoned before answering. A percentile shown as \"> value\"\n"+
 			"is a lower bound: the real tail lies above it. Raise the timeout to see it.", timedOut)}
 	}
@@ -349,9 +372,9 @@ func (l ReportLanguage) abandonedNote(report engine.Report, totals noteTotals) [
 
 // abortCutOffNote speaks when the stop cut calls off.
 func (l ReportLanguage) abortCutOffNote(report engine.Report) []string {
-	if report.Aborted > 0 {
+	if aborted := unaryAborted(report); aborted > 0 {
 		return []string{l.noteLine("%d requests were cut off by the abort. They are no fault of the target and are\n"+
-			"not counted as failures; each is known only to have lasted until the abort.", report.Aborted)}
+			"not counted as failures; each is known only to have lasted until the abort.", aborted)}
 	}
 
 	return nil
@@ -457,6 +480,9 @@ func (l ReportLanguage) runNotes(run RunReport) []string {
 			formatLatency(run.ClockStep), strings.TrimPrefix(m.Method, "/"), formatLatency(m.P50.Value),
 			100/engine.ClockStepRatio))
 	}
+	if obs := coarseStreamClock(run); obs != nil {
+		notes = append(notes, l.format("invalid run: the clock step (%s) exceeds a quarter of %s %s p50 (%s). Use a host with a finer clock, such as Linux next to the target.", formatLatency(run.ClockStep), strings.TrimPrefix(obs.method, "/"), l.text(obs.metric), formatLatency(obs.p50)))
+	}
 	if run.ClockStep >= time.Microsecond {
 		line := l.format("clock step %s on this host: every latency and wait is +/- %s",
 			formatLatency(run.ClockStep), formatLatency(run.ClockStep))
@@ -480,6 +506,30 @@ func coarseClockMethod(run RunReport) *engine.MethodReport {
 		}
 	}
 
+	return nil
+}
+
+type streamClockObservation struct {
+	method, metric string
+	p50            time.Duration
+}
+
+// Each stream distribution must meet the same clock accuracy requirement,
+// including a duration when an empty stream has no first message.
+func coarseStreamClock(run RunReport) *streamClockObservation {
+	for i := range run.Methods {
+		row := &run.Methods[i]
+		s := row.Streaming
+		if s == nil {
+			continue
+		}
+		for i, q := range []*engine.StreamLatency{&s.FirstMessage, &s.Duration, &s.Gaps} {
+			if q.P50.Defined && engine.ClockStepRatio*run.ClockStep > q.P50.Value {
+				label := [3]string{"first message", "stream duration", "message gaps"}[i] // lang:key
+				return &streamClockObservation{method: row.Method, metric: label, p50: q.P50.Value}
+			}
+		}
+	}
 	return nil
 }
 

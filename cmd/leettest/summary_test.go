@@ -72,6 +72,46 @@ func TestSummaryFailedLimitStillExitsZero(t *testing.T) {
 	}
 }
 
+// A saved streaming report includes new threshold names and separate latency
+// distributions. The summary treats the first-message p99 as its primary
+// observation, never the whole stream or the legacy unary histogram.
+func TestSummaryStreamingReport(t *testing.T) {
+	src := strings.Replace(minimalRun, `"latency":{"p99":{"us":5,"ns":5000,"lower_bound":false}}`,
+		`"latency":{"p99":null},"streaming":{"first_message":{"p99":{"us":12345,"ns":12345000,"lower_bound":false}},"duration":{"p99":{"us":99999,"lower_bound":false}}}`, 1)
+	src = strings.Replace(src, `"thresholds":null`, `"thresholds":[
+        {"method":"/a.B/C","key":"streaming.first_message_p99_max","verdict":"fail","reason":null},
+        {"method":"/a.B/C","key":"streaming.duration_p99_max","verdict":"unknown","reason":"few_observations"},
+        {"method":"/a.B/C","key":"streaming.gap_p50_max","verdict":"pass","reason":null},
+        {"method":"/a.B/C","key":"streaming.gap_p95_max","verdict":"pass","reason":null},
+        {"method":"/a.B/C","key":"streaming.gap_p99_max","verdict":"pass","reason":null},
+        {"method":"/a.B/C","key":"streaming.messages_per_second_min","verdict":"pass","reason":null},
+        {"method":"/a.B/C","key":"streaming.unexpected_breaks_max","verdict":"pass","reason":null},
+        {"method":"/a.B/C","key":"streaming.stalled_max","verdict":"pass","reason":null}]`, 1)
+	var stdout, stderr bytes.Buffer
+	if err := runSummary([]string{summaryFixtureFile(t, src)}, &stdout, &stderr); err != nil {
+		t.Fatalf("summary of saved stream report: %v", err)
+	}
+	out := stdout.String()
+	for _, want := range []string{
+		"| 1 | 10 | 10 | 0 | 0 | 0 | first message | 12345 |",
+		"| 1 | streaming.first_message_p99_max | fail | - |",
+		"| 1 | streaming.duration_p99_max | unknown | few_observations |",
+		"| 1 | streaming.gap_p50_max | pass | - |",
+		"| 1 | streaming.gap_p95_max | pass | - |",
+		"| 1 | streaming.gap_p99_max | pass | - |",
+		"| 1 | streaming.messages_per_second_min | pass | - |",
+		"| 1 | streaming.unexpected_breaks_max | pass | - |",
+		"| 1 | streaming.stalled_max | pass | - |",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in summary:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "/a.B/C") || strings.Contains(out, "99999") || stderr.Len() != 0 {
+		t.Error("summary leaked source text, displayed full duration as p99, or wrote diagnostics")
+	}
+}
+
 // Ground: boundary — exactly one argument is required: neither none nor two.
 func TestSummaryArgCount(t *testing.T) {
 	cases := []struct {

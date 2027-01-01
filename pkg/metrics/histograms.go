@@ -30,6 +30,12 @@ const (
 	KindMethod Kind = "method"
 	// KindScenario is a scenario's iteration latency after the warm-up.
 	KindScenario Kind = "scenario"
+	// KindStreamFirstMessage measures scheduled tick to the first message.
+	KindStreamFirstMessage Kind = "stream_first_message"
+	// KindStreamDuration measures scheduled tick to the observed terminal status.
+	KindStreamDuration Kind = "stream_duration"
+	// KindStreamGap measures the interval between consecutive messages.
+	KindStreamGap Kind = "stream_gap"
 )
 
 // Histogram is one named distribution of a run, as a histograms file holds it.
@@ -39,23 +45,33 @@ type Histogram struct {
 	Snapshot *Snapshot
 }
 
-// The histograms file, version 1:
+// The histograms file, versions 1 and 2:
 //
-//	"LTHIST" version(1 byte)
+//	"LTHIST" version (1 byte: 1 unary/scenario only, 2 with streams)
 //	number of entries
-//	per entry: kind (1 method, 2 scenario), name length, name (UTF-8),
+//	per entry: kind (1 method, 2 scenario; v2 only: 3 first message,
+//	           4 duration, 5 gap), name length, name (UTF-8),
 //	           snapshot length, snapshot (Snapshot.MarshalBinary)
 //	CRC-32C (Castagnoli) of every byte before it, 4 bytes big-endian
 //
-// Numbers are minimal unsigned varints. A kind and name appear once.
+// Numbers are minimal unsigned varints. A kind and name appear once. Files
+// with no stream kinds retain the original v1 bytes; a file with any stream
+// kind is v2, so a v1-only reader refuses it rather than merging unlike data.
 const (
-	histogramsMagic   = "LTHIST"
-	histogramsVersion = 1
+	histogramsMagic         = "LTHIST"
+	histogramsVersion       = 1
+	histogramsStreamVersion = 2
 )
 
 var errHistogramsData = errors.New("metrics: not a valid histograms file")
 
-var kindCodes = map[Kind]byte{KindMethod: 1, KindScenario: 2}
+var kindCodes = map[Kind]byte{
+	KindMethod: 1, KindScenario: 2, KindStreamFirstMessage: 3, KindStreamDuration: 4, KindStreamGap: 5,
+}
+
+func streamKind(code byte) bool {
+	return code >= kindCodes[KindStreamFirstMessage] && code <= kindCodes[KindStreamGap]
+}
 
 // MarshalHistograms writes the histograms in the file format above, in the
 // order given.
@@ -67,6 +83,9 @@ func MarshalHistograms(hs []Histogram) ([]byte, error) {
 		code, ok := kindCodes[h.Kind]
 		if !ok || h.Name == "" || !utf8.ValidString(h.Name) {
 			return nil, fmt.Errorf("metrics: histogram %q of kind %q cannot be saved", h.Name, h.Kind)
+		}
+		if streamKind(code) {
+			b[len(histogramsMagic)] = histogramsStreamVersion
 		}
 		key := Histogram{Kind: h.Kind, Name: h.Name}
 		if seen[key] {
@@ -91,15 +110,16 @@ func MarshalHistograms(hs []Histogram) ([]byte, error) {
 	return binary.BigEndian.AppendUint32(b, crc32.Checksum(b, castagnoli)), nil
 }
 
-// UnmarshalHistograms reads a histograms file. A version other than this
-// build's, a damaged, cut or overlong file, an unknown kind or a repeated name
-// are errors.
+// UnmarshalHistograms reads either supported version of a histograms file.
+// An unsupported version, a damaged, cut or overlong file, an unknown kind or
+// a repeated name are errors.
 func UnmarshalHistograms(data []byte) ([]Histogram, error) {
 	if len(data) < len(histogramsMagic)+1 || string(data[:len(histogramsMagic)]) != histogramsMagic {
 		return nil, fmt.Errorf("%w: no histograms header", errHistogramsData)
 	}
-	if v := data[len(histogramsMagic)]; v != histogramsVersion {
-		return nil, fmt.Errorf("%w: format version %d, this build reads version %d", errHistogramsData, v, histogramsVersion)
+	version := data[len(histogramsMagic)]
+	if version != histogramsVersion && version != histogramsStreamVersion {
+		return nil, fmt.Errorf("%w: format version %d, this build reads versions %d and %d", errHistogramsData, version, histogramsVersion, histogramsStreamVersion)
 	}
 	body := data[:max(len(data)-checksumLen, 0)]
 	if len(body) <= len(histogramsMagic) || crc32.Checksum(body, castagnoli) != binary.BigEndian.Uint32(data[len(body):]) {
@@ -110,6 +130,7 @@ func UnmarshalHistograms(data []byte) ([]Histogram, error) {
 	n := r.uint()
 	var hs []Histogram
 	seen := map[Histogram]bool{}
+	hasStream := false
 	for range n {
 		if r.err != nil || len(r.data) == 0 {
 			r.fail("cut short")
@@ -122,8 +143,21 @@ func UnmarshalHistograms(data []byte) ([]Histogram, error) {
 		case kindCodes[KindMethod]:
 		case kindCodes[KindScenario]:
 			kind = KindScenario
+		case kindCodes[KindStreamFirstMessage]:
+			kind = KindStreamFirstMessage
+		case kindCodes[KindStreamDuration]:
+			kind = KindStreamDuration
+		case kindCodes[KindStreamGap]:
+			kind = KindStreamGap
 		default:
 			r.fail(fmt.Sprintf("unknown kind %d", code))
+		}
+		if streamKind(code) {
+			if version != histogramsStreamVersion {
+				r.fail("a stream kind needs format version 2")
+				break
+			}
+			hasStream = true
 		}
 		name := string(r.bytes())
 		snap := r.bytes()
@@ -149,6 +183,9 @@ func UnmarshalHistograms(data []byte) ([]Histogram, error) {
 	}
 	if r.err == nil && len(r.data) > 0 {
 		r.fail("bytes after the end")
+	}
+	if r.err == nil && version == histogramsStreamVersion && !hasStream {
+		r.fail("version 2 without a stream kind")
 	}
 	if r.err != nil {
 		return nil, r.err

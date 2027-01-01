@@ -132,6 +132,28 @@ func searchJSON(t *testing.T, res breakpoint.Result) map[string]any {
 	return out
 }
 
+// A streaming search judges time to the first message, not the complete
+// call. The runs table must identify that measurement in the report language.
+func TestBreakpoint_StreamHeadingByLanguage(t *testing.T) {
+	step := held(100)
+	step.Report.Methods[0].Streaming = &engine.StreamReport{}
+	for language, want := range map[ReportLanguage]string{
+		English: "first message p99", Russian: "p99 до первого сообщения",
+		German: "p99 bis zur ersten Nachricht", SimplifiedChinese: "首条消息 p99",
+	} {
+		t.Run(string(language), func(t *testing.T) {
+			var out bytes.Buffer
+			PrintBreakpoint(&out, BreakpointRun{
+				Language: language, Plan: bpPlan,
+				Result: breakpoint.Result{Outcome: breakpoint.HeldThroughout, Held: 100, Steps: []breakpoint.Step{step}},
+			})
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("missing stream column %q in report:\n%s", want, out.String())
+			}
+		})
+	}
+}
+
 // Each outcome opens with a headline under the method's name that makes its
 // claims, with the rates they are about, and none of another outcome's.
 func TestBreakpoint_EachOutcomeHasItsHeadline(t *testing.T) {

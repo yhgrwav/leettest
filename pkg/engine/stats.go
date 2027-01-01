@@ -309,6 +309,7 @@ type MethodReport struct {
 	Warmup *WarmupReport
 	// ExpectFailures lists only breached reply rules; nil when none was configured.
 	ExpectFailures []ExpectFailure
+	Streaming      *StreamReport
 }
 
 // RequestBytes is a mean request size in bytes: Raw is the message, Wire the
@@ -581,6 +582,7 @@ type Stats struct {
 	scenarioOrder []string
 	// stepHeads maps each later step of a scenario to the method that opens it.
 	stepHeads map[string]string
+	streams   map[string]*streamTally
 }
 
 // linkStats is what one connection carried, counted by the rules of the run's
@@ -1485,6 +1487,10 @@ func (s *Stats) Report() Report {
 			WarmupFailed:      method.warmupFailed,
 			WarmupNotSent:     method.warmupNotSent,
 		}
+		if st := s.streams[name]; st != nil {
+			window := s.methodWindow(name, measured)
+			entry.Streaming = st.report(window, s.startedAt.Add(s.warmup+window))
+		}
 		if method.bodies > 0 {
 			n := float64(method.bodies)
 			entry.RequestBytes = &RequestBytes{Raw: float64(method.rawBytes) / n, Wire: float64(method.wireBytes) / n}
@@ -1548,6 +1554,7 @@ func (s *Stats) Report() Report {
 		}
 		entry := MethodReport{
 			Method:       v.name,
+			Streaming:    timelines[v.name].Streaming,
 			Sent:         v.sent,
 			Failed:       v.failed,
 			Latencies:    int(v.dist.Count()),
@@ -1599,6 +1606,9 @@ func (s *Stats) Report() Report {
 			LastAnswerAt:      timelines[v.name].LastAnswerAt,
 			Windows:           windowsOfView(windowViews[v.name]),
 			OutsideWindows:    windowViews[v.name].outside,
+		}
+		if entry.Streaming != nil {
+			entry.Warmup = nil
 		}
 		if v.window > 0 {
 			entry.RPS = float64(v.sent) / v.window.Seconds()
@@ -1758,9 +1768,10 @@ func (s *Stats) SetWaitFloor(floor time.Duration) {
 	s.mu.Unlock()
 }
 
-// Histograms is each row's call latency and each scenario's iteration latency,
-// warm-up excluded, in the JSON report's order: rows by name, scenarios as
-// configured. The snapshots are taken outside the lock, as Report takes them.
+// Histograms contains the report's latency distributions: unary call latency,
+// the three distinct server-streaming latencies and scenario iteration latency.
+// Warm-up is excluded. Rows are sorted by name, scenarios as configured.
+// The snapshots are taken outside the lock, as Report takes them.
 func (s *Stats) Histograms() []metrics.Histogram {
 	type source struct {
 		kind metrics.Kind
@@ -1771,9 +1782,16 @@ func (s *Stats) Histograms() []metrics.Histogram {
 	s.mu.Lock()
 	sources := make([]source, 0, len(s.byMethod)+len(s.scenarioOrder))
 	for name, method := range s.byMethod {
-		sources = append(sources, source{metrics.KindMethod, name, method.latency})
+		if stream := s.streams[name]; stream != nil {
+			sources = append(sources,
+				source{metrics.KindStreamFirstMessage, name, stream.first},
+				source{metrics.KindStreamDuration, name, stream.duration},
+				source{metrics.KindStreamGap, name, stream.gaps})
+		} else {
+			sources = append(sources, source{metrics.KindMethod, name, method.latency})
+		}
 	}
-	slices.SortFunc(sources, func(a, b source) int { return strings.Compare(a.name, b.name) })
+	slices.SortStableFunc(sources, func(a, b source) int { return strings.Compare(a.name, b.name) })
 	for _, name := range s.scenarioOrder {
 		sources = append(sources, source{metrics.KindScenario, name, s.scenarios[name].latency})
 	}

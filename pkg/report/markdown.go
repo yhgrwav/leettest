@@ -170,6 +170,11 @@ var runSchema = map[string]mdField{
 		"not_sent": {kinds: []mdKind{anyKind, numKind}},
 		"rps":      {kinds: []mdKind{anyKind, numKind}},
 		"latency":  {kinds: []mdKind{anyKind, objKind}, fields: map[string]mdField{"p99": {kinds: []mdKind{anyKind, objKind}}}},
+		"streaming": {kinds: []mdKind{anyKind, objKind}, fields: map[string]mdField{
+			"first_message": {kinds: []mdKind{anyKind, objKind}, fields: map[string]mdField{
+				"p99": {kinds: []mdKind{anyKind, objKind}, fields: quantileSchema},
+			}},
+		}},
 	}}},
 	"thresholds": {kinds: []mdKind{anyKind, arrKind}, items: &mdField{fields: map[string]mdField{
 		"method":  {kinds: []mdKind{anyKind, strKind}},
@@ -187,11 +192,12 @@ var breakpointSchema = map[string]mdField{
 	"mode":            {kinds: []mdKind{anyKind, strKind}},
 	"invalid_reasons": {kinds: []mdKind{anyKind, arrKind}, items: &mdField{kinds: []mdKind{anyKind, strKind}}},
 	"breakpoint": {kinds: []mdKind{anyKind, objKind}, fields: map[string]mdField{
-		"outcome":     {kinds: []mdKind{anyKind, strKind}},
-		"held_rps":    {kinds: []mdKind{anyKind, numKind}},
-		"broke_rps":   {kinds: []mdKind{anyKind, numKind}},
-		"stop_reason": {kinds: []mdKind{anyKind, strKind}},
-		"rate_unit":   {kinds: []mdKind{anyKind, strKind}},
+		"outcome":        {kinds: []mdKind{anyKind, strKind}},
+		"held_rps":       {kinds: []mdKind{anyKind, numKind}},
+		"broke_rps":      {kinds: []mdKind{anyKind, numKind}},
+		"stop_reason":    {kinds: []mdKind{anyKind, strKind}},
+		"rate_unit":      {kinds: []mdKind{anyKind, strKind}},
+		"latency_metric": {kinds: []mdKind{anyKind, strKind}},
 	}},
 }
 
@@ -304,6 +310,19 @@ type mdQuantile struct {
 	LowerBound bool  `json:"lower_bound"`
 }
 
+// Streaming was introduced with explicit quantile values and precision flags.
+// Missing evidence must not become an observed zero or a precise value.
+type mdStreamQuantile struct {
+	US         *int64 `json:"us"`
+	LowerBound *bool  `json:"lower_bound"`
+}
+
+type mdStream struct {
+	FirstMessage struct {
+		P99 *mdStreamQuantile `json:"p99"`
+	} `json:"first_message"`
+}
+
 type mdMethod struct {
 	Method  string   `json:"method"`
 	Sent    int64    `json:"sent"`
@@ -314,6 +333,7 @@ type mdMethod struct {
 	Latency struct {
 		P99 *mdQuantile `json:"p99"`
 	} `json:"latency"`
+	Streaming *mdStream `json:"streaming"`
 }
 
 type mdThreshold struct {
@@ -361,7 +381,15 @@ var thresholdKeys = map[string]bool{
 	"p99": true, "p95": true, "p90": true, "p50": true,
 	"errors": true, "client_errors": true, "rps": true,
 	"sent": true, "failed": true, "aborted": true, "not_sent": true,
-	"duration": true,
+	"duration":                          true,
+	"streaming.first_message_p99_max":   true,
+	"streaming.duration_p99_max":        true,
+	"streaming.gap_p50_max":             true,
+	"streaming.gap_p95_max":             true,
+	"streaming.gap_p99_max":             true,
+	"streaming.messages_per_second_min": true,
+	"streaming.unexpected_breaks_max":   true,
+	"streaming.stalled_max":             true,
 }
 
 var thresholdVerdicts = map[string]bool{"pass": true, "fail": true, "unknown": true}
@@ -419,17 +447,44 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer) error {
 	}
 
 	buf.WriteString("\n## Methods\n\n")
-	buf.WriteString("| # | sent/s | sent | failed | aborted | not_sent | p99 (us) |\n")
-	buf.WriteString("| --- | --- | --- | --- | --- | --- | --- |\n")
+	mixedMetrics := false
+	for _, m := range r.Methods {
+		if m.Streaming != nil {
+			mixedMetrics = true
+			break
+		}
+	}
+	if mixedMetrics {
+		buf.WriteString("| # | sent/s | sent | failed | aborted | not_sent | p99 metric | p99 (us) |\n")
+		buf.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	} else {
+		buf.WriteString("| # | sent/s | sent | failed | aborted | not_sent | p99 (us) |\n")
+		buf.WriteString("| --- | --- | --- | --- | --- | --- | --- |\n")
+	}
 	rowOf := make(map[string]int, len(r.Methods))
 	for i, m := range r.Methods {
 		rowOf[m.Method] = i + 1
 		p99 := "-"
-		if m.Latency.P99 != nil {
+		metric := "unary"
+		if m.Streaming != nil {
+			metric = "first message"
+			if q := m.Streaming.FirstMessage.P99; q != nil && q.US != nil && q.LowerBound != nil {
+				if *q.US < 0 {
+					return errors.New("a consumed latency value is malformed")
+				}
+				p99 = strconv.FormatInt(*q.US, 10)
+				if *q.LowerBound {
+					p99 = "≥" + p99
+				}
+			}
+		} else if m.Latency.P99 != nil {
 			p99 = strconv.FormatInt(m.Latency.P99.US, 10)
 			if m.Latency.P99.LowerBound {
 				p99 = "≥" + p99
 			}
+		}
+		if mixedMetrics {
+			p99 = metric + " | " + p99
 		}
 		fmt.Fprintf(buf, "| %d | %s | %d | %d | %d | %d | %s |\n",
 			i+1, floatCell(m.RPS), m.Sent, m.Failed, m.Aborted, m.NotSent, p99)
@@ -461,10 +516,11 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer) error {
 }
 
 type mdBreakpointBlock struct {
-	HeldRPS    *float64 `json:"held_rps"`
-	BrokeRPS   *float64 `json:"broke_rps"`
-	StopReason *string  `json:"stop_reason"`
-	RateUnit   string   `json:"rate_unit"`
+	HeldRPS       *float64 `json:"held_rps"`
+	BrokeRPS      *float64 `json:"broke_rps"`
+	StopReason    *string  `json:"stop_reason"`
+	RateUnit      string   `json:"rate_unit"`
+	LatencyMetric *string  `json:"latency_metric"`
 }
 
 type mdBreakpointReport struct {
@@ -505,6 +561,13 @@ func renderBreakpoint(raw []byte, outcome string, buf *bytes.Buffer) error {
 
 	buf.WriteString("outcome: " + outcome + "\n")
 	buf.WriteString("rate unit: " + bp.RateUnit + "\n")
+	if bp.LatencyMetric != nil {
+		if *bp.LatencyMetric == "first_message" {
+			buf.WriteString("latency metric: first message p99\n")
+		} else {
+			buf.WriteString("latency metric: unrecognized\n")
+		}
+	}
 	stop := "none"
 	if bp.StopReason != nil {
 		stop = labelOrUnrecognized(*bp.StopReason, breakpointStopLabels)

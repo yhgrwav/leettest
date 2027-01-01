@@ -149,6 +149,36 @@ func TestNotes_EveryHelperSpeaksForTheFrame(t *testing.T) {
 	check("invalidMeasurementNote", English.invalidMeasurementNote(totals))
 }
 
+// Ground: contract — unary abort notes retain the aggregate counter for
+// unary-only reports, and in mixed reports they never include stream aborts.
+func TestNotes_AbortCountsRemainUnary(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		report             engine.Report
+		abandoned, aborted string
+	}{
+		{"unary-only", engine.Report{Aborted: 3, Methods: []engine.MethodReport{{Censored: 5}}}, "2 requests were abandoned", "3 requests were cut off by the abort"},
+		{"mixed", engine.Report{Aborted: 7, Methods: []engine.MethodReport{{Censored: 5, Aborted: 2}, {Aborted: 5, Streaming: &engine.StreamReport{}}}}, "3 requests were abandoned", "2 requests were cut off by the abort"},
+		{"stream-only", engine.Report{Aborted: 5, Methods: []engine.MethodReport{{Aborted: 5, Streaming: &engine.StreamReport{}}}}, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			notes := []struct{ got, want string }{
+				{strings.Join(English.abandonedNote(tc.report, methodTotals(tc.report)), "\n"), tc.abandoned},
+				{strings.Join(English.abortCutOffNote(tc.report), "\n"), tc.aborted},
+			}
+			for _, n := range notes {
+				if n.want == "" {
+					if n.got != "" {
+						t.Errorf("unexpected unary note: %s", n.got)
+					}
+				} else if !strings.HasPrefix(n.got, n.want) {
+					t.Errorf("note %q, want prefix %q", n.got, n.want)
+				}
+			}
+		})
+	}
+}
+
 // Ground: contract — the notes as they were before the next notes.go
 // refactor: reportNotes over a report that makes every helper speak, in
 // order, byte for byte. A change to the file is a change of the report, never

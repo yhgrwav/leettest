@@ -70,14 +70,18 @@ func run(w io.Writer, paths []string) error {
 		}
 	}
 
-	fmt.Fprintf(w, "%d files\n%-9s %-40s %8s %10s %10s %10s %10s\n", len(paths), "kind", "name", "count", "p50", "p90", "p99", "p99.9")
+	kindWidth := 9
+	for _, k := range order {
+		kindWidth = max(kindWidth, len(k.kind))
+	}
+	fmt.Fprintf(w, "%d files\n%-*s %-40s %8s %10s %10s %10s %10s\n", len(paths), kindWidth, "kind", "name", "count", "p50", "p90", "p99", "p99.9")
 	for _, k := range order {
 		m := metrics.Merge(parts[k]...)
 		cells := make([]string, 0, 4)
 		for _, p := range []float64{0.50, 0.90, 0.99, 0.999} {
 			cells = append(cells, cell(m, p))
 		}
-		fmt.Fprintf(w, "%-9s %-40s %8d %10s %10s %10s %10s\n", k.kind, k.name, m.Count(), cells[0], cells[1], cells[2], cells[3])
+		fmt.Fprintf(w, "%-*s %-40s %8d %10s %10s %10s %10s\n", kindWidth, k.kind, k.name, m.Count(), cells[0], cells[1], cells[2], cells[3])
 	}
 
 	return nil

@@ -230,6 +230,17 @@ func (e *metricsExport) read() prometheus.View {
 		dst.Latency.Count = src.Count
 		dst.Latency.SumSeconds = src.Sum.Seconds()
 		copy(dst.Latency.Cumulative[:], src.Cumulative)
+		if stream := src.Stream; stream != nil {
+			st := &prometheus.Stream{Messages: stream.Messages, Bytes: stream.Bytes, Stalled: stream.Stalled, UnexpectedBreaks: stream.UnexpectedBreaks, Active: stream.Active,
+				Censored: [6]int{stream.Censored.MaxMessages, stream.Censored.MaxDuration, stream.Censored.Unfinished, stream.Censored.Aborted, stream.Censored.TimedOut, stream.Censored.CutOff}}
+			for i, h := range []engine.ExportHistogram{stream.FirstMessage, stream.Duration, stream.Gaps} {
+				to := []*prometheus.Histogram{&st.FirstMessage, &st.Duration, &st.Gaps}[i]
+				to.Count = h.Count
+				to.SumSeconds = h.Sum.Seconds()
+				copy(to.Cumulative[:], h.Cumulative)
+			}
+			dst.Stream = st
+		}
 	}
 
 	return e.pview

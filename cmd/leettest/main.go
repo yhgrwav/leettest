@@ -413,7 +413,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 
 	if search {
 		return runBreakpointSearch(ctx, abort, &stopper, flags.flagSet, flags.fake, flags.connectTimeout, searchSetup{
-			cfg: cfg, configPath: flags.configPath, target: target, sender: sender, calls: calls,
+			cfg: cfg, configPath: flags.configPath, target: target, sender: opts.Sender, calls: calls,
 			errorSamples: errorMessage, unchecked: unchecked, maxInFlight: flags.maxInFlight, json: flags.output == "json",
 			jsonFile: flags.jsonFile, interactive: flags.interactive, stepBefore: stepBefore,
 			source: source, passport: passport, refresh: refresh, dns: dns, closes: closes, language: flags.language,
@@ -738,6 +738,12 @@ func buildSender(cfg *config.MasterConfig, flags runFlags,
 ) (sender engine.Sender, grpcSender *grpcsender.Sender, target string, start startMetadata, err error) {
 	target = string(cfg.App.Address)
 
+	// The unary sender must not execute a stream as though it had one reply.
+	for i := range cfg.Load.Calls {
+		if cfg.Load.Calls[i].Stream != nil && (flags.fake || flags.dryRun) {
+			return nil, nil, "", start, fmt.Errorf("load.calls[%d].stream: this sender cannot execute a server stream; use leettest check for offline validation", i)
+		}
+	}
 	if flags.fake {
 		// The fake target produces timings, not protobuf response messages.
 		for i := range cfg.Load.Calls {

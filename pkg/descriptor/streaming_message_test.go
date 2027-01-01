@@ -66,7 +66,6 @@ func TestStreamingRefusal_NamesMethodKindAndDocsPage(t *testing.T) {
 	}
 
 	for _, c := range []struct{ method, kind string }{
-		{"st.v1.Svc/Client", "server-streaming"},
 		{"st.v1.Svc/Server", "client-streaming"},
 		{"st.v1.Svc/Bidi", "bidirectional-streaming"},
 	} {
@@ -82,8 +81,13 @@ func TestStreamingRefusal_NamesMethodKindAndDocsPage(t *testing.T) {
 		}
 	}
 
-	if _, err := protoR.Resolve(t.Context(), "st.v1.Svc/Unary"); err != nil {
-		t.Errorf("unary of the same service: %v", err)
+	for _, r := range []descriptor.Resolver{protoR, setR} {
+		for method, stream := range map[string]bool{"st.v1.Svc/Unary": false, "st.v1.Svc/Client": true} {
+			m, err := r.Resolve(t.Context(), method)
+			if err != nil || m.ServerStreaming != stream {
+				t.Errorf("%s: %v, %v; want ServerStreaming %t", method, m, err, stream)
+			}
+		}
 	}
 }
 
@@ -91,11 +95,12 @@ func TestStreamingRefusal_NamesMethodKindAndDocsPage(t *testing.T) {
 func TestReflectionStreamingRefusal_MatchesTheFiles(t *testing.T) {
 	r := descriptor.NewReflectionResolver(dialTarget(t, true))
 
-	_, err := r.Resolve(t.Context(), streamingMethod)
+	const bidi = "grpc.reflection.v1.ServerReflection/ServerReflectionInfo"
+	_, err := r.Resolve(t.Context(), bidi)
 	if !errors.Is(err, descriptor.ErrStreamingUnsupported) {
 		t.Fatalf("err = %v, want ErrStreamingUnsupported", err)
 	}
-	if want := streamMessage(streamingMethod, "server-streaming"); err.Error() != want {
+	if want := streamMessage(bidi, "bidirectional-streaming"); err.Error() != want {
 		t.Errorf("message = %q, want %q", err, want)
 	}
 }

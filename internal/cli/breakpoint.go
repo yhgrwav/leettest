@@ -116,18 +116,19 @@ var outcomeNames = map[breakpoint.Outcome]string{
 
 // causeNames are the JSON names of the causes: a closed list.
 var causeNames = map[breakpoint.Cause]string{
-	breakpoint.CauseErrors:        "errors",
-	breakpoint.CauseP99Limit:      "p99_limit",
-	breakpoint.CauseP99VsBase:     "p99_vs_base",
-	breakpoint.CauseConnection:    "connection",
-	breakpoint.CauseNoRecovery:    "no_recovery",
-	breakpoint.CauseGenerator:     "generator",
-	breakpoint.CauseInFlightCap:   "in_flight_cap",
-	breakpoint.CauseStreamLimit:   "stream_limit",
-	breakpoint.CauseStreamWait:    "stream_wait",
-	breakpoint.CauseClientErrors:  "client_errors",
-	breakpoint.CauseClockStep:     "clock_step",
-	breakpoint.CauseRequestErrors: "request_errors",
+	breakpoint.CauseErrors:           "errors",
+	breakpoint.CauseP99Limit:         "p99_limit",
+	breakpoint.CauseP99VsBase:        "p99_vs_base",
+	breakpoint.CauseConnection:       "connection",
+	breakpoint.CauseNoRecovery:       "no_recovery",
+	breakpoint.CauseGenerator:        "generator",
+	breakpoint.CauseInFlightCap:      "in_flight_cap",
+	breakpoint.CauseStreamLimit:      "stream_limit",
+	breakpoint.CauseStreamWait:       "stream_wait",
+	breakpoint.CauseClientErrors:     "client_errors",
+	breakpoint.CauseClockStep:        "clock_step",
+	breakpoint.CauseRequestErrors:    "request_errors",
+	breakpoint.CauseFewFirstMessages: "few_first_messages",
 }
 
 // causeName is the JSON name of c, nil for a cause outside causeNames.
@@ -296,16 +297,29 @@ func stepVerdict(s *breakpoint.Step, language ReportLanguage) string {
 func runsTableOf(plan breakpoint.Plan, steps []breakpoint.Step, verdicts []string, indent string, scenario bool, language ReportLanguage) string {
 	heading := "p99"
 	if scenario {
-		heading = "iteration p99"
+		heading = language.text("iteration p99")
+	} else if hasStreamStep(steps) {
+		heading = language.text("first message p99")
 	}
 
 	var b strings.Builder
-	fmt.Fprintln(&b, indent+strings.Join([]string{language.text("kind"), language.text("planned"), language.text("sent"), language.text("failed"), language.text(heading), language.text("verdict")}, "\t"))
+	fmt.Fprintln(&b, indent+strings.Join([]string{language.text("kind"), language.text("planned"), language.text("sent"), language.text("failed"), heading, language.text("verdict")}, "\t"))
 	for i := range steps {
 		s := &steps[i]
 		fmt.Fprintf(&b, "%s%v\t%d\t%d\t%d\t%s\t%s\n", indent, language.text(s.Kind.String()), s.RPS, sentRPS(plan, s), s.Report.Failed, runP99(s.Report, scenario), verdicts[i])
 	}
 	return alignColumns(b.String())
+}
+
+func hasStreamStep(steps []breakpoint.Step) bool {
+	for i := range steps {
+		for j := range steps[i].Report.Methods {
+			if steps[i].Report.Methods[j].Streaming != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // runP99 is the p99 a row of the runs table shows: the first method's of a
@@ -319,8 +333,10 @@ func runP99(r engine.Report, scenario bool) string {
 		return "-"
 	}
 
-	if len(r.Methods) > 0 && r.Methods[0].P99.Defined {
-		return formatQuantile(r.Methods[0].P99)
+	if len(r.Methods) > 0 {
+		if q := breakpoint.SearchP99(&r.Methods[0]); q.Defined {
+			return formatQuantile(q)
+		}
 	}
 
 	return "-"
@@ -594,7 +610,8 @@ type jsonBreakpoint struct {
 	// Scenario is the name of the searched scenario, null for a call.
 	Scenario *string `json:"scenario"`
 	// RateUnit is what the rates count: "iterations" of a scenario, "calls".
-	RateUnit string `json:"rate_unit"`
+	RateUnit      string  `json:"rate_unit"`
+	LatencyMetric *string `json:"latency_metric"`
 	// BrokeStep is the step that broke first in the run that ended the search;
 	// null for a call and where no step is named.
 	BrokeStep *jsonBrokeStep `json:"broke_step"`
@@ -652,6 +669,9 @@ func NewBreakpointReport(run BreakpointRun) BreakpointReport {
 		Runs:        make([]jsonRunBP, 0, len(res.Steps)),
 	}
 	scenario := run.Scenario != ""
+	if hasStreamStep(res.Steps) {
+		bp.LatencyMetric = new("first_message")
+	}
 	if scenario {
 		bp.Scenario = &run.Scenario
 		bp.RateUnit = "iterations"

@@ -89,6 +89,8 @@ type Call struct {
 	// CheckedReplies marks report rows with reply checks even if none failed.
 	// Index 0 is the call's own reply; 1 is its first following step.
 	CheckedReplies map[int]bool
+	// Stream configures a bounded server-streaming RPC. Nil is a unary call.
+	Stream *StreamOptions
 }
 
 // extractOf is the function that takes the values out of the reply of step k of
@@ -484,6 +486,9 @@ func CheckOptions(opts Options) error {
 	}
 	for i := range opts.Calls {
 		call := &opts.Calls[i]
+		if err := call.checkStream(); err != nil {
+			return fmt.Errorf("call %d: %w", i, err)
+		}
 		switch {
 		case len(call.Next) > 0 && call.Scenario == "":
 			return fmt.Errorf("call %d: %w: %s", i, ErrScenarioNeedsName, call.Method)
@@ -536,6 +541,25 @@ func New(opts Options) (*Engine, error) {
 	if err := CheckOptions(opts); err != nil {
 		return nil, err
 	}
+	// Select once per engine, whether the caller is the CLI, a search step, or a Go program.
+	// Only a run with streams may select another sender: a unary wrapper could
+	// inherit the selection method from its embedded sender without implementing it.
+	if selector, ok := opts.Sender.(StreamSenderSelector); ok {
+		for i := range opts.Calls {
+			if opts.Calls[i].Stream == nil {
+				continue
+			}
+			selected, err := selector.SelectServerStreams(opts.Sender, opts.Calls)
+			if err != nil {
+				return nil, fmt.Errorf("select server stream transport: %w", err)
+			}
+			if selected == nil {
+				return nil, ErrNoSender
+			}
+			opts.Sender = selected
+			break
+		}
+	}
 	opts.Calls = countedCalls(keyedCalls(opts.Calls))
 
 	e := &Engine{
@@ -549,6 +573,19 @@ func New(opts Options) (*Engine, error) {
 		e.stats.SetWaitFloor(opts.WaitFloor)
 	}
 	e.stats.errorMessage = opts.ErrorSamples
+	for _, call := range opts.Calls {
+		if stream := call.Stream; stream != nil {
+			e.stats.reserveStream(call.rowKey(), StreamLimits{Timeout: call.Timeout, MaxDuration: stream.MaxDuration, MaxMessages: stream.MaxMessages, StallTimeout: stream.StallTimeout})
+		}
+	}
+	if len(e.stats.streams) > 0 {
+		if source, ok := opts.Sender.(StreamEventSource); ok {
+			source.SetStreamObserver(e.stats)
+			for _, stream := range e.stats.streams {
+				stream.activityObserved = true
+			}
+		}
+	}
 	e.targets = e.targetRates()
 
 	// The sender has connected by now: it is asked for its connections once.
@@ -1036,12 +1073,23 @@ func (e *Engine) Run(ctx context.Context) error {
 
 	go func() {
 		schedulers.Wait()
+		if ctx.Err() == nil {
+			if streams, ok := e.opts.Sender.(StreamDrainer); ok {
+				streams.BeginStreamDrain()
+			}
+		}
 		close(requests)
 	}()
 
 	var collector sync.WaitGroup
 
-	collector.Go(func() { e.collect(results) })
+	collector.Go(func() {
+		if len(e.stats.streams) > 0 {
+			e.collectStreams(results)
+			return
+		}
+		e.collect(results)
+	})
 
 	sendErr := e.pool.Run(runCtx, requests, results)
 	cancel()

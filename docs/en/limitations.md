@@ -110,7 +110,7 @@ Run, command, and raw numbers — [measurements](../measurements.md#throughput-b
 
 ## What it does not do yet
 
-- **Unary calls only.** Streaming methods are rejected at load.
+- **Server-streaming only, besides unary (not released).** Streams require a standalone call with an explicit lifetime bound. Client-streaming and bidirectional methods, streaming in scenarios or flows, unary response rules on streams, and streaming in `-fake` or `-dry-run` are not supported.
 - ~~**Call chaining.** A field from one method's reply cannot go into another's request.~~ It can,
   inside a scenario, one iteration at a time: see [call chaining](chaining.md).
   A pool of values shared by calls at different rates is not there.

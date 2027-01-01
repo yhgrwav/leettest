@@ -71,6 +71,10 @@
 标签：`method`、`category`、`cause`、`le`。直方图带有常规的 `_bucket`、`_sum`、`_count`。每个序列统计
 什么、有哪些标签和什么类型，见 [Prometheus 指标](../en/reference.md#prometheus-metrics)（英文）。
 
+服务端流式调用新增了独立指标系列（未发布）；流式时延不混入一元 RPC 的时延样本。
+
+`leettest_stream_first_message_seconds`, `leettest_stream_duration_seconds`, `leettest_stream_gap_seconds`, `leettest_stream_messages_received_total`, `leettest_stream_bytes_received_total`, `leettest_stream_stalled_total`, `leettest_stream_unexpected_breaks_total`, `leettest_stream_censored_total`, `leettest_stream_active`.
+
 ## 可以在次版本中改变
 
 - 增加 JSON 字段、标志、配置键、序列和标签。

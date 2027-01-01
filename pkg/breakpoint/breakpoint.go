@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/yhgrwav/leettest/pkg/engine"
+	"github.com/yhgrwav/leettest/pkg/metrics"
 	"github.com/yhgrwav/leettest/pkg/share"
 )
 
@@ -212,6 +213,7 @@ const (
 	// Validity.
 	CauseClockStep
 	CauseRequestErrors
+	CauseFewFirstMessages
 )
 
 // Step is one step's run and verdict.
@@ -648,6 +650,12 @@ func (s *search) broken(r engine.Report, kind Kind) (broken bool, cause Cause, w
 		return false, CauseClientErrors, phrase("%s over errors_limit %s only with the client's; the target's own are within it, the target above that is untested",
 			failedText(r, limit, verdict), limit.Text)
 	}
+	for i := range r.Methods {
+		m := &r.Methods[i]
+		if m.Streaming != nil && !SearchP99(m).Defined {
+			return false, CauseFewFirstMessages, phrase("too few first messages for p99; the target above this rate is untested")
+		}
+	}
 	// The printed p99 is the bucket's top; a step breaks only on what is
 	// certainly over, the bucket's bottom. The baseline stays as printed.
 	got, floor := p99(r), p99Floor(r)
@@ -761,6 +769,17 @@ func short(d time.Duration) time.Duration {
 	return d.Round(unit)
 }
 
+// SearchP99 is the step metric: the first message of a stream, otherwise the unary RPC. A sparse first-message histogram cannot decide a search step.
+func SearchP99(m *engine.MethodReport) metrics.Quantile {
+	if m.Streaming == nil {
+		return m.P99
+	}
+	if m.Streaming.FirstMessage.Count < metrics.MinCount(0.99) {
+		return metrics.Quantile{}
+	}
+	return m.Streaming.FirstMessage.P99
+}
+
 // p99 is the highest p99 over the methods, 0 when none is defined.
 func p99(r engine.Report) time.Duration {
 	top, _ := definedP99(r)
@@ -775,8 +794,8 @@ func p99(r engine.Report) time.Duration {
 func p99Floor(r engine.Report) time.Duration {
 	var floor time.Duration
 	for i := range r.Methods {
-		if m := &r.Methods[i]; m.P99.Defined {
-			floor = max(floor, m.P99.Floor())
+		if q := SearchP99(&r.Methods[i]); q.Defined {
+			floor = max(floor, q.Floor())
 		}
 	}
 
@@ -786,8 +805,8 @@ func p99Floor(r engine.Report) time.Duration {
 // definedP99 is p99 and whether any method has one.
 func definedP99(r engine.Report) (top time.Duration, ok bool) {
 	for i := range r.Methods {
-		if m := &r.Methods[i]; m.P99.Defined {
-			top, ok = max(top, m.P99.Value), true
+		if q := SearchP99(&r.Methods[i]); q.Defined {
+			top, ok = max(top, q.Value), true
 		}
 	}
 

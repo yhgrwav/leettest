@@ -594,6 +594,8 @@ type Call struct {
 	Method   string        `yaml:"method"`
 	RPS      Rate          `yaml:"rps"`
 	Duration time.Duration `yaml:"duration"`
+	// Stream bounds a server-streaming RPC. Nil means the call must be unary.
+	Stream *Stream `yaml:"stream"`
 	// Data is the request body as written, built into the method's message
 	// before the run; nil sends an empty message.
 	Data any `yaml:"data"`
@@ -968,6 +970,9 @@ func (c Call) where(i int) string {
 
 func (c Call) Validate() error {
 	var errs []error
+	if err := c.validateStream(); err != nil {
+		errs = append(errs, err)
+	}
 
 	if !isMethodName(c.Method) {
 		errs = append(errs, fmt.Errorf("%w: %q", ErrInvalidMethod, c.Method))

@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"hash/crc32"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -88,10 +89,10 @@ func TestHistograms_DamageIsRefused(t *testing.T) {
 		t.Error("a trailing byte: nil error")
 	}
 
-	v2 := append([]byte(nil), data...)
-	v2[len(histogramsMagic)] = 2
-	if _, err := UnmarshalHistograms(v2); err == nil || !strings.Contains(err.Error(), "version 2") {
-		t.Errorf("version 2: err = %v, want one naming the version", err)
+	unknown := append([]byte(nil), data...)
+	unknown[len(histogramsMagic)] = 3
+	if _, err := UnmarshalHistograms(unknown); err == nil || !strings.Contains(err.Error(), "version 3") {
+		t.Errorf("version 3: err = %v, want one naming the version", err)
 	}
 	if _, err := UnmarshalHistograms([]byte("LTSNAP\x01")); err == nil {
 		t.Error("a snapshot instead of a histograms file: nil error")
@@ -170,6 +171,11 @@ func FuzzUnmarshalHistograms(f *testing.F) {
 		f.Fatal(err)
 	}
 	f.Add(data)
+	stream, err := MarshalHistograms([]Histogram{{KindStreamFirstMessage, "stream", snapshotsUnderTest()["measured only"]}})
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(stream)
 	f.Add([]byte{})
 
 	f.Fuzz(func(t *testing.T, data []byte) {
@@ -185,4 +191,103 @@ func FuzzUnmarshalHistograms(f *testing.F) {
 			t.Fatal("read then saved differs")
 		}
 	})
+}
+
+// Ground: new files preserve three independent stream distributions without
+// changing the format or bytes written for existing unary/scenario files.
+func TestHistograms_StreamFormatRoundTrip(t *testing.T) {
+	legacy := histogramsUnderTest()
+	raw, err := MarshalHistograms(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries [][3][]byte
+	for _, h := range legacy {
+		code := byte(1)
+		if h.Kind == KindScenario {
+			code = 2
+		}
+		snap, snapErr := h.Snapshot.MarshalBinary()
+		if snapErr != nil {
+			t.Fatal(snapErr)
+		}
+		entries = append(entries, [3][]byte{{code}, []byte(h.Name), snap})
+	}
+	old := sealedEntries(entries...)
+	if !bytes.Equal(raw, old) {
+		t.Fatal("original format changed")
+	}
+	if _, readErr := UnmarshalHistograms(old); readErr != nil {
+		t.Fatalf("v1 unreadable: %v", readErr)
+	}
+	streams := []Histogram{
+		{"stream_first_message", legacy[0].Name, legacy[1].Snapshot},
+		{"stream_duration", legacy[0].Name, legacy[2].Snapshot},
+		{"stream_gap", legacy[0].Name, legacy[3].Snapshot},
+	}
+	want := slices.Concat(legacy, streams)
+	raw, err = MarshalHistograms(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw[len(histogramsMagic)] != 2 {
+		t.Fatal("stream histograms should be in version 2")
+	}
+	have, err := UnmarshalHistograms(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(have) != len(want) {
+		t.Fatalf("got %d entries, want %d", len(have), len(want))
+	}
+	for i, h := range have {
+		if h.Kind != want[i].Kind || h.Name != want[i].Name {
+			t.Fatalf("row %d: got %s %q, want %s %q", i, h.Kind, h.Name, want[i].Kind, want[i].Name)
+		}
+		sameDistribution(t, h.Name, h.Snapshot, want[i].Snapshot)
+	}
+	reencoded, err := MarshalHistograms(have)
+	if err != nil || !bytes.Equal(raw, reencoded) {
+		t.Fatalf("v2 round trip changed: %v", err)
+	}
+	// A downgraded header, even with a recomputed checksum, cannot reinterpret
+	// streaming values as original unary/scenario samples. Nor can a v2
+	// header without any stream kinds create a noncanonical encoding.
+	downgrade := append([]byte(nil), raw[:len(raw)-checksumLen]...)
+	downgrade[len(histogramsMagic)] = 1
+	if _, err := UnmarshalHistograms(seal(downgrade)); err == nil {
+		t.Fatal("stream kinds accepted as v1")
+	}
+	emptyV2 := append([]byte(nil), old[:len(old)-checksumLen]...)
+	emptyV2[len(histogramsMagic)] = 2
+	if _, err := UnmarshalHistograms(seal(emptyV2)); err == nil {
+		t.Fatal("noncanonical v2 without stream kinds accepted")
+	}
+}
+
+// Version 2 extends only the kind range and must retain the existing checks
+// for duplicate keys, malformed snapshots, and counts larger than the input.
+func TestHistograms_StreamMalformedIsRefused(t *testing.T) {
+	snap, err := snapshotsUnderTest()["measured only"].MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream := [3][]byte{{3}, []byte("s"), snap}
+	mk := func(entries ...[3][]byte) []byte {
+		raw := sealedEntries(entries...)
+		data := raw[:len(raw)-checksumLen]
+		data[len(histogramsMagic)] = 2
+		return seal(data)
+	}
+	for name, raw := range map[string][]byte{
+		"zero kind":             mk(stream, [3][]byte{{0}, []byte("x"), snap}),
+		"future kind":           mk(stream, [3][]byte{{6}, []byte("x"), snap}),
+		"duplicate stream kind": mk(stream, stream),
+		"cut snapshot":          mk([3][]byte{{5}, []byte("x"), snap[:len(snap)-1]}),
+		"huge count":            seal(binary.AppendUvarint(append([]byte(histogramsMagic), 2), ^uint64(0))),
+	} {
+		if _, err := UnmarshalHistograms(raw); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
 }
