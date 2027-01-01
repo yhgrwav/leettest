@@ -578,9 +578,9 @@ func runLiveRecoveryProfile(t *testing.T, base string, profile liveRecoveryProfi
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Second)
 	defer cancel()
-	if err := sender.Connect(ctx); err != nil {
+	if connectErr := sender.Connect(ctx); connectErr != nil {
 		ev.RunError = "connect"
-		t.Fatal(err)
+		t.Fatal(connectErr)
 	}
 	calls := []engine.Call{{
 		Method: recoveryLiveMethod, Timeout: time.Second, Profile: true,
@@ -621,8 +621,8 @@ func runLiveRecoveryProfile(t *testing.T, base string, profile liveRecoveryProfi
 	case raw.Incomplete:
 		outcome = cli.OutcomeIncomplete
 	}
-	if err := cli.WriteJSON(&reportJSON, cli.JSONRun{Target: "loopback fixture", Name: profile.name, Version: "test", Outcome: outcome, StartedAt: raw.StartedAt, Run: run}); err != nil {
-		t.Fatal(err)
+	if jsonErr := cli.WriteJSON(&reportJSON, cli.JSONRun{Target: "loopback fixture", Name: profile.name, Version: "test", Outcome: outcome, StartedAt: raw.StartedAt, Run: run}); jsonErr != nil {
+		t.Fatal(jsonErr)
 	}
 	cli.PrintReport(&reportText, "loopback fixture", run)
 	t.Log(reportText.String())
