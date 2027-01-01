@@ -243,3 +243,29 @@ func TestSummaryMethodNamesSearchAndArguments(t *testing.T) {
 		}
 	}
 }
+
+// Ground: contract — only the documented, exact JSON keys can disclose names;
+// unknown additive fields cannot supply a label or attach it to another row.
+func TestSummaryMethodNamesUseExactFields(t *testing.T) {
+	const prefix = `{"schema_version":1,"mode":"run","outcome":"complete",`
+	for _, tc := range []struct{ name, fields, want string }{
+		{"RPC alias", `"methods":[{"method":"/row/M","grpc_method":"/right/M","GRPC_METHOD":"/wrong/M"}]`, "`/right/M`"},
+		{"legacy alias", `"methods":[{"method":"/right/M","METHOD":"/wrong/M"}]`, "`/right/M`"},
+		{"no exact name", `"methods":[{"GRPC_METHOD":"/wrong/M","METHOD":"/wrong/M"}]`, "-"},
+		{"explicit null", `"methods":[{"method":"/row/M","grpc_method":null,"GRPC_METHOD":"/wrong/M"}]`, "-"},
+		{"additive RPC alias", `"methods":[{"method":"/right/M","GRPC_METHOD":"/wrong/M"}]`, "`/right/M`"},
+		{"no exact array", `"METHODS":[{"method":"/wrong/M"}]`, "-"},
+		{"ambiguous array", `"methods":[{"method":"/first/M"}],"METHODS":[{"method":"/wrong/M"}]`, "-"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, diag bytes.Buffer
+			err := runSummary([]string{"-method-names", summaryFixtureFile(t, prefix+tc.fields+"}")}, &out, &diag)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out.String(), "| 1 | "+tc.want+" |") || strings.Contains(out.String(), "/wrong/M") {
+				t.Fatal("wrong field supplied the displayed method")
+			}
+		})
+	}
+}

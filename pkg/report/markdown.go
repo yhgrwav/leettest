@@ -84,13 +84,18 @@ func renderMarkdown(raw []byte, methodNames bool) ([]byte, error) {
 	if probe.Mode == "breakpoint" {
 		schema = breakpointSchema
 	}
-	if err := validateTypes(raw, schema); err != nil {
+	fields, err := checkedFields(raw, schema)
+	if err != nil {
 		return nil, err
 	}
 	buf.WriteString("# LeetTest summary\n\nmode: " + probe.Mode + "\n")
 	switch probe.Mode {
 	case "run":
-		if err := renderRun(raw, outcome, &buf, methodNames); err != nil {
+		var names markdownMethods
+		if methodNames {
+			names = namedMethods(fields)
+		}
+		if err := renderRun(raw, outcome, &buf, names); err != nil {
 			return nil, err
 		}
 	case "breakpoint":
@@ -103,7 +108,7 @@ func renderMarkdown(raw []byte, methodNames bool) ([]byte, error) {
 
 // strictDecode requires exactly one top-level JSON object and refuses trailing
 // data. A field whose value has the wrong shape is not this function's call:
-// encoding/json skips it, and validateTypes rejects it with its own message.
+// encoding/json skips it, and checkedFields rejects it with its own message.
 func strictDecode(raw []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	tok, err := dec.Token()
@@ -228,20 +233,20 @@ func kindOf(v any) mdKind {
 	return objKind
 }
 
-// validateTypes walks every key Render consumes and refuses one whose value has
+// checkedFields walks every key Render consumes and refuses one whose value has
 // a kind the summary cannot read faithfully: encoding/json leaves such a field
 // at its zero value, so a string "1000" or a fractional count would silently
 // render as a real measurement. The walk keeps no copy of the input, so nothing
 // here can leak into output or into an error message.
-func validateTypes(raw []byte, top map[string]mdField) error {
+func checkedFields(raw []byte, top map[string]mdField) (map[string]any, error) {
 	var tree map[string]any
 	if err := json.Unmarshal(raw, &tree); err != nil {
-		return errors.New("the report is malformed")
+		return nil, errors.New("the report is malformed")
 	}
 	if err := checkFields(tree, top); err != nil {
-		return err
+		return nil, err
 	}
-	return checkQuantiles(tree)
+	return tree, checkQuantiles(tree)
 }
 
 func checkFields(obj map[string]any, schema map[string]mdField) error {
@@ -312,14 +317,13 @@ type mdQuantile struct {
 }
 
 type mdMethod struct {
-	Method     string          `json:"method"`
-	GRPCMethod json.RawMessage `json:"grpc_method"`
-	Sent       int64           `json:"sent"`
-	Failed     int64           `json:"failed"`
-	Aborted    int64           `json:"aborted"`
-	NotSent    int64           `json:"not_sent"`
-	RPS        *float64        `json:"rps"`
-	Latency    struct {
+	Method  string   `json:"method"`
+	Sent    int64    `json:"sent"`
+	Failed  int64    `json:"failed"`
+	Aborted int64    `json:"aborted"`
+	NotSent int64    `json:"not_sent"`
+	RPS     *float64 `json:"rps"`
+	Latency struct {
 		P99 *mdQuantile `json:"p99"`
 	} `json:"latency"`
 }
@@ -396,7 +400,7 @@ func labelOrUnrecognized(code string, known map[string]string) string {
 	return "unrecognized"
 }
 
-func renderRun(raw []byte, outcome string, buf *bytes.Buffer, methodNames bool) error {
+func renderRun(raw []byte, outcome string, buf *bytes.Buffer, names markdownMethods) error {
 	if !runOutcomes[outcome] {
 		return errors.New("unknown run outcome")
 	}
@@ -428,7 +432,7 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer, methodNames bool) 
 
 	buf.WriteString("\n## Methods\n\n")
 	column, separator := "", ""
-	if methodNames {
+	if names != nil {
 		column, separator = " | method", " | ---"
 	}
 	buf.WriteString("| #" + column + " | sent/s | sent | failed | aborted | not_sent | p99 (us) |\n")
@@ -444,8 +448,8 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer, methodNames bool) 
 			}
 		}
 		fmt.Fprintf(buf, "| %d", i+1)
-		if methodNames {
-			fmt.Fprintf(buf, " | %s", markdownRPCName(m))
+		if names != nil {
+			fmt.Fprintf(buf, " | %s", names.label(i))
 		}
 		fmt.Fprintf(buf, " | %s | %d | %d | %d | %d | %s |\n",
 			floatCell(m.RPS), m.Sent, m.Failed, m.Aborted, m.NotSent, p99)
@@ -480,20 +484,37 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer, methodNames bool) 
 // table delimiter, or terminal control. Never guess a path from a row label.
 var markdownRPCPath = regexp.MustCompile(`^/?[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*/[A-Za-z_][A-Za-z_0-9]*$`)
 
-func markdownRPCName(m mdMethod) string {
-	const maxBytes = 512
-	name := m.Method // Older reports may have only an undecorated method.
-	if len(m.GRPCMethod) > 0 {
-		// Even an all-escaped valid name fits in six bytes per character.
-		if len(m.GRPCMethod) > 6*maxBytes+2 {
-			return "-"
-		}
-		name = ""
-		if err := json.Unmarshal(m.GRPCMethod, &name); err != nil {
-			return "-"
+// A nil slice disables the column. An empty non-nil slice enables it with
+// no printable labels. Reuse the validated object, whose keys are exact:
+// encoding/json struct fields would also match differently cased input.
+type markdownMethods []any
+
+func namedMethods(fields map[string]any) markdownMethods {
+	for field := range fields {
+		if field != "methods" && strings.EqualFold(field, "methods") {
+			// The numeric renderer can read this alias. We cannot safely
+			// associate those rows with names from the exact array.
+			return markdownMethods{}
 		}
 	}
-	if len(name) > maxBytes || !markdownRPCPath.MatchString(name) {
+	rows, ok := fields["methods"].([]any)
+	if !ok {
+		return markdownMethods{}
+	}
+	return rows
+}
+
+func (rows markdownMethods) label(i int) string {
+	if i >= len(rows) {
+		return "-"
+	}
+	row, _ := rows[i].(map[string]any)
+	value, ok := row["grpc_method"]
+	if !ok {
+		value = row["method"] // A legacy report may have only a plain row key.
+	}
+	name, _ := value.(string)
+	if len(name) > 512 || !markdownRPCPath.MatchString(name) {
 		return "-"
 	}
 	return "`" + name + "`"
