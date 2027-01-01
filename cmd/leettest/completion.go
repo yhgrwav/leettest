@@ -40,8 +40,10 @@ func completionScopes() []completionScope {
 	root := completionScope{name: "root", options: []completionOption{
 		{"c", "@"}, {"connect-timeout", "?"}, {"dry-run", ""}, {"error-samples", ""}, {"fake", ""}, {"fake-delay", "?"}, {"fake-jitter", "?"}, {"fake-fail-ratio", "?"}, {"histograms-file", "@"}, {"json-file", "@"}, {"label", "?"}, {"lang", "en ru de zh-CN"}, {"max-in-flight", "?"}, {"metrics-listen", "?"}, {"output", "text json"}, {"plain", ""}, {"repeat", "?"}, {"report-html", "@"}, {"slowest-calls", ""}, {"version", ""}, {"yes", ""},
 	}}
-	scopes := []completionScope{withHelp(root)}
-	for _, cmd := range commands() {
+	cmds := commands()
+	scopes := make([]completionScope, 0, len(cmds)+1)
+	scopes = append(scopes, withHelp(root))
+	for _, cmd := range cmds {
 		scope := completionScope{name: cmd.name}
 		switch cmd.name {
 		case "check":
@@ -88,8 +90,9 @@ func withHelp(s completionScope) completionScope {
 }
 
 func commandNames() string {
-	var names []string
-	for _, cmd := range commands() {
+	cmds := commands()
+	names := make([]string, 0, len(cmds))
+	for _, cmd := range cmds {
 		names = append(names, cmd.name)
 	}
 	return strings.Join(names, " ")

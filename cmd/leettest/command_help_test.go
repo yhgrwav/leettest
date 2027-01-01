@@ -21,10 +21,10 @@ import (
 	"testing"
 )
 
-func commandResponse(t *testing.T, args ...string) (string, string, error) {
+func commandResponse(t *testing.T, args ...string) (output, errorOutput string, err error) {
 	t.Helper()
 	var out, stderr bytes.Buffer
-	err := run(t.Context(), nil, nil, args, &out, &stderr)
+	err = run(t.Context(), nil, nil, args, &out, &stderr)
 	return out.String(), stderr.String(), err
 }
 

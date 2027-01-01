@@ -47,7 +47,7 @@ func TestCompletion_ThreeShells(t *testing.T) {
 	}
 }
 
-func completionFile(t *testing.T, shell string) (string, string) {
+func completionFile(t *testing.T, shell string) (bin, path string) {
 	t.Helper()
 	bin, err := exec.LookPath(shell)
 	if err != nil {
@@ -57,7 +57,7 @@ func completionFile(t *testing.T, shell string) (string, string) {
 	if err != nil || stderr != "" {
 		t.Fatalf("completion %s: %q %v", shell, stderr, err)
 	}
-	path := filepath.Join(t.TempDir(), "leettest-completion")
+	path = filepath.Join(t.TempDir(), "leettest-completion")
 	if err := os.WriteFile(path, []byte(out), 0o600); err != nil {
 		t.Fatal(err)
 	}

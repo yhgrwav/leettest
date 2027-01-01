@@ -194,10 +194,10 @@ func compareConnectionEvidence(paths []string, limit share.Percent) connectionCo
 	return out
 }
 
-func connectionChange(base, next int64, limit share.Percent) (*big.Rat, string) {
+func connectionChange(base, next int64, limit share.Percent) (change *big.Rat, observation string) {
 	// Both p99s are positive, so their difference fits int64. Compare exact
 	// rational numbers; rounded text cannot decide the threshold.
-	change := big.NewRat(base-next, base)
+	change = big.NewRat(base-next, base)
 	threshold := big.NewRat(limit.Thousandths, 100000)
 	switch {
 	case change.Cmp(threshold) >= 0:
