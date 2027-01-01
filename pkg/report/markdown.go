@@ -24,6 +24,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/yhgrwav/leettest/internal/reportinput"
 )
 
 // Render turns one local schema_version 1 JSON report into a deterministic
@@ -43,9 +45,6 @@ func RenderWithMethodNames(raw []byte) ([]byte, error) {
 }
 
 func renderMarkdown(raw []byte, methodNames bool) ([]byte, error) {
-	if err := strictDecode(raw); err != nil {
-		return nil, err
-	}
 	var probe struct {
 		SchemaVersion *int            `json:"schema_version"`
 		Mode          string          `json:"mode"`
@@ -54,8 +53,8 @@ func renderMarkdown(raw []byte, methodNames bool) ([]byte, error) {
 			Outcome json.RawMessage `json:"outcome"`
 		} `json:"breakpoint"`
 	}
-	if err := json.Unmarshal(raw, &probe); err != nil {
-		return nil, errors.New("the report is not valid JSON")
+	if err := reportinput.Decode(raw, reportinput.Summary, &probe); err != nil {
+		return nil, err
 	}
 	if probe.SchemaVersion == nil || *probe.SchemaVersion != 1 {
 		return nil, errors.New("unsupported report schema version")
@@ -95,7 +94,8 @@ func renderMarkdown(raw []byte, methodNames bool) ([]byte, error) {
 		if methodNames {
 			names = namedMethods(fields)
 		}
-		if err := renderRun(raw, outcome, &buf, names); err != nil {
+		_, thresholdsPresent := fields["thresholds"]
+		if err := renderRun(raw, outcome, &buf, names, thresholdsPresent); err != nil {
 			return nil, err
 		}
 	case "breakpoint":
@@ -104,36 +104,6 @@ func renderMarkdown(raw []byte, methodNames bool) ([]byte, error) {
 		}
 	}
 	return buf.Bytes(), nil
-}
-
-// strictDecode requires exactly one top-level JSON object and refuses trailing
-// data. A field whose value has the wrong shape is not this function's call:
-// encoding/json skips it, and checkedFields rejects it with its own message.
-func strictDecode(raw []byte) error {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	tok, err := dec.Token()
-	if err != nil {
-		return errors.New("the report is not valid JSON")
-	}
-	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		return errors.New("the report is not valid JSON")
-	}
-	var skip json.RawMessage
-	for dec.More() {
-		if _, err := dec.Token(); err != nil {
-			return errors.New("the report is not valid JSON")
-		}
-		if err := dec.Decode(&skip); err != nil {
-			return errors.New("the report is not valid JSON")
-		}
-	}
-	if _, err := dec.Token(); err != nil {
-		return errors.New("the report is not valid JSON")
-	}
-	if dec.More() {
-		return errors.New("trailing data after the report")
-	}
-	return nil
 }
 
 // mdKind is the set of JSON kinds the type walk names.
@@ -400,7 +370,7 @@ func labelOrUnrecognized(code string, known map[string]string) string {
 	return "unrecognized"
 }
 
-func renderRun(raw []byte, outcome string, buf *bytes.Buffer, names markdownMethods) error {
+func renderRun(raw []byte, outcome string, buf *bytes.Buffer, names markdownMethods, thresholdsPresent bool) error {
 	if !runOutcomes[outcome] {
 		return errors.New("unknown run outcome")
 	}
@@ -457,7 +427,7 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer, names markdownMeth
 
 	buf.WriteString("\n## Thresholds\n\n")
 	if r.Thresholds == nil {
-		if hasKey(raw, "thresholds") {
+		if thresholdsPresent {
 			buf.WriteString("no limits configured\n")
 		} else {
 			buf.WriteString("unavailable\n")
@@ -638,32 +608,4 @@ func scheduleLabel(s *mdSchedule) string {
 		labels[i] = labelOrUnrecognized(c, scheduleReasonLabels)
 	}
 	return "not exact (" + strings.Join(labels, ", ") + ")"
-}
-
-// hasKey reports whether the top-level JSON object carries the key at all,
-// distinguishing an explicit null from an absent field.
-func hasKey(raw []byte, key string) bool {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	tok, err := dec.Token()
-	if err != nil {
-		return false
-	}
-	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		return false
-	}
-	for dec.More() {
-		k, err := dec.Token()
-		if err != nil {
-			return false
-		}
-		name, _ := k.(string)
-		var skip json.RawMessage
-		if err := dec.Decode(&skip); err != nil {
-			return false
-		}
-		if name == key {
-			return true
-		}
-	}
-	return false
 }

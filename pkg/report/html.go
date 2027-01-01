@@ -20,7 +20,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -30,14 +29,9 @@ import (
 	"time"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/yhgrwav/leettest/internal/reportinput"
 )
-
-// errDuplicateKey is what strictDecodeHTML reports for an object that names one key
-// twice, at any depth. encoding/json tolerates it, so the document is walked by
-// hand: a report whose keys are ambiguous is not a report this page can render.
-var errDuplicateKey = errors.New("an object repeats a key")
-
-var errMalformed = errors.New("the file is not well-formed JSON")
 
 // ToHTML reads the JSON report at path (schema_version 1, a plain run or a
 // breaking-point search) and writes it to w as one self-contained UTF-8 HTML
@@ -97,16 +91,9 @@ func decodeReport(raw []byte, path string) (map[string]any, error) {
 		return fail("want one JSON object, the document starts with something else")
 	}
 
-	if err := strictDecodeHTML(trimmed); err != nil {
-		return fail(err.Error())
-	}
-
-	dec := json.NewDecoder(strings.NewReader(trimmed))
-	dec.UseNumber()
-
 	var doc map[string]any
-	if err := dec.Decode(&doc); err != nil {
-		return fail(errMalformed.Error())
+	if err := reportinput.Decode([]byte(trimmed), reportinput.HTML, &doc); err != nil {
+		return fail(err.Error())
 	}
 
 	// Read from the map, not a struct: a struct also matches "Schema_Version".
@@ -128,67 +115,8 @@ func decodeReport(raw []byte, path string) (map[string]any, error) {
 	return doc, nil
 }
 
-// strictDecodeHTML walks the document's tokens, which is how a duplicate key at
-// any depth is found, and requires that nothing follows the first value.
-func strictDecodeHTML(trimmed string) error {
-	dec := json.NewDecoder(strings.NewReader(trimmed))
-	dec.UseNumber()
-
-	if err := walkValue(dec, 0); err != nil {
-		return err
-	}
-
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return errors.New("more than one JSON document, or bytes after it")
-	}
-
-	return nil
-}
-
-// maxDepth bounds the walk's recursion; a report nests far less.
-const maxDepth = 100
-
-// walkValue consumes one value, rejecting a key an object has already named.
-func walkValue(dec *json.Decoder, depth int) error {
-	tok, err := dec.Token()
-	if err != nil || depth > maxDepth {
-		return errMalformed
-	}
-
-	delim, ok := tok.(json.Delim)
-	if !ok {
-		return nil
-	}
-
-	seen := map[string]bool{}
-
-	for dec.More() {
-		if delim == '{' {
-			keyTok, err := dec.Token()
-
-			key, ok := keyTok.(string)
-			if err != nil || !ok {
-				return errMalformed
-			}
-
-			if seen[key] {
-				return errDuplicateKey
-			}
-
-			seen[key] = true
-		}
-
-		if err := walkValue(dec, depth+1); err != nil {
-			return err
-		}
-	}
-
-	if _, err := dec.Token(); err != nil {
-		return errMalformed
-	}
-
-	return nil
-}
+// strictDecodeHTML validates inputs for exporters which do not need a JSON tree.
+func strictDecodeHTML(trimmed string) error { return reportinput.CheckUnique([]byte(trimmed)) }
 
 // decodeText returns the file as UTF-8 text, turning a byte-order-marked
 // UTF-16 document the way config.UTF8Text does and refusing one that looks
