@@ -108,6 +108,12 @@ shift is unknown and there is no note.
 printed as a line `clock step 502us on this host: every latency and wait is +/- 502us`. On Linux the
 step is tens of nanoseconds, and there is no line.
 
+### Reading server-streaming results (not released)
+
+The first-message time is measured from the planned start of the RPC to its first complete message, and full duration to its observed terminal status. They use separate histograms, as do gaps between received messages. The first-message observation can exist even if the stream subsequently ends by a client limit or breaks; a stream without a message contributes no first-message observation. New stream measurements are never mixed with unary latency. RPS still counts RPC starts; message rate counts complete messages received. Counts for a client limit or an unfinished stream are not additional errors. Empty distributions render as unknown, not as zero.
+
+[Server-streaming RPCs](guide/server-streaming.md) (not released).
+
 ### The run passport
 
 Above the report stands a passport: on which machine and with which config the run was made, so that
@@ -277,6 +283,8 @@ The `notes` in the JSON carry the same escaped text.
 
 ### Breaking-point search
 
+A server-streaming breaking-point search uses first-message p99 instead of unary latency (not released). If there are too few first-message observations to decide a step, the search reports a run limit instead of treating that load as held.
+
 The `load.breakpoint` section replaces `rps` and `duration` on a call: LeetTest raises the load in steps
 and names the step the target held and the step it broke at. There is exactly one call, without `rps`,
 `duration` and `load.warmup`.
@@ -339,6 +347,8 @@ Exit codes: `0` for `broke`, `broke_at_first`, `held_all`, `run_limit` — these
 
 ### Compare two searches
 
+For server-streaming capacity comparisons, both searches must explicitly record first-message latency as their signal and have identical RPC timeout, duration limit and message-count limit across every step (not released). A saved streaming search without this metric or with incompatible settings cannot be compared.
+
 Two search reports written with `-json-file`, before a change and after it. `leettest compare` says by how
 much the capacity (`held_rps`) fell, and with `-max-capacity-drop` judges it. On the stand from the root of
 the repository: a search at capacity 270 rps (in the stand's terminal), then in another terminal the search
@@ -387,6 +397,8 @@ read, `2` — the reports are not comparable or the limit cannot be decided, `4`
 than the limit.
 
 ### Compare two runs
+
+For two server-streaming runs, `-max-p99-rise` compares the time to the first message (not released), not full duration. Different RPC kinds, missing stream limits or different timeout, lifetime or message-count limits make the comparison undecided.
 
 The same commands read the reports of an ordinary run (`-json-file`): `-max-p99-rise` judges the rise of
 each method's p99 in percent of the "before" p99, `-max-errors-rise` — the rise of the share of failed

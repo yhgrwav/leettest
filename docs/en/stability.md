@@ -79,6 +79,10 @@ The labels are `method`, `category`, `cause`, `le`. The histograms have the usua
 and `_count`. What each series counts, its labels and type are in
 [Prometheus metrics](reference.md#prometheus-metrics).
 
+The additive stream-only series below are emitted for server-streaming rows (not released); unary latency samples are not populated with streaming timings.
+
+`leettest_stream_first_message_seconds`, `leettest_stream_duration_seconds`, `leettest_stream_gap_seconds`, `leettest_stream_messages_received_total`, `leettest_stream_bytes_received_total`, `leettest_stream_stalled_total`, `leettest_stream_unexpected_breaks_total`, `leettest_stream_censored_total`, `leettest_stream_active`.
+
 ## May change in a minor version
 
 - New JSON fields, flags, config keys, series and labels.

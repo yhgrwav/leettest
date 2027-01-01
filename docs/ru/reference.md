@@ -67,6 +67,10 @@ load:
 | `load.calls[].stages[].from` | Запланированный темп в начале этапа, целое число от 0; обязателен; не выпущено |
 | `load.calls[].stages[].to` | Запланированный темп в конце, целое число от 0; `from` и `to` не могут быть оба 0; обязателен; не выпущено |
 | `load.calls[].timeout` | Сколько ждать ответа. Не указан — `2s`. Ноль не отключает, а даёт ошибку. Короче часа: `59m59s` принимается, `1h` — ошибка, потому что гистограмма не хранит задержку в час и больше |
+| `load.calls[].stream` | Обязателен для серверного потока, запрещён для unary. Блок только у отдельного вызова. (не выпущено) |
+| `load.calls[].stream.max_duration` | Обязательный положительный предел, строго меньше таймаута вызова. Отсчёт от запланированного момента вызова. (не выпущено) |
+| `load.calls[].stream.max_messages` | Необязательное положительное целое число. Закончить поток после приёма такого числа полных сообщений. (не выпущено) |
+| `load.calls[].stream.stall_timeout` | Необязательная положительная длительность. Отметить поток, если в нём нет сообщений дольше предела; не отменять его. По умолчанию выключено. (не выпущено) |
 | `load.calls[].data` | Тело запроса, см. [ниже](#тело-запроса). Не указано — пустое сообщение |
 | `load.calls[].dataset` | Файл с телами запросов вместо `data`, см. [ниже](#каждый-раз-другой-запрос-dataset). Вместе с `data` нельзя |
 | `load.calls[].dataset_order` | `file` (не указан) или `random`: порядок запросов из файла; порядки, где запись вытягивается на каждый запрос, описаны ниже. Нужен `dataset` |
@@ -142,14 +146,24 @@ load:
         errors: 1%
 ```
 
-Все ключи — в [`examples/pass.yaml`](../../examples/pass.yaml), предел поиска — в
+Ключи unary — в [`examples/pass.yaml`](../../examples/pass.yaml), предел поиска — в
 [`examples/breakpoint.yaml`](../../examples/breakpoint.yaml).
 
 | Ключ | Предел |
 |---|---|
 | `p50`, `p90`, `p95`, `p99`, `p999` | Задержка не больше предела: длительность с единицей (`200ms`), целое число микросекунд, больше нуля, короче `timeout` вызова и короче часа. Нужен `errors` рядом: цель, которая мгновенно отвечает отказом, иначе проходила бы предел задержки. `p999` нужно 1000 измеренных вызовов: `rps` × (`duration` − `warmup`) |
 | `errors` | Доля неудачных вызовов не больше предела: процент со знаком `%` (`1%`, `0.5%`), до трёх знаков после точки, не больше `100%`. Число без `%` не угадывается. `errors: 100%` снимает проверку отказов, и тогда пределы задержки ничего не стоят |
+| `streaming.first_message_p99_max` | Максимальный p99 времени до первого полного сообщения. (не выпущено) |
+| `streaming.duration_p99_max` | Максимальный p99 полной длительности завершившихся потоков. (не выпущено) |
+| `streaming.gap_p50_max`, `streaming.gap_p95_max`, `streaming.gap_p99_max` | Максимальная пауза между сообщениями на указанном перцентиле. (не выпущено) |
+| `streaming.messages_per_second_min` | Минимальная скорость полных сообщений в секунду, конечное неотрицательное число. (не выпущено) |
+| `streaming.unexpected_breaks_max` | Максимум неожиданных обрывов, неотрицательное целое. (не выпущено) |
+| `streaming.stalled_max` | Максимум зависших потоков, неотрицательное целое. Требует заданного порога тишины. (не выпущено) |
 | `breakpoint.pass.held_rps` | Поиск должен удержать не меньше этого числа вызовов в секунду. Целое, одна из ступеней плана поиска. `pass` под вызовом вместе с `load.breakpoint` нельзя |
+
+Пределы для потоков необязательны и отдельно от unary: вложенный блок приведён в таблице (не выпущено). Время положительное, целое в микросекундах и меньше таймаута RPC. Равенство пределу допустимо. При малой выборке для перцентиля или незавершённом/недействительном прогоне вердикт может быть неопределён (код 2). Обычные unary-пределы задержек у потока отклоняются; `errors` можно задать дополнительно.
+
+Все потоковые пределы — в [examples/server-stream.yaml](../../examples/server-stream.yaml) (не выпущено). В JSON порога ключ потокового предела включает префикс `streaming.` (не выпущено).
 
 Конфиг с неверным `pass` — ошибка до старта (код выхода 1), а не прогон без проверки. Пустой
 `pass: {}` — тоже ошибка.
@@ -854,6 +868,15 @@ leettest -c leettest.yaml -repeat 5
 | `leettest_start_lag_seconds` | histogram | `le` | Насколько вызовы начались позже плана, по всем методам вместе. Прогрев не входит, не ушедшие вызовы входят. Вызов считается, когда завершился |
 | `leettest_warmup_sent_total` | counter | `method` | Отправлено во время прогрева. Ни в одном другом счётчике этих вызовов нет |
 | `leettest_warmup` | gauge | — | `1`, пока идёт прогрев, иначе `0` |
+| `leettest_stream_first_message_seconds` | histogram | `method` | От запланированного старта до первого полного сообщения (без прогрева). (не выпущено) |
+| `leettest_stream_duration_seconds` | histogram | `method` | От запланированного старта до финального статуса, без цензурированных потоков и прогрева. (не выпущено) |
+| `leettest_stream_gap_seconds` | histogram | `method` | Паузы между соседними полными сообщениями потока (без прогрева). (не выпущено) |
+| `leettest_stream_messages_received_total` | counter | `method` | Полученные полные сообщения; учитываются по завершении RPC. (не выпущено) |
+| `leettest_stream_bytes_received_total` | counter | `method` | Байты распакованных тел; учитываются по завершении RPC. (не выпущено) |
+| `leettest_stream_stalled_total` | counter | `method` | RPC, отмеченные как зависшие. (не выпущено) |
+| `leettest_stream_unexpected_breaks_total` | counter | `method` | Неожиданные обрывы до финального статуса. (не выпущено) |
+| `leettest_stream_censored_total` | counter | `method`, `cause` | Цензурированные потоки по причине: max_messages, max_duration, unfinished, aborted, timed_out, cut_off. (не выпущено) |
+| `leettest_stream_active` | gauge | `method` | Активные измеряемые потоки, включая drain; без выборок, если неизвестно. (не выпущено) |
 
 Метки `labels` конфига и `-label` добавляются к каждой серии. Имя метки обязано быть именем
 метки Prometheus: `[a-zA-Z_][a-zA-Z0-9_]*`, не начинаться с `__` и не быть `method`, `category`,
@@ -966,7 +989,7 @@ config OK: only local inputs were checked
   конфиге, метод или файл и строку dataset — например `check: load.calls[1].method wallet.Wallet/Ping: method not found` или битая последняя
   строка файла: `users.jsonl:3`. Тела запросов, значения метаданных и секреты не печатаются никогда.
 - **Что проверяется статически.** Всё, что прогон меряет до сборки движка: файлы схемы существуют и разбираются, каждый метод существует и
-  unary (стриминговый отвергается), тела, шаблоны и привязки полей разбираются по схеме, каждая запись dataset подходит — все строки, поэтому
+  unary либо серверный поток с допустимыми пределами (не выпущено; клиентские и двусторонние потоки отвергаются), тела, шаблоны и привязки полей разбираются по схеме, каждая запись dataset подходит — все строки, поэтому
   битая последняя строка валит весь файл, — а настройки экспорта и гистограмм проверяются только как настройки: занятый
   `export.prometheus.listen` и существующий путь `-histograms-file` здесь не заметны, потому что никто не слушает и ни один файл не открывается.
 - **Поиск** (`load.breakpoint`) меряется по первому прогону, как сам прогон проверяет опции движка; остальная лестница — дело прогона, `check`
@@ -1219,6 +1242,8 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `thresholds[].verdict` | string | `pass`, `fail`, `unknown` |
 | `thresholds[].reason` | string? | Почему `unknown`, из списка: `incomplete`, `invalid`, `few_observations`, `run_limit`, `generator`, `stream`, `client_errors`, `nothing_sent`, `censored`; `null` у `pass` и `fail` |
 | `thresholds[].limit_us` | int? | Предел задержки, целые микросекунды; `null` у остальных ключей |
+| `thresholds[].limit_count`, `thresholds[].value_count` | int? | Заданный максимум счётчика и наблюдённый счётчик, включая явно заданный ноль; null, если неприменимо или неизвестно. (не выпущено) |
+| `thresholds[].limit_messages_per_second`, `thresholds[].value_messages_per_second` | float? | Заданный минимум скорости сообщений и наблюдённая скорость, включая явно заданный ноль; null, если неприменимо или неизвестно. (не выпущено) |
 | `thresholds[].value` | перцентиль? | Измеренный процентиль, с которым сравнивали; `null` — не измерен или ключ не про задержку |
 | `thresholds[].limit_percent` | string? | Предел `errors` как записан в конфиге, например `"0.5%"`; `null` у остальных ключей |
 | `thresholds[].bad`, `thresholds[].bad_client`, `thresholds[].total` | int? | Доля `errors`: неудачные вызовы (с не ушедшими из-за соединения), из них решённые не целью, все посчитанные. `null` у остальных ключей и когда не посчитан ни один вызов |
@@ -1312,6 +1337,38 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].windows` | []object | Измеряемая часть прогона не более чем в 60 окнах, см. ниже; `[]`, когда окон нет (шаг поиска точки отказа, ничего не измерено или метод вне восьмёрки самых быстрых по плану — см. `windows_omitted`). |
 | `windows_omitted` | []string | Методы, которым лимит памяти не дал окон: у прогона окна только у восьми методов с наибольшей плановой скоростью; пуст, когда резать было нечего |
 
+| `methods[].streaming` | object? | Результаты серверного потока; отсутствуют для unary. (не выпущено) |
+| `methods[].streaming.first_message` | object | Распределение наблюдений. (не выпущено) |
+| `methods[].streaming.first_message.count` | int | Число наблюдений. (не выпущено) |
+| `methods[].streaming.first_message.min`, `methods[].streaming.first_message.p50`, `methods[].streaming.first_message.p90`, `methods[].streaming.first_message.p95`, `methods[].streaming.first_message.p99`, `methods[].streaming.first_message.p999`, `methods[].streaming.first_message.max` | перцентиль? | Минимум, перцентили, максимум; null, если не известно (p99/p99.9 требуют достаточной выборки). (не выпущено) |
+| `methods[].streaming.duration` | object | Распределение наблюдений. (не выпущено) |
+| `methods[].streaming.duration.count` | int | Число наблюдений. (не выпущено) |
+| `methods[].streaming.duration.min`, `methods[].streaming.duration.p50`, `methods[].streaming.duration.p90`, `methods[].streaming.duration.p95`, `methods[].streaming.duration.p99`, `methods[].streaming.duration.p999`, `methods[].streaming.duration.max` | перцентиль? | Минимум, перцентили, максимум; null, если не известно (p99/p99.9 требуют достаточной выборки). (не выпущено) |
+| `methods[].streaming.gaps` | object | Распределение наблюдений. (не выпущено) |
+| `methods[].streaming.gaps.count` | int | Число наблюдений. (не выпущено) |
+| `methods[].streaming.gaps.min`, `methods[].streaming.gaps.p50`, `methods[].streaming.gaps.p90`, `methods[].streaming.gaps.p95`, `methods[].streaming.gaps.p99`, `methods[].streaming.gaps.p999`, `methods[].streaming.gaps.max` | перцентиль? | Минимум, перцентили, максимум; null, если не известно (p99/p99.9 требуют достаточной выборки). (не выпущено) |
+| `methods[].streaming.messages_received` | int | Получено полных сообщений. (не выпущено) |
+| `methods[].streaming.bytes_received` | int | Получено байтов protobuf-тел после распаковки. (не выпущено) |
+| `methods[].streaming.messages_per_stream` | object | Распределение числа полных сообщений на измеренный стартовавший поток, включая потоки без сообщений. (не выпущено) |
+| `methods[].streaming.messages_per_stream.count` | int | Число потоков в распределении. (не выпущено) |
+| `methods[].streaming.messages_per_stream.min`, `methods[].streaming.messages_per_stream.max` | int? | Минимум и максимум; null без наблюдений. (не выпущено) |
+| `methods[].streaming.messages_per_stream.mean` | float? | Среднее; null без наблюдений. (не выпущено) |
+| `methods[].streaming.messages_per_second` | float? | Сообщений в секунду за измеряемое окно отправки; null без известного окна. (не выпущено) |
+| `methods[].streaming.active_streams` | object | Наблюдаемое клиентом число активных потоков. (не выпущено) |
+| `methods[].streaming.active_streams.max` | int? | Максимум; null, если не известно. (не выпущено) |
+| `methods[].streaming.active_streams.mean` | float? | Среднее по времени в измеряемом окне, без drain; null, если неизвестно. (не выпущено) |
+| `methods[].streaming.unexpected_breaks` | int | Неожиданные обрывы до финального статуса. (не выпущено) |
+| `methods[].streaming.stalled` | int | Зависшие потоки, каждый считается один раз. (не выпущено) |
+| `methods[].streaming.unfinished` | int | Потоки, не завершившиеся к принудительной остановке drain. (не выпущено) |
+| `methods[].streaming.censored` | object | Потоки без наблюдения полной длительности. (не выпущено) |
+| `methods[].streaming.censored.count` | int | Всего цензурированных потоков. (не выпущено) |
+| `methods[].streaming.censored.max_messages`, `methods[].streaming.censored.max_duration`, `methods[].streaming.censored.unfinished`, `methods[].streaming.censored.aborted`, `methods[].streaming.censored.timed_out`, `methods[].streaming.censored.cut_off` | int | Цензурированные потоки по причине; причины не пересекаются. (не выпущено) |
+| `methods[].streaming.limits` | object | Настроенные пределы. (не выпущено) |
+| `methods[].streaming.limits.timeout_ns`, `methods[].streaming.limits.timeout_us` | int | Таймаут RPC в наносекундах и усечённых микросекундах. (не выпущено) |
+| `methods[].streaming.limits.max_duration_ns`, `methods[].streaming.limits.max_duration_us` | int | Предел длительности в наносекундах и усечённых микросекундах. (не выпущено) |
+| `methods[].streaming.limits.max_messages` | int | Предел числа сообщений; ноль, если не задан. (не выпущено) |
+| `methods[].streaming.limits.stall_timeout_ns`, `methods[].streaming.limits.stall_timeout_us` | int | Порог тишины в наносекундах и усечённых микросекундах; ноль, если не задан. (не выпущено) |
+
 ### Секунда: `methods[].seconds[]`
 
 Шкала покрывает весь прогон, прогрев включён, до последней секунды, где что-то произошло. В
@@ -1387,6 +1444,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `breakpoint.broke_rps` | int? | Наименьший темп, на котором цель сломалась или упёрся прогон; `null` — не ломалась |
 | `breakpoint.errors_limit` | string | Предел ошибок, по которому шёл поиск, процентом: по умолчанию `"1%"`. Ступень сломалась выше него; `100%` — ошибки ступень не ломают |
 | `breakpoint.why` | string? | Причина прогона, закончившего поиск, из закрытого списка: `errors`, `p99_limit`, `p99_vs_base`, `connection`, `no_recovery`, `generator`, `in_flight_cap`, `stream_limit`, `stream_wait`, `client_errors`, `clock_step`, `request_errors`; `null` — причины нет. `client_errors`: предел превышен только ошибками клиентской стороны, собственные ошибки цели в его пределах; итог — `run_limit` |
+| `breakpoint.latency_metric` | string? | Метрика задержки в поиске: first_message для серверного потока; null для unary. (не выпущено) |
 | `breakpoint.stop_reason` | string? | Кто закончил поиск: `dataset_exhausted` (кончился файл при `dataset_reuse: false`), `seq_overflow` (`{{seq}}` не поместился в поле; только в сборках новее последнего релиза), `requested` (остановил пользователь); `null` — поиск закончился сам |
 | `breakpoint.scenario` | string? | Имя сценария, который искали; `null` — поиск по одному вызову |
 | `breakpoint.rate_unit` | string | Что считают скорости поиска: `iterations` — итерации сценария в секунду, `calls` — вызовы в секунду |
@@ -1479,7 +1537,7 @@ stdout — для страницы самой сборки, где лог чит
 | `verdict` | string? | Худший вердикт проверок, у которых есть предел: `fail`, иначе `unknown`, иначе `pass`; `null` — предел не задан |
 | `checks` | []object | Проверки в порядке текста: у поиска одна (`capacity`), у прогона для каждого общего метода в порядке «до» сначала `p99`, потом `errors`; `[]`, если сравнивать нечего |
 | `checks[].method` | string | Метод проверки, имена — см. выше |
-| `checks[].key` | string | `capacity`, `p99` или `errors` |
+| `checks[].key` | string | `capacity`, `p99` или `errors`; `first_message_p99` при сравнении p99 потоковых ответов (не выпущено) |
 | `checks[].base_capacity`, `checks[].new_capacity` | object? | Ёмкость поиска; `null` — не измерена или другой вид проверки |
 | `checks[].base_capacity.rps`, `checks[].new_capacity.rps` | int | Ёмкость в rps |
 | `checks[].base_capacity.bound`, `checks[].new_capacity.bound` | string | `exact` — поиск сломался, `rps` — наибольший выдержанный темп; `lower` — кончился раньше отказа, ёмкость не меньше `rps`; `upper` — сломался на первой ступени, ёмкость меньше `rps` |
