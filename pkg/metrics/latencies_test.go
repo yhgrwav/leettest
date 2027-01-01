@@ -463,3 +463,42 @@ func TestPercentileZeroOnEmptySnapshotIsUndefined(t *testing.T) {
 		}
 	}
 }
+
+// Ground: boundary — zero is a valid censoring threshold, and a threshold past
+// the range is stored as the ceiling itself, not as the top of its HDR bucket.
+func TestCensoredThresholdBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		threshold time.Duration
+		want      time.Duration
+	}{
+		{0, 0},
+		{time.Hour + time.Nanosecond, time.Hour},
+	} {
+		t.Run(tc.threshold.String(), func(t *testing.T) {
+			l := NewLatencies()
+			l.RecordCensored(tc.threshold)
+			s := l.Snapshot()
+			if s.Count() != 1 || s.CensoredCount() != 1 || s.InvalidCount() != 0 {
+				t.Fatalf("count/censored/invalid = %d/%d/%d, want 1/1/0",
+					s.Count(), s.CensoredCount(), s.InvalidCount())
+			}
+			if q := s.Percentile(1); !q.Defined || q.Exact || q.Value != tc.want {
+				t.Errorf("p100 = %+v, want a defined lower bound of %v", q, tc.want)
+			}
+		})
+	}
+}
+
+// Ground: contract — combining distributions adds invalid records from every
+// source without letting them enter the observation count.
+func TestMergeAccumulatesInvalidRecords(t *testing.T) {
+	a, b := NewLatencies(), NewLatencies()
+	a.Record(-time.Nanosecond)
+	b.RecordCensored(-time.Nanosecond)
+	b.Record(time.Millisecond)
+
+	s := Merge(a.Snapshot(), b.Snapshot())
+	if s.InvalidCount() != 2 || s.Count() != 1 {
+		t.Errorf("invalid/observations = %d/%d, want 2/1", s.InvalidCount(), s.Count())
+	}
+}
