@@ -452,7 +452,7 @@ func methodError(method string, err error) error {
 	if errors.Is(err, descriptor.ErrMethodNotFound) {
 		named := descriptor.ErrMethodNotFound.Error() + ": " + method
 		message := err.Error()
-		if message == named || strings.HasPrefix(message, named+"; the files have ") {
+		if message == named || strings.HasPrefix(message, named+"; the files have ") || strings.HasPrefix(message, named+"; did you mean ") {
 			return err
 		}
 	}

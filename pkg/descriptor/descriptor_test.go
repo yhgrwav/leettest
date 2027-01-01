@@ -19,6 +19,7 @@ import (
 	"errors"
 	"net"
 	"slices"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc"
@@ -205,5 +206,19 @@ func TestListMethodsWithoutReflection(t *testing.T) {
 	_, err := descriptor.NewReflectionResolver(dialTarget(t, false)).ListMethods(t.Context())
 	if !errors.Is(err, descriptor.ErrReflectionUnsupported) {
 		t.Errorf("err = %v, want ErrReflectionUnsupported", err)
+	}
+}
+
+// Ground: contract - use the descriptor already obtained for the known
+// service; no extra target workload and no raw reflection error in the hint.
+func TestMethodHint_ReflectionKnownService(t *testing.T) {
+	r := descriptor.NewReflectionResolver(dialTarget(t, true))
+	_, err := r.Resolve(t.Context(), "grpc.health.v1.Health/Chekc")
+	if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), `did you mean "grpc.health.v1.Health/Check"?`) {
+		t.Fatalf("hint: %v", err)
+	}
+	_, err = r.FindMethod(t.Context(), "grpc.health.v1.Health/Wathc")
+	if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), `did you mean "grpc.health.v1.Health/Watch"?`) {
+		t.Fatalf("inspect hint: %v", err)
 	}
 }

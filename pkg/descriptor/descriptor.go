@@ -21,7 +21,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jhump/protoreflect/desc"
 	"github.com/jhump/protoreflect/grpcreflect"
+	"github.com/yhgrwav/leettest/internal/typo"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -124,7 +126,7 @@ func resolveOne(client *grpcreflect.Client, method string) (*Method, error) {
 
 	md := sd.FindMethodByName(name)
 	if md == nil {
-		return nil, fmt.Errorf("%w: %s", ErrMethodNotFound, method)
+		return nil, reflectedMethodNotFound(sd, method, false)
 	}
 
 	if md.IsClientStreaming() || md.IsServerStreaming() {
@@ -138,6 +140,18 @@ func resolveOne(client *grpcreflect.Client, method string) (*Method, error) {
 		Input:  unwrapped.Input(),
 		Output: unwrapped.Output(),
 	}, nil
+}
+
+// reflectedMethodNotFound uses only the successfully resolved service's
+// descriptors. It neither lists undiscovered services nor makes a new RPC.
+func reflectedMethodNotFound(sd *desc.ServiceDescriptor, method string, all bool) error {
+	var candidates []string
+	for _, m := range sd.GetMethods() {
+		if all || (!m.IsClientStreaming() && !m.IsServerStreaming()) {
+			candidates = append(candidates, sd.GetFullyQualifiedName()+"/"+m.GetName())
+		}
+	}
+	return fmt.Errorf("%w: %s%s", ErrMethodNotFound, method, typo.Hint(method, candidates))
 }
 
 // streamingError names the method and its kind before any load starts. The

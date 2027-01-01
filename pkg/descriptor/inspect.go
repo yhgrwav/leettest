@@ -73,7 +73,7 @@ func (r *FileResolver) FindMethod(method string) (protoreflect.MethodDescriptor,
 		}
 	}
 	if md == nil {
-		return nil, fmt.Errorf("%w: %s; the files have %s", ErrMethodNotFound, method, r.found())
+		return nil, r.fileMethodNotFound(method, true)
 	}
 
 	return md, nil
@@ -166,7 +166,7 @@ func (r *ReflectionResolver) FindMethod(ctx context.Context, method string) (pro
 
 	md := sd.FindMethodByName(name)
 	if md == nil {
-		return nil, fmt.Errorf("%w: %s", ErrMethodNotFound, method)
+		return nil, reflectedMethodNotFound(sd, method, true)
 	}
 
 	return md.UnwrapMethod(), nil

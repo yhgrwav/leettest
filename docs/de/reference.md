@@ -896,6 +896,8 @@ Der Bericht druckt einen Block pro Flow: `pool wallets: 40 put, 76 taken, 0 repl
 
 `leettest -h` listet Befehle und Laufoptionen auf. `leettest help compare` zeigt die Hilfe zu einem Befehl, ohne ihn auszuführen. `leettest version` entspricht `leettest -version`. Bei einem ähnlichen unbekannten Befehl erscheint ein Vorschlag, aber keine automatische Ausführung.
 
+Ein Vorschlag für einen falsch geschriebenen Konfigurationsschlüssel kommt nur aus einem bekannten geschlossenen Konfigurationsobjekt. Bei einem Schreibfehler einer Methode im lokalen Schema oder einem bereits per Reflection aufgelösten Dienst kann ein bekannter Methodenname vorgeschlagen werden. Dafür gibt es keine zusätzlichen Erkennungsanfragen.
+
 | Flag | Was es tut |
 |---|---|
 | `-c` | Pfad zur Konfiguration |

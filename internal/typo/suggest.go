@@ -15,6 +15,16 @@
 // Package typo offers bounded, unique suggestions from known names only.
 package typo
 
+import "fmt"
+
+// Hint renders an optional suffix suitable for an existing refusal.
+func Hint(input string, names []string) string {
+	if name := Suggest(input, names); name != "" {
+		return fmt.Sprintf("; did you mean %q?", name)
+	}
+	return ""
+}
+
 // Suggest returns a unique near-match from a trusted list, or nothing. It
 // never echoes a supplied name as a suggestion, changes a request, or guesses
 // from uncertain/unbounded inputs. Adjacent transpositions count as one edit.
