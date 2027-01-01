@@ -185,7 +185,7 @@ func exitCode(err error) int {
 	switch {
 	case err == nil, errors.Is(err, flag.ErrHelp):
 		return 0
-	case errors.Is(err, ErrInvalidRun), errors.Is(err, ErrCompareUndecided):
+	case errors.Is(err, ErrInvalidRun), errors.Is(err, ErrCompareUndecided), errors.Is(err, errConnectionObservationUnknown):
 		return 2
 	case errors.Is(err, ErrIncomplete):
 		return 3
