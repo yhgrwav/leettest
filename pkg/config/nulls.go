@@ -25,7 +25,7 @@ import (
 )
 
 // callDatasetPath and callTimeoutPath match a key of a call or of a part of a flow.
-var callDatasetPath = regexp.MustCompile(`^\$\.load\.(?:calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.(dataset|dataset_order|dataset_seed|dataset_reuse|dataset_weights|templates)$`)
+var callDatasetPath = regexp.MustCompile(`^\$\.load\.(?:calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.(dataset|dataset_format|dataset_order|dataset_seed|dataset_reuse|dataset_weights|templates)$`)
 
 var callTimeoutPath = regexp.MustCompile(`^\$\.load\.(calls\[\d+\]|flows\[\d+\]\.parts\[\d+\])\.timeout$`)
 
@@ -56,7 +56,7 @@ var stepKeysLater = map[string]bool{
 }
 
 // stepDatasetKeys are the dataset keys a step takes, as a call does.
-var stepDatasetKeys = map[string]bool{"dataset": true, "dataset_order": true, "dataset_seed": true}
+var stepDatasetKeys = map[string]bool{"dataset": true, "dataset_format": true, "dataset_order": true, "dataset_seed": true}
 
 // errorsLimitPath is the search's errors_limit: left with no value it would
 // be read as left out, and the search would run at the default without a word.
@@ -65,6 +65,7 @@ const errorsLimitPath = "$.load.breakpoint.errors_limit"
 // emptyKeyErrors is the error of each key that must not be written with no value.
 var emptyKeyErrors = map[string]error{
 	"dataset":         ErrEmptyDatasetPath,
+	"dataset_format":  ErrDatasetFormat,
 	"dataset_order":   ErrDatasetOrder,
 	"dataset_seed":    ErrDatasetSeed,
 	"dataset_reuse":   ErrDatasetReuse,
@@ -330,7 +331,7 @@ func (v *treeVisitor) visitScenarioKey(pair *ast.MappingValueNode, path string) 
 			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s is not supported in a step yet", line, ErrScenario, name))
 		} else {
 			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s is not a step key: a step has method, timeout, data, templates, "+
-				"extract, expect, dataset, dataset_order, dataset_seed and pass", line, ErrScenario, name))
+				"extract, expect, dataset, dataset_format, dataset_order, dataset_seed and pass", line, ErrScenario, name))
 		}
 
 		return

@@ -602,9 +602,11 @@ type Call struct {
 	// RawDataset is the field as written; nil means it was left out. Dataset is
 	// the path as written, kept for what prints it. Records are the file's
 	// requests, read by LoadFile; Parse reads no file and leaves them empty.
-	RawDataset *string         `yaml:"dataset"`
-	Dataset    string          `yaml:"-"`
-	Records    []DatasetRecord `yaml:"-"`
+	RawDataset    *string         `yaml:"dataset"`
+	DatasetFormat *string         `yaml:"dataset_format,omitempty"`
+	CSVHeader     *CSVHeader      `yaml:"-"`
+	Dataset       string          `yaml:"-"`
+	Records       []DatasetRecord `yaml:"-"`
 	// DatasetSHA256 is the sha256 of the dataset file, hex, as it is on disk.
 	DatasetSHA256 string `yaml:"-"`
 	// DatasetOrder is file, random, weighted or zipf; DatasetSeed the seed of an
@@ -680,6 +682,8 @@ type Step struct {
 	// prints it, the file's requests read by LoadFile, the file's sha256, and the
 	// order and seed of the rows. Nil when left out.
 	RawDataset    *string         `yaml:"dataset"`
+	DatasetFormat *string         `yaml:"dataset_format,omitempty"`
+	CSVHeader     *CSVHeader      `yaml:"-"`
 	Dataset       string          `yaml:"-"`
 	Records       []DatasetRecord `yaml:"-"`
 	DatasetSHA256 string          `yaml:"-"`
@@ -995,6 +999,7 @@ func (c Call) Validate() error {
 	if c.RawDataset != nil && c.Data != nil {
 		errs = append(errs, ErrDataAndDataset)
 	}
+	errs = append(errs, checkDatasetFormat(c.DatasetFormat, c.RawDataset))
 	errs = append(errs, c.validateDatasetOrder()...)
 	errs = append(errs, c.validateDatasetWeights())
 	errs = append(errs, c.validateTemplates()...)
@@ -1114,6 +1119,9 @@ func (s Step) validateStepDataset(step string) []error {
 	if s.RawDataset != nil && s.TemplatesOn() {
 		errs = append(errs, fmt.Errorf("%s: %w: templates: true with a dataset; the records of a file are not templated",
 			step, ErrTemplatesWithDataset))
+	}
+	if err := checkDatasetFormat(s.DatasetFormat, s.RawDataset); err != nil {
+		errs = append(errs, fmt.Errorf("%s: %w", step, err))
 	}
 	for _, err := range checkDatasetOrder(s.DatasetOrder, s.DatasetSeed, s.RawDataset != nil, true) {
 		errs = append(errs, fmt.Errorf("%s: %w", step, err))

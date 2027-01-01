@@ -80,6 +80,7 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].timeout` | How long to wait for a reply. Not set — `2s`. Zero does not disable it, it is an error. Shorter than an hour: `59m59s` is accepted, `1h` is an error, because the histogram does not hold latency of an hour or more |
 | `load.calls[].data` | The request body, see [below](#request-body). Not set — an empty message |
 | `load.calls[].dataset` | A file with request bodies instead of `data`, see [below](#a-different-request-each-call-a-dataset). Not allowed together with `data` |
+| `load.calls[].dataset_format` | Input format: `jsonl` (default) or `csv`. Requires a dataset; the file extension does not select the format. (not released) |
 | `load.calls[].dataset_order` | `file` (not set) or `random`: the order of requests from the file; the orders that draw a record for each request are described below. Needs `dataset` |
 | `load.calls[].dataset_weights` | A list of whole numbers from 0 to 9007199254740991, one per record of the file in the file's order — as `[3, 0, 1]`. Record `i` goes out `weight[i]` times as often as a record of weight 1; `0` keeps a record unused. The sum must be at least 1 and at most 9007199254740991. Needs `dataset_order: weighted`; not released |
 | `load.calls[].dataset_seed` | A whole number from 0 to 9007199254740991, fixes the random order. Needs `dataset_order: random`. Not set — chosen by itself and printed in the report |
@@ -94,6 +95,7 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].steps[].data` | The step's request body, written like `load.calls[].data` (see [below](#request-body)) and checked before the load against the step's own method; a wrong field is a config error, as for a call. Not set — an empty message. `{{…}}` in it is text only when `templates: false` or the call has no `templates: true`; see the next line. Needs reflection, or `app.proto` / `app.protoset`, as for the call's `data` |
 | `load.calls[].steps[].templates` | `true` or `false` (a key without a value, and anything other than `true`/`false` — an error): `true` turns on `{{uuid}}` and `{{seq}}` in the step's `data`, see [below](#templates-in-a-step). Needs `templates: true` on the call and its own placeholder in the step's `data`. Not set: the body is plain, and braces in the `data` of a call with `templates: true` are an error — write `templates: true` on the step or `templates: false`, so that the braces go out as text |
 | `load.calls[].steps[].dataset` | A file with request bodies for the step instead of its `data`, see [below](#dataset-in-a-step). Read and checked as for a call, against the step's own method. Not allowed together with the step's `data` and with `templates: true` |
+| `load.calls[].steps[].dataset_format` | Input format: `jsonl` (default) or `csv`. Requires a dataset; the file extension does not select the format. (not released) |
 | `load.calls[].steps[].dataset_order` | `file` (not set) or `random`: the order of the step's records. Needs the step's `dataset` |
 | `load.calls[].steps[].dataset_seed` | The seed of the random order, a whole number from 0 to 9007199254740991, like `load.calls[].dataset_seed`. Needs `dataset_order: random` on the step |
 | `load.calls[].steps[].expect` | The same checks, on this step's own reply. (not released) |
@@ -578,7 +580,7 @@ A step takes its body from a file, as a call does.
           dataset_seed: 42
 ```
 
-- **The same file rules as for a call:** one JSON per line, a relative path is taken from the config's directory, and
+- **The same file rules as for a call:** one JSON per line by default, a relative path is taken from the config's directory, and
   each line is checked before the load against the step's own method; an error names `load.calls[i].steps[k].dataset:
   transfers.jsonl:3` and does not print the line.
 - **A step has its own position in the file**, separate from the call's position. It moves once per sent iteration, not
@@ -592,6 +594,21 @@ A step takes its body from a file, as a call does.
 
 ## A different request each call: a dataset
 
+For a CSV dataset, set the format on the call or step that owns the file:
+
+```yaml
+      dataset: wallets.csv
+      dataset_format: csv
+```
+
+```csv
+wallet_id,currency
+w-1,USD
+w-2,EUR
+```
+
+The first CSV record gives the top-level protobuf field names (proto or JSON spelling). Each later record is one request. Quote a field containing a comma, quote or newline; double quotes inside a quoted field. Types come from the schema: `001` stays text in a string field, integers are read in base ten without rounding, booleans are `true` or `false`, enums use names and bytes use base64. Use JSONL for nested, repeated or map fields. An error names the physical line where the invalid record starts; header errors name its starting line. The file extension does not change the default JSONL format.
+
 ```yaml
     - method: wallet.v1.WalletService/GetBalance
       rps: 800
@@ -604,7 +621,7 @@ A step takes its body from a file, as a call does.
 {"wallet_id": "w-2", "currency": "EUR"}
 ```
 
-`dataset` is a file with request bodies, one JSON per line, in the same form as `data`. A relative path is counted from
+`dataset` is a file with request bodies, one JSON per line by default, in the same form as `data`. A relative path is counted from
 the config file's directory. The first request goes out with the first line, the second with the second, and after the
 last line it starts again from the first. Empty lines are skipped. The file is read, and each line is checked against the
 method's message before the start — by the `data` rules and through reflection; an error names the line, `wallets.jsonl:3`,
