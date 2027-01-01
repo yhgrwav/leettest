@@ -69,7 +69,7 @@ Die Entwicklung können Sie mit einer [Spende](docs/support.md) unterstützen.
 ## Grenzen
 
 - Nur unäre Aufrufe werden unterstützt. Streaming-Methoden werden beim Laden abgelehnt. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
-- Der Inhalt der Antworten wird nicht mit erwarteten Werten verglichen. Status, Größe und Dekodierungsfehler werden bewertet. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
+- Der Inhalt unärer Antworten wird nur mit `expect` geprüft (nicht veröffentlicht). [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
 - Die Last kommt von einem einzelnen Rechner. Bei einer Messung hielt der Generator 35.550 RPS auf einem Kern und 108.400 RPS auf 12 Kernen. [Messung](docs/de/limitations.md#wie-viele-rps-die-kerne-des-generators-halten)
 - Exakte Zeitplanung gibt es nur unter Linux. Unter Windows kann ein Lauf gegen einen schnellen Dienst ungültig sein. [Details](docs/de/limitations.md#wo-die-zahlen-nicht-mehr-vom-dienst-handeln)
 - Bei einer Zieladresse ohne Schema und zwei oder mehr Verbindungen wird DNS einmal beim Start aufgelöst. Später durch Autoscaling hinzugefügte Pods erhalten keine Last. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)

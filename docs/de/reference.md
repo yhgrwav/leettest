@@ -77,7 +77,8 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].dataset_reuse` | `true` (weggelassen) oder `false`: bei `false` geht kein Datensatz im ganzen Prozess zweimal raus. Braucht `dataset` |
 | `load.calls[].templates` | `true` oder `false` (weggelassen — `false`; ein Schlüssel ohne Wert ist ein Fehler): schaltet die Platzhalter `{{uuid}}` und `{{seq}}` in `data` ein, siehe [unten](#eine-anfrage-die-sich-ändert-templates). Braucht mindestens einen Platzhalter — in ihrem `data` oder im `data` eines Schritts mit `templates: true`; nicht zusammen mit `dataset`. |
 | `load.calls[].scenario` | Der Name eines Szenarios: der Aufruf selbst wird Schritt 1, danach kommen die `steps`. Braucht `steps` und umgekehrt. Der Name ist nicht leer, der Bericht gibt ihn unverändert aus; er darf nicht mit einer Methode übereinstimmen. Siehe [unten](#szenario-schritte-nach-dem-aufruf) |
-| `load.calls[].steps` | Eine nicht leere Liste von Schritten nach dem Aufruf. Jeder Schlüssel eines Schritts außer den neun unten wird noch nicht unterstützt — ein Fehler |
+| `load.calls[].steps` | Eine nicht leere Liste von Schritten nach dem Aufruf. Jeder Schlüssel eines Schritts außer den unten aufgeführten wird noch nicht unterstützt — ein Fehler |
+| `load.calls[].expect` | Prüfungen für Felder der unären Antwort dieses Aufrufs; alle müssen bestehen. (noch nicht veröffentlicht) |
 | `load.calls[].extract` | Ein Wörterbuch `name: pfad`: Werte aus der Antwort dieses Aufrufs, die die Schritte danach als `{{extract.<name>}}` lesen, siehe [unten](#extract-ein-wert-aus-einer-früheren-antwort). Nur bei einem Aufruf mit `steps`; der Name ist `[A-Za-z_][A-Za-z0-9_]*`, im Szenario eindeutig und von irgendeinem folgenden Schritt gelesen. Nicht null und nicht leer |
 | `load.calls[].steps[].method` | Die Methode des Schritts, voller Name; Pflicht. Wird vor der Last geprüft, wie die Methode des Aufrufs |
 | `load.calls[].steps[].timeout` | Wie lange auf die Antwort des Schritts gewartet wird, wie `load.calls[].timeout`; weggelassen — `2s`, nicht der Timeout des Aufrufs |
@@ -86,6 +87,7 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].steps[].dataset` | Eine Datei mit Anfrage-Bodies für den Schritt statt seines `data`, siehe [unten](#dataset-im-schritt). Wird gelesen und geprüft wie beim Aufruf, gegen die eigene Methode des Schritts. Zusammen mit `data` des Schritts und mit `templates: true` nicht erlaubt |
 | `load.calls[].steps[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Datensätze des Schritts. Braucht `dataset` des Schritts |
 | `load.calls[].steps[].dataset_seed` | Seed der zufälligen Reihenfolge, eine ganze Zahl von 0 bis 9007199254740991, wie `load.calls[].dataset_seed`. Braucht `dataset_order: random` am Schritt |
+| `load.calls[].steps[].expect` | Dieselben Prüfungen für die Antwort dieses Schritts. (noch nicht veröffentlicht) |
 | `load.calls[].steps[].extract` | Wie `load.calls[].extract`, für die Antwort des Schritts selbst: Der nächste Schritt liest die Namen als `{{extract.<name>}}`, siehe [unten](#extract-ein-wert-aus-einer-früheren-antwort). Ein Name wird im Szenario einmal vergeben: vom Aufruf oder von einem Schritt |
 | `load.calls[].steps[].pass` | Die Grenzen der eigenen Zeile des Schritts, mit den Schlüsseln von `load.calls[].pass` (siehe [unten](#grenzen-pass)); das `pass` des Aufrufs selbst beurteilt den ersten Schritt und wird nicht vererbt. Eine Latenzgrenze liegt unter dem Timeout des Schritts, `p999` nimmt `rps` und `duration` des Aufrufs |
 | `load.flows` | Eine Liste von Flows: Teile mit eigenem `rps`, die Werte über Pools aneinander weitergeben, siehe [unten](#flows-teile-mit-eigenen-raten). Nicht gesetzt — keine Flows. Nicht zusammen mit `load.breakpoint` (nicht veröffentlicht) |
@@ -519,6 +521,24 @@ Ein Szenario-Schritt schaltet die Platzhalter mit seinem eigenen
 - **Der Body des Schritts wird im Worker gebaut**, nachdem der vorige Schritt zu Ende ist; die Bauzeit
   geht in den Startverzug des Schritts. `-dry-run` sendet eine Iteration eines Szenarios: den Aufruf,
   dann seine Schritte der Reihe nach (siehe „Prüfen vor der Last").
+
+### Inhalt unärer Antworten prüfen (noch nicht veröffentlicht)
+
+Auch eine gRPC-Antwort mit `OK` kann fachlich falsch sein. Mit `expect` geben Sie im Aufruf oder Szenarioschritt Pfade zu Protobuf-Feldern an. Ein Skalar prüft auf typgleiche Werte; Zeichenketten werden nicht in Zahlen umgewandelt. Für Enums sind der exakte Name oder eine deklarierte Zahl zulässig. `not_empty: true` prüft Zeichenketten, Bytes, Listen und Maps auf Inhalt. `regex` sucht in einer Zeichenkette nach einem Go-Regulärausdruck ohne Unicode-Normalisierung; für die ganze Zeichenkette `^` und `$` verwenden.
+
+Fehlt ein optionales Feld oder eine übergeordnete Nachricht, schlägt die Prüfung fehl. Für proto3-Skalare ohne Präsenzinformation gilt der Standardwert. Bei Transportfehlern oder Antworten über `app.max_response_size` wird nichts geprüft. Bei einem Schritt mit `extract` muss zuerst die Extraktion gelingen. Eine fehlgeschlagene Prüfung beendet die Iteration; der nächste Schritt entfällt. Die Prüfung zählt nicht zur RPC-Latenz.
+
+Starten Sie `make stand` in einem zweiten Terminal. Das [Beispiel](../../examples/expect.yaml) erwartet einen Kontostand von 1000. Setzen Sie den erwarteten Betrag auf 999: Unter der Zeile für ungültige Antworten steht dann `expect amount equal`. Auch mehrere Regelverstöße derselben Antwort zählen als eine ungültige Antwort.
+
+```sh
+leettest -c examples/expect.yaml
+```
+
+So prüfen Sie die Feldpfade vor dem Start des Testservers offline mit dem mitgelieferten Deskriptor:
+
+```sh
+leettest check -c examples/expect.yaml
+```
 
 ### Extract: ein Wert aus einer früheren Antwort
 
@@ -1356,6 +1376,10 @@ Die übrigen sind einfache Zähler.
 | `methods[].<category>.count` | int | Aufrufe darin |
 | `methods[].<category>.p50`, `methods[].<category>.p90`, `methods[].<category>.p95`, `methods[].<category>.p99`, `methods[].<category>.max` | percentile? | Ihre Antwortzeit |
 | `methods[].client_error` | int | Der Client verweigerte das Senden |
+| `methods[].expect_failures` | []object | Fehlt ohne Prüfungen; `[]`, wenn keine gemessene Antwort eine Regel verletzt hat. Sortiert nach Feldpfad und Operator; Werte, Antwortinhalt und Regex-Muster werden nicht ausgegeben. (nicht veröffentlicht) |
+| `methods[].expect_failures[].path` | string | Protobuf-Feldpfad (nicht veröffentlicht) |
+| `methods[].expect_failures[].operator` | string | `equal`, `not_empty` oder `regex` (nicht veröffentlicht) |
+| `methods[].expect_failures[].count` | int | Anzahl der gemessenen Antworten, die diese Regel verletzen; nicht als zusätzliche fehlgeschlagene Aufrufe zählen (nicht veröffentlicht) |
 | `methods[].failure_codes` | []object | Fehlgeschlagene Aufrufe nach gRPC-Code |
 | `methods[].failure_codes[].code` | string | Der kanonische Codename (`UNAVAILABLE`); die Liste kann wachsen |
 | `methods[].failure_codes[].count` | int | Wie viele |

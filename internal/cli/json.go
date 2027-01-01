@@ -377,6 +377,13 @@ type jsonSeqOverflow struct {
 	Limit  uint64 `json:"limit"`
 }
 
+// jsonExpectFailure lists a rule, never the configured or received value.
+type jsonExpectFailure struct {
+	Path     string `json:"path"`
+	Operator string `json:"operator"`
+	Count    int    `json:"count"`
+}
+
 type jsonMethod struct {
 	// Method is the row's key: the gRPC method, with the scenario and step
 	// added when the method is in the run more than once. GRPCMethod is the
@@ -409,26 +416,27 @@ type jsonMethod struct {
 	// decompression; null when none succeeded.
 	ResponseBytes *float64 `json:"response_bytes"`
 	// Warmup is null when the warm-up left no observation.
-	Warmup                *jsonWarmup   `json:"warmup"`
-	Latency               jsonLatency   `json:"latency"`
-	P99WithoutClientWaits *jsonQuantile `json:"p99_without_client_waits"`
-	Observations          int           `json:"observations"`
-	Censored              int           `json:"censored"`
-	InvalidLatencies      int           `json:"invalid_latencies"`
-	TimedOut              int           `json:"timed_out"`
-	TimedOutAfterWait     int           `json:"timed_out_after_wait"`
-	CutOff                int           `json:"cut_off"`
-	Unreachable           int           `json:"unreachable"`
-	Unclassified          int           `json:"unclassified"`
-	OutsideTimeline       int           `json:"outside_timeline"`
-	RequestError          jsonAnswers   `json:"request_error"`
-	Overload              jsonAnswers   `json:"overload"`
-	Failure               jsonAnswers   `json:"failure"`
-	BadResponse           jsonAnswers   `json:"bad_response"`
-	ClientError           int           `json:"client_error"`
-	FailureCodes          []jsonCode    `json:"failure_codes"`
+	Warmup                *jsonWarmup         `json:"warmup"`
+	Latency               jsonLatency         `json:"latency"`
+	P99WithoutClientWaits *jsonQuantile       `json:"p99_without_client_waits"`
+	Observations          int                 `json:"observations"`
+	Censored              int                 `json:"censored"`
+	InvalidLatencies      int                 `json:"invalid_latencies"`
+	TimedOut              int                 `json:"timed_out"`
+	TimedOutAfterWait     int                 `json:"timed_out_after_wait"`
+	CutOff                int                 `json:"cut_off"`
+	Unreachable           int                 `json:"unreachable"`
+	Unclassified          int                 `json:"unclassified"`
+	OutsideTimeline       int                 `json:"outside_timeline"`
+	RequestError          jsonAnswers         `json:"request_error"`
+	Overload              jsonAnswers         `json:"overload"`
+	Failure               jsonAnswers         `json:"failure"`
+	BadResponse           jsonAnswers         `json:"bad_response"`
+	ExpectFailures        []jsonExpectFailure `json:"expect_failures,omitzero"`
+	ClientError           int                 `json:"client_error"`
+	FailureCodes          []jsonCode          `json:"failure_codes"`
 	// ErrorSamples is {} on a row without examples, and without
-	// -error-samples: no key of the report is ever left out.
+	// -error-samples.
 	ErrorSamples         map[string][]jsonErrorSample `json:"error_samples"`
 	SilentFromS          *int                         `json:"silent_from_s"`
 	SilentSentRPS        *int                         `json:"silent_sent_rps"`
@@ -821,6 +829,17 @@ func uncheckedJSON(unchecked []Unchecked) []jsonUnchecked {
 	return out
 }
 
+func expectFailuresJSON(failures []engine.ExpectFailure) []jsonExpectFailure {
+	if failures == nil {
+		return nil
+	}
+	out := make([]jsonExpectFailure, len(failures))
+	for i, f := range failures {
+		out[i] = jsonExpectFailure{Path: f.Path, Operator: f.Operator, Count: f.Count}
+	}
+	return out
+}
+
 func jsonMethodOf(m *engine.MethodReport, warmup time.Duration) jsonMethod {
 	out := jsonMethod{
 		Method: m.Method, GRPCMethod: m.GRPCMethod, InvalidReason: invalidReason(m), Sent: m.Sent, Failed: m.Failed, Aborted: m.Aborted,
@@ -840,7 +859,7 @@ func jsonMethodOf(m *engine.MethodReport, warmup time.Duration) jsonMethod {
 		CutOff: m.CutOff, Unreachable: m.Unanswered, Unclassified: m.Unclassified,
 		OutsideTimeline: m.OutsideTimeline,
 		RequestError:    answers(m.Rejected), Overload: answers(m.Overload), Failure: answers(m.Failure),
-		BadResponse: answers(m.BadResponse), ClientError: m.ClientError,
+		BadResponse: answers(m.BadResponse), ExpectFailures: expectFailuresJSON(m.ExpectFailures), ClientError: m.ClientError,
 		FailureCodes: make([]jsonCode, 0, len(m.FailureCodes)),
 		SilentFromS:  m.SilentFrom,
 		Seconds:      make([]jsonSecond, 0, len(m.Seconds)),

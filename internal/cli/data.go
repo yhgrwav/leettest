@@ -177,17 +177,23 @@ func AttachMethods(
 			resolved   bool
 		)
 
-		if len(call.Extract) > 0 {
+		if len(call.Extract) > 0 || len(call.Expect) > 0 {
 			method, resolveErr = resolver.Resolve(ctx, call.Method)
 			resolved = true
 
 			if resolveErr == nil {
-				extract, extractErrs := extractSources(method, fmt.Sprintf("load.calls[%d].extract", i), call.Extract, sources)
-				errs = append(errs, extractErrs...)
-
-				// The call's reply is kept for the extract, and for nothing else.
-				calls[i].Extract = extract
-				calls[i].KeepResponse = extract != nil
+				read, bindErrs := bindReply(method, fmt.Sprintf("load.calls[%d]", i), call.Extract, call.Expect, sources)
+				errs = append(errs, bindErrs...)
+				calls[i].KeepResponse = read != nil
+				if len(call.Expect) > 0 {
+					markReplyCheck(&calls[i], 0)
+				}
+				if len(call.Steps) == 0 && read != nil {
+					// Plain calls already have a post-reply hook; install it only when needed.
+					calls[i].Put = func(raw []byte) error { return read(raw, nil) }
+				} else {
+					calls[i].Extract = read
+				}
 			}
 		}
 
@@ -204,10 +210,13 @@ func AttachMethods(
 			if stepMethod == nil {
 				continue
 			}
-			if len(step.Extract) > 0 {
-				extract, extractErrs := extractSources(stepMethod, fmt.Sprintf("load.calls[%d].steps[%d].extract", i, k), step.Extract, sources)
-				errs = append(errs, extractErrs...)
-				calls[i].Next[k].Extract = extract
+			if len(step.Extract) > 0 || len(step.Expect) > 0 {
+				read, bindErrs := bindReply(stepMethod, fmt.Sprintf("load.calls[%d].steps[%d]", i, k), step.Extract, step.Expect, sources)
+				errs = append(errs, bindErrs...)
+				calls[i].Next[k].Extract = read
+				if len(step.Expect) > 0 {
+					markReplyCheck(&calls[i], k+1)
+				}
 			}
 			if step.Dataset != "" {
 				// The step's own method checks its own file: all or none, as the call's.
@@ -278,6 +287,9 @@ func AttachMethods(
 
 			continue
 		case resolveErr == nil:
+		case len(call.Expect) > 0:
+			errs = append(errs, fmt.Errorf("load.calls[%d].expect: cannot check the response without its schema; set app.proto or app.protoset: %w", i, resolveErr))
+			continue
 		// An extract is a promise about the reply, which only a schema can check.
 		case len(call.Extract) > 0 && errors.Is(resolveErr, descriptor.ErrReflectionUnsupported):
 			errs = append(errs, fmt.Errorf("load.calls[%d] (%s): %w: the schema for its extract comes from reflection; "+
@@ -422,6 +434,8 @@ func checkStepMethod(
 		return nil, nil, fmt.Errorf("%s: %w (%s)", at, ErrCredentialsRejected, codes.Unauthenticated)
 	case errors.Is(err, descriptor.ErrMethodNotFound):
 		return nil, nil, fmt.Errorf("load.calls[%d].steps[%d]: %w", i, k, methodError(step.Method, err))
+	case len(step.Expect) > 0:
+		return nil, nil, fmt.Errorf("%s.expect: cannot check the response without its schema; set app.proto or app.protoset: %w", at, err)
 	case step.Dataset != "" && errors.Is(err, descriptor.ErrReflectionUnsupported):
 		return nil, nil, fmt.Errorf("%s: %w: the schema for its dataset comes from reflection; "+
 			"set app.proto or app.protoset to give it another way, or drop the dataset: "+

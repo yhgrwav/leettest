@@ -64,6 +64,7 @@ lebendes Backend antwortet `UNAVAILABLE`, und der Client unterscheidet das eine 
   hatte, oder sie verletzt die Unarität: OK ohne Nachricht oder eine überzählige Nachricht; oder, in
   einem Szenario, die Antwort enthält den Wert nicht, den der nächste Schritt liest (`extract`): der
   Code bleibt dabei `OK`, wie ihn das Ziel geschickt hat.
+  Verletzt eine Antwort eine oder mehrere `expect`-Regeln, zählt sie als eine ungültige Antwort. Darunter stehen Feld und Operator je verletzter Regel, aber keine Werte. Eine verletzte Regel fügt keinen Fehlercode des Ziels hinzu. (nicht veröffentlicht)
 - `client error` — der Client weigerte sich selbst zu senden: Die Anfrage ließ sich nicht kodieren,
   der Codec oder ein Interceptor fiel aus.
 

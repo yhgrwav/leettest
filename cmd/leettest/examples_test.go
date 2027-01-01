@@ -101,12 +101,21 @@ func TestExamples_RunAgainstStand(t *testing.T) {
 			values := make([][]string, len(calls))
 
 			for i, call := range calls {
-				if got, want := call.Extract != nil, len(cfg.Load.Calls[i].Extract) > 0; got != want {
-					t.Errorf("%s: Extract set = %v, config extracts = %v", call.Method, got, want)
+				cfgCall := cfg.Load.Calls[i]
+				wantExpect := len(cfgCall.Expect) > 0
+				wantReply := len(cfgCall.Extract) > 0 || wantExpect
+				if got, want := call.Extract != nil, wantReply && len(cfgCall.Steps) > 0; got != want {
+					t.Errorf("%s: Extract set = %v, want %v", call.Method, got, want)
 				}
-				if call.KeepResponse != (call.Extract != nil) {
-					t.Errorf("%s: KeepResponse = %v with Extract set = %v: the reply is kept for an extract and for nothing else",
-						call.Method, call.KeepResponse, call.Extract != nil)
+				if got, want := call.Put != nil, wantReply && len(cfgCall.Steps) == 0; got != want {
+					t.Errorf("%s: Put set = %v, want %v", call.Method, got, want)
+				}
+				if call.CheckedReplies[0] != wantExpect {
+					t.Errorf("%s: expected reply check marker = %v, want %v", call.Method, call.CheckedReplies[0], wantExpect)
+				}
+				if call.KeepResponse != wantReply {
+					t.Errorf("%s: KeepResponse = %v, want %v for extract or expect",
+						call.Method, call.KeepResponse, wantReply)
 				}
 				values[i] = make([]string, call.Values)
 
@@ -129,8 +138,13 @@ func TestExamples_RunAgainstStand(t *testing.T) {
 						t.Errorf("%s: category %v, error %v, status %v", call.Method, out.Category, err, out.Err)
 					}
 					if call.Extract != nil {
-						if extractErr := call.Extract(out.Response, values[i]); extractErr != nil {
-							t.Errorf("%s: extract: %v", call.Method, extractErr)
+						if replyErr := call.Extract(out.Response, values[i]); replyErr != nil {
+							t.Errorf("%s: check or extract reply: %v", call.Method, replyErr)
+						}
+					}
+					if call.Put != nil {
+						if replyErr := call.Put(out.Response); replyErr != nil {
+							t.Errorf("%s: check reply: %v", call.Method, replyErr)
 						}
 					}
 				}
@@ -147,8 +161,13 @@ func TestExamples_RunAgainstStand(t *testing.T) {
 					if step.Build != nil {
 						bodies = [][]byte{step.Build(1, values[i])}
 					}
-					if got, want := step.Extract != nil, len(cfg.Load.Calls[i].Steps[k].Extract) > 0; got != want {
-						t.Errorf("%s step %d: Extract set = %v, config extracts = %v", step.Method, k, got, want)
+					cfgStep := cfg.Load.Calls[i].Steps[k]
+					wantExpect := len(cfgStep.Expect) > 0
+					if got, want := step.Extract != nil, len(cfgStep.Extract) > 0 || wantExpect; got != want {
+						t.Errorf("%s step %d: Extract set = %v, want %v", step.Method, k, got, want)
+					}
+					if call.CheckedReplies[k+1] != wantExpect {
+						t.Errorf("%s step %d: expected reply check marker = %v, want %v", step.Method, k, call.CheckedReplies[k+1], wantExpect)
 					}
 					if len(step.Payloads) > 0 {
 						bodies = step.Payloads
@@ -166,8 +185,8 @@ func TestExamples_RunAgainstStand(t *testing.T) {
 							t.Errorf("%s step %d: category %v, error %v, status %v", step.Method, k, out.Category, err, out.Err)
 						}
 						if step.Extract != nil {
-							if extractErr := step.Extract(out.Response, values[i]); extractErr != nil {
-								t.Errorf("%s step %d: extract: %v", step.Method, k, extractErr)
+							if replyErr := step.Extract(out.Response, values[i]); replyErr != nil {
+								t.Errorf("%s step %d: check or extract reply: %v", step.Method, k, replyErr)
 							}
 						}
 					}

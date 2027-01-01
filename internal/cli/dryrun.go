@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -153,6 +154,11 @@ func (p *DryRunPrinter) Call(call DryRunCall) {
 	case out.Category != engine.CategorySuccess:
 		if msg := status.Convert(out.Err).Message(); msg != "" {
 			b.WriteString("  message: " + p.shown(msg) + "\n")
+		}
+		if missed, ok := errors.AsType[engine.ExpectMismatch](out.Err); ok {
+			for _, rule := range missed {
+				b.WriteString("  expect " + p.shown(rule.Path+" "+rule.Operator) + "\n")
+			}
 		}
 	case call.Info == nil:
 		fmt.Fprintf(&b, "  response: %d bytes, not decoded: the method was not checked\n", len(out.Response))

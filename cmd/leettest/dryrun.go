@@ -161,7 +161,16 @@ func runDryRun(ctx context.Context, stdout, stderr io.Writer, cfg *config.Master
 			return fmt.Errorf("dry run: %s: %w", call.Method, err)
 		}
 
-		call.Started, call.Returned, call.Outcome = started, time.Now(), outcome
+		returned := time.Now()
+		// The worker applies this callback to a plain call during a measured
+		// run. A dry run sends directly, so apply the same check here, after
+		// recording when Send returned; checking is not part of RPC latency.
+		if put := calls[i].Put; outcome.Category == engine.CategorySuccess && put != nil {
+			if checkErr := put(outcome.Response); checkErr != nil {
+				outcome.Category, outcome.Err = engine.CategoryBadResponse, checkErr
+			}
+		}
+		call.Started, call.Returned, call.Outcome = started, returned, outcome
 		printer.Call(call)
 
 		if outcome.Category != engine.CategorySuccess {
