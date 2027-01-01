@@ -169,6 +169,7 @@ var (
 		map[string]shape{"value": quantileShape}, "key", "verdict")
 	methodShape = object("method invalid_reason", "sent failed aborted not_sent observations censored", "",
 		failureShape(map[string]shape{
+			"windows": arrayOf(object("", "start_us p99_us", "p99_bound", nil)),
 			"latency": latencyShape,
 			"warmup":  object("", "calls censored", "", map[string]shape{"p50": quantileShape, "p99": quantileShape}),
 		}), "method", "sent", "failed")

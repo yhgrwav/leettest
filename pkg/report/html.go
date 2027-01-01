@@ -452,6 +452,10 @@ th{background:#f2f2f2}
 .dl div{border:1px solid #ddd;padding:.35rem .5rem}.dl dt{font-size:.75rem;text-transform:uppercase;letter-spacing:.03em;color:#555}
 .dl dd{margin:.15rem 0 0;font-size:1.05rem;word-break:break-all}
 .note{color:#555;font-size:.85rem}
+figure{margin:1rem 0}.plot{display:block;width:100%;max-width:40rem;max-height:14rem;color:inherit}
+.plot line{stroke:currentColor}.plot circle,.plot polygon{fill:currentColor}
+@media screen and (prefers-color-scheme:dark){body{background:#15171a;color:#eee}th{background:#282b30}
+th,td,.dl div{border-color:#636870}.note,.dl dt{color:#c6c8cc}.pass{color:#94dfa5}.fail{color:#ffabb2}.unknown{color:#f3d37e}}
 @media print{body{margin:0;max-width:none}h2{page-break-after:avoid}tr{page-break-inside:avoid}}`
 
 func badge(class, text string) string {
@@ -520,6 +524,7 @@ func renderRunHTML(doc map[string]any) string {
 	}
 
 	b.WriteString(failureEvidence(arr(doc, "methods")))
+	b.WriteString(windowCharts(arr(doc, "methods")))
 
 	if section := scenarios(arr(doc, "scenarios")); section != "" {
 		b.WriteString(section)
@@ -838,6 +843,8 @@ func renderBreakpointHTML(doc map[string]any) string {
 
 	b.WriteString("<h2>Bounds</h2>\n<p>" + boundsSentence(bp) + "</p>\n")
 
+	b.WriteString(searchChart(bp))
+
 	if section := probes(bp, outcome); section != "" {
 		b.WriteString(section)
 	}
@@ -922,14 +929,7 @@ func probes(bp map[string]any, outcome string) string {
 
 	var b strings.Builder
 
-	scenario := str(bp, "scenario") != "" || str(bp, "rate_unit") == "iterations"
-	heading, source := "p99", "methods"
-	if scenario {
-		heading, source = "Iteration p99", "scenarios"
-	}
-	if str(bp, "latency_metric") != "" {
-		source = "" // A different latency metric must not be reported as ordinary RPC latency.
-	}
+	heading, source := searchMetric(bp)
 
 	b.WriteString("<h2>Steps</h2>\n<table><caption>Each step of the search: the rate it planned, the rate it " +
 		"sent, how it ended and why. Broke step is the place in a scenario flow." +
@@ -960,21 +960,44 @@ func probes(bp map[string]any, outcome string) string {
 	return b.String()
 }
 
+func searchMetric(bp map[string]any) (heading, source string) {
+	scenario := str(bp, "scenario") != "" || str(bp, "rate_unit") == "iterations"
+	heading, source = "p99", "methods"
+	if scenario {
+		heading, source = "Iteration p99", "scenarios"
+	}
+	if str(bp, "latency_metric") != "" {
+		source = "" // A different latency metric must not be reported as ordinary RPC latency.
+	}
+	return heading, source
+}
+
 // stepLatency takes the same row as the text report. Do not mix a scenario
 // iteration with an individual RPC, or reconstruct a missing percentile.
 func stepLatency(rep map[string]any, source string) string {
-	if source == "" {
+	d, lower, ok := sampleLatency(rep, source)
+	if !ok {
 		return "unavailable"
+	}
+	if lower {
+		return "at least " + d.String()
+	}
+	return d.String()
+}
+
+func sampleLatency(rep map[string]any, source string) (time.Duration, bool, bool) {
+	if source == "" {
+		return 0, false, false
 	}
 	rows := arr(rep, source)
 	if len(rows) == 0 {
-		return "unavailable"
+		return 0, false, false
 	}
 
 	row, _ := rows[0].(map[string]any)
 	q := obj(obj(row, "latency"), "p99")
 	if q == nil {
-		return "unavailable"
+		return 0, false, false
 	}
 
 	key, unit := "ns", time.Nanosecond
@@ -983,13 +1006,10 @@ func stepLatency(rep map[string]any, source string) string {
 	}
 	n, err := strconv.ParseInt(num(q[key]), 10, 64)
 	if err != nil || n < 0 || n > math.MaxInt64/int64(unit) {
-		return "unavailable"
+		return 0, false, false
 	}
-	value := (time.Duration(n) * unit).String()
-	if lower, _ := q["lower_bound"].(bool); lower {
-		return "at least " + value
-	}
-	return value
+	lower, _ := q["lower_bound"].(bool)
+	return time.Duration(n) * unit, lower, true
 }
 
 // brokeStep prints the 1-based place in a flow where a run first broke, or a

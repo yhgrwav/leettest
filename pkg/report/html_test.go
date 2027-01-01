@@ -572,3 +572,52 @@ func TestToHTML_MethodFailureEvidence(t *testing.T) {
 		}
 	}
 }
+
+// Ground: contract — window coordinates come from the saved evidence, not the
+// schedule. The chart doesn't invent a point or a line in a gap.
+func TestToHTML_LatencyCharts(t *testing.T) {
+	const head = `{"schema_version":1,"mode":"run","leettest_version":"v","started_at":"t","outcome":"complete",
+"invalid_reasons":[],"sent":3,"failed":0,"aborted":0,"not_sent":0,"methods":[`
+	const row = `{"method":"/svc/<M>","sent":3,"failed":0,"windows":[`
+	const window = `{"start_us":10,"p99_us":0,"p99_bound":false}`
+	const gap = `{"start_us":20,"p99_us":null}`
+	const bound = `{"start_us":30,"p99_us":92,"p99_bound":true}`
+	toPage := func(doc string) string {
+		t.Helper()
+		return convert(t, writeHTMLFixture(t, t.TempDir(), "chart.json", []byte(doc)))
+	}
+	out := toPage(head + row + window + "," + gap + "," + bound + "]}]}")
+	wantIn(t, out, "Window p99", "svc/&lt;M&gt;", "prefers-color-scheme:dark", "10 µs: 0 µs", "30 µs: at least 92 µs", "Recorded coordinates")
+	wantOut(t, out, "<polyline", "20 µs: 0 µs", "<script", "<M>")
+	if strings.Count(out, "<circle ") != 1 || strings.Count(out, "<polygon ") != 1 {
+		t.Fatal("expected a measured dot, a distinct lower-bound mark, and no mark in the gap")
+	}
+	wantIn(t, toPage(head+row+gap+"]}]}"), "No plottable samples")
+	for _, tc := range []struct {
+		n    int
+		want string
+	}{{128, "<svg "}, {129, "Chart omitted"}} {
+		rows := strings.TrimSuffix(strings.Repeat(window+",", tc.n), ",")
+		wantIn(t, toPage(head+row+rows+"]}]}"), tc.want)
+	}
+	for _, tc := range []struct{ n, figures int }{{8, 8}, {9, 8}} {
+		rows := strings.TrimSuffix(strings.Repeat(row+window+"]},", tc.n), ",")
+		out := toPage(head + rows + "]}")
+		if got := strings.Count(out, "<svg "); got != tc.figures || (tc.n > 8) != strings.Contains(out, "Additional window charts omitted") {
+			t.Fatalf("%d methods: figures = %d, want %d with explicit omissions", tc.n, got, tc.figures)
+		}
+	}
+}
+
+// Ground: contract — a search chart uses sent rate, not planned rate, and the
+// scenario iteration's p99 rather than that of one of its methods.
+func TestToHTML_SearchLatencyChart(t *testing.T) {
+	const raw = `{"schema_version":1,"mode":"breakpoint","leettest_version":"v","started_at":"t","breakpoint":{"outcome":"held_all",
+"rate_unit":"iterations","scenario":"cart","runs":[{"kind":"step","planned_rps":999,"sent_rps":64,"broken":false,
+"report":{"scenarios":[{"latency":{"p99":{"us":9,"ns":9234,"lower_bound":true}}}],"methods":[{"latency":{"p99":{"us":7}}}]}}]}}`
+	out := convert(t, writeHTMLFixture(t, t.TempDir(), "bp.json", []byte(raw)))
+	wantIn(t, out, "Iteration p99 against sent rate", "64 iterations/s: at least 9234 ns")
+	wantOut(t, out, "999 iterations/s:", "64 iterations/s: 7000 ns")
+	other := strings.Replace(raw, `"scenario":"cart"`, `"scenario":"cart","latency_metric":"other"`, 1)
+	wantOut(t, convert(t, writeHTMLFixture(t, t.TempDir(), "other.json", []byte(other))), "<svg ")
+}

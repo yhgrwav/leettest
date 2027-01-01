@@ -520,6 +520,8 @@ offline HTML-Seite, um ihn ohne LeetTest im Browser zu lesen:
 leettest -report-html run.json > run.html
 ```
 
+Fensterdiagramme zeigen den p99 eines Verfahrens über die Zeit nach dem Aufwärmen. Bei der Grenzlastsuche steht die tatsächlich gesendete Rate auf der x-Achse. Fehlende Messwerte bleiben Lücken; Dreiecke markieren Untergrenzen. Die Koordinatenliste enthält die genauen Werte.
+
 Für einen Lauf werden nur aufgezeichnete Fehlerkategorien und gRPC-Statuscodes mit einem Zähler größer als null aufgeführt. Codes vom Ziel und vom Client bleiben getrennt. In älteren Berichten kann diese Aufschlüsselung fehlen.
 
 Bei der Grenzlastsuche zeigt jeder Schritt seinen eigenen p99: die Dauer eines RPC-Aufrufs oder einer ganzen Szenarioiteration. Fehlende Messwerte werden als „unavailable“ angezeigt, nicht als null.

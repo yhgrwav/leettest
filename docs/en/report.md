@@ -492,6 +492,8 @@ without LeetTest:
 leettest -report-html run.json > run.html
 ```
 
+Window charts plot a method’s p99 against time since warm-up ended. Search charts plot p99 against the rate actually sent. Missing samples leave gaps; triangles denote lower bounds. Open the coordinate list for exact values.
+
 For a run, the failure breakdown lists only recorded nonzero categories and gRPC statuses, keeping target and client codes separate. An older report can lack this breakdown.
 
 For a breaking-point search, each step shows its own p99: RPC latency for a call, or the whole iteration for a scenario. A missing sample is unavailable, not zero.
