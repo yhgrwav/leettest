@@ -592,8 +592,8 @@ func TestJSON_ARateThatIsNotANumberIsNull(t *testing.T) {
 	}
 }
 
-// A key that omitempty or a MarshalJSON drops would vanish from the output
-// without the schema test seeing it: neither is allowed in the JSON types.
+// The schema snapshot cannot see a missing key. Only the two documented
+// optional fields may be omitted, and no JSON type may hide keys in a marshaler.
 func TestJSON_NoKeyCanBeDroppedFromTheOutput(t *testing.T) {
 	marshaler := reflect.TypeFor[json.Marshaler]()
 	seen := map[reflect.Type]bool{}
@@ -611,11 +611,14 @@ func TestJSON_NoKeyCanBeDroppedFromTheOutput(t *testing.T) {
 		}
 		for i := range rt.NumField() {
 			f := rt.Field(i)
-			// The one exception: a search step's report has no passport, the
-			// search report carries it once (TestPassport_*).
-			stepPassport := rt == reflect.TypeFor[JSONReport]() && f.Name == "Passport"
-			if !stepPassport && (strings.Contains(f.Tag.Get("json"), "omitempty") || strings.Contains(f.Tag.Get("json"), "omitzero")) {
-				t.Errorf("%s.%s may be dropped: %q", rt, f.Name, f.Tag.Get("json"))
+			tag := f.Tag.Get("json")
+			// A search step omits its passport; the search carries it once.
+			stepPassport := rt == reflect.TypeFor[JSONReport]() && f.Name == "Passport" && tag == "passport,omitempty"
+			// Unchecked methods omit this additive field. Checked methods keep
+			// an empty list even on success (TestReplyCheckReportJSON).
+			uncheckedRules := rt == reflect.TypeFor[jsonMethod]() && f.Name == "ExpectFailures" && tag == "expect_failures,omitzero"
+			if !stepPassport && !uncheckedRules && (strings.Contains(tag, "omitempty") || strings.Contains(tag, "omitzero")) {
+				t.Errorf("%s.%s may be dropped: %q", rt, f.Name, tag)
 			}
 			check(f.Type)
 		}
