@@ -80,10 +80,13 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].dataset_format` | Dateiformat: `jsonl` (Standard) oder `csv`. Benötigt `dataset`; die Dateiendung bestimmt das Format nicht. (nicht veröffentlicht) |
 | `load.calls[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Anfragen aus der Datei; die Reihenfolgen, die pro Anfrage einen Datensatz ziehen, stehen weiter unten. Braucht `dataset` |
 | `load.calls[].dataset_weights` | Eine Liste ganzer Zahlen von 0 bis 9007199254740991, eine pro Datensatz der Datei in ihrer Reihenfolge — wie `[3, 0, 1]`. Datensatz `i` geht `weight[i]`-mal so oft raus wie einer mit Gewicht 1; `0` lässt ihn ungenutzt. Die Summe liegt zwischen 1 und 9007199254740991. Braucht `dataset_order: weighted`; nicht veröffentlicht |
-| `load.calls[].dataset_seed` | Eine ganze Zahl von 0 bis 9007199254740991, legt eine zufällige Reihenfolge fest. Braucht `dataset_order: random`. Weggelassen — wird selbst gewählt und im Bericht ausgegeben |
+| `load.calls[].dataset_seed` | Eine ganze Zahl von 0 bis 9007199254740991, legt eine zufällige Reihenfolge fest. Braucht `dataset_order`: `random`, `weighted` oder `zipf`. Weggelassen — wird selbst gewählt und im Bericht ausgegeben |
 | `load.calls[].dataset_reuse` | `true` (weggelassen) oder `false`: bei `false` geht kein Datensatz im ganzen Prozess zweimal raus. Braucht `dataset` |
 | `load.calls[].templates` | `true` oder `false` (weggelassen — `false`; ein Schlüssel ohne Wert ist ein Fehler): schaltet die Platzhalter `{{uuid}}` und `{{seq}}` in `data` ein, siehe [unten](#eine-anfrage-die-sich-ändert-templates). Braucht mindestens einen Platzhalter — in ihrem `data` oder im `data` eines Schritts mit `templates: true`; nicht zusammen mit `dataset`. |
 | `load.calls[].scenario` | Der Name eines Szenarios: der Aufruf selbst wird Schritt 1, danach kommen die `steps`. Braucht `steps` und umgekehrt. Der Name ist nicht leer, der Bericht gibt ihn unverändert aus; er darf nicht mit einer Methode übereinstimmen. Siehe [unten](#szenario-schritte-nach-dem-aufruf) |
+| `load.calls[].iteration_pass` | Optionale Grenzwerte für eine ganze Szenario-Iteration, vom geplanten Start bis zum Ende des letzten erreichten Schritts. Nur mit `scenario`, nicht bei der Grenzlastsuche. (nicht veröffentlicht) |
+| `load.calls[].iteration_pass.p50`, `load.calls[].iteration_pass.p99` | Maximalwert des jeweiligen Latenzperzentils der gesamten Iteration: eine positive Dauer in ganzen Mikrosekunden unter 1h. (nicht veröffentlicht) |
+| `load.calls[].iteration_pass.errors` | Bei Iterationsgrenzwerten erforderlich; maximaler Anteil fehlgeschlagener gemessener Iterationen in Prozent. Ohne Aufwärmphase. (nicht veröffentlicht) |
 | `load.calls[].steps` | Eine nicht leere Liste von Schritten nach dem Aufruf. Jeder Schlüssel eines Schritts außer den unten aufgeführten wird noch nicht unterstützt — ein Fehler |
 | `load.calls[].expect` | Prüfungen für Felder der unären Antwort dieses Aufrufs; alle müssen bestehen. (noch nicht veröffentlicht) |
 | `load.calls[].extract` | Ein Wörterbuch `name: pfad`: Werte aus der Antwort dieses Aufrufs, die die Schritte danach als `{{extract.<name>}}` lesen, siehe [unten](#extract-ein-wert-aus-einer-früheren-antwort). Nur bei einem Aufruf mit `steps`; der Name ist `[A-Za-z_][A-Za-z0-9_]*`, im Szenario eindeutig und von irgendeinem folgenden Schritt gelesen. Nicht null und nicht leer |
@@ -717,7 +720,7 @@ ein Anhalten lässt Datensätze ungesendet.
 `dataset_order: weighted` und `dataset_order: zipf` ziehen für jede Anfrage einen Datensatz, statt die Datei
 durchzugehen: Einer kann vielfach rausgehen, ein anderer nie. Beide brauchen ein weggelassenes oder auf `true`
 gelassenes `dataset_reuse`: Bei `false` geht jeder Datensatz höchstens einmal raus, was dem Ziehen widerspricht.
-Im Schritt ist keiner von beiden unterstützt.
+Für einen Szenario-Schritt wird der Datensatz pro Iteration statt pro gesendeter Anfrage gezogen.
 
 `dataset_weights` ist die Gewichtsliste für `weighted`, eine ganze Zahl pro Datensatz, in der Reihenfolge der
 Datei. Ein Datensatz geht so oft raus, wie sein Anteil an der Summe aller Gewichte sagt: `[3, 0, 1]` über drei

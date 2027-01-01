@@ -80,10 +80,13 @@ load:
 | `load.calls[].dataset_format` | 文件格式：`jsonl`（默认）或 `csv`。需要 `dataset`，文件扩展名不决定格式。 (未发布) |
 | `load.calls[].dataset_order` | `file`（省略时）或 `random`：文件中请求的顺序；为每个请求抽取一条记录的顺序见下文。需要 `dataset` |
 | `load.calls[].dataset_weights` | 0 到 9007199254740991 的整数列表，按文件顺序每条记录一个数字——如 `[3, 0, 1]`。第 `i` 条记录发出的次数是权重为 1 的记录之 `weight[i]` 倍；`0` 让该记录不被使用。总和须在 1 到 9007199254740991 之间。需要 `dataset_order: weighted`；未发布 |
-| `load.calls[].dataset_seed` | 0 到 9007199254740991 的整数，固定随机顺序。需要 `dataset_order: random`。省略时自行选取并在报告中输出 |
+| `load.calls[].dataset_seed` | 0 到 9007199254740991 的整数，固定随机顺序。需要 `dataset_order` 为 `random`、`weighted` 或 `zipf`。省略时自行选取并在报告中输出 |
 | `load.calls[].dataset_reuse` | `true`（省略时）或 `false`：为 `false` 时，整个进程中没有任何一条记录会发出两次。需要 `dataset` |
 | `load.calls[].templates` | `true` 或 `false`（省略时为 `false`；写了键却没有值是错误）：在 `data` 中启用占位符 `{{uuid}}` 和 `{{seq}}`，见[下文](#会变化的请求模板)。至少需要一个占位符——在它自己的 `data` 中，或在带 `templates: true` 的步骤的 `data` 中；不能与 `dataset` 同用。 |
 | `load.calls[].scenario` | 场景名称：调用本身成为第 1 步，后面跟着 `steps`。需要 `steps`，反之亦然。名称不能为空，报告中原样打印；不能与某个方法同名。见[下文](#场景调用之后的步骤) |
+| `load.calls[].iteration_pass` | 可选的场景整次迭代限值，从计划开始到最后一个已执行步骤结束。仅与 `scenario` 一起使用，不支持断点搜索。 (未发布) |
+| `load.calls[].iteration_pass.p50`、`load.calls[].iteration_pass.p99` | 对应整次迭代延迟百分位的上限：小于 1h 的正整数微秒值。 (未发布) |
+| `load.calls[].iteration_pass.errors` | 设置迭代限值时必填；测得的失败迭代所占比例上限，用百分比表示。不含预热。 (未发布) |
 | `load.calls[].steps` | 调用之后的非空步骤列表。步骤的任何键，除下列键外，暂不支持——是错误 |
 | `load.calls[].expect` | 检查此调用的一元响应字段；所有规则都必须通过。 (尚未发布) |
 | `load.calls[].extract` | 字典 `名称: 路径`：取自这个调用应答的值，其后的步骤把它们读作 `{{extract.<name>}}`，见[下文](#extract较早应答中的值)。只用于带 `steps` 的调用；名称为 `[A-Za-z_][A-Za-z0-9_]*`，在场景内唯一，并被后面的某个步骤读取。不能是 null，也不能为空 |
@@ -613,7 +616,7 @@ seed 在启动时选取，每个调用各有一个。
 
 `dataset_order: weighted` 和 `dataset_order: zipf` 为每个请求抽取一条记录，而不是逐行遍历文件：一条记录可能发出
 很多次，另一条一次也不发。两者都要求 `dataset_reuse` 省略或为 `true`：为 `false` 时每条记录最多给出一次，这与抽取
-相矛盾。步骤中暂不支持其中任何一种。
+相矛盾。对于场景步骤，每次迭代分配一条记录，而不是按实际发送的请求抽取。
 
 `dataset_weights` 是 `weighted` 的权重列表，按文件顺序每条记录一个整数。一条记录发出的次数等于它的权重除以所有
 权重之和：三条记录配 `[3, 0, 1]`，第一条占 4 个请求中的 3 个，第二条永不发出，第三条占 4 个中的 1 个。全部相同的

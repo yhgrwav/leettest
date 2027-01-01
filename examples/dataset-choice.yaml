@@ -14,9 +14,10 @@ load:
     - method: wallet.v1.WalletService/GetBalance
       rps: 50
       duration: 1m
-      dataset: wallets.jsonl
+      dataset: wallets.csv
+      dataset_format: csv
       dataset_order: weighted           # weighted: drawn by dataset_weights
-      dataset_weights: [3, 0, 1, 0]     # by weight, one number per line of the file: the first 3 of 4 times, the second never
+      dataset_weights: [3, 0, 1, 0]     # one weight per record, excluding the CSV header; the second is never drawn
       dataset_seed: 42                  # left out, a seed is drawn and the report prints it
     - method: wallet.v1.WalletService/GetBalance
       rps: 50

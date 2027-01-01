@@ -83,10 +83,13 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].dataset_format` | Input format: `jsonl` (default) or `csv`. Requires a dataset; the file extension does not select the format. (not released) |
 | `load.calls[].dataset_order` | `file` (not set) or `random`: the order of requests from the file; the orders that draw a record for each request are described below. Needs `dataset` |
 | `load.calls[].dataset_weights` | A list of whole numbers from 0 to 9007199254740991, one per record of the file in the file's order — as `[3, 0, 1]`. Record `i` goes out `weight[i]` times as often as a record of weight 1; `0` keeps a record unused. The sum must be at least 1 and at most 9007199254740991. Needs `dataset_order: weighted`; not released |
-| `load.calls[].dataset_seed` | A whole number from 0 to 9007199254740991, fixes the random order. Needs `dataset_order: random`. Not set — chosen by itself and printed in the report |
+| `load.calls[].dataset_seed` | A whole number from 0 to 9007199254740991, fixes the random order. Needs `dataset_order` set to `random`, `weighted` or `zipf`. Not set — chosen by itself and printed in the report |
 | `load.calls[].dataset_reuse` | `true` (not set) or `false`: with `false` no record goes out twice over the whole process. Needs `dataset` |
 | `load.calls[].templates` | `true` or `false` (not set — `false`; a key without a value is an error): turns on the substitutions `{{uuid}}` and `{{seq}}` in `data`, see [below](#a-request-that-changes-templates). Needs at least one placeholder — in its `data` or in the `data` of a step with `templates: true`; not together with `dataset` |
 | `load.calls[].scenario` | The scenario's name: the call itself becomes step 1, followed by `steps`. Needs `steps`, and the other way round. The name is not empty, printed in the report as is; it must not match the method. See [below](#scenario-steps-after-a-call) |
+| `load.calls[].iteration_pass` | Optional limits for one whole scenario iteration, from its scheduled start to the end of its last reached step. Only with `scenario`; not supported in a breakpoint search. (not released) |
+| `load.calls[].iteration_pass.p50`, `load.calls[].iteration_pass.p99` | Maximum latency of the corresponding whole-iteration percentile: a positive duration in whole microseconds, less than 1h. (not released) |
+| `load.calls[].iteration_pass.errors` | Required when setting iteration limits; maximum share of failed measured iterations, as a percentage. Warm-up is excluded. (not released) |
 | `load.calls[].steps` | A non-empty list of steps after the call. Any step key except those listed below is not supported yet — an error |
 | `load.calls[].expect` | Checks on fields of this call's unary reply; all must pass. (not released) |
 | `load.calls[].extract` | A dictionary `name: path`: values from this call's reply, which the steps after it read as `{{extract.<name>}}`, see [below](#extract-a-value-from-an-earlier-reply). Only for a call with `steps`; the name is `[A-Za-z_][A-Za-z0-9_]*`, unique in the scenario and read by some next step. Not null and not empty |
@@ -652,7 +655,7 @@ a stop leaves records unsent.
 
 `dataset_order: weighted` and `dataset_order: zipf` draw a record for each request instead of walking the file, so one
 record can go out many times and another never. Both need `dataset_reuse` left out or `true`: with `false` every record is
-handed out at most once, which contradicts a draw. Neither is supported on a step yet.
+handed out at most once, which contradicts a draw. For a scenario step, the draw is assigned per iteration instead of per request sent.
 
 `dataset_weights` is the list of weights for `weighted`, one whole number per record, in the file's order. A record goes out
 as often as its weight divided by the sum of them all: `[3, 0, 1]` over three records sends the first in 3 of 4 requests,

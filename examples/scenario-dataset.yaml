@@ -1,7 +1,6 @@
-# A scenario whose step takes its request body from a file: one iteration is a balance
-# check followed by a transfer, and each iteration's transfer is the next record of the
-# file. The step has its own position in the file, apart from the call's. Against the
-# reference stand, from the repository root:
+# Each iteration checks a balance and then draws a transfer request from a CSV
+# dataset with replacement. A step has its own record selection and seed. Against
+# the reference stand, from the repository root (not released):
 #   go run ./test/stand/cmd/stand -delay 20ms
 #   leettest -c examples/scenario-dataset.yaml
 
@@ -22,6 +21,8 @@ load:
       steps:
         - method: wallet.v1.WalletService/Transfer
           timeout: 500ms
-          dataset: transfers.jsonl  # a different transfer each iteration: one JSON per line, in order, then again
-          dataset_order: random     # file (default) or random: a new permutation of the file on each pass
-          dataset_seed: 42          # random only; left out, a seed is drawn and the report prints it
+          dataset: transfers.csv
+          dataset_format: csv
+          dataset_order: weighted   # draw a record for each iteration, with replacement
+          dataset_weights: [3, 0, 1, 0]  # one weight per data record, not the header
+          dataset_seed: 42          # omitted: a seed is drawn and printed in the report
