@@ -337,22 +337,28 @@ func (l ReportLanguage) answerRowNotes(report engine.Report) []string {
 	return nil
 }
 
-// abandonedNote speaks when calls other than the aborted ones were abandoned
-// before answering.
+// unaryAborted keeps the legacy aggregate for unary-only reports. Only a
+// mixed or streaming run needs to select the unary rows: stream aborts have
+// their own counters and are not censored unary latencies.
 func unaryAborted(report engine.Report) int {
 	n := 0
+	hasStream := false
 	for i := range report.Methods {
 		m := &report.Methods[i]
-		if m.Streaming == nil {
-			n += m.Aborted
+		if m.Streaming != nil {
+			hasStream = true
+			continue
 		}
+		n += m.Aborted
 	}
-	if len(report.Methods) == 0 {
+	if !hasStream {
 		return report.Aborted
 	}
 	return n
 }
 
+// abandonedNote speaks when calls other than the aborted ones were abandoned
+// before answering.
 func (l ReportLanguage) abandonedNote(report engine.Report, totals noteTotals) []string {
 	// Aborted calls are censored too, but raising the timeout would not show
 	// their tail: the stop cut them off, not the deadline.
