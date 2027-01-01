@@ -97,3 +97,64 @@ func TestInheritedDatasetChoicePayloadBoundary(t *testing.T) {
 		t.Errorf("aliased invalid weights: %v", err)
 	}
 }
+
+// Ground: contract — block style is a YAML string, not a coerced scalar.
+// Preserve the decoder's literal/folded value (including its chomp indicator)
+// for explicit, merged and aliased dataset selectors.
+func TestDatasetSelectorBlockStrings(t *testing.T) {
+	stepHead := "      scenario: chain\n      steps:\n        - method: " + datasetMethod + "\n"
+	fields := "dataset: rows\ndataset_format: |-\n  csv\ndataset_order: >-\n  zipf\n"
+	indent := func(n int, s string) string {
+		pad := strings.Repeat(" ", n)
+		return pad + strings.ReplaceAll(strings.TrimSuffix(s, "\n"), "\n", "\n"+pad) + "\n"
+	}
+	for _, tc := range []struct {
+		name, raw string
+		step      bool
+	}{
+		{"explicit call", datasetYAML(indent(6, fields)), false},
+		{"merged call", datasetYAML("      <<:\n" + indent(8, fields)), false},
+		{"explicit step", datasetYAML(stepHead + indent(10, fields)), true},
+		{"aliased step", datasetYAML("      data: &step\n        method: " + datasetMethod + "\n" + indent(8, fields) + "      scenario: chain\n      steps:\n        - *step\n"), true},
+		{"aliased values", datasetYAML("      data:\n        choice: &choice >-\n          zipf\n        format: &format |-\n          csv\n" + stepHead + "          dataset: rows\n          dataset_format: *format\n          dataset_order: *choice\n"), true},
+		{"explicit str tags", datasetYAML(indent(6, strings.ReplaceAll(strings.ReplaceAll(fields, "|-", "!!str |-"), ">-", "!!str >-"))), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := config.Parse([]byte(tc.raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			call := cfg.Load.Calls[0]
+			format, order := call.DatasetFormat, call.DatasetOrder
+			if tc.step {
+				format, order = call.Steps[0].DatasetFormat, call.Steps[0].DatasetOrder
+			}
+			if format == nil || *format != "csv" || order == nil || *order != "zipf" {
+				t.Fatalf("incorrect selected format/order: %v / %v", format, order)
+			}
+		})
+	}
+}
+
+// Ground: boundary — no trimming, type coercion, or tag loosening: a block
+// scalar can supply string selectors but cannot supply an integer seed/list.
+func TestDatasetSelectorBlockStringsRefuseInvalidValues(t *testing.T) {
+	for _, tc := range []struct {
+		fields string
+		err    error
+	}{
+		{"      dataset_format: |\n        csv\n", config.ErrDatasetFormat},
+		{"      dataset_format: |-\n        xml\n", config.ErrDatasetFormat},
+		{"      dataset_format: !!null |-\n        csv\n", config.ErrDatasetFormat},
+		{"      dataset_order: !!int |-\n        zipf\n", config.ErrDatasetOrder},
+		{"      dataset_order: >\n        zipf\n", config.ErrDatasetOrder},
+		{"      dataset_order: |-\n        xml\n", config.ErrDatasetOrder},
+		{"      dataset_order: zipf\n      dataset_seed: |-\n        42\n", config.ErrDatasetSeed},
+		{"      dataset_order: weighted\n      dataset_weights: |-\n        [1,2]\n", config.ErrDatasetWeights},
+	} {
+		_, err := config.Parse([]byte(datasetYAML("      dataset: rows\n" + tc.fields)))
+		if !errors.Is(err, tc.err) {
+			t.Errorf("%s: %v, want %v", tc.fields, err, tc.err)
+		}
+	}
+}

@@ -71,6 +71,11 @@ func (v *treeVisitor) checkDatasetKey(raw ast.Node, name, at string, line int) {
 	case "dataset_format", "dataset_order":
 		value, resolved := v.recoveryValue(raw, "str")
 		text, valid := value.(*ast.StringNode)
+		if literal, ok := value.(*ast.LiteralNode); ok {
+			// The decoder reads the chomped/folded string, not the block's
+			// YAML source. recoveryValue has already checked explicit tags.
+			text, valid = literal.Value, literal.Value != nil
+		}
 		if name == "dataset_format" {
 			if !resolved || !valid || (text.Value != "csv" && text.Value != "jsonl") {
 				fail(ErrDatasetFormat)
