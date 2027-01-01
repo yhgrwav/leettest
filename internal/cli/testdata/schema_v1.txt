@@ -435,6 +435,7 @@ unchecked[].reason string
 unchecked[].error string
 thresholds []object?
 thresholds[].method string?
+thresholds[].scenario string?
 thresholds[].key string
 thresholds[].verdict string
 thresholds[].reason string?

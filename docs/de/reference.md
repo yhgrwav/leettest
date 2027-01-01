@@ -792,7 +792,7 @@ nächste Aufruf; die `method` einer Grenze im Bericht und im JSON ist der Schlü
 beurteilt hat (siehe unten). Der `errors`-Anteil eines Schritts wird über die Aufrufe gezählt, die den
 Schritt erreicht haben: Iterationen, die früher scheiterten, liegen im Szenarioblock, nicht im Anteil
 des Schritts. Ein Schritt, den kein Aufruf erreicht hat, hat nichts zu beurteilen: `unknown`,
-`nothing_sent`, Exit-Code `2`. Eine Grenze auf die ganze Iteration wird noch nicht unterstützt.
+`nothing_sent`, Exit-Code `2`. Grenzen für den ganzen Durchlauf stehen unter `iteration_pass` neben `scenario`, nicht unter `steps`. Zulässig sind `p50`, `p99` und das obligatorische `errors`. Die Latenz wird aus der gemessenen Verteilung der Durchläufe gelesen (Tick bis Ende des letzten Schritts), nicht aus der Summe der Schrittperzentile. Grenzen sind positive ganze Mikrosekunden unter 1h. Jeder gemessene Durchlauf zählt einmal, auch bei einem Schrittfehler oder Verbindungsverlust; die Aufwärmphase zählt nicht. Clientfehler belegen keine Zielverletzung; Abbrüche oder nicht eindeutig zuordenbare Generator-/Streamverluste lassen die Grenzen unentschieden. Die Grenzen ganzer Durchläufe folgen auf die RPC-Zeilen. Bei einer Bruchpunktsuche sind sie nicht zulässig.
 
 Die Suche nach dem Bruchpunkt kann ein Szenario nehmen (`load.breakpoint` mit dem Aufruf des
 Szenarios, siehe [die Suche](../en/report.md#breaking-point-search)); dann werden
@@ -1343,7 +1343,8 @@ unten den Typ „percentile?" hat.
 | `unchecked[].reason` | string | `reflection_off` oder `reflection_failed` |
 | `unchecked[].error` | string | Text für Menschen, ändert sich mit grpc-go |
 | `thresholds` | []object? | Urteile über die `pass`-Grenzen, ein Objekt je Grenze, alle mit denselben Schlüsseln; die, die nicht zu einer Grenze gehören, sind `null`. `null` — keine Grenzen gesetzt (keine leere Liste, die sich als „alles bestanden“ läse). Eine Suche schreibt es auf oberster Ebene |
-| `thresholds[].method` | string? | Der Schlüssel der Zeile, die die Grenze beurteilt hat, mit führendem Schrägstrich, derselbe wie `methods[].method` dieser Zeile (`/pkg.Svc/Get (checkout, step 2)` für eine wiederholte Methode eines Szenarios); `null` — die Grenze einer Suche |
+| `thresholds[].method` | string? | Der Schlüssel der Zeile, die die Grenze beurteilt hat, mit führendem Schrägstrich, derselbe wie `methods[].method` dieser Zeile (`/pkg.Svc/Get (checkout, step 2)` für eine wiederholte Methode eines Szenarios); `null` — die Grenze einer Suche oder eines ganzen Durchlaufs |
+| `thresholds[].scenario` | string? | Szenarioname, nur bei einer Grenze für den ganzen Durchlauf. |
 | `thresholds[].key` | string | `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, `held_rps` |
 | `thresholds[].verdict` | string | `pass`, `fail`, `unknown` |
 | `thresholds[].reason` | string? | Warum `unknown`, aus der Liste: `incomplete`, `invalid`, `few_observations`, `run_limit`, `generator`, `stream`, `client_errors`, `nothing_sent`, `censored`; `null` bei `pass` und `fail` |

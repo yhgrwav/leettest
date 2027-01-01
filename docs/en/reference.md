@@ -717,7 +717,7 @@ changes for a step: a latency limit must be below the step's own `timeout`, and 
 limits are checked in the config's order: the head, its steps, the next call; the `method` of a limit in the report and in the JSON is
 the key of the row it judged (see below). The `errors` share of a step is counted over the calls that reached that step: iterations that
 failed earlier lie in the scenario block, not in the step's share. For a step that no call reached there is nothing to judge: `unknown`,
-`nothing_sent`, exit code `2`. A limit on the whole iteration is not supported yet.
+`nothing_sent`, exit code `2`. Whole-iteration limits are set with `iteration_pass` beside `scenario`, not under `steps`. The supported keys are `p50`, `p99` and mandatory `errors`. Latency uses the measured iteration distribution (tick to the end of the last step), not the sum of step percentiles. Limits are positive whole microseconds below 1h. Each measured iteration counts once, including a failure of any step or loss to the connection; warm-up does not count. Client-side failures cannot establish a target-side miss; aborted iterations or ambiguous generator/stream losses leave limits unknown. These limits follow the RPC row limits; they are not supported in a breakpoint search.
 
 The breaking-point search can take a scenario (`load.breakpoint` with a scenario call, see [search](report.md#breaking-point-search));
 then `breakpoint.p99_limit` and a `pass` on the call or its steps are refused, and the search's limit is `breakpoint.pass.held_rps`. The
@@ -1186,7 +1186,8 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `unchecked[].reason` | string | `reflection_off` or `reflection_failed` |
 | `unchecked[].error` | string | Text for a person, changes together with grpc-go |
 | `thresholds` | []object? | Verdicts for the `pass` limits, one object per limit; all objects have the same keys, and a key that does not apply is `null`. `null` — no limits set (not an empty list, which would read as "everything passed"). A search writes it at the top level |
-| `thresholds[].method` | string? | The key of the row the limit judged, with a leading slash, the same as `methods[].method` of that row (`/pkg.Svc/Get (checkout, step 2)` for a repeated scenario method); `null` — the search's limit |
+| `thresholds[].method` | string? | The key of the row the limit judged, with a leading slash, the same as `methods[].method` of that row (`/pkg.Svc/Get (checkout, step 2)` for a repeated scenario method); `null` — a search or whole-iteration limit |
+| `thresholds[].scenario` | string? | Optional scenario name; present only for a whole-iteration limit. |
 | `thresholds[].key` | string | `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, `held_rps` |
 | `thresholds[].verdict` | string | `pass`, `fail`, `unknown` |
 | `thresholds[].reason` | string? | Why `unknown`, from the list: `incomplete`, `invalid`, `few_observations`, `run_limit`, `generator`, `stream`, `client_errors`, `nothing_sent`, `censored`; `null` for `pass` and `fail` |

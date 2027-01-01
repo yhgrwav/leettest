@@ -567,7 +567,11 @@ func thresholds(list []any) string {
 			verdictCell += `<span class="note"> — undecidable on this run</span>`
 		}
 
-		b.WriteString("<tr><td>" + esc(methodLabel(dash(row, "method"))) + "</td><td>" + esc(str(row, "key")) + "</td><td>" +
+		label := methodLabel(dash(row, "method"))
+		if name := str(row, "scenario"); name != "" {
+			label = "scenario " + name
+		}
+		b.WriteString("<tr><td>" + esc(label) + "</td><td>" + esc(str(row, "key")) + "</td><td>" +
 			verdictCell + "</td><td>" + esc(value) +
 			"</td><td>" + esc(limit) + "</td><td>" + esc(dash(row, "reason")) + "</td></tr>\n")
 	}

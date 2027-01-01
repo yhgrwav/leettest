@@ -77,6 +77,21 @@ func (m *MasterConfig) resolvePass() error {
 		if !search {
 			errs = append(errs, call.resolveStepsPass(i, m.Load.Warmup)...)
 		}
+		if call.RawIterationPass != nil {
+			switch {
+			case search:
+				errs = append(errs, passErr("load.calls[%d].iteration_pass is not supported with load.breakpoint", i))
+			case call.Scenario == "":
+				errs = append(errs, passErr("load.calls[%d].iteration_pass needs a scenario with steps", i))
+			default:
+				limits, err := readIterationLimits(*call.RawIterationPass)
+				if err != nil {
+					errs = append(errs, fmt.Errorf("load.calls[%d].iteration_pass: %w", i, err))
+				} else {
+					call.IterationPass = limits
+				}
+			}
+		}
 	}
 
 	if b := m.Load.Breakpoint; b != nil && b.RawPass != nil {
@@ -119,8 +134,9 @@ type passPlan struct {
 	row, runs string
 	// planned is measured ticks of a staged call (possibly zero). A profile
 	// has no legacy rps or duration, so it must never use that budget.
-	planned int
-	staged  bool
+	planned   int
+	staged    bool
+	iteration bool
 }
 
 func (c *Call) resolvePass(warmup time.Duration) (threshold.Limits, error) {
@@ -151,6 +167,20 @@ func (c *Call) resolveStepsPass(i int, warmup time.Duration) []error {
 	}
 
 	return errs
+}
+
+// readIterationLimits accepts only the percentiles already measured for the
+// entire iteration. Its duration limit is not bounded by the timeout of a
+// single RPC; the histogram's range still bounds it.
+func readIterationLimits(raw IterationPass) (threshold.Limits, error) {
+	for _, key := range sortedKeys(raw) {
+		switch threshold.Key(key) {
+		case threshold.P50, threshold.P99, threshold.Errors:
+		default:
+			return threshold.Limits{}, passErr("iteration_pass.%s is not a limit; use p50, p99 or errors", key)
+		}
+	}
+	return readLimits(raw, passPlan{iteration: true})
 }
 
 func readLimits(raw map[string]any, plan passPlan) (threshold.Limits, error) {
@@ -223,7 +253,7 @@ func (p passPlan) latencyLimit(key threshold.Key, v any) (time.Duration, error) 
 		return 0, passErr("pass.%s %s is not above zero", key, text)
 	case d%time.Microsecond != 0:
 		return 0, passErr("pass.%s %s is not whole microseconds: the report prints microseconds, a finer limit cannot be read from it", key, text)
-	case d >= p.timeout:
+	case !p.iteration && d >= p.timeout:
 		return 0, passErr("pass.%s %s is not below the %s's timeout %s: a call that timed out is known only as at least that, so the limit would check nothing",
 			key, text, p.row, p.timeout)
 	case d >= maxLatencyLimit:

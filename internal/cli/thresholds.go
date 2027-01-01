@@ -25,13 +25,15 @@ import (
 )
 
 // jsonThreshold is the verdict on one limit, the same twelve keys for every
-// key: the ones that do not belong to it are null. Durations are whole
+// key, with an additional scenario key on whole-iteration limits only. The
+// ones that do not belong to it are null. Durations are whole
 // microseconds, the percent is as the config wrote it.
 type jsonThreshold struct {
-	// Method is null for a search's limit.
-	Method  *string `json:"method"`
-	Key     string  `json:"key"`
-	Verdict string  `json:"verdict"`
+	// Method is null for a search or whole-iteration limit.
+	Method   *string `json:"method"`
+	Scenario *string `json:"scenario,omitempty"`
+	Key      string  `json:"key"`
+	Verdict  string  `json:"verdict"`
 	// Reason says why a verdict is unknown; null for pass and fail.
 	Reason *string `json:"reason"`
 	// LimitUS and Value belong to a latency limit; Value is null when the
@@ -66,6 +68,9 @@ func thresholdsJSON(results []threshold.Result) *[]jsonThreshold {
 
 func jsonThresholdOf(r *threshold.Result) jsonThreshold {
 	t := jsonThreshold{Key: string(r.Key), Verdict: string(r.Verdict)}
+	if r.Scenario != "" {
+		t.Scenario = new(r.Scenario)
+	}
 	if r.Method != "" {
 		t.Method = new(r.Method)
 	}
@@ -172,6 +177,8 @@ func thresholdCells(language ReportLanguage, r *threshold.Result, run *RunReport
 
 	if r.Method != "" {
 		cells = append(cells, displayMethod(r.Method))
+	} else if r.Scenario != "" {
+		cells = append(cells, language.format("scenario %s", r.Scenario))
 	}
 	cells = append(cells, string(r.Key))
 
@@ -308,7 +315,7 @@ func shareText(language ReportLanguage, r *threshold.Result, run *RunReport) str
 
 	noConn := 0
 
-	if run != nil {
+	if run != nil && r.Scenario == "" {
 		for i := range run.Methods {
 			if run.Methods[i].Method == r.Method {
 				noConn = run.Methods[i].NotSentConnection

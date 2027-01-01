@@ -298,3 +298,41 @@ func TestRun_AStepNobodyReachedIsUndecided(t *testing.T) {
 		t.Errorf("invalid_reasons = %v, want [thresholds_undecided]", got)
 	}
 }
+
+// Ground: contract - final-report decisions preserve the RPC rows and use
+// one iteration for the separate scenario limit. No target is contacted.
+func TestIterationPass_FinalDecision(t *testing.T) {
+	cfg, err := config.Parse([]byte(`app:
+  target:
+    ip: localhost
+    port: 50051
+load:
+  calls:
+    - method: x.S/Get
+      rps: 10
+      duration: 1s
+      scenario: checkout
+      pass:
+        errors: 0%
+      iteration_pass:
+        errors: 40%
+      steps:
+        - method: x.S/Get
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, err := cli.CallsFromConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := engine.RowKeys(calls)[0]
+	report := engine.Report{Methods: []engine.MethodReport{{Method: keys[0], Sent: 2}, {Method: keys[1], Sent: 2, Failed: 1}}, Scenarios: []engine.ScenarioReport{{Name: "checkout", Iterations: 2, ByCategory: map[engine.Category]int{engine.CategorySuccess: 1, engine.CategoryServerFault: 1}, Steps: []engine.ScenarioStepReport{{Method: keys[0], Reached: 2}, {Method: keys[1], Reached: 2, FailedHere: 1}}}}}
+	got := configuredThresholds(cfg, calls, report, threshold.Complete)
+	if len(got) != 2 || got[0].Method != keys[0] || got[0].Verdict != threshold.VerdictPass || got[1].Scenario != "checkout" || got[1].Verdict != threshold.VerdictFail || got[1].Bad != 1 || got[1].Total != 2 {
+		t.Fatalf("results: %+v", got)
+	}
+	if code := exitCode(limitsResult(got)); code != 4 {
+		t.Fatalf("exit code = %d, want 4", code)
+	}
+}

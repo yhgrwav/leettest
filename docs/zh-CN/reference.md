@@ -672,7 +672,7 @@ load:
 有两处替换：延迟限值低于步骤自己的 `timeout`，`p999` 取调用的 `rps` 和 `duration`。限值按配置顺序检查：
 头部、它的各步骤、下一个调用；报告与 JSON 中某个限值的 `method` 是它所判定的行的键（见下文）。步骤的
 `errors` 占比按到达该步骤的调用计算：更早失败的迭代落在场景块里，而不是步骤的占比里。没有任何调用到达
-的步骤无从判定：`unknown`、`nothing_sent`，退出码 `2`。针对整次迭代的限值暂不支持。
+的步骤无从判定：`unknown`、`nothing_sent`，退出码 `2`。在 `scenario` 旁边而非 `steps` 下添加 `iteration_pass` 来设置整次迭代限值。仅支持 `p50`、`p99` 和必填的 `errors`。延迟取自已测得的迭代分布（从调度到最后一步结束），而不是各步骤百分位的总和。延迟限值须为小于 1h 的正整数微秒值。每个测量迭代只计一次，包括任一步骤失败或连接丢失；不计预热。客户端错误不能证明目标未达标；迭代中止或生成器/流造成的原因不明确的丢失使限值无法判定。整个迭代的限值在 RPC 行的限值之后检查，断点搜索不支持此功能。
 
 崩溃点搜索可以带一个场景（`load.breakpoint` 配上场景的调用，见[搜索](../en/report.md#breaking-point-search)）；
 此时 `breakpoint.p99_limit` 以及调用或其步骤下的 `pass` 都会被拒绝，搜索的限值是 `breakpoint.pass.held_rps`。
@@ -1123,7 +1123,8 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `unchecked[].reason` | string | `reflection_off` 或 `reflection_failed` |
 | `unchecked[].error` | string | 给人看的文本，随 grpc-go 变化 |
 | `thresholds` | []object? | `pass` 限值的结论，每个限值一个对象，键都相同；不属于该限值的键为 `null`。`null`——没有设置限值（不是空列表，空列表会被读成“全部通过”）。搜索把它写在顶层 |
-| `thresholds[].method` | string? | 该限值所判定的行的键，带前导斜杠，与那一行的 `methods[].method` 相同（场景重复方法形如 `/pkg.Svc/Get (checkout, step 2)`）；`null`——搜索的限值 |
+| `thresholds[].method` | string? | 该限值所判定的行的键，带前导斜杠，与那一行的 `methods[].method` 相同（场景重复方法形如 `/pkg.Svc/Get (checkout, step 2)`）；`null`——搜索或整次迭代的限值 |
+| `thresholds[].scenario` | string? | 仅用于整次迭代限值的场景名称。 |
 | `thresholds[].key` | string | `p50`、`p90`、`p95`、`p99`、`p999`、`errors`、`held_rps` |
 | `thresholds[].verdict` | string | `pass`、`fail`、`unknown` |
 | `thresholds[].reason` | string? | 为什么是 `unknown`，取自列表：`incomplete`、`invalid`、`few_observations`、`run_limit`、`generator`、`stream`、`client_errors`、`nothing_sent`、`censored`；`pass` 和 `fail` 时为 `null` |

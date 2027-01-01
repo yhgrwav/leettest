@@ -94,11 +94,13 @@ const (
 
 // Result is the verdict on one limit, with the numbers it was decided on.
 type Result struct {
-	// Method is empty for the search's limit.
-	Method  string
-	Key     Key
-	Verdict Verdict
-	Reason  Reason
+	// Method is empty for a search or whole-iteration limit. Scenario is set
+	// only for a whole-iteration limit.
+	Method   string
+	Scenario string
+	Key      Key
+	Verdict  Verdict
+	Reason   Reason
 	// Limit and Value are a latency limit and the percentile compared with
 	// it; Value.Defined is false when there was none.
 	Limit time.Duration

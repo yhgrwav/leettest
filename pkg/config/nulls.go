@@ -42,6 +42,9 @@ var callRateKeyPath = regexp.MustCompile(`^(\$\.load\.calls\[\d+\])\.(rps|durati
 // when the match has a key, a limit inside it.
 var passPath = regexp.MustCompile(`^\$\.(load\.calls\[\d+\](\.steps\[\d+\])?|load\.breakpoint)\.pass(\.[A-Za-z0-9_]+)?$`)
 
+// iterationPassPath is the separate, whole-scenario pass and its limits.
+var iterationPassPath = regexp.MustCompile(`^\$\.load\.calls\[\d+\]\.iteration_pass(\.[A-Za-z0-9_]+)?$`)
+
 // scenarioKeyPath matches scenario and steps of a call, stepKeyPath a key of
 // one step.
 var (
@@ -106,7 +109,7 @@ func noValueRuleOf(path string) (noValueRule, bool) {
 	if callStagesPath.MatchString(path) {
 		return noValueRule{ErrStages, strings.TrimPrefix(path, "$.") + " has no value: write the stages or leave the key out"}, true
 	}
-	if passPath.MatchString(path) {
+	if passPath.MatchString(path) || iterationPassPath.MatchString(path) {
 		return noValueRule{ErrThreshold, strings.TrimPrefix(path, "$.") + " has no value: write the limit or leave it out"}, true
 	}
 
