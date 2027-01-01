@@ -204,16 +204,16 @@ func onsetCheckJournal(t *testing.T, j *onsetJournal, phase, base, count, rps in
 // profile has a known acceleration, flat/noisy plateau or unconfirmed spike.
 // The test is explicitly opt-in: five profiles take about ten minutes. Run only
 // on Linux, one load test at a time, and write all raw evidence to a fresh folder.
-func TestK69LiveOnset(t *testing.T) {
-	if os.Getenv("LEETTEST_K69_LIVE") != "1" || runtime.GOOS != "linux" {
-		t.Skip("opt in to the Linux K69 live acceptance test")
+func TestLiveSearchOnset(t *testing.T) {
+	if os.Getenv("LEETTEST_LIVE_SEARCH_ONSET") != "1" || runtime.GOOS != "linux" {
+		t.Skip("opt in to the Linux live search onset acceptance test")
 	}
-	base := os.Getenv("LEETTEST_K69_EVIDENCE_DIR")
+	base := os.Getenv("LEETTEST_SEARCH_ONSET_EVIDENCE_DIR")
 	if !filepath.IsAbs(base) {
-		t.Fatal("LEETTEST_K69_EVIDENCE_DIR must be an absolute existing directory")
+		t.Fatal("LEETTEST_SEARCH_ONSET_EVIDENCE_DIR must be an absolute existing directory")
 	}
 	if stat, err := os.Stat(base); err != nil || !stat.IsDir() {
-		t.Fatal("LEETTEST_K69_EVIDENCE_DIR must be an existing directory")
+		t.Fatal("LEETTEST_SEARCH_ONSET_EVIDENCE_DIR must be an existing directory")
 	}
 	ms := time.Millisecond
 	rising := [4]time.Duration{20 * ms, 20 * ms, 40 * ms, 80 * ms}
