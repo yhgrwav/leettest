@@ -585,7 +585,7 @@ func TestBreakpoint_DatasetLine(t *testing.T) {
 			if n := strings.Count(out, "  data: "); n != 1 {
 				t.Fatalf("%d data lines, want 1:\n%s", n, out)
 			}
-			shape := regexp.MustCompile(`(?s)\Abreaking point: pkg\.Svc/Do\n(  [^\n]+\n){2,3}` + regexp.QuoteMeta(want) + `\n\n`)
+			shape := regexp.MustCompile(`(?s)\Abreaking point: pkg\.Svc/Do\n(  [^\n]+\n){1,2}` + regexp.QuoteMeta(want) + `\n\n`)
 			if !shape.MatchString(out) {
 				t.Errorf("the line is not the last of the headline block, before the blank line:\n%s", out)
 			}

@@ -58,6 +58,7 @@ func TestSearchOnsetKnownProfile(t *testing.T) {
 		{"invalid search", "not determined", []time.Duration{20 * ms, 20 * ms, 40 * ms, 80 * ms}, func(r *BreakpointRun) { r.Result.Outcome = breakpoint.Invalid }},
 		{"stopped", "not determined", []time.Duration{20 * ms, 20 * ms, 40 * ms, 80 * ms}, func(r *BreakpointRun) { r.Result.Outcome = breakpoint.Stopped }},
 		{"missing clock", "not determined", []time.Duration{20 * ms, 20 * ms, 40 * ms, 80 * ms}, func(r *BreakpointRun) { r.Runs[2].ClockStep = 0 }},
+		{"missing all CLI evidence", "not determined", []time.Duration{20 * ms, 20 * ms, 40 * ms, 80 * ms}, func(r *BreakpointRun) { r.Runs = nil }},
 		{"underload", "not determined", []time.Duration{20 * ms, 20 * ms, 40 * ms, 80 * ms}, func(r *BreakpointRun) { r.Result.Steps[1].Report.Sent-- }},
 		{"error", "not determined", []time.Duration{20 * ms, 20 * ms, 40 * ms, 80 * ms}, func(r *BreakpointRun) { r.Result.Steps[1].Report.Failed++ }},
 		{"missing bucket bottom", "not determined", []time.Duration{20 * ms, 20 * ms, 40 * ms, 80 * ms}, func(r *BreakpointRun) { r.Result.Steps[1].Report.Methods[0].P99.Low = 0 }},
