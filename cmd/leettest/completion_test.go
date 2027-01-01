@@ -194,3 +194,14 @@ func TestCompletion_WriteError(t *testing.T) {
 type completionBrokenWriter struct{}
 
 func (completionBrokenWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// Ground: contract — offline comparison commands complete local file pairs.
+func TestCompletion_ComparisonPositions(t *testing.T) {
+	for _, scope := range completionScopes() {
+		if scope.name == "compare-connections" || scope.name == "compare-payloads" {
+			if scope.position != "@" {
+				t.Errorf("%s position = %q, want files", scope.name, scope.position)
+			}
+		}
+	}
+}

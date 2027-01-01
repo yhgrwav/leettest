@@ -51,6 +51,13 @@ func completionScopes() []completionScope {
 			scope.options = []completionOption{{"max-capacity-drop", "?"}, {"max-p99-rise", "?"}, {"max-errors-rise", "?"}, {"output", "text json"}}
 			scope.position = "@"
 			scope = withHelp(scope)
+		case "compare-connections":
+			scope.options = []completionOption{{"min-p99-improvement", "?"}, {"output", "text json"}}
+			scope.position = "@"
+			scope = withHelp(scope)
+		case "compare-payloads":
+			scope.position = "@"
+			scope = withHelp(scope)
 		case "completion":
 			scope.position = shellNames
 			scope = withHelp(scope)
