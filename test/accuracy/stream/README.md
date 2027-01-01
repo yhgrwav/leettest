@@ -27,4 +27,6 @@ delay is included only by LeetTest. ghz does not report time to the first messag
 inter-message gaps. Its first-message column is intentionally blank (`n/a`).
 The stand checks how many RPCs started and messages/bytes were sent. The LeetTest
 report must have one first and one complete duration per stream, two gaps per stream,
-no errors and no censoring. Neither missing measurements nor an invalid run can pass.
+no errors and no censoring. The stand must explicitly report its active count and ghz must report an empty error
+distribution. Only regular evidence files up to 16 MiB each are read. Neither missing
+measurements nor an invalid run can pass.

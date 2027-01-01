@@ -23,6 +23,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -167,17 +168,54 @@ func run(mode, bin, out string) error {
 	return nil
 }
 
+// Evidence comes from a fixed 200-call loopback scenario, not an arbitrary load test.
+const maxEvidenceSize = 16 << 20
+
+func readEvidence(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("expected a regular evidence file")
+	}
+	if info.Size() > maxEvidenceSize {
+		return nil, errors.New("evidence file exceeds 16 MiB")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	// Also bound the read if a regular file grows after Stat.
+	raw, err := io.ReadAll(io.LimitReader(f, maxEvidenceSize+1))
+	if len(raw) > maxEvidenceSize {
+		return nil, errors.New("evidence file exceeds 16 MiB")
+	}
+	return raw, err
+}
+
 func load(out, mode string) (numbers, error) {
 	dir := filepath.Join(out, mode)
-	raw, err := os.ReadFile(filepath.Join(dir, "stand.json"))
+	raw, err := readEvidence(filepath.Join(dir, "stand.json"))
 	if err != nil {
 		return numbers{}, err
 	}
-	var obs stand.WatchStats
-	if opErr := json.Unmarshal(raw, &obs); opErr != nil {
+	// All positive counters are checked by checkOracle. The active count is
+	// expected to be zero: distinguish an actual observation from a missing one.
+	var wire struct {
+		stand.WatchStats
+		Active *int
+	}
+	if opErr := json.Unmarshal(raw, &wire); opErr != nil {
 		return numbers{}, opErr
 	}
-	raw, err = os.ReadFile(filepath.Join(dir, "report.json"))
+	if wire.Active == nil {
+		return numbers{}, errors.New("missing or null stand Active counter")
+	}
+	obs := wire.WatchStats
+	obs.Active = *wire.Active
+	raw, err = readEvidence(filepath.Join(dir, "report.json"))
 	if err != nil {
 		return numbers{}, err
 	}

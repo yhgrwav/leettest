@@ -123,8 +123,12 @@ func ghzNumbers(raw []byte, obs stand.WatchStats) (numbers, error) {
 	if err := checkOracle(obs); err != nil {
 		return numbers{}, err
 	}
+	// ghz v0.121.0 serializes an empty map on a successful run.
+	if r.Errors == nil {
+		return numbers{}, errors.New("missing or null ghz errorDistribution")
+	}
 	if r.Count != obs.Started || r.Statuses["OK"] != r.Count || len(r.Statuses) != 1 || len(r.Errors) != 0 {
-		return numbers{}, fmt.Errorf("ghz count=%d status=%v errors=%v; stand starts=%d", r.Count, r.Statuses, r.Errors, obs.Started)
+		return numbers{}, fmt.Errorf("ghz count=%d OK=%d status groups=%d error groups=%d; stand starts=%d", r.Count, r.Statuses["OK"], len(r.Statuses), len(r.Errors), obs.Started)
 	}
 	n := numbers{calls: r.Count}
 	for i, p := range []int{50, 90, 99} {
