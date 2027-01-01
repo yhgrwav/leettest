@@ -351,7 +351,7 @@ func checkConnectionReport(cfg *config.MasterConfig, r cli.JSONReport) string {
 	// invalid. Apply ClockTooCoarse's per-method inequality without the
 	// potentially overflowing multiplication. Clock growth is only known
 	// from invalid_reasons, since the report does not store both steps.
-	if r.ClockStepNS < 0 || r.ClockStepNS > median.NS/engine.ClockStepRatio {
+	if r.ClockStepNS <= 0 || r.ClockStepNS > median.NS/engine.ClockStepRatio {
 		return "clock_step_inconsistent"
 	}
 	upper, ok := connectionDurationUpper(r.DurationUS)
@@ -359,13 +359,41 @@ func checkConnectionReport(cfg *config.MasterConfig, r cli.JSONReport) string {
 	if !ok || !validLast || upper < last || upper < excluded {
 		return "duration_inconsistent"
 	}
-	// Latencies use DoneAt - ScheduledAt and measured ticks are at or after
-	// the exact excluded time. Duration is truncated to us; a quantile is
-	// the histogram bucket's top, not necessarily a raw measured value.
-	if floor, ok := metrics.ExactBucketFloor(time.Duration(q.NS)); !ok || floor > upper-excluded {
-		return "p99_outside_measured_time"
+	// Exact quantiles must be feasible for enough measured scheduled ticks.
+	qFloor, qOK := metrics.ExactBucketFloor(time.Duration(q.NS))
+	medianFloor, medianOK := metrics.ExactBucketFloor(time.Duration(median.NS))
+	if !qOK || !connectionRankFeasible(stages, measured, excluded, upper, last, qFloor, .99) {
+		return "p99_rank_outside_measured_time"
+	}
+	if !medianOK || !connectionRankFeasible(stages, measured, excluded, upper, last, medianFloor, .50) {
+		return "p50_rank_outside_measured_time"
 	}
 	return ""
+}
+
+// connectionRankFeasible is a necessary (not sufficient) condition for an
+// uncensored percentile. At least n-rank+1 calls must have latency at least
+// the bucket floor. Their latest possible scheduled time is upper-floor,
+// inclusive, because latency is DoneAt - ScheduledAt and DoneAt cannot
+// follow the run's finish. Count only measured ticks at or before that
+// time using the scheduler's exact rounding and warm-up cutoff.
+func connectionRankFeasible(stages []engine.Stage, measured int, excluded, upper, last, floor time.Duration, percentile float64) bool {
+	if measured < 1 || floor < 0 || floor > upper {
+		return false
+	}
+	latest := upper - floor
+	if latest < excluded {
+		return false
+	}
+	required := metrics.MinAbove(percentile, int64(measured))
+	if required < 1 || required > int64(measured) {
+		return false
+	}
+	if latest >= last {
+		return true // all measured ticks fit; no overflow on latest+1ns
+	}
+	after := engine.ScheduledAfter(stages, latest+time.Nanosecond)
+	return after <= measured && int64(measured-after) >= required
 }
 
 // A duration_us on disk is a truncated time.Duration. Give it its full

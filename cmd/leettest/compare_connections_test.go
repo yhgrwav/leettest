@@ -170,6 +170,7 @@ func TestConnectionComparisonUnknownEvidence(t *testing.T) {
 		{"duration_before_last_tick", func(r map[string]any) { r["duration_us"] = 9989999 }},
 		{"duration_overflow", func(r map[string]any) { r["duration_us"] = int64(math.MaxInt64) }},
 		{"missing_clock", func(r map[string]any) { delete(r, "clock_step_ns") }},
+		{"frozen_clock", func(r map[string]any) { r["clock_step_ns"] = 0 }},
 		{"negative_clock", func(r map[string]any) { r["clock_step_ns"] = -1 }},
 		{"overflow_clock", func(r map[string]any) { r["clock_step_ns"] = int64(math.MaxInt64) }},
 		{"clock_too_coarse", func(r map[string]any) {
@@ -371,13 +372,15 @@ func TestConnectionComparisonPhysicalBounds(t *testing.T) {
 	}{
 		{"ends_at_last_tick", func(r map[string]any) { r["duration_us"] = 9990000 }},
 		{"clock_equality", func(r map[string]any) { r["clock_step_ns"] = 100; connectionFixtureSetQuantile(r, "p50", 400) }},
-		{"post_clock_over_microsecond", func(r map[string]any) { r["clock_step_ns"] = 1200; connectionFixtureSetQuantile(r, "p50", 5000) }},
-		{"zero_clock_zero_p50", func(r map[string]any) { r["clock_step_ns"] = 0; connectionFixtureSetQuantile(r, "p50", 0) }},
+		{"post_clock_over_microsecond", func(r map[string]any) {
+			r["clock_step_ns"] = 1200
+			connectionFixtureSetQuantile(r, "p50", connectionFixtureBucketTop(5000*time.Nanosecond))
+		}},
 		{"bucket_and_truncation", func(r map[string]any) {
 			l := metrics.NewLatencies()
-			l.Record(10*time.Second + 900*time.Nanosecond)
+			l.Record(9900*time.Millisecond + 900*time.Nanosecond)
 			q := l.Snapshot().Percentile(.99)
-			if q.Value <= 10*time.Second {
+			if q.Value <= 9900*time.Millisecond {
 				t.Fatal("fixture did not exercise rounding")
 			}
 			connectionFixtureSetQuantile(r, "p99", q.Value.Nanoseconds())
