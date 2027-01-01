@@ -179,7 +179,7 @@ func onsetCheckJournal(t *testing.T, j *onsetJournal, phase, base, count, rps in
 			t.Fatalf("wrong journal identity at arrival %d: %+v", base+i+1, e)
 		}
 		want := j.profile.delays[phase]
-		if j.profile.spike && phase == 2 && i+1 > rps*15 && i+1 <= rps*16 {
+		if j.profile.spike && phase == 2 && i >= rps*15 && i < rps*16 {
 			want = 80 * time.Millisecond
 			spikeCount++
 		}
@@ -239,9 +239,9 @@ func runOnsetProfile(t *testing.T, base string, profile onsetProfile) {
 		t.Fatalf("create fresh profile folder: %v", err)
 	}
 	journal := &onsetJournal{phase: -1, profile: profile, entries: make([]onsetArrival, onsetMaxArrivals)}
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	lis, listenErr := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if listenErr != nil {
+		t.Fatal(listenErr)
 	}
 	target := stand.StartOn(lis, journal.answer)
 	evidence := onsetEvidence{GoVersion: runtime.Version(), Profile: profile.name}
