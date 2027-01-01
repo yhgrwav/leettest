@@ -27,12 +27,19 @@ import (
 // csvBodies resolves the header just once. In particular a proto field name
 // and its JSON spelling cannot silently overwrite one another.
 func csvBodies(opts protojson.UnmarshalOptions, desc protoreflect.MessageDescriptor, header *config.CSVHeader, records []config.DatasetRecord) ([][]byte, int) {
+	if csvSpecialJSON(desc) {
+		return nil, header.Line
+	}
 	fields := make([]protoreflect.FieldDescriptor, len(header.Fields))
 	seen := make(map[protoreflect.FieldNumber]bool, len(fields))
 	for i, name := range header.Fields {
 		fd := desc.Fields().ByJSONName(name)
+		protoField := desc.Fields().ByName(protoreflect.Name(name))
+		if fd != nil && protoField != nil && fd.Number() != protoField.Number() {
+			return nil, header.Line // the column names two different fields
+		}
 		if fd == nil {
-			fd = desc.Fields().ByName(protoreflect.Name(name))
+			fd = protoField
 		}
 		if fd == nil || seen[fd.Number()] || fd.IsList() || fd.IsMap() || fd.Message() != nil {
 			return nil, header.Line
@@ -67,6 +74,24 @@ func csvBodies(opts protojson.UnmarshalOptions, desc protoreflect.MessageDescrip
 		bodies[i] = body
 	}
 	return bodies, 0
+}
+
+// csvSpecialJSON names the protobuf types with a special protojson mapping:
+// their descriptor fields are not the keys of a regular request object. Empty
+// and the other google.protobuf messages with regular JSON objects are not
+// special here. Keep this list aligned with protojson's custom mappings.
+func csvSpecialJSON(desc protoreflect.MessageDescriptor) bool {
+	switch desc.FullName() {
+	case "google.protobuf.Any", "google.protobuf.Timestamp", "google.protobuf.Duration",
+		"google.protobuf.BoolValue", "google.protobuf.Int32Value", "google.protobuf.Int64Value",
+		"google.protobuf.UInt32Value", "google.protobuf.UInt64Value", "google.protobuf.FloatValue",
+		"google.protobuf.DoubleValue", "google.protobuf.StringValue", "google.protobuf.BytesValue",
+		"google.protobuf.Struct", "google.protobuf.ListValue", "google.protobuf.Value",
+		"google.protobuf.FieldMask":
+		return true
+	default:
+		return false
+	}
 }
 
 func csvScalar(fd protoreflect.FieldDescriptor, s string) (any, bool) {

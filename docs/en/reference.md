@@ -608,7 +608,7 @@ w-1,USD
 w-2,EUR
 ```
 
-The first CSV record gives the top-level protobuf field names (proto or JSON spelling). Each later record is one request. Quote a field containing a comma, quote or newline; double quotes inside a quoted field. Types come from the schema: `001` stays text in a string field, integers are read in base ten without rounding, booleans are `true` or `false`, enums use names and bytes use base64. Use JSONL for nested, repeated or map fields. An error names the physical line where the invalid record starts; header errors name its starting line. The file extension does not change the default JSONL format.
+The first CSV record gives the top-level protobuf field names (proto or JSON spelling). A column name must identify exactly one field. Each later record is one request. Quote a field containing a comma, quote or newline; double quotes inside a quoted field. Types come from the schema: `001` stays text in a string field, integers are read in base ten without rounding, booleans are `true` or `false`, enums use names and bytes use base64. Use JSONL for nested, repeated or map fields, or request types with special protobuf JSON mappings (such as wrappers, timestamps or Any). An error names the physical line where the invalid record starts; header errors name its starting line. The file extension does not change the default JSONL format.
 
 ```yaml
     - method: wallet.v1.WalletService/GetBalance
