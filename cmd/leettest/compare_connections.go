@@ -288,8 +288,8 @@ func checkConnectionReport(cfg *config.MasterConfig, r cli.JSONReport) string {
 		r.Passport.ConfigSHA256 != cfg.SHA256 {
 		return "report_config_binding_failed"
 	}
-	if r.LeetTestVersion == "" || r.Passport.OS == "" || r.Passport.Arch == "" || r.Passport.GoVersion == "" ||
-		r.Passport.NumCPU < 1 || r.Passport.GOMAXPROCS < 1 || (r.Passport.CPUQuota != nil && *r.Passport.CPUQuota <= 0) {
+	if r.LeetTestVersion == "" || r.Passport.OS != "linux" || r.Passport.Arch == "" || r.Passport.GoVersion == "" ||
+		r.Passport.NumCPU < 1 || r.Passport.GOMAXPROCS < 2 || (r.Passport.CPUQuota != nil && *r.Passport.CPUQuota <= 0) {
 		return "missing_run_context"
 	}
 	if started, err := time.Parse(time.RFC3339Nano, r.StartedAt); err != nil || started.IsZero() {

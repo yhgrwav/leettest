@@ -104,3 +104,22 @@ func TestConnectionComparisonRankTickBoundary(t *testing.T) {
 		t.Fatal("max duration overflowed")
 	}
 }
+
+// Ground: contract — exact scheduling is not available on non-Linux hosts or
+// with one Go scheduler thread, even if a saved report claims otherwise.
+func TestConnectionComparisonUnsupportedPlatform(t *testing.T) {
+	for _, tc := range []struct {
+		name, key string
+		value     any
+	}{
+		{"darwin", "os", "darwin"}, {"windows", "os", "windows"}, {"one_thread", "gomaxprocs", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var pairs [][]string
+			for i := 1; i <= 3; i++ {
+				pairs = append(pairs, connectionFixturePair(t, i, 100*time.Millisecond, func(r map[string]any) { connectionFixtureObject(r, "passport")[tc.key] = tc.value }))
+			}
+			connectionFixtureRead(t, connectionFixtureRun(t, pairs...), 2, "unknown")
+		})
+	}
+}
