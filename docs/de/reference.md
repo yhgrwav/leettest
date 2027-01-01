@@ -899,6 +899,28 @@ Der Bericht druckt einen Block pro Flow: `pool wallets: 40 put, 76 taken, 0 repl
 
 Ein Vorschlag für einen falsch geschriebenen Konfigurationsschlüssel kommt nur aus einem bekannten geschlossenen Konfigurationsobjekt. Bei einem Schreibfehler einer Methode im lokalen Schema oder einem bereits per Reflection aufgelösten Dienst kann ein bekannter Methodenname vorgeschlagen werden. Dafür gibt es keine zusätzlichen Erkennungsanfragen.
 
+Aktivieren Sie die Shell-Vervollständigung für die aktuelle Terminalsitzung (das Skript liest keine Konfiguration und sendet keine RPCs):
+
+Bash:
+
+```bash
+source <(leettest completion bash)
+```
+
+Zsh:
+
+```zsh
+autoload -Uz compinit
+compinit
+source <(leettest completion zsh)
+```
+
+Fish:
+
+```fish
+leettest completion fish | source
+```
+
 | Flag | Was es tut |
 |---|---|
 | `-c` | Pfad zur Konfiguration |

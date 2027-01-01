@@ -45,6 +45,7 @@ func commands() []command {
 	return []command{
 		{name: "check", description: "check local configuration without contacting the target", exec: func(c commandContext, args []string) error { return cli.RunCheck(args, c.stdout, c.stderr) }},
 		{name: "compare", description: "compare two saved JSON reports", exec: func(c commandContext, args []string) error { return runCompare(args, c.stdout, c.stderr) }},
+		{name: "completion", description: "print a Bash, Zsh or Fish completion script", exec: runCompletion, usage: completionUsage},
 		{name: "help", description: "print help for the tool or a command", exec: runHelp, usage: "Usage of leettest help: leettest help [command]"},
 		{name: "init", description: "create a scenario file interactively", exec: func(c commandContext, args []string) error {
 			return runInit(c.ctx, c.stops, c.aborts, args, os.Stdin, c.stdout, c.stderr)
