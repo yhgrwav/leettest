@@ -113,8 +113,14 @@ func (l ReportLanguage) format(format string, args ...any) string {
 }
 
 var reportTranslations = map[string]translations{
-	"\nstages of %s (call %d), by planned time\n":                 {"\nэтапы %s (вызов %d), по запланированному времени\n", "\nStufen von %s (Aufruf %d), nach geplanter Zeit\n", "\n%s（调用 %d）的阶段，按计划时间\n"},
-	"  * fewer than %d samples: too few observations for a p95\n": {"  * меньше %d замеров: мало наблюдений для p95\n", "  * weniger als %d Messungen: zu wenige Messwerte für ein p95\n", "  * 样本少于 %d：不足以得出 p95\n"},
+	"\nstages of scenario %s (call %d), by planned iteration tick\n": {"\nэтапы сценария %s (вызов %d), по плановому тику итерации\n", "\nStufen des Szenarios %s (Aufruf %d), nach geplantem Iterationstakt\n", "\n场景 %s（调用 %d）的阶段，按计划迭代节拍\n"},
+	"started":                     {"начато", "Starts", "已启动"},
+	"    measured planned: %d\n":  {"    план после разогрева: %d\n", "    geplanter Messanteil: %d\n", "    预热后计划数：%d\n"},
+	"    iteration results: %d\n": {"    результатов итераций: %d\n", "    Durchlaufergebnisse: %d\n", "    迭代结果数：%d\n"},
+	"  planned includes warm-up; sent or started, failed and samples exclude it\n":               {"  в плане учтён разогрев; отправленные или начатые, ошибки и замеры его не включают\n", "  geplant schließt Aufwärmen ein; gesendet oder gestartet, fehlgeschlagen und Proben schließen es aus\n", "  计划包含预热；发送或启动、失败和样本均不包含预热\n"},
+	"  started and failed count whole iterations; an unsent first step counts only in results\n": {"  начатые и ошибки считаются по целым итерациям; неотправленный первый шаг учитывается только в результатах\n", "  Starts und Fehler zählen ganze Durchläufe; ein nicht gesendeter erster Schritt zählt nur in den Ergebnissen\n", "  启动和失败按完整迭代统计；首步未发送的迭代只计入结果数\n"},
+	"\nstages of %s (call %d), by planned time\n":                                                {"\nэтапы %s (вызов %d), по запланированному времени\n", "\nStufen von %s (Aufruf %d), nach geplanter Zeit\n", "\n%s（调用 %d）的阶段，按计划时间\n"},
+	"  * fewer than %d samples: too few observations for a p95\n":                                {"  * меньше %d замеров: мало наблюдений для p95\n", "  * weniger als %d Messungen: zu wenige Messwerte für ein p95\n", "  * 样本少于 %d：不足以得出 p95\n"},
 	"start":    {"старт", "Start", "开始"},
 	"for":      {"длит.", "Dauer", "时长"},
 	"planned":  {"план", "geplant", "计划"},

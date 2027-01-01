@@ -669,13 +669,21 @@ load:
         - {duration: 2s, from: 10, to: 10}
 ```
 
-Equal `from` and `to` hold a rate, unequal ones move it linearly; a next stage that starts at another rate jumps to it at once. The example sends 150 requests in 7 s. Each call has its own stages, all calls start together. A stage sends `duration × (from + to) / 2` requests rounded up, and every stage starts with a request: many short stages therefore send more than the written rates add up to — read `planned`.
+Equal `from` and `to` hold a rate; unequal ones change it linearly. A stage beginning at another rate jumps to it at once. The example plans 150 requests in 7 s. Each call has its own stages; all calls start together. A stage plans `duration × (from + to) / 2` requests (duration in seconds), rounded up, and begins with a tick: short stages can therefore plan more than the written rates suggest. Read `planned`.
 
-Refused with exit 1 before anything is sent: an empty list, a missing or unknown key, `from` and `to` both 0, a negative or fractional rate, a `duration` of 0 or less, more than 100 stages in the run, `rps` or `duration` beside `stages`, `load.ramp`, `load.warmup`, `load.breakpoint`, `scenario`, `app.mode: real`. `pass` limits judge all the stages together.
+Refused with exit 1 before anything is sent: an empty list, missing or unknown keys, `from` and `to` both 0, negative or fractional rate, nonpositive duration, more than 100 stages in the run, `rps` or `duration` beside `stages`, nonzero `load.ramp`, `load.breakpoint`, `app.mode: real`. `load.warmup` must be shorter than the total duration of every call; it is part of the stages, not extra time. `pass` judges only measured calls (including all measured stages).
 
-The report has a row for each stage. A request belongs to the stage it was planned in, even if it went out or was answered later. `planned - sent` is what did not go out in that stage. `samples` is the latencies behind `p95`: refusals and calls that got no answer are not among them. `*` marks a `p95` of fewer than 20 samples, `-` none, `>` a lower bound. `state`: `complete` — the run did not stop inside the stage or before it (it says nothing about delivery or the target), `partial` — stopped inside it, `pending` — stopped before it. The method's `sent/s` is an average over the run, not a rate that was held.
+A scenario can have stages on its head. Rates are **iterations per second**; all the steps of an iteration use its head's planned tick for stage attribution and warm-up. To check a complete example locally, without sending anything:
 
-JSON (not released): `methods[].profile`, see "JSON fields".
+```sh
+leettest check -c examples/scenario-stages.yaml
+```
+
+The report has a row per stage. `planned` is the full schedule; with warm-up, `measured_planned` counts only ticks at or after its end (including exactly at the boundary). `sent`, `failed`, `samples` and p95 exclude warm-up. Use `measured_planned - sent` when warm-up is set, otherwise `planned - sent`, to see planned measured ticks not sent. Each call belongs to its original planned tick, even if sent or answered later. `complete` means the interval passed, `partial` that the run stopped inside it, and `pending` that it stopped before it; this says nothing of delivery or target capacity. `sent/s` for a method is an average over the measured run, not a held rate. `*` marks a p95 with fewer than 20 samples, `-` no samples, `>` a lower bound. Refused calls and first steps that never went out have no latency sample; censored observations retain their bounds.
+
+For a scenario, `started` (`sent` in JSON) counts iterations whose first step was not marked not sent, `failed` counts started ones ending neither in success nor abort, and `iteration results` counts all measured results including an unsent first step. p95 uses the entire iteration, never an average of step percentiles. Per-RPC method rows remain separate.
+
+JSON (not released): `methods[].profile` for a plain call, `scenarios[].profile` for whole iterations, see "JSON fields".
 
 ## Scenario: steps after a call
 
@@ -1210,18 +1218,19 @@ The others are plain counters.
 | `methods[].profile` | object? | The stages of the row's call (not released); `null` without `load.calls[].stages` |
 | `methods[].profile.call_index` | int | The call's number in the config, from 1 (not released) |
 | `methods[].profile.stages` | []object | One per stage, in order (not released) |
-| `methods[].profile.stages[].index` | int | The stage's number, from 1 (not released) |
-| `methods[].profile.stages[].start_us` | int | When it starts, from the start of the run (not released) |
-| `methods[].profile.stages[].duration_us` | int | How long it lasts (not released) |
-| `methods[].profile.stages[].from_rps` | int | Planned rate at its start (not released) |
-| `methods[].profile.stages[].to_rps` | int | Planned rate at its end (not released) |
-| `methods[].profile.stages[].planned` | int | Requests planned in it (not released) |
-| `methods[].profile.stages[].sent` | int | Of them sent (not released) |
-| `methods[].profile.stages[].failed` | int | Of those sent, failed (not released) |
-| `methods[].profile.stages[].samples` | int | Latencies behind `p95_us` (not released) |
-| `methods[].profile.stages[].p95_us` | int? | `null` without samples (not released) |
-| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: the p95 is above `p95_us` (not released) |
-| `methods[].profile.stages[].state` | string | `complete`, `partial` or `pending` (not released) |
+| `methods[].profile.stages[].index`, `scenarios[].profile.stages[].index` | int | The stage's number, from 1 (not released) |
+| `methods[].profile.stages[].start_us`, `scenarios[].profile.stages[].start_us` | int | When it starts, from the start of the run (not released) |
+| `methods[].profile.stages[].duration_us`, `scenarios[].profile.stages[].duration_us` | int | How long it lasts (not released) |
+| `methods[].profile.stages[].from_rps`, `scenarios[].profile.stages[].from_rps` | int | Planned rate at its start (not released) |
+| `methods[].profile.stages[].to_rps`, `scenarios[].profile.stages[].to_rps` | int | Planned rate at its end (not released) |
+| `methods[].profile.stages[].planned`, `scenarios[].profile.stages[].planned` | int | Full planned requests or iterations including warm-up (not released) |
+| `methods[].profile.stages[].measured_planned`, `scenarios[].profile.stages[].measured_planned` | int | Planned ticks at or after warm-up; present when warm-up is set, including 0 (not released) |
+| `methods[].profile.stages[].sent`, `scenarios[].profile.stages[].sent` | int | Measured requests sent or iterations started, excluding warm-up (not released) |
+| `methods[].profile.stages[].failed`, `scenarios[].profile.stages[].failed` | int | Of them, failed (excluding aborted results) (not released) |
+| `methods[].profile.stages[].samples`, `scenarios[].profile.stages[].samples` | int | Call or whole-iteration latency samples behind `p95_us` (not released) |
+| `methods[].profile.stages[].p95_us`, `scenarios[].profile.stages[].p95_us` | int? | `null` without samples (not released) |
+| `methods[].profile.stages[].p95_lower_bound`, `scenarios[].profile.stages[].p95_lower_bound` | bool | `true`: the p95 is above `p95_us` (not released) |
+| `methods[].profile.stages[].state`, `scenarios[].profile.stages[].state` | string | `complete`, `partial` or `pending` (not released) |
 | `methods[].request_bytes` | object? | The request body on average over the measured calls that went to the target; `null` without compression |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | Bytes before compression and on the wire (without the 5-byte frame) |
 | `methods[].response_bytes` | float? | The reply body on average over the measured successful calls, after decompression; `0` for empty replies, `null` — there were no successes |
@@ -1369,6 +1378,10 @@ schedule ([scenario](#scenario-steps-after-a-call)). The steps' methods are in `
 | `scenarios[].steps[].aborted_here` | int | Of them, those interrupted at this step |
 | `scenarios[].steps[].not_sent_here` | int | Of them, those not sent at this step |
 | `scenarios[].steps[].not_reached` | int | Iterations that did not reach the step: `reached` + `not_reached` = `iterations`, and the next step's `reached` = this `reached` minus the three previous counters |
+| `scenarios[].profile` | object | Optional stage profile of whole iterations; absent when no profile (not released) |
+| `scenarios[].profile.call_index` | int | Original call number, from 1 (not released) |
+| `scenarios[].profile.stages` | []object | Same fields as method profile stages, with rates and counts in iterations; `sent` is started iterations and `failed` started non-success/non-abort (not released) |
+| `scenarios[].profile.stages[].iterations` | int | All measured iteration results in this stage, including an unsent first step (not released) |
 
 ### Breaking-point search: `mode: "breakpoint"`
 

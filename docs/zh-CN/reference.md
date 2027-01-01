@@ -626,13 +626,21 @@ load:
         - {duration: 2s, from: 10, to: 10}
 ```
 
-`from` 与 `to` 相等表示保持该速率，不等则线性变化；下一阶段以另一速率开始时会立即跳变。示例在 7 秒内发送 150 个请求。每个调用有自己的阶段，所有调用同时开始。一个阶段发送 `duration × (from + to) / 2` 个请求（向上取整），且每个阶段都以一个请求开始：因此许多很短的阶段发送的请求会多于所写速率之和——请看 `planned`。
+`from` 和 `to` 相等时保持速率，不同时线性变化。下一阶段从不同速率开始时立即跳转。示例在 7 秒内计划 150 次请求。每个调用拥有自己的阶段，所有调用同时开始。每阶段计划 `duration × (from + to) / 2` 次请求（时长单位为秒），向上取整，而且每阶段从一个节拍开始，因此短阶段的计划数可能超过写出的速率所暗示的数量。请查看 `planned`。
 
-以下情况在发送任何请求前以退出码 1 拒绝：空列表、缺少或未知的键、`from` 和 `to` 都为 0、负数或小数速率、`duration` 小于等于 0、一次运行超过 100 个阶段、`stages` 旁有 `rps` 或 `duration`、`load.ramp`、`load.warmup`、`load.breakpoint`、`scenario`、`app.mode: real`。`pass` 限值对所有阶段一起判定。
+以下情况在首次发送前以退出码 1 拒绝：空列表、缺少或未知键、`from` 和 `to` 都为 0、负数或小数速率、非正时长、一次运行超过 100 个阶段、`stages` 旁有 `rps` 或 `duration`、非零 `load.ramp`、`load.breakpoint`、`app.mode: real`。`load.warmup` 必须短于每个调用的总阶段时长；它属于已有阶段，并非额外时间。`pass` 只判断各阶段的已测量调用。
 
-报告中每个阶段一行。请求归属于它被计划的阶段，即使发出或收到回复更晚。`planned - sent` 是该阶段未发出的数量。`samples` 是 `p95` 所依据的延迟样本数：拒绝和没有回复的调用不计入。`*` 表示 `p95` 的样本少于 20，`-` 表示没有样本，`>` 表示下界。`state`：`complete` 表示运行既未在该阶段内也未在它之前停止（不说明送达情况或目标状态），`partial` 表示在阶段内停止，`pending` 表示在它开始前停止。方法的 `sent/s` 是整个运行的平均值，不是保持过的速率。
+场景可以在首个调用上设置阶段。速率表示**每秒迭代数**；每次迭代所有步骤的阶段归属及预热归属均按迭代开始的计划节拍决定。离线检查完整示例，不发送任何请求：
 
-JSON（未发布）：`methods[].profile`，见“JSON 字段”。
+```sh
+leettest check -c examples/scenario-stages.yaml
+```
+
+报告每个阶段占一行。`planned` 是完整计划；设置预热时，`measured_planned` 仅统计预热结束及之后的节拍（包括恰好位于边界的节拍）。`sent`、`failed`、`samples` 和 p95 不包含预热。若设置了预热，用 `measured_planned - sent`，否则用 `planned - sent` 查看计划内但未发送的测量节拍。请求归属原计划节拍，即使后来才发送或收到回复。`complete` 表示区间已经经过，`partial` 表示在区间内停止，`pending` 表示尚未进入区间就停止；这些状态不表示实际交付或目标容量。方法的 `sent/s` 是测量区间的平均值，并非保持的速率。`*` 表示 p95 样本少于 20，`-` 表示无样本，`>` 表示下界。拒绝的调用及首步未发送的迭代没有延迟样本；删失观测保留下界。
+
+场景的 `started`（JSON 中为 `sent`）统计首步未被标为未发送的迭代，`failed` 统计已启动但既未成功也未中止的迭代，`iteration results` 统计所有已测量的迭代结果，包括首步未发送。p95 使用整个迭代的延迟，而不是各步骤百分位的平均值。单独的 RPC 行保持分开。
+
+JSON（未发布）：普通调用使用 `methods[].profile`，完整迭代使用 `scenarios[].profile`，见“JSON 字段”。
 
 ## 场景：调用之后的步骤
 
@@ -1146,18 +1154,19 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].profile` | object? | 该行调用的阶段（未发布）；没有 `load.calls[].stages` 时为 `null` |
 | `methods[].profile.call_index` | int | 调用在配置中的序号，从 1 起 （未发布） |
 | `methods[].profile.stages` | []object | 按顺序每个阶段一个对象 （未发布） |
-| `methods[].profile.stages[].index` | int | 阶段序号，从 1 起 （未发布） |
-| `methods[].profile.stages[].start_us` | int | 从运行开始计的起始时间 （未发布） |
-| `methods[].profile.stages[].duration_us` | int | 持续时间 （未发布） |
-| `methods[].profile.stages[].from_rps` | int | 开始时的计划速率 （未发布） |
-| `methods[].profile.stages[].to_rps` | int | 结束时的计划速率 （未发布） |
-| `methods[].profile.stages[].planned` | int | 计划的请求数 （未发布） |
-| `methods[].profile.stages[].sent` | int | 其中已发送 （未发布） |
-| `methods[].profile.stages[].failed` | int | 已发送中失败的 （未发布） |
-| `methods[].profile.stages[].samples` | int | `p95_us` 依据的延迟样本数 （未发布） |
-| `methods[].profile.stages[].p95_us` | int? | 没有样本时为 `null` （未发布） |
-| `methods[].profile.stages[].p95_lower_bound` | bool | `true`：p95 高于 `p95_us` （未发布） |
-| `methods[].profile.stages[].state` | string | `complete`、`partial` 或 `pending` （未发布） |
+| `methods[].profile.stages[].index`, `scenarios[].profile.stages[].index` | int | 阶段序号，从 1 起 （未发布） |
+| `methods[].profile.stages[].start_us`, `scenarios[].profile.stages[].start_us` | int | 从运行开始计的起始时间 （未发布） |
+| `methods[].profile.stages[].duration_us`, `scenarios[].profile.stages[].duration_us` | int | 持续时间 （未发布） |
+| `methods[].profile.stages[].from_rps`, `scenarios[].profile.stages[].from_rps` | int | 开始时的计划速率 （未发布） |
+| `methods[].profile.stages[].to_rps`, `scenarios[].profile.stages[].to_rps` | int | 结束时的计划速率 （未发布） |
+| `methods[].profile.stages[].planned`, `scenarios[].profile.stages[].planned` | int | 完整计划请求或迭代数，包括预热（未发布） |
+| `methods[].profile.stages[].measured_planned`, `scenarios[].profile.stages[].measured_planned` | int | 预热结束及之后的计划节拍；有预热时显示，包括 0（未发布） |
+| `methods[].profile.stages[].sent`, `scenarios[].profile.stages[].sent` | int | 已发送的测量请求或已启动的迭代数，不包括预热（未发布） |
+| `methods[].profile.stages[].failed`, `scenarios[].profile.stages[].failed` | int | 其中失败的数量，不包括中止结果（未发布） |
+| `methods[].profile.stages[].samples`, `scenarios[].profile.stages[].samples` | int | `p95_us` 背后的调用或完整迭代延迟样本数（未发布） |
+| `methods[].profile.stages[].p95_us`, `scenarios[].profile.stages[].p95_us` | int? | 没有样本时为 `null` （未发布） |
+| `methods[].profile.stages[].p95_lower_bound`, `scenarios[].profile.stages[].p95_lower_bound` | bool | `true`：p95 高于 `p95_us` （未发布） |
+| `methods[].profile.stages[].state`, `scenarios[].profile.stages[].state` | string | `complete`、`partial` 或 `pending` （未发布） |
 | `methods[].request_bytes` | object? | 已发出的被测调用的请求体平均大小；无压缩时为 `null` |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | 压缩前与线上的字节数（不含 5 字节帧头） |
 | `methods[].response_bytes` | float? | 已测成功调用的响应体平均大小，解压后；空响应为 `0`，无成功时为 `null` |
@@ -1301,6 +1310,10 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `scenarios[].steps[].aborted_here` | int | 其中在该步骤被中止的 |
 | `scenarios[].steps[].not_sent_here` | int | 其中在该步骤未发出的 |
 | `scenarios[].steps[].not_reached` | int | 未到达该步骤的迭代数：`reached` + `not_reached` = `iterations`，下一步骤的 `reached` = `reached` 减去前面三个计数 |
+| `scenarios[].profile` | object | 完整迭代的可选阶段配置；没有配置时省略此字段（未发布） |
+| `scenarios[].profile.call_index` | int | 原调用编号，从 1 开始（未发布） |
+| `scenarios[].profile.stages` | []object | 字段与方法阶段相同，速率及数量按迭代计；`sent` 为已启动迭代，`failed` 为已启动但既未成功也未中止的迭代（未发布） |
+| `scenarios[].profile.stages[].iterations` | int | 本阶段所有已测量的迭代结果，包括首步未发送（未发布） |
 
 ### 崩溃点搜索：`mode: "breakpoint"`
 

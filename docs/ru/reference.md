@@ -682,13 +682,21 @@ load:
         - {duration: 2s, from: 10, to: 10}
 ```
 
-Равные `from` и `to` держат темп, разные меняют его линейно; если следующий этап начинается с другого темпа, переход мгновенный. Пример отправляет 150 запросов за 7 с. У каждого вызова свои этапы, начинаются все вызовы вместе. Этап отправляет `duration × (from + to) / 2` запросов с округлением вверх, и каждый этап начинается с запроса: много коротких этапов отправят больше, чем дают записанные темпы, — смотрите `planned`.
+Равные `from` и `to` держат темп, разные меняют его линейно. Этап с другим начальным темпом переходит к нему сразу. Пример планирует 150 запросов за 7 с. У каждого вызова свои этапы; все вызовы начинают вместе. Этап планирует `duration × (from + to) / 2` запросов (длительность в секундах), округлённых вверх, и начинается с тика: короткие этапы могут планировать больше, чем следует из написанного темпа. Смотрите `planned`.
 
-Отказ с кодом 1 до первой отправки: пустой список, пропущенный или неизвестный ключ, `from` и `to` оба 0, отрицательный или дробный темп, `duration` 0 или меньше, больше 100 этапов на прогон, `rps` или `duration` рядом со `stages`, `load.ramp`, `load.warmup`, `load.breakpoint`, `scenario`, `app.mode: real`. Пределы `pass` судят все этапы вместе.
+Отказ с кодом 1 до первой отправки: пустой список, пропущенные или неизвестные ключи, `from` и `to` оба 0, отрицательный или дробный темп, неположительная длительность, более 100 этапов на прогон, `rps` или `duration` рядом со `stages`, ненулевой `load.ramp`, `load.breakpoint`, `app.mode: real`. `load.warmup` должен быть короче общей длительности каждого вызова: это начало этапов, а не дополнительное время. Пределы `pass` судят только измеренные вызовы всех этапов.
 
-В отчёте по строке на этап. Запрос относится к этапу, в котором был запланирован, даже если ушёл или получил ответ позже. `planned - sent` — то, что на этом этапе не ушло. `samples` — сколько латентностей за `p95`: отказы и вызовы без ответа в них не входят. `*` — `p95` меньше чем по 20 замерам, `-` — замеров нет, `>` — нижняя граница. `state`: `complete` — прогон не останавливали ни внутри этапа, ни до него (о доставке и о цели это не говорит), `partial` — остановлен внутри, `pending` — остановлен до него. `sent/s` метода — среднее за прогон, а не державшийся темп.
+У сценария этапы задаются на первом вызове. Темп означает **итерации в секунду**; принадлежность этапу и разогрев всех шагов определяет плановый тик начала итерации. Проверить полный пример локально, ничего не отправляя:
 
-JSON (не выпущено): `methods[].profile`, см. «Поля JSON».
+```sh
+leettest check -c examples/ru/scenario-stages.yaml
+```
+
+В отчёте по строке на этап. `planned` — весь план; при разогреве `measured_planned` считает только тики от его окончания (включая тик ровно на границе). `sent`, `failed`, `samples` и p95 не включают разогрев. Используйте `measured_planned - sent` при разогреве, иначе `planned - sent`, чтобы увидеть неотправленные плановые тики измеряемой части. Вызов принадлежит исходному плановому тику, даже если отправлен или завершён позже. `complete` — интервал прошёл, `partial` — остановка внутри, `pending` — остановка перед ним; это не говорит о доставке или возможностях цели. `sent/s` метода — среднее по измеренной части прогона, а не державшийся темп. `*` — p95 менее чем по 20 замерам, `-` — замеров нет, `>` — нижняя граница. Отказы и неотправленные первые шаги не дают замера; цензурированные наблюдения сохраняют нижнюю границу.
+
+У сценария `started` (`sent` в JSON) — итерации, первый шаг которых не помечен как неотправленный, `failed` — начатые итерации, завершившиеся не успехом и не прерыванием, `iteration results` — все измеренные результаты, включая неотправленный первый шаг. p95 относится ко всей итерации, а не к среднему процентилей шагов. Строки отдельных RPC остаются отдельно.
+
+JSON (не выпущено): `methods[].profile` для обычного вызова, `scenarios[].profile` для целых итераций, см. «Поля JSON».
 
 ## Сценарий: шаги за вызовом
 
@@ -1279,18 +1287,19 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].profile` | object? | Этапы вызова этой строки (не выпущено); `null` без `load.calls[].stages` |
 | `methods[].profile.call_index` | int | Номер вызова в конфиге, с 1 (не выпущено) |
 | `methods[].profile.stages` | []object | По объекту на этап, по порядку (не выпущено) |
-| `methods[].profile.stages[].index` | int | Номер этапа, с 1 (не выпущено) |
-| `methods[].profile.stages[].start_us` | int | Когда начинается, от старта прогона (не выпущено) |
-| `methods[].profile.stages[].duration_us` | int | Сколько длится (не выпущено) |
-| `methods[].profile.stages[].from_rps` | int | Запланированный темп в начале (не выпущено) |
-| `methods[].profile.stages[].to_rps` | int | Запланированный темп в конце (не выпущено) |
-| `methods[].profile.stages[].planned` | int | Сколько запросов запланировано (не выпущено) |
-| `methods[].profile.stages[].sent` | int | Из них отправлено (не выпущено) |
-| `methods[].profile.stages[].failed` | int | Из отправленных неудачных (не выпущено) |
-| `methods[].profile.stages[].samples` | int | Замеров за `p95_us` (не выпущено) |
-| `methods[].profile.stages[].p95_us` | int? | `null` без замеров (не выпущено) |
-| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: p95 выше `p95_us` (не выпущено) |
-| `methods[].profile.stages[].state` | string | `complete`, `partial` или `pending` (не выпущено) |
+| `methods[].profile.stages[].index`, `scenarios[].profile.stages[].index` | int | Номер этапа, с 1 (не выпущено) |
+| `methods[].profile.stages[].start_us`, `scenarios[].profile.stages[].start_us` | int | Когда начинается, от старта прогона (не выпущено) |
+| `methods[].profile.stages[].duration_us`, `scenarios[].profile.stages[].duration_us` | int | Сколько длится (не выпущено) |
+| `methods[].profile.stages[].from_rps`, `scenarios[].profile.stages[].from_rps` | int | Запланированный темп в начале (не выпущено) |
+| `methods[].profile.stages[].to_rps`, `scenarios[].profile.stages[].to_rps` | int | Запланированный темп в конце (не выпущено) |
+| `methods[].profile.stages[].planned`, `scenarios[].profile.stages[].planned` | int | Весь план запросов или итераций, включая разогрев (не выпущено) |
+| `methods[].profile.stages[].measured_planned`, `scenarios[].profile.stages[].measured_planned` | int | Плановые тики от окончания разогрева; присутствует при разогреве, в том числе 0 (не выпущено) |
+| `methods[].profile.stages[].sent`, `scenarios[].profile.stages[].sent` | int | Отправленные измеренные запросы или начатые итерации, без разогрева (не выпущено) |
+| `methods[].profile.stages[].failed`, `scenarios[].profile.stages[].failed` | int | Из них завершившиеся ошибкой, без прерванных (не выпущено) |
+| `methods[].profile.stages[].samples`, `scenarios[].profile.stages[].samples` | int | Замеры задержек вызовов или целых итераций за `p95_us` (не выпущено) |
+| `methods[].profile.stages[].p95_us`, `scenarios[].profile.stages[].p95_us` | int? | `null` без замеров (не выпущено) |
+| `methods[].profile.stages[].p95_lower_bound`, `scenarios[].profile.stages[].p95_lower_bound` | bool | `true`: p95 выше `p95_us` (не выпущено) |
+| `methods[].profile.stages[].state`, `scenarios[].profile.stages[].state` | string | `complete`, `partial` или `pending` (не выпущено) |
 | `methods[].request_bytes` | object? | Тело запроса в среднем по измеренным вызовам, ушедшим к цели; `null` без сжатия |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | Байт до сжатия и на проводе (без 5-байтовой рамки) |
 | `methods[].response_bytes` | float? | Тело ответа в среднем по измеренным успешным вызовам, после распаковки; `0` для пустых ответов, `null` — успехов не было |
@@ -1438,6 +1447,10 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `scenarios[].steps[].aborted_here` | int | Из них прерванные на этом шаге |
 | `scenarios[].steps[].not_sent_here` | int | Из них не ушедшие на этом шаге |
 | `scenarios[].steps[].not_reached` | int | Итерации, не дошедшие до шага: `reached` + `not_reached` = `iterations`, а `reached` следующего шага = `reached` минус три предыдущих счётчика |
+| `scenarios[].profile` | object | Необязательный профиль этапов целых итераций; без профиля поле отсутствует (не выпущено) |
+| `scenarios[].profile.call_index` | int | Номер исходного вызова, с 1 (не выпущено) |
+| `scenarios[].profile.stages` | []object | Те же поля, что у этапов обычного профиля; темп и числа относятся к итерациям, `sent` — начатые, `failed` — начатые без успеха и прерывания (не выпущено) |
+| `scenarios[].profile.stages[].iterations` | int | Все измеренные результаты итераций этапа, включая неотправленный первый шаг (не выпущено) |
 
 ### Поиск точки отказа: `mode: "breakpoint"`
 

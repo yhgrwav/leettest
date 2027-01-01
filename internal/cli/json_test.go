@@ -622,7 +622,9 @@ func TestJSON_NoKeyCanBeDroppedFromTheOutput(t *testing.T) {
 			// Recovery is omitted only when disabled. An enabled run retains
 			// every key, even without observations (TestRecoveryReportJSONIncompleteKeepsKeys).
 			noRecovery := rt == reflect.TypeFor[JSONReport]() && f.Name == "Recovery" && tag == "recovery,omitzero"
-			if !stepPassport && !uncheckedRules && !unsampled && !noRecovery && (strings.Contains(tag, "omitempty") || strings.Contains(tag, "omitzero")) {
+			scenarioProfile := rt == reflect.TypeFor[jsonScenario]() && f.Name == "Profile" && tag == "profile,omitzero"
+			profileCount := (rt == reflect.TypeFor[jsonStage]() || rt == reflect.TypeFor[jsonScenarioStage]()) && f.Name == "MeasuredPlanned" && tag == "measured_planned,omitzero"
+			if !stepPassport && !uncheckedRules && !unsampled && !noRecovery && !scenarioProfile && !profileCount && (strings.Contains(tag, "omitempty") || strings.Contains(tag, "omitzero")) {
 				t.Errorf("%s.%s may be dropped: %q", rt, f.Name, tag)
 			}
 			check(f.Type)

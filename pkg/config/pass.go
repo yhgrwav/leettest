@@ -117,20 +117,22 @@ type passPlan struct {
 	duration  time.Duration
 	warmup    time.Duration
 	row, runs string
-	// planned is the requests of a staged call, which has no rps and duration;
-	// 0 otherwise.
-	planned uint64
+	// planned is measured ticks of a staged call (possibly zero). A profile
+	// has no legacy rps or duration, so it must never use that budget.
+	planned int
+	staged  bool
 }
 
 func (c *Call) resolvePass(warmup time.Duration) (threshold.Limits, error) {
 	return readLimits(map[string]any(*c.RawPass),
-		passPlan{timeout: c.Timeout, rps: c.RPS, duration: c.Duration, warmup: warmup, row: "call", runs: "call", planned: plannedByStages(c)})
+		passPlan{timeout: c.Timeout, rps: c.RPS, duration: c.Duration, warmup: warmup, row: "call", runs: "call", planned: measuredByStages(c, warmup), staged: c.Stages != nil})
 }
 
 // resolveStepsPass reads the pass of each step of call i, an error of a step
 // named by its path.
 func (c *Call) resolveStepsPass(i int, warmup time.Duration) []error {
 	var errs []error
+	planned := measuredByStages(c, warmup)
 
 	for k := range c.Steps {
 		step := &c.Steps[k]
@@ -139,7 +141,7 @@ func (c *Call) resolveStepsPass(i int, warmup time.Duration) []error {
 		}
 
 		limits, err := readLimits(map[string]any(*step.RawPass),
-			passPlan{timeout: step.Timeout, rps: c.RPS, duration: c.Duration, warmup: warmup, row: "step", runs: "scenario"})
+			passPlan{timeout: step.Timeout, rps: c.RPS, duration: c.Duration, warmup: warmup, row: "step", runs: "scenario", planned: planned, staged: c.Stages != nil})
 		if err != nil {
 			errs = append(errs, fmt.Errorf("load.calls[%d].steps[%d]: %w", i, k, err))
 
@@ -228,9 +230,9 @@ func (p passPlan) latencyLimit(key threshold.Key, v any) (time.Duration, error) 
 		return 0, passErr("pass.%s %s is not below %s: the histogram keeps no longer latency", key, text, maxLatencyLimit)
 	}
 
-	if key == threshold.P999 && p.planned > 0 {
+	if key == threshold.P999 && p.staged {
 		if p.planned < minP999Calls {
-			return 0, passErr("pass.p999 needs %d calls measured: the stages plan %d", minP999Calls, p.planned)
+			return 0, passErr("pass.p999 needs %d calls measured: the stages plan %d measured calls", minP999Calls, p.planned)
 		}
 	} else if key == threshold.P999 {
 		// ceil(1000s / rps) in whole nanoseconds: rps x duration would

@@ -887,15 +887,15 @@ func ScheduledAfter(stages []Stage, warmup time.Duration) int {
 	var at time.Duration
 	n := 0
 	for _, stage := range stages {
-		for i := 0; ; i++ {
-			offset, ok := stage.offset(i)
-			if !ok {
-				break
-			}
-			if at+offset >= warmup {
-				n++
-			}
+		var cutoff time.Duration
+		if warmup > at {
+			cutoff = warmup - at
 		}
+		count := stage.ticksAfter(cutoff)
+		if count > math.MaxInt-n {
+			return math.MaxInt
+		}
+		n += count
 		at += stage.Duration
 	}
 
@@ -965,10 +965,6 @@ func (e *Engine) Run(ctx context.Context) (runErr error) {
 		call := &e.opts.Calls[i]
 		methods = append(methods, call.rowKey())
 		e.stats.setMethodStages(call.rowKey(), call.Stages)
-		// With a warm-up the stages would count less than they plan.
-		if call.Profile && e.opts.Warmup == 0 {
-			e.stats.setProfile(i+1, call.rowKey(), call.Stages)
-		}
 
 		if call.Scenario != "" {
 			steps := make([]string, 0, len(call.Next)+1)
@@ -978,6 +974,13 @@ func (e *Engine) Run(ctx context.Context) (runErr error) {
 			}
 			methods = append(methods, steps[1:]...)
 			e.stats.setScenario(call.Scenario, steps)
+		}
+		if call.Profile {
+			key := call.rowKey()
+			if call.Scenario != "" {
+				key = call.Scenario
+			}
+			e.stats.setProfile(i+1, key, call.Stages)
 		}
 	}
 	if e.opts.Windows {

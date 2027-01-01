@@ -146,7 +146,7 @@
         "pass": {"$ref": "#/$defs/Pass", "description": "Limits used to judge this call or scenario."},
         "scenario": {"type": "string", "description": "Unique name for an iteration with steps.", "minLength": 1},
         "steps": {"type": "array", "description": "Later sequential calls in a scenario.", "items": {"$ref": "#/$defs/Step"}, "minItems": 1},
-        "stages": {"type": "array", "description": "Load profile replacing rps and duration; leave both keys out.", "items": {"$ref": "#/$defs/LoadStage"}, "minItems": 1, "maxItems": 100}
+        "stages": {"type": "array", "description": "Load profile replacing rps and duration; rates are calls or scenario iterations per second. Warmup must be shorter than the total stage duration; leave rps and duration out.", "items": {"$ref": "#/$defs/LoadStage"}, "minItems": 1, "maxItems": 100}
       },
       "dependentRequired": {"scenario": ["steps"], "steps": ["scenario"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset"], "dataset_reuse": ["dataset"]},
       "not": {"anyOf": [{"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}, {"required": ["stages", "rps"]}, {"required": ["stages", "duration"]}]}

@@ -466,6 +466,8 @@ type jsonScenario struct {
 	Observations int                  `json:"observations"`
 	Censored     int                  `json:"censored"`
 	Steps        []jsonScenarioStep   `json:"steps"`
+	// Profile is the optional stage breakdown of entire iterations.
+	Profile *jsonScenarioProfile `json:"profile,omitzero"`
 }
 
 // jsonScenarioOutcomes holds the 11 contract names of the categories, each a
@@ -605,8 +607,8 @@ func NewJSONReport(run JSONRun) JSONReport {
 	out.CapHit = capHitJSON(r.CapHit)
 	out.Connections = connectionsOf(r.Connections, run.Run.Closes)
 	out.Methods = methodsJSON(r.Methods, r.Warmup, out.Settings.Compression, r.SlowestCallsEnabled)
-	addProfiles(out.Methods, r.Profiles)
 	out.Scenarios = scenariosJSON(r.Scenarios)
+	addProfiles(out.Methods, out.Scenarios, r.Profiles)
 	out.Flows = flowsJSON(run.Run.Flows)
 	out.Notes = notesJSON(run.Run)
 	out.InvalidReasons = invalidReasonsJSON(run.Run, out.Methods)

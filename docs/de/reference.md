@@ -736,13 +736,21 @@ load:
         - {duration: 2s, from: 10, to: 10}
 ```
 
-Gleiche `from` und `to` halten eine Rate, ungleiche ändern sie linear; beginnt die nächste Stufe mit einer anderen Rate, springt sie sofort dorthin. Das Beispiel sendet 150 Anfragen in 7 s. Jeder Aufruf hat eigene Stufen, alle Aufrufe starten zusammen. Eine Stufe sendet `duration × (from + to) / 2` Anfragen, aufgerundet, und jede Stufe beginnt mit einer Anfrage: viele kurze Stufen senden daher mehr, als die geschriebenen Raten ergeben — lesen Sie `planned`.
+Gleiche `from` und `to` halten die Rate, ungleiche ändern sie linear. Eine Stufe mit anderer Startrate springt sofort dorthin. Das Beispiel plant 150 Anfragen in 7 s. Jeder Aufruf hat eigene Stufen; alle Aufrufe starten zusammen. Eine Stufe plant `duration × (from + to) / 2` Anfragen (Dauer in Sekunden), aufgerundet, und startet mit einem Takt. Kurze Stufen können daher mehr Anfragen planen, als die angegebenen Raten vermuten lassen. Lesen Sie `planned`.
 
-Abgelehnt mit Exit 1, bevor etwas gesendet wird: leere Liste, fehlender oder unbekannter Schlüssel, `from` und `to` beide 0, negative oder gebrochene Rate, `duration` 0 oder kleiner, mehr als 100 Stufen im Lauf, `rps` oder `duration` neben `stages`, `load.ramp`, `load.warmup`, `load.breakpoint`, `scenario`, `app.mode: real`. Die `pass`-Grenzen bewerten alle Stufen zusammen.
+Abgelehnt mit Exit 1 vor der ersten Sendung: leere Liste, fehlende oder unbekannte Schlüssel, `from` und `to` beide 0, negative oder gebrochene Rate, nichtpositive Dauer, mehr als 100 Stufen im Lauf, `rps` oder `duration` neben `stages`, von null verschiedenes `load.ramp`, `load.breakpoint`, `app.mode: real`. `load.warmup` muss kürzer als die Gesamtdauer jedes Aufrufs sein: Es ist Teil der Stufen, keine zusätzliche Zeit. `pass` bewertet nur die gemessenen Aufrufe aller Stufen.
 
-Der Bericht hat eine Zeile je Stufe. Eine Anfrage gehört zu der Stufe, in der sie geplant war, auch wenn sie später hinausging oder beantwortet wurde. `planned - sent` ist, was in dieser Stufe nicht hinausging. `samples` zählt die Latenzen hinter `p95`: Ablehnungen und Aufrufe ohne Antwort zählen nicht. `*` markiert ein `p95` aus weniger als 20 Messungen, `-` keine, `>` eine Untergrenze. `state`: `complete` — der Lauf wurde weder in noch vor der Stufe abgebrochen (das sagt nichts über Zustellung oder Ziel), `partial` — darin abgebrochen, `pending` — davor abgebrochen. `sent/s` der Methode ist ein Mittel über den Lauf, keine gehaltene Rate.
+Ein Szenario kann Stufen am ersten Aufruf haben. Die Rate bedeutet **Durchläufe pro Sekunde**; Zuordnung zur Stufe und Aufwärmphase aller Schritte richtet sich nach dem geplanten Anfangstakt der Iteration. Ein vollständiges Beispiel offline prüfen, ohne etwas zu senden:
 
-JSON (nicht veröffentlicht): `methods[].profile`, siehe „JSON-Felder“.
+```sh
+leettest check -c examples/scenario-stages.yaml
+```
+
+Der Bericht enthält eine Zeile je Stufe. `planned` ist der ganze Plan; mit Aufwärmphase zählt `measured_planned` nur Takte ab deren Ende (einschließlich genau an der Grenze). `sent`, `failed`, `samples` und p95 schließen die Aufwärmphase aus. Bei Aufwärmphase zeigt `measured_planned - sent`, sonst `planned - sent`, geplante, aber nicht gesendete Messtakte. Ein Aufruf gehört zum ursprünglichen geplanten Takt, selbst wenn er später gesendet oder beantwortet wird. `complete` heißt, das Intervall verging, `partial` Stopp darin, `pending` Stopp davor; das sagt nichts über Zustellung oder Zielkapazität. `sent/s` einer Methode ist ein Mittel der gemessenen Laufzeit, keine gehaltene Rate. `*` kennzeichnet p95 aus weniger als 20 Messungen, `-` keine, `>` eine Untergrenze. Abgelehnte Aufrufe und ungesendete erste Schritte liefern keine Latenzprobe; zensierte Beobachtungen behalten ihre Untergrenze.
+
+Bei einem Szenario zählt `started` (`sent` in JSON) Iterationen, deren erster Schritt nicht als ungesendet markiert ist, `failed` die gestarteten ohne Erfolg oder Abbruch, und `iteration results` alle gemessenen Iterationsergebnisse einschließlich eines ungesendeten ersten Schritts. p95 bezieht sich auf den ganzen Durchlauf, nicht auf den Mittelwert von Schrittperzentilen. RPC-Zeilen bleiben getrennt.
+
+JSON (nicht veröffentlicht): `methods[].profile` für einen einfachen Aufruf, `scenarios[].profile` für ganze Durchläufe, siehe „JSON-Felder“.
 
 ## Szenario: Schritte nach dem Aufruf
 
@@ -1367,18 +1375,19 @@ Die übrigen sind einfache Zähler.
 | `methods[].profile` | object? | Stufen des Aufrufs dieser Zeile (nicht veröffentlicht); `null` ohne `load.calls[].stages` |
 | `methods[].profile.call_index` | int | Nummer des Aufrufs in der Konfiguration, ab 1 (nicht veröffentlicht) |
 | `methods[].profile.stages` | []object | Ein Objekt je Stufe, der Reihe nach (nicht veröffentlicht) |
-| `methods[].profile.stages[].index` | int | Nummer der Stufe, ab 1 (nicht veröffentlicht) |
-| `methods[].profile.stages[].start_us` | int | Beginn ab Laufstart (nicht veröffentlicht) |
-| `methods[].profile.stages[].duration_us` | int | Dauer (nicht veröffentlicht) |
-| `methods[].profile.stages[].from_rps` | int | Geplante Rate am Anfang (nicht veröffentlicht) |
-| `methods[].profile.stages[].to_rps` | int | Geplante Rate am Ende (nicht veröffentlicht) |
-| `methods[].profile.stages[].planned` | int | Darin geplante Anfragen (nicht veröffentlicht) |
-| `methods[].profile.stages[].sent` | int | Davon gesendet (nicht veröffentlicht) |
-| `methods[].profile.stages[].failed` | int | Von den gesendeten fehlgeschlagen (nicht veröffentlicht) |
-| `methods[].profile.stages[].samples` | int | Latenzen hinter `p95_us` (nicht veröffentlicht) |
-| `methods[].profile.stages[].p95_us` | int? | `null` ohne Messungen (nicht veröffentlicht) |
-| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: das p95 liegt über `p95_us` (nicht veröffentlicht) |
-| `methods[].profile.stages[].state` | string | `complete`, `partial` oder `pending` (nicht veröffentlicht) |
+| `methods[].profile.stages[].index`, `scenarios[].profile.stages[].index` | int | Nummer der Stufe, ab 1 (nicht veröffentlicht) |
+| `methods[].profile.stages[].start_us`, `scenarios[].profile.stages[].start_us` | int | Beginn ab Laufstart (nicht veröffentlicht) |
+| `methods[].profile.stages[].duration_us`, `scenarios[].profile.stages[].duration_us` | int | Dauer (nicht veröffentlicht) |
+| `methods[].profile.stages[].from_rps`, `scenarios[].profile.stages[].from_rps` | int | Geplante Rate am Anfang (nicht veröffentlicht) |
+| `methods[].profile.stages[].to_rps`, `scenarios[].profile.stages[].to_rps` | int | Geplante Rate am Ende (nicht veröffentlicht) |
+| `methods[].profile.stages[].planned`, `scenarios[].profile.stages[].planned` | int | Vollständig geplante Anfragen oder Durchläufe einschließlich Aufwärmphase (nicht veröffentlicht) |
+| `methods[].profile.stages[].measured_planned`, `scenarios[].profile.stages[].measured_planned` | int | Geplante Takte ab Ende der Aufwärmphase; bei Aufwärmphase vorhanden, auch 0 (nicht veröffentlicht) |
+| `methods[].profile.stages[].sent`, `scenarios[].profile.stages[].sent` | int | Gesendete gemessene Anfragen oder gestartete Durchläufe ohne Aufwärmphase (nicht veröffentlicht) |
+| `methods[].profile.stages[].failed`, `scenarios[].profile.stages[].failed` | int | Davon fehlgeschlagen, ohne abgebrochene Ergebnisse (nicht veröffentlicht) |
+| `methods[].profile.stages[].samples`, `scenarios[].profile.stages[].samples` | int | Latenzproben von Aufrufen oder ganzen Durchläufen hinter `p95_us` (nicht veröffentlicht) |
+| `methods[].profile.stages[].p95_us`, `scenarios[].profile.stages[].p95_us` | int? | `null` ohne Messungen (nicht veröffentlicht) |
+| `methods[].profile.stages[].p95_lower_bound`, `scenarios[].profile.stages[].p95_lower_bound` | bool | `true`: das p95 liegt über `p95_us` (nicht veröffentlicht) |
+| `methods[].profile.stages[].state`, `scenarios[].profile.stages[].state` | string | `complete`, `partial` oder `pending` (nicht veröffentlicht) |
 | `methods[].request_bytes` | object? | Der Anfragekörper, Mittel über die gemessenen Aufrufe, die hinausgingen; `null` ohne Kompression |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | Bytes vor der Kompression und auf der Leitung (ohne den 5-Byte-Rahmen) |
 | `methods[].response_bytes` | float? | Antwortkörper, Mittel über die gemessenen erfolgreichen Aufrufe, nach dem Entpacken; `0` bei leeren Antworten, `null`, wenn keiner erfolgreich war |
@@ -1526,6 +1535,10 @@ Ein Objekt je Szenario. Gezählt wird in Iterationen: der Aufruf und die Schritt
 | `scenarios[].steps[].aborted_here` | int | Davon die an diesem Schritt abgebrochenen |
 | `scenarios[].steps[].not_sent_here` | int | Davon die an diesem Schritt nicht gesendeten |
 | `scenarios[].steps[].not_reached` | int | Iterationen, die den Schritt nicht erreicht haben: `reached` + `not_reached` = `iterations`, und `reached` des nächsten Schritts = `reached` minus die drei vorigen Zähler |
+| `scenarios[].profile` | object | Optionales Stufenprofil ganzer Durchläufe; ohne Profil fehlt das Feld (nicht veröffentlicht) |
+| `scenarios[].profile.call_index` | int | Nummer des ursprünglichen Aufrufs, ab 1 (nicht veröffentlicht) |
+| `scenarios[].profile.stages` | []object | Gleiche Felder wie beim Methodenprofil, Raten und Zähler in Durchläufen; `sent` gestartete, `failed` gestartete ohne Erfolg/Abbruch (nicht veröffentlicht) |
+| `scenarios[].profile.stages[].iterations` | int | Alle gemessenen Iterationsergebnisse der Stufe einschließlich eines ungesendeten ersten Schritts (nicht veröffentlicht) |
 
 ### Suche nach dem Bruchpunkt: `mode: "breakpoint"`
 
