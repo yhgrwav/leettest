@@ -91,3 +91,49 @@ func fieldsOf(out, name string) []string {
 	}
 	return nil
 }
+
+// Ground: the three distributions of a stream are distinct from each other
+// and from unary measurements even when the RPC name is identical.
+func TestRun_MergesStreamDistributionsSeparately(t *testing.T) {
+	dir := t.TempDir()
+	path := func(name string, count int) string {
+		t.Helper()
+		var hs []metrics.Histogram
+		for i, kind := range []metrics.Kind{metrics.KindMethod, metrics.KindStreamFirstMessage, metrics.KindStreamDuration, metrics.KindStreamGap} {
+			lat := metrics.NewUncensoredLatencies()
+			for range count * (i + 1) {
+				lat.Record(time.Duration(i+1) * time.Millisecond)
+			}
+			hs = append(hs, metrics.Histogram{Kind: kind, Name: "same", Snapshot: lat.Snapshot()})
+		}
+		raw, err := metrics.MarshalHistograms(hs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	var out bytes.Buffer
+	if err := run(&out, []string{path("a", 1), path("b", 2)}); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"method": "3", "stream_first_message": "6", "stream_duration": "9", "stream_gap": "12",
+	}
+	for line := range strings.Lines(out.String()) {
+		f := strings.Fields(line)
+		if len(f) < 3 || f[1] != "same" {
+			continue
+		}
+		if n, ok := want[f[0]]; !ok || f[2] != n {
+			t.Errorf("unexpected row %q", line)
+		}
+		delete(want, f[0])
+	}
+	if len(want) != 0 {
+		t.Errorf("missing rows: %v\n%s", want, out.String())
+	}
+}

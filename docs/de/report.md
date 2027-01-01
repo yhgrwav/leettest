@@ -517,12 +517,16 @@ method    /wallet.v1.WalletService/GetBalance         88000   30.163ms   34.603m
 method    /wallet.v1.WalletService/Transfer            5500   30.507ms   34.537ms   35.127ms   35.258ms
 ```
 
-Die Datei enthält die Latenz jeder Berichtszeile und der Iterationen jedes Szenarios ohne Aufwärmen:
-das, woraus der Bericht seine Perzentile berechnet. `>` vor einer Zahl ist eine untere Schranke, wie
-im Bericht; `-` heißt weniger Beobachtungen als nötig (100 für p99, 1000 für p99.9). Das Format ist
-versioniert und mit einer Prüfsumme geschützt: eine beschädigte Datei oder eine anderer Version ist
-ein Fehler, keine falschen Zahlen. Aus eigenem Go-Code lesen: `metrics.UnmarshalHistograms` und
-`metrics.Merge` in `pkg/metrics`.
+Die Datei enthält die Latenzverteilungen, aus denen der Bericht seine Perzentile berechnet, ohne Aufwärmen:
+unäre Aufrufe, Szenarioiterationen und (noch nicht veröffentlicht) drei getrennte Server-Stream-Verteilungen
+mit den Arten `stream_first_message`, `stream_duration` und `stream_gap`. Stream-Messwerte gelangen nicht ins
+unäre Histogramm. Nur gleichartige Läufe zusammenführen, einschließlich identischer Abbruchlimits der Streams;
+die Datei enthält die Verteilungen, nicht die Laufeinstellungen. `>` vor einer Zahl bezeichnet eine untere Schranke,
+`-` zu wenige Beobachtungen (100 für p99, 1000 für p99.9). Das Format ist versioniert und durch eine Prüfsumme
+geschützt. Dateien nur mit unären Aufrufen und Szenarien bleiben bei Version 1; Dateien mit Streams verwenden
+Version 2. Aktualisierte Leser akzeptieren beide; ältere lehnen Version 2 ab. Beschädigte Dateien oder nicht
+unterstützte Versionen führen zu einem Fehler, nicht zu falschen Zahlen. Aus eigenem Go-Code lesen:
+`metrics.UnmarshalHistograms` und `metrics.Merge` in `pkg/metrics`.
 
 ## HTML-Seite
 

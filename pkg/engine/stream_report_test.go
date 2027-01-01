@@ -17,6 +17,8 @@ package engine
 import (
 	"testing"
 	"time"
+
+	"github.com/yhgrwav/leettest/pkg/metrics"
 )
 
 // Ground: contract - these observations are the oracle's exact counts and
@@ -81,6 +83,37 @@ func TestStreamStats_SeparateDistributions(t *testing.T) {
 	}
 	if got.Methods[1].Streaming != nil || got.Methods[1].Latencies != 1 {
 		t.Error("unary report changed")
+	}
+	// Export the same three distributions, not the intentionally empty
+	// unary histogram for this row. Round-trip through the file reader.
+	hist := s.Histograms()
+	raw, err := metrics.MarshalHistograms(hist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hist, err = metrics.UnmarshalHistograms(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		kind  metrics.Kind
+		name  string
+		count int64
+		p50   metrics.Quantile
+	}{
+		{"stream_first_message", "stream", st.FirstMessage.Count, st.FirstMessage.P50},
+		{"stream_duration", "stream", st.Duration.Count, st.Duration.P50},
+		{"stream_gap", "stream", st.Gaps.Count, st.Gaps.P50},
+		{metrics.KindMethod, "unary", 1, got.Methods[1].P50},
+	}
+	if len(hist) != len(want) {
+		t.Fatalf("got %d histograms, want %d", len(hist), len(want))
+	}
+	for i, w := range want {
+		h := hist[i]
+		if h.Kind != w.kind || h.Name != w.name || h.Snapshot.Count() != w.count || h.Snapshot.Percentile(.5) != w.p50 {
+			t.Errorf("histogram %d: %s %s count=%d p50=%+v, want %+v", i, h.Kind, h.Name, h.Snapshot.Count(), h.Snapshot.Percentile(.5), w)
+		}
 	}
 }
 

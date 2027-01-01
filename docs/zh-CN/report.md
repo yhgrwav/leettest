@@ -423,7 +423,12 @@ method    /wallet.v1.WalletService/GetBalance         88000   30.163ms   34.603m
 method    /wallet.v1.WalletService/Transfer            5500   30.507ms   34.537ms   35.127ms   35.258ms
 ```
 
-文件包含报告每一行以及每个场景迭代的延迟（不含预热）：报告正是据此计算百分位。数字前的 `>` 表示下界，与报告相同；`-` 表示观测数不足（p99 需要 100 个，p99.9 需要 1000 个）。格式带版本号并有校验和：损坏的文件或其他版本的文件会报错，而不是给出错误的数字。在自己的 Go 代码中读取文件：`pkg/metrics` 中的 `metrics.UnmarshalHistograms` 和 `metrics.Merge`。
+文件包含报告计算百分位所用的延迟分布（不含预热）：一元调用、场景迭代，以及（未发布）三种独立的服务端流式分布，类型为
+`stream_first_message`、`stream_duration` 和 `stream_gap`。流式观测不会加入一元调用的直方图。只合并等效的运行，
+包括相同的流终止限制；文件保存分布，而不是运行设置。数字前的 `>` 表示下界，与报告相同；`-` 表示观测数不足
+（p99 需要 100 个，p99.9 需要 1000 个）。格式带版本号并有校验和：仅含一元调用和场景的文件仍采用版本 1；
+含流式分布的文件采用版本 2。新版读取器接受两种版本，旧版读取器拒绝版本 2。文件损坏或版本不受支持时会报错，
+而不是给出错误的数字。在自己的 Go 代码中读取文件：`pkg/metrics` 中的 `metrics.UnmarshalHistograms` 和 `metrics.Merge`。
 
 ## HTML 页面
 

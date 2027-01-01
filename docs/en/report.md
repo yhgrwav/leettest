@@ -490,11 +490,15 @@ method    /wallet.v1.WalletService/GetBalance         88000   30.163ms   34.603m
 method    /wallet.v1.WalletService/Transfer            5500   30.507ms   34.537ms   35.127ms   35.258ms
 ```
 
-The file holds the latency of each report row and of each iteration of each scenario, without the warm-up;
-the report counts its percentiles from them. A `>` before a number is a lower bound, as in the report; a
-`-` means there are fewer observations than needed (100 for p99, 1000 for p99.9). The format is versioned and
-protected by a checksum: a damaged file or a file of another version is an error, not wrong numbers. To read
-the file from your own Go code, use `metrics.UnmarshalHistograms` and `metrics.Merge` from `pkg/metrics`.
+The file holds the latency distributions underlying the report, without the warm-up: unary calls and
+scenario iterations, and (not released) three separate server-stream distributions with kinds
+`stream_first_message`, `stream_duration` and `stream_gap`. No stream sample is added to the unary histogram.
+Merge only equivalent runs, including identical stream termination limits; the file records the distributions,
+not the run settings. A `>` before a number is a lower bound, as in the report; a `-` means there are fewer
+observations than needed (100 for p99, 1000 for p99.9). The format is versioned and protected by a checksum.
+Unary/scenario-only files stay in version 1; files with streams use version 2. Updated readers accept both;
+older readers refuse version 2. A damaged or unsupported file is an error, not wrong numbers. To read the file
+from your own Go code, use `metrics.UnmarshalHistograms` and `metrics.Merge` from `pkg/metrics`.
 
 ## HTML page
 

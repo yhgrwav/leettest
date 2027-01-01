@@ -1768,9 +1768,10 @@ func (s *Stats) SetWaitFloor(floor time.Duration) {
 	s.mu.Unlock()
 }
 
-// Histograms is each row's call latency and each scenario's iteration latency,
-// warm-up excluded, in the JSON report's order: rows by name, scenarios as
-// configured. The snapshots are taken outside the lock, as Report takes them.
+// Histograms contains the report's latency distributions: unary call latency,
+// the three distinct server-streaming latencies and scenario iteration latency.
+// Warm-up is excluded. Rows are sorted by name, scenarios as configured.
+// The snapshots are taken outside the lock, as Report takes them.
 func (s *Stats) Histograms() []metrics.Histogram {
 	type source struct {
 		kind metrics.Kind
@@ -1781,9 +1782,16 @@ func (s *Stats) Histograms() []metrics.Histogram {
 	s.mu.Lock()
 	sources := make([]source, 0, len(s.byMethod)+len(s.scenarioOrder))
 	for name, method := range s.byMethod {
-		sources = append(sources, source{metrics.KindMethod, name, method.latency})
+		if stream := s.streams[name]; stream != nil {
+			sources = append(sources,
+				source{metrics.KindStreamFirstMessage, name, stream.first},
+				source{metrics.KindStreamDuration, name, stream.duration},
+				source{metrics.KindStreamGap, name, stream.gaps})
+		} else {
+			sources = append(sources, source{metrics.KindMethod, name, method.latency})
+		}
 	}
-	slices.SortFunc(sources, func(a, b source) int { return strings.Compare(a.name, b.name) })
+	slices.SortStableFunc(sources, func(a, b source) int { return strings.Compare(a.name, b.name) })
 	for _, name := range s.scenarioOrder {
 		sources = append(sources, source{metrics.KindScenario, name, s.scenarios[name].latency})
 	}
