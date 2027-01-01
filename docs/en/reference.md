@@ -1618,3 +1618,35 @@ Indices count the original calls and the selected call's explicit stages from on
 Every configured method, not just the observed call, must be resolved as unary using local `.proto` files, a protoset or server reflection. A run refuses an unresolved or streaming method rather than proceeding with a warning. Without a local schema, `check` is still only a partial offline check.
 
 Check the configuration locally using `leettest check -c examples/recovery.yaml`. To observe the profile against your own local reference stand, start it first and then run `leettest -c examples/recovery.yaml -output json`. This example holds 200 requests/s, spikes to 500, and returns to 200; it does not prescribe or simulate a change to the server's latency. The reference stand may have no slowdown. Do not prescribe these rates to an unapproved target.
+
+### Two request sizes at one rate (unreleased)
+
+Use two separate runs, not a dataset that mixes sizes. From the repository root with the local reference stand running, the following sends 100 requests/s per run. Its `Transfer` method always returns the same reply, so a larger request does not also enlarge the reply.
+
+```sh
+dir=$(mktemp -d)
+cp examples/wallet.protoset "$dir/"
+cat > "$dir/small.yaml" <<'YAML'
+app:
+  target: {ip: 127.0.0.1, port: 50051}
+  tls: false
+  protoset: wallet.protoset
+load:
+  calls:
+    - method: wallet.v1.WalletService/Transfer
+      rps: 100
+      duration: 10s
+      timeout: 1s
+      data: {from: aaa}
+YAML
+sed 's/from: aaa/from: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/' "$dir/small.yaml" > "$dir/large.yaml"
+leettest -plain -c "$dir/small.yaml" -json-file "$dir/small.json" &&
+  leettest -plain -c "$dir/large.yaml" -json-file "$dir/large.json" &&
+  leettest compare-payloads "$dir/small.yaml" "$dir/small.json" "$dir/large.yaml" "$dir/large.json"
+```
+
+Only the last LeetTest command is offline. It prints each **configured uncompressed protobuf body** (5 B and 34 B here), the measured exact p99 and failed/sent counts. No filenames, credentials or body values are printed. A timing difference is an observation, not proof the size caused it.
+
+Keep both original YAML files, both JSON reports and the unchanged local protoset. Each report must match the SHA-256 of its own YAML; the reports do not attest the historical protoset. With gzip, the observed mean raw request size must also match. Without gzip the size is reconstructed, not a wire measurement.
+
+The command accepts one unary call at a constant rate and one top-level singular string or bytes field (use its proto name). Only the keys shown above plus optional `app.compression: gzip` are supported; TLS and timeout can be omitted. Configs must agree outside the field value. The protoset must be a regular `.protoset` file beside its config. Limits: 1 MiB per config, 8 MiB per protoset, 32 MiB per report. Missing precision, unequal recorded settings or machine passports, incomplete call counts, invalid or overlapping runs, inexact scheduling and insufficient samples produce an error, not a comparison. Exact scheduling currently requires Linux; equal passports do not establish that the physical host or target conditions were identical. Ordinary `leettest compare` still refuses different config hashes.

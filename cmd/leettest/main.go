@@ -216,6 +216,9 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if len(args) > 0 && args[0] == "compare-connections" {
 		return runConnectionComparison(args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "compare-payloads" {
+		return cli.ComparePayloads(ctx, args[1:], stdout)
+	}
 	if len(args) > 0 && args[0] == "compare" {
 		return runCompare(args[1:], stdout, stderr)
 	}
