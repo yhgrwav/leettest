@@ -759,6 +759,8 @@ load:
 
 ## 命令行参数
 
+`leettest -h` 列出命令和运行参数。`leettest help compare` 显示指定命令的帮助而不执行命令。`leettest version` 与 `leettest -version` 等效。对于拼写相近但无法识别的命令，仅提示建议，不自动执行。
+
 | 参数 | 作用 |
 |---|---|
 | `-c` | 配置文件路径 |

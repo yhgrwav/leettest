@@ -895,6 +895,8 @@ Der Bericht druckt einen Block pro Flow: `pool wallets: 40 put, 76 taken, 0 repl
 
 ## Flags
 
+`leettest -h` listet Befehle und Laufoptionen auf. `leettest help compare` zeigt die Hilfe zu einem Befehl, ohne ihn auszuführen. `leettest version` entspricht `leettest -version`. Bei einem ähnlichen unbekannten Befehl erscheint ein Vorschlag, aber keine automatische Ausführung.
+
 | Flag | Was es tut |
 |---|---|
 | `-c` | Pfad zur Konfiguration |

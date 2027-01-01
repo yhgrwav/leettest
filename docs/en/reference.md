@@ -811,6 +811,8 @@ The report prints a block per flow: `pool wallets: 40 put, 76 taken, 0 replaced,
 
 ## Flags
 
+`leettest -h` lists the commands and run flags. `leettest help compare` prints help for one command without running it. `leettest version` is the same offline version query as `leettest -version`. A close but unrecognized command gets a suggestion, never an automatic execution.
+
 | Flag | What it does |
 |---|---|
 | `-c` | The path to the config |
