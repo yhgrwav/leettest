@@ -125,8 +125,8 @@ service Echo { rpc Stream(Ping) returns (stream Pong); }
 	if !errors.Is(res.err, descriptor.ErrStreamingUnsupported) || res.stdout != "" {
 		t.Errorf("expected streaming refusal and empty stdout, error=%v stdout=%q", res.err, res.stdout)
 	}
-	if err := listener.SetDeadline(time.Now().Add(50 * time.Millisecond)); err != nil {
-		t.Fatal(err)
+	if deadlineErr := listener.SetDeadline(time.Now().Add(50 * time.Millisecond)); deadlineErr != nil {
+		t.Fatal(deadlineErr)
 	}
 	conn, err := listener.AcceptTCP()
 	if err == nil {
