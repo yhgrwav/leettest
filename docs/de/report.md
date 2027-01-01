@@ -520,6 +520,8 @@ offline HTML-Seite, um ihn ohne LeetTest im Browser zu lesen:
 leettest -report-html run.json > run.html
 ```
 
+Bei der Grenzlastsuche zeigt jeder Schritt seinen eigenen p99: die Dauer eines RPC-Aufrufs oder einer ganzen Szenarioiteration. Fehlende Messwerte werden als „unavailable“ angezeigt, nicht als null.
+
 Die Seite zeigt Ergebnis oder Suchgrenzen, Summen, Schwellen, Latenzen je Methode, Szenarios und die Stopp-Evidenz.
 Sie lädt keine Skripte und nichts aus dem Netz. Eingabe ist ein mit `-json-file` geschriebener Bericht eines Laufs
 oder einer Suche nach der Belastungsgrenze.

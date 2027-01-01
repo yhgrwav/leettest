@@ -23,9 +23,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -831,7 +833,7 @@ func renderBreakpointHTML(doc map[string]any) string {
 
 	b.WriteString("<h2>Bounds</h2>\n<p>" + boundsSentence(bp) + "</p>\n")
 
-	if section := probes(arr(bp, "runs"), outcome); section != "" {
+	if section := probes(bp, outcome); section != "" {
 		b.WriteString(section)
 	}
 
@@ -907,19 +909,29 @@ func stepResult(row map[string]any) (class, text string) {
 	return "pass", "held"
 }
 
-func probes(rows []any, outcome string) string {
+func probes(bp map[string]any, outcome string) string {
+	rows := arr(bp, "runs")
 	if len(rows) == 0 {
 		return ""
 	}
 
 	var b strings.Builder
 
+	scenario := str(bp, "scenario") != "" || str(bp, "rate_unit") == "iterations"
+	heading, source := "p99", "methods"
+	if scenario {
+		heading, source = "Iteration p99", "scenarios"
+	}
+	if str(bp, "latency_metric") != "" {
+		source = "" // A different latency metric must not be reported as ordinary RPC latency.
+	}
+
 	b.WriteString("<h2>Steps</h2>\n<table><caption>Each step of the search: the rate it planned, the rate it " +
 		"sent, how it ended and why. Broke step is the place in a scenario flow." +
 		"</caption><thead><tr><th scope=\"col\">Kind</th><th scope=\"col\" class=\"num\">Planned rate</th>" +
 		"<th scope=\"col\" class=\"num\">Sent rate</th><th scope=\"col\">Result</th><th scope=\"col\">Why</th>" +
 		"<th scope=\"col\">Broke step</th><th scope=\"col\" class=\"num\">Sent</th>" +
-		"<th scope=\"col\" class=\"num\">Failed</th><th scope=\"col\">Invalid reasons</th></tr></thead><tbody>\n")
+		"<th scope=\"col\" class=\"num\">Failed</th><th scope=\"col\">" + heading + "</th><th scope=\"col\">Invalid reasons</th></tr></thead><tbody>\n")
 
 	for i, item := range rows {
 		row, _ := item.(map[string]any)
@@ -935,12 +947,44 @@ func probes(rows []any, outcome string) string {
 			esc(count(row, "planned_rps")) + "</td><td class=\"num\">" + esc(count(row, "sent_rps")) +
 			"</td><td>" + badge(class, result) + "</td><td>" + esc(dash(row, "why")) + "</td><td>" +
 			esc(brokeStep(row)) + "</td><td class=\"num\">" + esc(count(rep, "sent")) + "</td><td class=\"num\">" +
-			esc(count(rep, "failed")) + "</td><td>" + esc(list(rep, "invalid_reasons")) + "</td></tr>\n")
+			esc(count(rep, "failed")) + "</td><td>" + esc(stepLatency(rep, source)) + "</td><td>" + esc(list(rep, "invalid_reasons")) + "</td></tr>\n")
 	}
 
 	b.WriteString("</tbody></table>\n")
 
 	return b.String()
+}
+
+// stepLatency takes the same row as the text report. Do not mix a scenario
+// iteration with an individual RPC, or reconstruct a missing percentile.
+func stepLatency(rep map[string]any, source string) string {
+	if source == "" {
+		return "unavailable"
+	}
+	rows := arr(rep, source)
+	if len(rows) == 0 {
+		return "unavailable"
+	}
+
+	row, _ := rows[0].(map[string]any)
+	q := obj(obj(row, "latency"), "p99")
+	if q == nil {
+		return "unavailable"
+	}
+
+	key, unit := "ns", time.Nanosecond
+	if !has(q, key) {
+		key, unit = "us", time.Microsecond
+	}
+	n, err := strconv.ParseInt(num(q[key]), 10, 64)
+	if err != nil || n < 0 || n > math.MaxInt64/int64(unit) {
+		return "unavailable"
+	}
+	value := (time.Duration(n) * unit).String()
+	if lower, _ := q["lower_bound"].(bool); lower {
+		return "at least " + value
+	}
+	return value
 }
 
 // brokeStep prints the 1-based place in a flow where a run first broke, or a

@@ -492,6 +492,8 @@ without LeetTest:
 leettest -report-html run.json > run.html
 ```
 
+For a breaking-point search, each step shows its own p99: RPC latency for a call, or the whole iteration for a scenario. A missing sample is unavailable, not zero.
+
 The page shows the outcome or the search bounds, the totals, the thresholds, the per-method latencies, the scenarios
 and the stop evidence. It loads no scripts and nothing from the network. The input is a report written by
 `-json-file`, of a run or of a breaking-point search.

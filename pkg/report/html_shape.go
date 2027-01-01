@@ -159,9 +159,18 @@ var (
 		"categories": object("", strings.Join(categories, " "), "", nil),
 		"latency":    latencyShape,
 	}, "name")
+	// Only the nested fields used by the search table are inspected.
+	probeLatencyRow = object("", "", "", map[string]shape{
+		"latency": object("", "", "", map[string]shape{
+			"p99": object("", "us ns", "lower_bound", nil, "us"),
+		}),
+	})
 	probeShape = object("kind why", "planned_rps sent_rps", "broken recovered", map[string]shape{
 		"broke_step": brokeStepShape,
-		"report":     object("", "sent failed", "", map[string]shape{"invalid_reasons": textsShape}),
+		"report": object("", "sent failed", "", map[string]shape{
+			"invalid_reasons": textsShape,
+			"methods":         arrayOf(probeLatencyRow), "scenarios": arrayOf(probeLatencyRow),
+		}),
 	}, "kind", "planned_rps", "broken")
 )
 
@@ -185,7 +194,7 @@ var shapes = map[string]shape{
 		map[string]shape{
 			"invalid_reasons": textsShape,
 			"thresholds":      arrayOf(thresholdShape),
-			"breakpoint": object("outcome errors_limit why stop_reason scenario rate_unit", "held_rps broke_rps", "",
+			"breakpoint": object("outcome errors_limit why stop_reason scenario rate_unit latency_metric", "held_rps broke_rps", "",
 				map[string]shape{"broke_step": brokeStepShape, "runs": arrayOf(probeShape)}, "outcome", "runs"),
 		},
 		"leettest_version", "started_at", "breakpoint"),

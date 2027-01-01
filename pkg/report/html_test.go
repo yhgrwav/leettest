@@ -485,3 +485,49 @@ func TestToHTML_BreakpointStepsAndOutcomesKeepTheirClaims(t *testing.T) {
 	wantIn(t, out, "not recovered", ">stopped<", "no breaking point is established")
 	wantOut(t, out, ">held<", "broke at")
 }
+
+// Ground: contract — each search row uses its own recorded p99, never another
+// step, warm-up, or method in place of a whole scenario iteration.
+func TestToHTML_SearchStepLatency(t *testing.T) {
+	const prefix = `{"schema_version":1,"mode":"breakpoint","leettest_version":"v","started_at":"t","breakpoint":{"outcome":"held_all",`
+	const unary = `"rate_unit":"calls",`
+	const scenario = `"rate_unit":"iterations","scenario":"checkout",`
+	const methods = `"methods":[{"latency":{"p99":{"us":9,"ns":9876,"lower_bound":false}}}]`
+	const row = `{"kind":"step","planned_rps":10,"broken":false,"report":{`
+	for _, tc := range []struct{ name, mode, evidence, title, cell string }{
+		{"call", unary, methods, "p99", "9.876µs"},
+		{"iteration", scenario, methods + `,"scenarios":[{"latency":{"p99":{"us":0,"ns":980,"lower_bound":true}}}]`, "Iteration p99", "at least 980ns"},
+		{"no iteration", scenario, methods, "Iteration p99", "unavailable"},
+		{"null", unary, `"methods":[{"latency":{"p99":null}}]`, "p99", "unavailable"},
+		{"zero", unary, `"methods":[{"latency":{"p99":{"us":0,"ns":0,"lower_bound":false}}}]`, "p99", "0s"},
+		{"legacy", unary, `"methods":[{"latency":{"p99":{"us":12345,"lower_bound":true}}}]`, "p99", "at least 12.345ms"},
+		{"different metric", unary + `"latency_metric":"other",`, methods, "p99", "unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := prefix + tc.mode + `"runs":[` + row + tc.evidence + `}}]}}`
+			out := convert(t, writeHTMLFixture(t, t.TempDir(), "steps.json", []byte(raw)))
+			wantIn(t, out, ">"+tc.title+"</th>", "<td>"+tc.cell+"</td>")
+		})
+	}
+	raw := prefix + unary + `"runs":[` + row + methods + `}},` + row +
+		`"methods":[{"latency":{"p99":{"us":1000,"ns":1000000}}}]}}]}}`
+	out := convert(t, writeHTMLFixture(t, t.TempDir(), "two.json", []byte(raw)))
+	one, two := strings.Index(out, "<td>9.876µs</td>"), strings.Index(out, "<td>1ms</td>")
+	if one < 0 || two <= one {
+		t.Fatal("search steps lost their distinct recorded p99 or changed order")
+	}
+}
+
+// Ground: contract — malformed evidence is refused before writing any HTML,
+// without quoting the unsupported value.
+func TestToHTML_SearchStepBadLatency(t *testing.T) {
+	raw := `{"schema_version":1,"mode":"breakpoint","leettest_version":"v","started_at":"t",
+"breakpoint":{"outcome":"held_all","runs":[{"kind":"step","planned_rps":1,"broken":false,
+"report":{"methods":[{"latency":{"p99":{"us":1,"ns":"private value"}}}]}}]}}`
+	path := writeHTMLFixture(t, t.TempDir(), "bad.json", []byte(raw))
+	var out bytes.Buffer
+	err := report.ToHTML(&out, path)
+	if err == nil || out.Len() != 0 || strings.Contains(err.Error(), "private value") {
+		t.Fatalf("malformed latency: error %v, output bytes %d", err, out.Len())
+	}
+}
