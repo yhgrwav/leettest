@@ -64,13 +64,9 @@ const errorsLimitPath = "$.load.breakpoint.errors_limit"
 
 // emptyKeyErrors is the error of each key that must not be written with no value.
 var emptyKeyErrors = map[string]error{
-	"dataset":         ErrEmptyDatasetPath,
-	"dataset_format":  ErrDatasetFormat,
-	"dataset_order":   ErrDatasetOrder,
-	"dataset_seed":    ErrDatasetSeed,
-	"dataset_reuse":   ErrDatasetReuse,
-	"dataset_weights": ErrDatasetWeights,
-	"templates":       ErrTemplatesValue,
+	"dataset":       ErrEmptyDatasetPath,
+	"dataset_reuse": ErrDatasetReuse,
+	"templates":     ErrTemplatesValue,
 }
 
 // noValueRule is what is said of a key written with no value: the error it
@@ -139,7 +135,7 @@ func emptyDurationErrorOf(path string) error {
 //     breakpoint.errors_limit; a call's dataset, dataset_order, dataset_seed,
 //     dataset_reuse and templates; the templates of a part of a flow;
 //   - an empty duration in the timeout of a call or of a part, or the search p99_limit;
-//   - a dataset_seed that is not a whole number, in a call or in a step;
+//   - incorrectly typed dataset_format, dataset_order, dataset_seed and\n//     dataset_weights, including through merges and aliases (visitDatasetKeys);
 //   - in a call, scenario and steps with no value; in a step, method,
 //     timeout, dataset, dataset_order and dataset_seed with no value, a
 //     templates that is not true or false, a key a step does not take yet
@@ -169,6 +165,7 @@ func checkTree(raw []byte) error {
 		v.visitRecoveryLoad(doc.Body)
 		v.visitIterationPassLoad(doc.Body)
 		v.visitFlowOffsets(doc.Body)
+		v.visitDatasetKeys(doc.Body)
 	}
 	v.refuseBesideStages()
 
@@ -264,6 +261,9 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 	if match == nil && !errorsLimit {
 		return v
 	}
+	if len(match) > 1 && datasetKeyIsRawChecked(match[1]) {
+		return v
+	}
 
 	value, resolved := v.unwrap(pair.Value)
 	if !resolved {
@@ -279,46 +279,11 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 
 		return v
 	}
-	// The decoder takes 1.5 and "42" for a whole number; a seed and a weight are
-	// neither.
-	_, whole := value.(*ast.IntegerNode)
-
-	switch {
-	case null:
+	if null {
 		v.errs = append(v.errs, fmt.Errorf("line %d: %w", pair.Key.GetToken().Position.Line, emptyKeyErrors[match[1]]))
-	case match[1] == "dataset_seed" && !whole:
-		v.errs = append(v.errs, fmt.Errorf("line %d: %w", pair.Key.GetToken().Position.Line, emptyKeyErrors[match[1]]))
-	case match[1] == "dataset_weights":
-		v.visitWeights(pair.Key.GetToken().Position.Line, value, "")
 	}
 
 	return v
-}
-
-// visitWeights refuses dataset_weights that is not a list, and an entry that is
-// not a whole number: the decoder takes null, 1.5 and "1" for an int64 without a
-// word, or fails with the library's own message.
-func (v *treeVisitor) visitWeights(line int, value ast.Node, at string) {
-	if at != "" {
-		at += ": "
-	}
-	list, ok := value.(*ast.SequenceNode)
-	if !ok {
-		v.errs = append(v.errs, fmt.Errorf("%sline %d: %w: dataset_weights must be a list of numbers, as [3, 0, 1]",
-			at, line, ErrDatasetWeights))
-
-		return
-	}
-	for k, item := range list.Values {
-		entry, resolved := v.unwrap(item)
-		if !resolved {
-			continue
-		}
-		if _, whole := entry.(*ast.IntegerNode); !whole {
-			v.errs = append(v.errs, fmt.Errorf("%sline %d: %w: dataset_weights[%d] is not a whole number",
-				at, item.GetToken().Position.Line, ErrDatasetWeights, k))
-		}
-	}
 }
 
 // visitScenarioKey refuses a scenario, steps, method or timeout written with no
@@ -346,27 +311,19 @@ func (v *treeVisitor) visitScenarioKey(pair *ast.MappingValueNode, path string) 
 
 		return
 	}
-	// A dataset key with no value is lost by the decoder as left out: the step
-	// would run on its own data, as the call's keys (emptyKeyErrors). A seed is a
-	// whole number, which the decoder does not insist on.
+	// The remaining dataset key with no value is read as left out;
+	// the typed options are checked separately, including merged declarations.
 	if len(m) > 3 && stepDatasetKeys[m[3]] {
+		if datasetKeyIsRawChecked(m[3]) {
+			return
+		}
 		value, resolved := v.unwrap(pair.Value)
 		if !resolved {
 			return
 		}
-
-		_, null := value.(*ast.NullNode)
-		_, whole := value.(*ast.IntegerNode)
-
-		switch {
-		case null:
+		if _, null := value.(*ast.NullNode); null {
 			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s has no value: write it or leave it out", line, emptyKeyErrors[m[3]], name))
-		case m[3] == "dataset_seed" && !whole:
-			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s is not a whole number", line, ErrDatasetSeed, name))
-		case m[3] == "dataset_weights":
-			v.visitWeights(line, value, name)
 		}
-
 		return
 	}
 	// data with no value is an empty message, as in a call.
