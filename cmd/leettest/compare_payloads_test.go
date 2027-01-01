@@ -50,7 +50,7 @@ func TestComparePayloads(t *testing.T) {
 		{"different host", true}, {"wrong method", true}, {"no observations", true}, {"different gzip sample", true},
 		{"bytes field", false}, {"changed field", true}, {"multiple documents", true}, {"uncompressed", false}, {"absent failure count", true}, {"absent quantile precision", true}, {"ordinary compare", true}, {"wrong counts", true}, {"not local", true}, {"different connections", true}, {"fractional rate", true},
 		{"missing nullable", true}, {"missing schedule", true}, {"missing us", true}, {"null counts", true}, {"sparse settings", true}, {"case alias", true}, {"case alias only", true}, {"warmup counts", true}, {"unsent cause", true}, {"category sum", true}, {"observation sum", true}, {"bad quota", true}, {"bad precision", true}, {"negative censored", true}, {"impossible exact p99", true}, {"short duration", true}, {"impossible p99", true}, {"late p99 rank", true}, {"json field collision", true}, {"well known value", true}, {"rounded edges", false}, {"fractional tick", false}, {"timeline contradiction", true}, {"wait contradiction", true}, {"mid-bucket p99", true}, {"bad quantile null", true},
-		{"offset zero", false}, {"valid censored", false}, {"offset nonzero", true}, {"offset negative", true}, {"offset null", true}, {"offset fractional", true}, {"offset string", true}, {"offset object", true}, {"bound minimum", true}, {"bound p50", true}, {"bound p90", true}, {"bound p95", true}, {"censored beyond timeouts", true}, {"scheduled shift", true}, {"finished before begun", true}, {"terminal inflight", true}, {"event after run", true}, {"nonterminal inflight", true}, {"partial second", false},
+		{"offset zero", false}, {"valid censored", false}, {"offset nonzero", true}, {"offset negative", true}, {"offset null", true}, {"offset fractional", true}, {"offset string", true}, {"offset object", true}, {"bound minimum", true}, {"bound p50", true}, {"bound p90", true}, {"bound p95", true}, {"censored beyond timeouts", true}, {"scheduled shift", true}, {"finished before begun", true}, {"terminal inflight", true}, {"event after run", true}, {"nonterminal inflight", true}, {"partial second", false}, {"zero clock", true}, {"concealed generator", true}, {"concealed stream", true}, {"concealed connection", true}, {"false connection", true}, {"wrong wait leader", true}, {"missing wait data", true}, {"bad wait precision", true}, {"connection wait", false}, {"wait below tenth", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := t.TempDir()
@@ -243,6 +243,37 @@ func TestComparePayloads(t *testing.T) {
 						rows[0].(map[string]any)["in_flight"] = 1
 					case "timeline contradiction":
 						m["seconds"].([]any)[0].(map[string]any)["scheduled_sent"] = 1
+					case "zero clock":
+						report["clock_step_ns"] = 0
+					case "concealed generator", "concealed stream", "concealed connection":
+						// The fixture really contains the wait verdict before it is erased.
+						if report["tail_wait_cause"] != strings.TrimPrefix(tc.name, "concealed ") {
+							t.Fatalf("fixture did not produce its wait verdict: %v", report["tail_wait_cause"])
+						}
+						report["tail_wait_cause"] = nil
+						report["invalid_reasons"] = []any{}
+						report["generator_limit"] = nil
+					case "false connection":
+						report["tail_wait_cause"] = "connection"
+					case "wrong wait leader":
+						if report["tail_wait_cause"] != "connection" {
+							t.Fatal("fixture did not produce a connection wait verdict")
+						}
+						waits := report["client_waits"].(map[string]any)
+						waits["generator_calls"] = waits["connection_calls"]
+						waits["generator_tail_calls"] = waits["connection_tail_calls"]
+					case "missing wait data":
+						m["p99_without_client_waits"] = nil
+					case "bad wait precision":
+						m["p99_without_client_waits"].(map[string]any)["us"] = 1
+					case "connection wait":
+						if report["tail_wait_cause"] != "connection" {
+							t.Fatal("fixture did not produce a connection wait verdict")
+						}
+					case "wait below tenth":
+						if report["tail_wait_cause"] != nil {
+							t.Fatal("small wait incorrectly produced a verdict")
+						}
 					case "wait contradiction":
 						report["client_waits"].(map[string]any)["generator_tail_calls"] = 1
 					case "mid-bucket p99":
@@ -405,7 +436,24 @@ func payloadReport(t *testing.T, hash, method string, start time.Time, rate, siz
 				outcome.Category = engine.CategoryServerFault
 			}
 		}
-		stats.Record(engine.Result{Method: method, ScheduledAt: at, BegunAt: at, Deadline: at.Add(time.Second), Outcome: outcome})
+		begun := at
+		if side == 1 {
+			switch name {
+			case "concealed generator":
+				begun = at.Add(2 * time.Millisecond)
+				outcome.SentAt = begun
+			case "concealed stream":
+				outcome.StreamWait = 2 * time.Millisecond
+				outcome.SentAt = at.Add(outcome.StreamWait)
+			case "concealed connection", "connection wait", "wrong wait leader":
+				outcome.ConnWait = 2 * time.Millisecond
+				outcome.SentAt = at.Add(outcome.ConnWait)
+			case "wait below tenth":
+				outcome.ConnWait = 50 * time.Microsecond
+				outcome.SentAt = at.Add(outcome.ConnWait)
+			}
+		}
+		stats.Record(engine.Result{Method: method, ScheduledAt: at, BegunAt: begun, Deadline: at.Add(time.Second), Outcome: outcome})
 		if done.After(end) {
 			end = done
 		}
@@ -422,7 +470,7 @@ func payloadReport(t *testing.T, hash, method string, start time.Time, rate, siz
 	fixture := cli.NewJSONReport(cli.JSONRun{
 		Target: "127.0.0.1:50051", Name: "fixture", Version: "test", Outcome: cli.OutcomeComplete, StartedAt: start,
 		Run: cli.RunReport{
-			Report: report, MethodsSource: &cli.MethodsSource{Kind: cli.SourceProtoset},
+			Report: report, ClockStep: time.Nanosecond, MethodsSource: &cli.MethodsSource{Kind: cli.SourceProtoset},
 			Passport: &cli.Passport{ConfigSHA256: hash, OS: "linux", Arch: "amd64", NumCPU: 4, GOMAXPROCS: 4, GoVersion: "go1.26"},
 			Settings: &cli.RunSettings{Mode: "local", Compression: compression, MaxInFlight: 5000, Connections: 1},
 		},
