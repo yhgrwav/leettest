@@ -444,6 +444,9 @@ leettest summary --format junit report.json > junit.xml
 输入为 UTF-8 编码的 schema 1 报告，最大 64 MiB、10,000 条阈值记录。XML 不包含方法名、
 目标地址、配置、标签或备注；可按阈值编号在原始 JSON 中找到对应记录。
 
+旧版 schema 1 报告如果缺少 `thresholds` 字段，就不能转换：缺少字段并不能证明当时没有配置阈值。
+有些 CI 系统会隐藏或拒绝空测试套件。发布多个报告时，请使用独立的作业或结果视图；不同文件中的测试名称可能相同，CI 系统可能将其视为重复项。
+
 ## 接下来
 
 [参考](../en/reference.md)（英文）——配置的每个字段和标志。[Prometheus 指标](../en/reference.md#prometheus-metrics)

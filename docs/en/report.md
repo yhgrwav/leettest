@@ -524,6 +524,11 @@ Input must be a UTF-8 schema 1 report, at most 64 MiB and 10,000 threshold rows.
 method names, target addresses, settings, labels and notes; find each row in the original JSON
 by its threshold number.
 
+Older schema 1 reports without a `thresholds` field cannot be converted: a missing field
+is not proof that no limits were configured. Some CI publishers hide empty suites or reject
+them. When publishing multiple reports, keep them in separate jobs or test result views: case
+names repeat across files, and a publisher may treat them as duplicates.
+
 ## Next
 
 [Reference](reference.md) — every config field and flag. [Prometheus metrics](reference.md#prometheus-metrics) —

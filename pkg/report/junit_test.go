@@ -41,6 +41,7 @@ type observedJUnitCase struct {
 type observedJUnitProblem struct {
 	Type    string `xml:"type,attr"`
 	Message string `xml:"message,attr"`
+	Body    string `xml:",chardata"`
 }
 
 func junitRun(outcome, limits string) string {
@@ -106,6 +107,26 @@ func TestJUnitVerdictsAndCounts(t *testing.T) {
 	second, err2 := RenderJUnit(raw)
 	if err != nil || err2 != nil || !bytes.Equal(first, second) {
 		t.Error("JUnit conversion was nondeterministic")
+	}
+}
+
+// CI publishers may display character data rather than the message attribute.
+func TestJUnitProblemTextForPublishers(t *testing.T) {
+	suite := readJUnit(t, []byte(junitRun("invalid", `[{"key":"p99","verdict":"fail"},{"key":"errors","verdict":"unknown"}]`)))
+	if len(suite.Cases) != 3 {
+		t.Fatalf("got %d cases, want 3", len(suite.Cases))
+	}
+	for _, tc := range []struct {
+		problem *observedJUnitProblem
+		want    string
+	}{
+		{suite.Cases[0].Error, "measurement invalid"},
+		{suite.Cases[1].Failure, "the configured limit was missed"},
+		{suite.Cases[2].Error, "the limit could not be decided"},
+	} {
+		if tc.problem == nil || tc.problem.Message != tc.want || tc.problem.Body != tc.want {
+			t.Errorf("want %q in attribute and body; got %#v", tc.want, tc.problem)
+		}
 	}
 }
 

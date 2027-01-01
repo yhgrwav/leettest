@@ -555,6 +555,11 @@ schreibt weiterhin Markdown. Eingabe: UTF-8-Bericht mit Schema 1, höchstens 64 
 Grenzwertzeilen. Methodennamen, Zieladressen, Einstellungen, Labels und Notizen erscheinen nicht im
 XML; die Grenzwertnummer verweist auf die Zeile im ursprünglichen JSON.
 
+Ältere Berichte mit Schema 1 ohne das Feld `thresholds` lassen sich nicht konvertieren: Ein
+fehlendes Feld belegt nicht, dass keine Grenzwerte konfiguriert waren. Manche CI-Systeme blenden
+leere Testsuiten aus oder lehnen sie ab. Veröffentlichen Sie mehrere Berichte in getrennten Jobs
+oder Ergebnisansichten: Testnamen wiederholen sich über Dateien hinweg und können als Duplikate gelten.
+
 ## Weiter
 
 [Referenz](../en/reference.md) (englisch) — jedes Feld der Konfiguration und jedes Flag. [Prometheus-Metriken](../en/reference.md#prometheus-metrics)

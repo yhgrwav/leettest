@@ -57,6 +57,12 @@ type junitCase struct {
 type junitProblem struct {
 	Type    string `xml:"type,attr"`
 	Message string `xml:"message,attr"`
+	Body    string `xml:",chardata"`
+}
+
+// JUnit readers use either the attribute or the element text for diagnostics.
+func newJUnitProblem(kind, message string) *junitProblem {
+	return &junitProblem{Type: kind, Message: message, Body: message}
 }
 
 func (s *junitSuite) add(c junitCase) {
@@ -184,17 +190,17 @@ func junitOutcome(doc map[string]json.RawMessage, mode string) (*junitProblem, e
 		case "complete":
 			return nil, nil
 		case "invalid", "incomplete":
-			return &junitProblem{Type: outcome, Message: "measurement " + outcome}, nil
+			return newJUnitProblem(outcome, "measurement "+outcome), nil
 		}
 	case "breakpoint":
 		switch outcome {
 		case "broke", "broke_at_first", "held_all", "run_limit":
 			return nil, nil
 		case "invalid", "stopped":
-			return &junitProblem{Type: outcome, Message: "measurement " + outcome}, nil
+			return newJUnitProblem(outcome, "measurement "+outcome), nil
 		}
 	}
-	return &junitProblem{Type: "unrecognized", Message: "unrecognized measurement outcome"}, nil
+	return newJUnitProblem("unrecognized", "unrecognized measurement outcome"), nil
 }
 
 func addJUnitThresholds(suite *junitSuite, raw json.RawMessage, mode string) error {
@@ -254,22 +260,22 @@ func junitThreshold(index int, row map[string]json.RawMessage, mode string) (jun
 	c := junitCase{ClassName: junitClass}
 	if !knownJUnitKey(key, mode) {
 		c.Name = fmt.Sprintf("threshold %d: unrecognized", index)
-		c.Error = &junitProblem{Type: "unrecognized", Message: "unrecognized threshold key"}
+		c.Error = newJUnitProblem("unrecognized", "unrecognized threshold key")
 		return c, nil
 	}
 	c.Name = fmt.Sprintf("threshold %d: %s", index, key)
 	switch verdict {
 	case "pass":
 	case "fail":
-		c.Failure = &junitProblem{Type: "limit", Message: "the configured limit was missed"}
+		c.Failure = newJUnitProblem("limit", "the configured limit was missed")
 	case "unknown":
 		message := "the limit could not be decided"
 		if reason != "" {
 			message += ": " + labelOrUnrecognized(reason, thresholdReasonLabels)
 		}
-		c.Error = &junitProblem{Type: "undecided", Message: message}
+		c.Error = newJUnitProblem("undecided", message)
 	default:
-		c.Error = &junitProblem{Type: "unrecognized", Message: "unrecognized threshold verdict"}
+		c.Error = newJUnitProblem("unrecognized", "unrecognized threshold verdict")
 	}
 	return c, nil
 }
