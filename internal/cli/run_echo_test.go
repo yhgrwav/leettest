@@ -199,8 +199,8 @@ func echoSearchText(run BreakpointRun) string {
 }
 
 // Ground: contract — the search's name and settings come after the blank line
-// that closes the answer block, before the table of runs, and a blank line
-// follows them: the answer block (checked as a block elsewhere) is untouched.
+// that closes the separate onset block, before the table of runs, and a blank
+// line follows them: the answer block (checked elsewhere) is untouched.
 // The cap is the flag's when it was set, else "per step".
 func TestEcho_ASearchTellsItsNameAndSettingsAboveTheRuns(t *testing.T) {
 	tests := []struct {
@@ -228,7 +228,9 @@ func TestEcho_ASearchTellsItsNameAndSettingsAboveTheRuns(t *testing.T) {
 		if table < 0 {
 			t.Fatalf("%s: no table of runs:\n%s", tt.name, out)
 		}
-		if got, want := rest[:table], "name: wallet\n"+tt.want+"\n\n"; got != want {
+		want := "  p99 growth onset: not determined (missing step evidence)\n\n" +
+			"name: wallet\n" + tt.want + "\n\n"
+		if got := rest[:table]; got != want {
 			t.Errorf("%s: between the answer and the table:\n%q\nwant\n%q", tt.name, got, want)
 		}
 	}
