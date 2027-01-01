@@ -78,7 +78,7 @@ type payloadSide struct {
 // filenames, request fields, report names, labels, or decoder diagnostics.
 func ComparePayloads(ctx context.Context, args []string, w io.Writer) error {
 	const usage = "usage: leettest compare-payloads BASE.yaml BASE.json NEW.yaml NEW.json"
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+	if len(args) == 1 && slices.Contains([]string{"-h", "--help", "-help", "--h"}, args[0]) {
 		_, err := fmt.Fprintln(w, usage)
 		return err
 	}
@@ -284,12 +284,23 @@ func strictPayloadReport(raw []byte, out *JSONReport) bool {
 	var extra struct {
 		Recovery json.RawMessage `json:"recovery"`
 		Methods  []struct {
-			Slowest json.RawMessage `json:"slowest_calls"`
-			Expect  json.RawMessage `json:"expect_failures"`
+			Slowest    json.RawMessage `json:"slowest_calls"`
+			Expect     json.RawMessage `json:"expect_failures"`
+			StartAfter json.RawMessage `json:"start_after_ns"`
 		} `json:"methods"`
 	}
 	if json.Unmarshal(raw, &extra) != nil || extra.Recovery != nil || len(extra.Methods) != 1 || extra.Methods[0].Slowest != nil || extra.Methods[0].Expect != nil {
 		return false
+	}
+	// Flow offsets are output-only for compatibility elsewhere: their reader
+	// deliberately drops the value. Read the raw value here before trusting
+	// the fixed plan. Missing or an explicit integer zero is the only case
+	// consistent with this command's immediate unary schedule.
+	if value := extra.Methods[0].StartAfter; value != nil {
+		var offset *int64
+		if json.Unmarshal(value, &offset) != nil || offset == nil || *offset != 0 {
+			return false
+		}
 	}
 	return json.Unmarshal(raw, out) == nil
 }
@@ -403,7 +414,7 @@ func payloadCountsOK(r *JSONReport, m *jsonMethod) bool {
 			return false
 		}
 	}
-	if m.Observations != m.Sent-m.Failed+m.TimedOut || m.Censored < 0 || m.Censored > m.Observations || m.TimedOutAfterWait < 0 || m.TimedOutAfterWait > m.TimedOut || m.RPS == nil || *m.RPS <= 0 {
+	if m.Observations != m.Sent-m.Failed+m.TimedOut || m.Censored < 0 || m.Censored > m.Observations || m.Censored > m.TimedOut || m.TimedOutAfterWait < 0 || m.TimedOutAfterWait > m.TimedOut || m.RPS == nil || *m.RPS <= 0 {
 		return false
 	}
 	remaining = m.Failed
@@ -489,7 +500,7 @@ func payloadTimingOK(r *JSONReport, m *jsonMethod, c *config.Call, ticks uint64)
 	// report its threshold or a bucket bottom: do not compare that representation
 	// as though it were a measurement.
 	var last int64
-	for _, quantile := range []*jsonQuantile{m.Latency.Min, m.Latency.P50, m.Latency.P90, m.Latency.P95, q, m.Latency.P999, m.Latency.Max} {
+	for i, quantile := range []*jsonQuantile{m.Latency.Min, m.Latency.P50, m.Latency.P90, m.Latency.P95, q, m.Latency.P999, m.Latency.Max} {
 		if quantile == nil {
 			continue
 		}
@@ -497,7 +508,9 @@ func payloadTimingOK(r *JSONReport, m *jsonMethod, c *config.Call, ticks uint64)
 			return false
 		}
 		if quantile.LowerBound {
-			if time.Duration(quantile.NS) > elapsed {
+			// An exact p99 means its measured rank lies at or below every
+			// censored threshold. All lower ranks must therefore be exact.
+			if i < 5 || time.Duration(quantile.NS) > elapsed {
 				return false
 			}
 			continue

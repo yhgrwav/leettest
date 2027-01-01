@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -49,6 +50,7 @@ func TestComparePayloads(t *testing.T) {
 		{"different host", true}, {"wrong method", true}, {"no observations", true}, {"different gzip sample", true},
 		{"bytes field", false}, {"changed field", true}, {"multiple documents", true}, {"uncompressed", false}, {"absent failure count", true}, {"absent quantile precision", true}, {"ordinary compare", true}, {"wrong counts", true}, {"not local", true}, {"different connections", true}, {"fractional rate", true},
 		{"missing nullable", true}, {"missing schedule", true}, {"missing us", true}, {"null counts", true}, {"sparse settings", true}, {"case alias", true}, {"case alias only", true}, {"warmup counts", true}, {"unsent cause", true}, {"category sum", true}, {"observation sum", true}, {"bad quota", true}, {"bad precision", true}, {"negative censored", true}, {"impossible exact p99", true}, {"short duration", true}, {"impossible p99", true}, {"late p99 rank", true}, {"json field collision", true}, {"well known value", true}, {"rounded edges", false}, {"fractional tick", false}, {"timeline contradiction", true}, {"wait contradiction", true}, {"mid-bucket p99", true}, {"bad quantile null", true},
+		{"offset zero", false}, {"valid censored", false}, {"offset nonzero", true}, {"offset negative", true}, {"offset null", true}, {"offset fractional", true}, {"offset string", true}, {"offset object", true}, {"bound minimum", true}, {"bound p50", true}, {"bound p90", true}, {"bound p95", true}, {"censored beyond timeouts", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := t.TempDir()
@@ -214,6 +216,30 @@ func TestComparePayloads(t *testing.T) {
 						p99["us"] = 3500
 					case "bad quantile null":
 						p99["lower_bound"] = nil
+					case "offset zero":
+						m["start_after_ns"] = 0
+					case "offset nonzero":
+						m["start_after_ns"] = 1
+					case "offset negative":
+						m["start_after_ns"] = -1
+					case "offset null":
+						m["start_after_ns"] = nil
+					case "offset fractional":
+						m["start_after_ns"] = 0.5
+					case "offset string":
+						m["start_after_ns"] = "0"
+					case "offset object":
+						m["start_after_ns"] = map[string]any{"raw": 0}
+					case "bound minimum":
+						m["latency"].(map[string]any)["min"].(map[string]any)["lower_bound"] = true
+					case "bound p50":
+						m["latency"].(map[string]any)["p50"].(map[string]any)["lower_bound"] = true
+					case "bound p90":
+						m["latency"].(map[string]any)["p90"].(map[string]any)["lower_bound"] = true
+					case "bound p95":
+						m["latency"].(map[string]any)["p95"].(map[string]any)["lower_bound"] = true
+					case "censored beyond timeouts":
+						m["censored"] = 1
 					case "short duration":
 						report["duration_us"] = 9989999
 						m["last_answer_at_us"] = 9980000
@@ -263,7 +289,15 @@ func TestComparePayloads(t *testing.T) {
 			if strings.Contains(fmt.Sprint(r.err, r.stdout, r.stderr), secret) {
 				t.Fatal("request field was echoed")
 			}
-			if tc.bad {
+			bad := tc.bad
+			if tc.name == "offset zero" {
+				// The flow-offset branch adds this optional field; older schemas
+				// correctly reject an unknown field, while the combined schema accepts 0.
+				methods, _ := reflect.TypeFor[cli.JSONReport]().FieldByName("Methods")
+				_, known := methods.Type.Elem().FieldByName("StartAfterNS")
+				bad = !known
+			}
+			if bad {
 				if r.err == nil || r.stdout != "" {
 					t.Fatalf("expected no comparison, got %v %q", r.err, r.stdout)
 				}
@@ -313,13 +347,20 @@ func payloadReport(t *testing.T, hash, method string, start time.Time, rate, siz
 		if edge && k < 2 {
 			latency = 120000100 * time.Nanosecond
 		}
+		if name == "valid censored" && side == 1 && k == ticks-1 {
+			latency = time.Second
+		}
 		if name == "fractional tick" && k == ticks-1 {
 			latency = 10 * time.Nanosecond
 		}
 		done := at.Add(latency)
 		outcome := engine.Outcome{Category: engine.CategorySuccess, SentAt: at, DoneAt: done, RawBytes: size, WireBytes: 12, ResponseBytes: 2}
 		if side == 1 && k == ticks-1 && !edge {
-			outcome.Category = engine.CategoryServerFault
+			if name == "valid censored" {
+				outcome.Category = engine.CategoryTimeout
+			} else {
+				outcome.Category = engine.CategoryServerFault
+			}
 		}
 		stats.Record(engine.Result{Method: method, ScheduledAt: at, BegunAt: at, Deadline: at.Add(time.Second), Outcome: outcome})
 		if done.After(end) {
@@ -352,4 +393,15 @@ func payloadReport(t *testing.T, hash, method string, start time.Time, rate, siz
 		t.Fatal(err)
 	}
 	return out
+}
+
+// Ground: contract — all conventional spellings of help take the same
+// offline path and write usage without attempting to open a report.
+func TestComparePayloadsHelp(t *testing.T) {
+	for _, arg := range []string{"-h", "--help", "-help", "--h"} {
+		res := runCLI(t.Context(), t, time.Second, "compare-payloads", arg)
+		if res.err != nil || !strings.Contains(res.stdout, "compare-payloads BASE.yaml BASE.json NEW.yaml NEW.json") {
+			t.Errorf("%s: got err %v, usage %q", arg, res.err, res.stdout)
+		}
+	}
 }
