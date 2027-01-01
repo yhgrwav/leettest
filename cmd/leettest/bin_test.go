@@ -19,6 +19,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -244,10 +245,10 @@ func TestRun_AnEmptyBinaryHeaderIsSentPresent(t *testing.T) {
 	}
 }
 
-// Ground: contract (spec §4, Приёмка) — the file sequence AQ== → ! → Ag== with a
+// Ground: contract (spec §4, Приёмка) — the file sequence AQ== → Ag== → ! with a
 // second header changing at the same time reaches the target only in whole
 // pairs: every call carries one of the two good states, never a mix of an old
-// byte with a new tenant; the invalid file in between is never sent.
+// byte with a new tenant; the invalid file at the end is never sent.
 func TestRun_ABinaryFileSequenceReachesTheTargetInWholePairs(t *testing.T) {
 	dir := mrDir(t, "AQ==\n")
 	if err := os.WriteFile(filepath.Join(dir, "tenant.txt"), []byte("one\n"), 0o600); err != nil {
@@ -256,27 +257,105 @@ func TestRun_ABinaryFileSequenceReachesTheTargetInWholePairs(t *testing.T) {
 
 	app := "  metadata_refresh: 1s\n  metadata:\n    x-trace-bin: '${file:token.txt}'\n    authorization: '${file:tenant.txt}'\n"
 	target := startBinTarget(t)
-	cfgPath := mrConfig(t, dir, target.addr, app, "2s")
+	// This is a metadata test, not a throughput or tail-latency test. Keep
+	// the generator's job small and give the refreshes time to be observed.
+	cfgPath := mrConfigAtRate(t, dir, target.addr, app, "6s", "", 5)
 
 	token := filepath.Join(dir, "token.txt")
 	tenant := filepath.Join(dir, "tenant.txt")
-	done1 := mrReplace(t, token, 500*time.Millisecond, "Ag==\n")
-	done1t := mrReplace(t, tenant, 500*time.Millisecond, "two\n")
-	done2 := mrReplace(t, token, 1200*time.Millisecond, "!")
-	done2t := mrReplace(t, tenant, 1200*time.Millisecond, "three\n")
-
-	res := runCLIUnlessStarved(t.Context(), t, 15*time.Second, "-c", cfgPath)
-	for _, d := range []<-chan struct{}{done1, done1t, done2, done2t} {
-		<-d
+	// Advance only when the target has actually seen the preceding state.
+	// In particular the good pair must have been published before we try
+	// an invalid read. Renaming each file in one ordered writer avoids
+	// independently scheduled timers racing the next refresh.
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	finished := make(chan struct{})
+	defer func() {
+		cancel()
+		<-finished
+	}()
+	var callsBeforeBad int
+	waitForPair := func(trace, auth string) error {
+		tick := time.NewTicker(10 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			for _, p := range target.sequence() {
+				if p.trace == trace && p.auth == auth {
+					return nil
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("target did not observe pair (%v, %q): %w", []byte(trace), auth, ctx.Err())
+			case <-tick.C:
+			}
+		}
 	}
+	go func() {
+		defer close(finished)
+		if err := waitForPair("\x01", "one"); err != nil {
+			done <- err
+			return
+		}
+		<-mrReplace(t, token, 0, "Ag==\n")
+		<-mrReplace(t, tenant, 0, "two\n")
+		if err := waitForPair("\x02", "two"); err != nil {
+			done <- err
+			return
+		}
+		<-mrReplace(t, token, 0, "!")
+		<-mrReplace(t, tenant, 0, "three\n")
+		callsBeforeBad = target.calls()
+		done <- nil
+	}()
+
+	res := runCLI(t.Context(), t, 15*time.Second, "-output", "json", "-c", cfgPath)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	skipIfStarved(t, res.err, []byte(res.stdout))
 	if res.err != nil {
-		t.Fatalf("run: %v\nstderr:\n%s", res.err, res.stderr)
+		// Include the report's actual invalid_reasons instead of hiding
+		// them in a temporary report file.
+		t.Fatalf("run: %v\nstdout:\n%s\nstderr:\n%s", res.err, res.stdout, res.stderr)
+	}
+
+	var doc struct {
+		Outcome         string   `json:"outcome"`
+		InvalidReasons  []string `json:"invalid_reasons"`
+		MetadataRefresh struct {
+			Changed      int  `json:"changed"`
+			Failures     int  `json:"failures"`
+			FailingAtEnd bool `json:"failing_at_end"`
+		} `json:"metadata_refresh"`
+	}
+	if err := json.Unmarshal([]byte(res.stdout), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Outcome != "complete" || doc.InvalidReasons == nil || len(doc.InvalidReasons) != 0 {
+		t.Fatalf("want a valid completed report, got outcome %q and reasons %v", doc.Outcome, doc.InvalidReasons)
+	}
+	facts := doc.MetadataRefresh
+	if facts.Changed < 1 || facts.Failures < 1 || !facts.FailingAtEnd {
+		t.Fatalf("want good refresh followed by failed refresh, got %+v", facts)
 	}
 
 	whole := map[string]string{"\x01": "one", "\x02": "two"}
 	states := map[string]bool{}
 
-	for _, p := range target.sequence() {
+	got := target.sequence()
+	if len(got) != target.calls() {
+		t.Fatalf("target saw %d pairs in %d calls: missing or repeated binary header", len(got), target.calls())
+	}
+	if len(got) <= callsBeforeBad {
+		t.Fatal("no calls were observed after the invalid file was written")
+	}
+
+	for i, p := range got {
+		if p.n != i+1 {
+			t.Fatalf("binary metadata did not occur exactly once for call %d", i+1)
+		}
 		wantAuth, known := whole[p.trace]
 		if !known {
 			t.Fatalf("the target saw x-trace-bin %v with authorization %q: not a whole state", []byte(p.trace), p.auth)

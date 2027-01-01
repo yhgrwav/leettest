@@ -138,6 +138,12 @@ func mrConfig(t *testing.T, dir, addr, appLines, duration string) string {
 // mrConfigWith is mrConfig with top-level lines after the calls.
 func mrConfigWith(t *testing.T, dir, addr, appLines, duration, topLines string) string {
 	t.Helper()
+	return mrConfigAtRate(t, dir, addr, appLines, duration, topLines, 50)
+}
+
+// mrConfigAtRate is mrConfigWith with an explicitly chosen fixture rate.
+func mrConfigAtRate(t *testing.T, dir, addr, appLines, duration, topLines string, rps int) string {
+	t.Helper()
 
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -145,7 +151,7 @@ func mrConfigWith(t *testing.T, dir, addr, appLines, duration, topLines string) 
 	}
 
 	cfg := "app:\n  target:\n    ip: " + host + "\n    port: " + port + "\n  tls: false\n" + appLines +
-		"load:\n  calls:\n    - method: " + checkMethod + "\n      rps: 50\n      duration: " + duration + "\n" + topLines
+		"load:\n  calls:\n    - method: " + checkMethod + "\n      rps: " + strconv.Itoa(rps) + "\n      duration: " + duration + "\n" + topLines
 
 	path := filepath.Join(dir, "leettest.yaml")
 	if err = os.WriteFile(path, []byte(cfg), 0o600); err != nil {
