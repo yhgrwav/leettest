@@ -154,10 +154,11 @@ var runSchema = map[string]mdField{
 		"latency":  {kinds: []mdKind{anyKind, objKind}, fields: map[string]mdField{"p99": {kinds: []mdKind{anyKind, objKind}}}},
 	}}},
 	"thresholds": {kinds: []mdKind{anyKind, arrKind}, items: &mdField{fields: map[string]mdField{
-		"method":  {kinds: []mdKind{anyKind, strKind}},
-		"key":     {kinds: []mdKind{anyKind, strKind}},
-		"verdict": {kinds: []mdKind{anyKind, strKind}},
-		"reason":  {kinds: []mdKind{anyKind, strKind}},
+		"scenario": {kinds: []mdKind{anyKind, strKind}},
+		"method":   {kinds: []mdKind{anyKind, strKind}},
+		"key":      {kinds: []mdKind{anyKind, strKind}},
+		"verdict":  {kinds: []mdKind{anyKind, strKind}},
+		"reason":   {kinds: []mdKind{anyKind, strKind}},
 	}}},
 }
 
@@ -299,10 +300,11 @@ type mdMethod struct {
 }
 
 type mdThreshold struct {
-	Method  string  `json:"method"`
-	Key     string  `json:"key"`
-	Verdict string  `json:"verdict"`
-	Reason  *string `json:"reason"`
+	Scenario string  `json:"scenario"`
+	Method   string  `json:"method"`
+	Key      string  `json:"key"`
+	Verdict  string  `json:"verdict"`
+	Reason   *string `json:"reason"`
 }
 
 type mdSchedule struct {
@@ -436,10 +438,18 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer, names markdownMeth
 	}
 	buf.WriteString("| row | key | verdict | reason |\n")
 	buf.WriteString("| --- | --- | --- | --- |\n")
+	scenarioRows := map[string]int{}
 	for _, th := range r.Thresholds {
 		row := "-"
 		if n, ok := rowOf[th.Method]; ok {
 			row = strconv.Itoa(n)
+		} else if th.Scenario != "" {
+			n, ok := scenarioRows[th.Scenario]
+			if !ok {
+				n = len(scenarioRows) + 1
+				scenarioRows[th.Scenario] = n
+			}
+			row = "scenario " + strconv.Itoa(n)
 		}
 		reason := "-"
 		if th.Reason != nil {

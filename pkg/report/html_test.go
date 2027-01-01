@@ -629,3 +629,13 @@ func TestToHTML_WideTableRemainsReachable(t *testing.T) {
 	wantIn(t, out, `class="table-scroll" tabindex="0" role="region" aria-label="Methods"><table><caption>`,
 		`<th scope="col">max</th>`, "</table></div>", "overflow-x:auto", ":focus-visible")
 }
+
+// Ground: contract - the whole-iteration limit has its scenario identity in
+// HTML, not the method's row. Scenario names are escaped like other labels.
+func TestIterationPass_HTMLIdentity(t *testing.T) {
+	run := htmlRun()
+	run.Run.Thresholds = []threshold.Result{{Scenario: "<checkout>", Key: threshold.Errors, Verdict: threshold.VerdictFail, LimitPercent: "0%", Bad: 1, Total: 2}}
+	out := convert(t, marshalFixture(t, t.TempDir(), "iteration.json", cli.NewJSONReport(run)))
+	wantIn(t, out, "scenario &lt;checkout&gt;")
+	wantOut(t, out, "scenario <checkout>")
+}

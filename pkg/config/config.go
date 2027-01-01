@@ -631,8 +631,10 @@ type Call struct {
 	Timeout    time.Duration  `yaml:"-"`
 	// RawPass is pass as written, nil when left out. Pass is it resolved: the
 	// limits the run is judged by, empty when RawPass is nil.
-	RawPass *Pass            `yaml:"pass"`
-	Pass    threshold.Limits `yaml:"-"`
+	RawPass          *Pass            `yaml:"pass"`
+	Pass             threshold.Limits `yaml:"-"`
+	RawIterationPass *IterationPass   `yaml:"iteration_pass,omitempty"`
+	IterationPass    threshold.Limits `yaml:"-"`
 	// RawScenario and RawSteps are scenario and steps as written, nil when left
 	// out. Scenario names the iteration this call starts and Steps are the calls
 	// after it, resolved; empty and nil for a plain call.
@@ -698,6 +700,9 @@ type Step struct {
 // Pass is a call's pass: section as written, key to value, so that a wrong key
 // or a wrong kind of value is refused with the key named. resolvePass reads it.
 type Pass map[string]any
+
+// IterationPass holds the optional whole-iteration limits as written.
+type IterationPass map[string]any
 
 // BreakpointPass is breakpoint.pass as written.
 type BreakpointPass map[string]any

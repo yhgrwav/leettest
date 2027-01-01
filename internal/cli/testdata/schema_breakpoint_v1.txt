@@ -61,6 +61,7 @@ breakpoint.runs[].report object
 invalid_reasons []string
 thresholds []object?
 thresholds[].method string?
+thresholds[].scenario string?
 thresholds[].key string
 thresholds[].verdict string
 thresholds[].reason string?

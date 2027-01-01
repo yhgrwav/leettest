@@ -1103,9 +1103,7 @@ func buildReport(p reportParts) cli.RunReport {
 	}
 	// The limits are checked against the run as it ended, the clock step
 	// included: it can make the run invalid.
-	if limits := methodLimits(p.cfg, p.calls); len(limits) > 0 {
-		run.Thresholds = threshold.Evaluate(report, runState(run), limits)
-	}
+	run.Thresholds = configuredThresholds(p.cfg, p.calls, report, runState(run))
 
 	return run
 }
@@ -1444,6 +1442,22 @@ func limitsResult(results []threshold.Result) error {
 	}
 
 	return nil
+}
+
+// configuredThresholds preserves the RPC row order and appends the opt-in
+// whole-iteration limits in scenario order.
+func configuredThresholds(cfg *config.MasterConfig, calls []engine.Call, report engine.Report, state threshold.State) []threshold.Result {
+	var results []threshold.Result
+	if limits := methodLimits(cfg, calls); len(limits) > 0 {
+		results = threshold.Evaluate(report, state, limits)
+	}
+	for i := range cfg.Load.Calls {
+		call := &cfg.Load.Calls[i]
+		if call.RawIterationPass != nil {
+			results = append(results, threshold.EvaluateIteration(report, state, call.Scenario, call.IterationPass)...)
+		}
+	}
+	return results
 }
 
 // methodLimits are the limits the config set, by the key of the row the report

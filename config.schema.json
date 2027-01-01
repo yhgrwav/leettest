@@ -96,7 +96,7 @@
         "stop_on_errors": {"$ref": "#/$defs/Percent", "description": "Positive error share at which to stop; 100% disables it.", "not": {"pattern": "^0{1,3}(\\.0{1,3})?%$"}}
       },
       "anyOf": [{"required": ["calls"], "properties": {"calls": {"minItems": 1}}}, {"required": ["flows"], "properties": {"flows": {"minItems": 1}}}],
-      "allOf": [{"if": {"required": ["breakpoint"]}, "then": {"required": ["calls"], "properties": {"calls": {"minItems": 1, "maxItems": 1}}, "not": {"required": ["stop_on_errors"]}}}, {"if": {"not": {"required": ["breakpoint"]}}, "then": {"properties": {"calls": {"items": {"anyOf": [{"required": ["stages"]}, {"required": ["rps", "duration"], "properties": {"rps": {"$ref": "#/$defs/PositiveRate"}}}]}}}}}, {"if": {"required": ["recovery"]}, "then": {"required": ["calls"], "properties": {"calls": {"minItems": 1, "contains": {"required": ["stages"]}, "items": {"not": {"anyOf": [{"required": ["scenario"]}, {"required": ["steps"]}]}}}}, "not": {"anyOf": [{"required": ["breakpoint"]}, {"required": ["flows"]}]}}}]
+      "allOf": [{"if": {"required": ["breakpoint"]}, "then": {"required": ["calls"], "properties": {"calls": {"minItems": 1, "maxItems": 1, "items": {"not": {"required": ["iteration_pass"]}}}}, "not": {"required": ["stop_on_errors"]}}}, {"if": {"not": {"required": ["breakpoint"]}}, "then": {"properties": {"calls": {"items": {"anyOf": [{"required": ["stages"]}, {"required": ["rps", "duration"], "properties": {"rps": {"$ref": "#/$defs/PositiveRate"}}}]}}}}}, {"if": {"required": ["recovery"]}, "then": {"required": ["calls"], "properties": {"calls": {"minItems": 1, "contains": {"required": ["stages"]}, "items": {"not": {"anyOf": [{"required": ["scenario"]}, {"required": ["steps"]}]}}}}, "not": {"anyOf": [{"required": ["breakpoint"]}, {"required": ["flows"]}]}}}]
     },
     "Recovery": {
       "type": "object",
@@ -144,13 +144,13 @@
         "extract": {"type": "object", "description": "Map from extracted value names to paths in a reply.", "additionalProperties": {"type": "string", "minLength": 1}},
         "expect": {"$ref": "#/$defs/Expect", "description": "Optional checks of fields in a unary reply. All checks must pass."},
         "timeout": {"$ref": "#/$defs/Duration", "description": "Per-RPC timeout; omitted uses 2s."},
-        "pass": {"$ref": "#/$defs/Pass", "description": "Limits used to judge this call or scenario."},
+        "pass": {"$ref": "#/$defs/Pass", "description": "Limits used to judge this RPC row."},
+        "iteration_pass": {"$ref": "#/$defs/IterationPass", "description": "Limits used to judge the entire named scenario iteration."},
         "scenario": {"type": "string", "description": "Unique name for an iteration with steps.", "minLength": 1},
         "steps": {"type": "array", "description": "Later sequential calls in a scenario.", "items": {"$ref": "#/$defs/Step"}, "minItems": 1},
         "stages": {"type": "array", "description": "Load profile replacing rps and duration; rates are calls or scenario iterations per second. Warmup must be shorter than the total stage duration; leave rps and duration out.", "items": {"$ref": "#/$defs/LoadStage"}, "minItems": 1, "maxItems": 100}
       },
-      "dependentRequired": {"scenario": ["steps"], "steps": ["scenario"], "dataset_format": ["dataset"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset"], "dataset_reuse": ["dataset"]},
-      "not": {"anyOf": [{"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}, {"required": ["stages", "rps"]}, {"required": ["stages", "duration"]}]}
+      "dependentRequired": {"scenario": ["steps"], "steps": ["scenario"], "iteration_pass": ["scenario", "steps"], "dataset_format": ["dataset"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset"], "dataset_reuse": ["dataset"]},      "not": {"anyOf": [{"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}, {"required": ["stages", "rps"]}, {"required": ["stages", "duration"]}]}
     },
     "LoadStage": {
       "type": "object",
@@ -206,6 +206,16 @@
         "p99": {"$ref": "#/$defs/Duration", "description": "99th-percentile latency limit."},
         "p999": {"$ref": "#/$defs/Duration", "description": "99.9th-percentile latency limit."},
         "errors": {"$ref": "#/$defs/Percent", "description": "Maximum error share; required next to any latency limit."}
+      }
+    },
+    "IterationPass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["errors"],
+      "properties": {
+        "p50": {"$ref": "#/$defs/Duration", "description": "Median iteration latency limit."},
+        "p99": {"$ref": "#/$defs/Duration", "description": "99th-percentile iteration latency limit."},
+        "errors": {"$ref": "#/$defs/Percent", "description": "Maximum failed iteration share."}
       }
     },
     "BreakpointPass": {

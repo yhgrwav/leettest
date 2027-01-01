@@ -496,3 +496,29 @@ func TestThresholdsText_ASearchRowSaysLimitAndWhatWasHeld(t *testing.T) {
 		t.Errorf("a search with no pass section prints a block:\n%s", out)
 	}
 }
+
+// Ground: contract — a scenario limit has its own identity without changing
+// the existing JSON shape for an RPC or search threshold.
+func TestIterationPass_JSONIdentity(t *testing.T) {
+	legacy := passP99()
+	iteration := legacy
+	iteration.Method, iteration.Scenario = "", "checkout"
+	raw, err := json.Marshal(thresholdsJSON([]threshold.Result{legacy, iteration}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0]["method"] != legacy.Method || rows[1]["method"] != nil || rows[1]["scenario"] != iteration.Scenario {
+		t.Fatal(string(raw))
+	}
+	if _, ok := rows[0]["scenario"]; ok || len(rows[1]) != len(rows[0])+1 {
+		t.Fatal(string(raw))
+	}
+	text := thresholdsBlock(ReportLanguage("en"), []threshold.Result{iteration}, nil)
+	if !strings.Contains(text, "scenario checkout") {
+		t.Fatal(text)
+	}
+}
