@@ -30,16 +30,18 @@ import (
 // file could not be read or is not a report this leettest summarizes, or the
 // write failed. Diagnostics name neither the file nor its content.
 func runSummary(args []string, stdout, stderr io.Writer) error {
-	render := report.Render
-	if len(args) == 2 && args[0] == "-method-names" {
-		render = report.RenderWithMethodNames
-		args = args[1:]
-	}
 	if len(args) != 1 {
+		if len(args) == 2 && args[0] == "-method-names" {
+			return writeMarkdownSummary(args[1], stdout, report.RenderWithMethodNames)
+		}
 		return errors.New("summary: want one report file")
 	}
 
-	raw, err := os.ReadFile(args[0])
+	return writeMarkdownSummary(args[0], stdout, report.Render)
+}
+
+func writeMarkdownSummary(path string, stdout io.Writer, render func([]byte) ([]byte, error)) error {
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return errors.New("summary: cannot read the report file")
 	}
