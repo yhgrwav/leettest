@@ -1065,3 +1065,39 @@ func TestProtosetResolver_AnUnknownMethodListsWhatWasFound(t *testing.T) {
 		}
 	}
 }
+
+// Ground: contract - a schema typo is still a not-found error; its unique
+// suggestion comes from a real method that this operation can use.
+func TestMethodHint_Local(t *testing.T) {
+	dir := tree(t, map[string]string{"shop.proto": shopProto})
+	r := compile(t, dir, []string{"shop.proto"}, []string{"."})
+	for _, tc := range []struct {
+		name, want string
+		inspect    bool
+	}{
+		{"shop.v1.Shop/Gte", "shop.v1.Shop/Get", false},
+		{"shop.v1.Shpo/Get", "shop.v1.Shop/Get", false},
+		{"shop.v1.Shop/Wathc", "", false},
+		{"shop.v1.Shop/Wathc", "shop.v1.Shop/Watch", true},
+		{"shop.v1.Shop/VeryUnrelated", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var err error
+			if tc.inspect {
+				_, err = r.FindMethod(tc.name)
+			} else {
+				_, err = r.Resolve(t.Context(), tc.name)
+			}
+			if !errors.Is(err, descriptor.ErrMethodNotFound) {
+				t.Fatalf("lost cause: %v", err)
+			}
+			if tc.want != "" {
+				if !strings.Contains(err.Error(), "did you mean \""+tc.want+"\"?") {
+					t.Errorf("missing hint: %v", err)
+				}
+			} else if strings.Contains(err.Error(), "did you mean") {
+				t.Errorf("unsupported hint: %v", err)
+			}
+		})
+	}
+}

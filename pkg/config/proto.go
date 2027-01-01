@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+	"github.com/yhgrwav/leettest/internal/typo"
 )
 
 // UnmarshalYAML reads app.proto strictly and names the keys it has when one is
@@ -34,7 +35,7 @@ func (p *ProtoSource) UnmarshalYAML(raw []byte) error {
 				continue
 			}
 
-			return fmt.Errorf("unknown key %q under app.proto: the keys are files and import_paths", key)
+			return fmt.Errorf("unknown key %q under app.proto: the keys are files and import_paths%s", key, typo.Hint(key, []string{"files", "import_paths"}))
 		}
 	}
 

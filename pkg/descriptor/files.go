@@ -25,6 +25,7 @@ import (
 	"strings"
 
 	"github.com/bufbuild/protocompile"
+	"github.com/yhgrwav/leettest/internal/typo"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -342,7 +343,7 @@ func (r *FileResolver) resolveOne(method string) (*Method, error) {
 		}
 	}
 	if md == nil {
-		return nil, fmt.Errorf("%w: %s; the files have %s", ErrMethodNotFound, method, r.found())
+		return nil, r.fileMethodNotFound(method, false)
 	}
 
 	if md.IsStreamingClient() || md.IsStreamingServer() {
@@ -352,9 +353,8 @@ func (r *FileResolver) resolveOne(method string) (*Method, error) {
 	return &Method{Path: "/" + method, Input: md.Input(), Output: md.Output(), Types: r.types}, nil
 }
 
-// found lists the methods the files can call, listedNames of them and how
-// many more: the entry files' first, then those of the imported files sorted.
-func (r *FileResolver) found() string {
+// foundNames lists the entry files' methods first, then the imports sorted.
+func (r *FileResolver) foundNames() []string {
 	entry := make(map[string]bool, len(r.files))
 	var names []string
 	for _, f := range r.files {
@@ -371,8 +371,11 @@ func (r *FileResolver) found() string {
 		return true
 	})
 	slices.Sort(imported)
-	names = append(names, imported...)
+	return append(names, imported...)
+}
 
+// found lists at most listedNames methods, as before.
+func found(names []string) string {
 	switch {
 	case len(names) == 0:
 		return "no services"
@@ -381,6 +384,23 @@ func (r *FileResolver) found() string {
 	}
 
 	return strings.Join(names, ", ")
+}
+
+// fileMethodNotFound preserves the original inventory in the refusal and
+// offers a unique nearby method only when this operation supports it.
+func (r *FileResolver) fileMethodNotFound(method string, all bool) error {
+	names := r.foundNames()
+	candidates := names
+	if !all {
+		candidates = nil
+		for _, name := range names {
+			d, e := r.reg.FindDescriptorByName(protoreflect.FullName(strings.Replace(name, "/", ".", 1)))
+			if m, ok := d.(protoreflect.MethodDescriptor); e == nil && ok && !m.IsStreamingClient() && !m.IsStreamingServer() {
+				candidates = append(candidates, name)
+			}
+		}
+	}
+	return fmt.Errorf("%w: %s; the files have %s%s", ErrMethodNotFound, method, found(names), typo.Hint(method, candidates))
 }
 
 func appendMethods(names []string, f protoreflect.FileDescriptor) []string {
