@@ -26,7 +26,7 @@ import (
 
 // csvBodies resolves the header just once. In particular a proto field name
 // and its JSON spelling cannot silently overwrite one another.
-func csvBodies(opts protojson.UnmarshalOptions, desc protoreflect.MessageDescriptor, header *config.CSVHeader, records []config.DatasetRecord) ([][]byte, int) {
+func csvBodies(opts protojson.UnmarshalOptions, desc protoreflect.MessageDescriptor, header *config.CSVHeader, records []config.DatasetRecord) (bodies [][]byte, badLine int) {
 	if csvSpecialJSON(desc) {
 		return nil, header.Line
 	}
@@ -47,7 +47,7 @@ func csvBodies(opts protojson.UnmarshalOptions, desc protoreflect.MessageDescrip
 		fields[i] = fd
 		seen[fd.Number()] = true
 	}
-	bodies := make([][]byte, len(records))
+	bodies = make([][]byte, len(records))
 	for i, rec := range records {
 		var cells []string
 		if err := json.Unmarshal(rec.JSON, &cells); err != nil || len(cells) != len(fields) {
