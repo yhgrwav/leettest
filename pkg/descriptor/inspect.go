@@ -166,7 +166,7 @@ func (r *ReflectionResolver) FindMethod(ctx context.Context, method string) (pro
 
 	md := sd.FindMethodByName(name)
 	if md == nil {
-		return nil, reflectedMethodNotFound(sd, method, true)
+		return nil, reflectedMethodNotFound(sd.UnwrapService(), method, true)
 	}
 
 	return md.UnwrapMethod(), nil

@@ -73,8 +73,8 @@ func TestCommandHelp_TypoDoesNotDispatch(t *testing.T) {
 		args []string
 		hint bool
 	}{
-		{[]string{"comapre"}, true}, {[]string{"help", "comapre"}, true},
-		{[]string{"unknownxyz"}, false}, {[]string{"-plain", "comapre"}, false},
+		{[]string{"cmopare"}, true}, {[]string{"help", "cmopare"}, true},
+		{[]string{"unknownxyz"}, false}, {[]string{"-plain", "cmopare"}, false},
 		{[]string{"help", "compare", "extra"}, false},
 	} {
 		out, _, err := commandResponse(t, tc.args...)

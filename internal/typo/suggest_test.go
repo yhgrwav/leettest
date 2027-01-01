@@ -26,7 +26,9 @@ func TestSuggest(t *testing.T) {
 		names []string
 		want  string
 	}{
-		{"comapre", []string{"compare", "check"}, "compare"},
+		{"cmopare", []string{"compare", "check"}, "compare"},
+		{"bac", []string{"abc"}, "abc"},
+		{strings.Repeat("x", 126) + "ab", []string{strings.Repeat("x", 126) + "ba"}, strings.Repeat("x", 126) + "ba"},
 		{"verion", []string{"version", "inspect"}, "version"},
 		{"compare", []string{"compare", "compares"}, ""},
 		{"cot", []string{"cat", "cut"}, ""},

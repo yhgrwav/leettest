@@ -74,8 +74,9 @@ func findCommand(name string) (command, bool) {
 }
 
 func commandHint(name string) string {
-	var names []string
-	for _, cmd := range commands() {
+	cmds := commands()
+	names := make([]string, 0, len(cmds))
+	for _, cmd := range cmds {
 		names = append(names, cmd.name)
 	}
 	if suggestion := typo.Suggest(name, names); suggestion != "" {

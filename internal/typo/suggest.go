@@ -60,12 +60,14 @@ func Suggest(input string, names []string) string {
 }
 
 func safeName(s string) bool {
-	if len(s) == 0 || len(s) > 128 {
+	if s == "" || len(s) > 128 {
 		return false
 	}
 	for i := range len(s) {
 		b := s[i]
-		if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '.' || b == '/' || b == '-') {
+		switch {
+		case b >= 'a' && b <= 'z', b >= 'A' && b <= 'Z', b >= '0' && b <= '9', b == '_', b == '.', b == '/', b == '-':
+		default:
 			return false
 		}
 	}
@@ -80,6 +82,8 @@ func distance(a, b string) int {
 	}
 	for i := 1; i <= len(a); i++ {
 		current[0] = i
+		// Carry the preceding older-row cell: at column j >= 2 this is older[j-2].
+		preceding := 0
 		for j := 1; j <= len(b); j++ {
 			cost := 1
 			if a[i-1] == b[j-1] {
@@ -87,8 +91,9 @@ func distance(a, b string) int {
 			}
 			current[j] = min(previous[j]+1, current[j-1]+1, previous[j-1]+cost)
 			if i >= 2 && j >= 2 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
-				current[j] = min(current[j], older[j-2]+1)
+				current[j] = min(current[j], preceding+1)
 			}
+			preceding = older[j-1]
 		}
 		older, previous, current = previous, current, older
 	}
