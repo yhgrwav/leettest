@@ -366,7 +366,7 @@ func checkPayloadReport(s *payloadSide, cfg *config.MasterConfig) error {
 	if d <= 0 || r.PlannedUS != d || r.WarmupUS != 0 || r.Settings.WarmupUS != 0 || r.Settings.RampUS != 0 || !r.Schedule.Exact || len(r.Schedule.NotExactReasons) != 0 || m.PlannedRPSLow != int(c.RPS) || m.PlannedRPSHigh != int(c.RPS) || m.PlannedDurationUS != d || m.TimeoutUS != c.Timeout.Microseconds() || trimSlash(m.Method) != trimSlash(c.Method) || trimSlash(m.GRPCMethod) != trimSlash(c.Method) || m.Scenario != nil || m.Step != nil || m.Dataset != nil || m.Templates != nil || m.Profile != nil {
 		return errors.New("report does not match the fixed unary schedule")
 	}
-	if !payloadCountsOK(r, m) || !payloadTimingOK(r, m, c, ticks) {
+	if !payloadCountsOK(r, m) || !payloadTimingOK(r, m, c, ticks) || !payloadWaitEvidenceOK(r, m) {
 		return errors.New("inconsistent call counts, run duration or latency evidence")
 	}
 	if cfg.App.Compression == "" {
@@ -481,7 +481,7 @@ func payloadTick(index, rate uint64) time.Duration {
 }
 
 func payloadTimingOK(r *JSONReport, m *jsonMethod, c *config.Call, ticks uint64) bool {
-	if r.DurationUS <= 0 || r.DurationUS >= math.MaxInt64/int64(time.Microsecond) || r.ClockStepNS < 0 || r.Passport.OS != "linux" || r.Passport.GOMAXPROCS < 2 {
+	if r.DurationUS <= 0 || r.DurationUS >= math.MaxInt64/int64(time.Microsecond) || r.ClockStepNS <= 0 || r.Passport.OS != "linux" || r.Passport.GOMAXPROCS < 2 {
 		return false
 	}
 	// The report truncates duration to whole microseconds; the true elapsed
@@ -537,4 +537,30 @@ func payloadTimingOK(r *JSONReport, m *jsonMethod, c *config.Call, ticks uint64)
 		last = quantile.NS
 	}
 	return m.Latency.Min != nil && m.Latency.P50 != nil && r.ClockStepNS <= m.Latency.P50.NS/engine.ClockStepRatio && m.Latency.P90 != nil && m.Latency.P95 != nil && m.Latency.Max != nil && (m.Latency.P999 != nil) == (int64(m.Observations) >= metrics.MinCount(.999))
+}
+
+// The report writer bases tail_wait_cause on this exact production verdict.
+// With one fixed method and no unsent calls its complete inputs are in the
+// saved JSON. Never accept a declared cause that contradicts them. The
+// preceding payload timing check has bounded the exact p99 to an HDR bucket;
+// the without-waits value cannot exceed it, so Moved's arithmetic is safe.
+func payloadWaitEvidenceOK(r *JSONReport, m *jsonMethod) bool {
+	q := m.P99WithoutClientWaits
+	if q == nil || q.NS < 0 || q.US != q.NS/1000 || q.NS > m.Latency.P99.NS {
+		return false
+	}
+	if q.LowerBound {
+		if m.Censored == 0 {
+			return false
+		}
+	} else if _, ok := metrics.ExactBucketFloor(time.Duration(q.NS)); !ok {
+		return false
+	}
+	verdict := tailWaitCause(engine.Report{
+		Methods:             []engine.MethodReport{{P99: quantileOf(m.Latency.P99), P99WithoutClientWaits: quantileOf(q)}},
+		GeneratorTailCalls:  r.ClientWaits.GeneratorTailCalls,
+		StreamTailCalls:     r.ClientWaits.StreamTailCalls,
+		ConnectionTailCalls: r.ClientWaits.ConnectionTailCalls,
+	})
+	return reflect.DeepEqual(verdict, r.TailWaitCause) && (verdict == nil || *verdict == string(engine.WaitConnection))
 }
