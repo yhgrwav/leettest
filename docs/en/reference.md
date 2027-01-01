@@ -65,10 +65,10 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.warmup` | The first N seconds stay out of the percentiles and out of `sent`: cold caches spoil them. Warm-up calls go to the target; the report prints them on a line `warm-up N sent (M failed), excluded from stats` — `sent` plus that equals all calls the generator tried to send. The target got all of them except those counted as unreachable and client error; `cut off` and timed-out calls may not have reached it completely: a target that does not open the HTTP/2 window (flow control) receives only the headers, and its counters may not see the call. It is part of `duration` and shorter than any call |
 | `load.ramp` | Raise each call linearly from 0 to its `rps` over this time, before its `duration` begins: the run lasts `ramp` + `duration`, and `duration` means the same as before (the time at `rps`). Not set or `0s` — no ramp. Ramp calls stay out of the percentiles and out of `sent`, like the warm-up, which begins when the ramp ends; the report prints both on one line `ramp and warm-up N sent, excluded from stats`. The `pass` limits and the failure share are counted only over the hold: a target that failed during the ramp and then recovered will pass, and this is visible only on that line. The ramp starts with one call at moment 0. With `load.breakpoint` the ramp goes from 0 to `breakpoint.from` once, before the first step, and is part of its excluded window together with `settle`; later steps and the repeat of the first step start right away at their rate, without a ramp |
 | `load.recovery` | Optional observation after a local unary load spike (not released). All four fields below are required together; omit the block to disable it. Not a run verdict; see Recovery after a load spike below |
-| `load.recovery.call_index` | One-based index of an original call with explicit stages, an unquoted whole number |
-| `load.recovery.spike_stage` | One-based index of the selected constant higher-rate stage, with adjacent equal positive baseline/post holds |
-| `load.recovery.window` | Positive duration in whole microseconds, e.g. `10s`; at most 60 full post-spike windows |
-| `load.recovery.tolerance_percent` | Allowed p99 growth as a percentage string, e.g. `25%`; from `0%` to `999999.999%`, at most three decimal places |
+| `load.recovery.call_index` | One-based index of an original call with explicit stages, an unquoted whole number (not released) |
+| `load.recovery.spike_stage` | One-based index of the selected constant higher-rate stage, with adjacent equal positive baseline/post holds (not released) |
+| `load.recovery.window` | Positive duration in whole microseconds, e.g. `10s`; at most 60 full post-spike windows (not released) |
+| `load.recovery.tolerance_percent` | Allowed p99 growth as a percentage string, e.g. `25%`; from `0%` to `999999.999%`, at most three decimal places (not released) |
 | `load.stop_on_errors` | A percentage like `5%` or `0.5%`, up to three decimal places, at most `100%`, but more than zero (`0%` is an error). The run stops when the share of failed calls of one method over the last 5 whole seconds is strictly greater than the limit and there are at least two failed calls; methods are counted each on its own, and the method is named in the stop line. A failed call is any category except `success` and `aborted`; calls that were not sent are not counted. The window is counted by the second in which a call ended and is checked once a second; the current second is not in it; the ramp and the warm-up are included. A hung target becomes visible no earlier than the first call that ended by timeout, and about `timeout` + a 5 s window later. The stop is soft, like Ctrl-C: exit 3, `incomplete`; it outranks `pass`, which then becomes `unknown/incomplete`, and `pass` and `stop_on_errors` do not depend on each other. `100%` — off: the report prints `stop_on_errors: off (100%)`, the key passes the check and stops nothing. Not set — no watching at all. Required for `app.mode: real` (except for a search); with `load.breakpoint` it is an error, since the search has its own `breakpoint.errors_limit` |
 | `load.calls[].method` | The full method name: `package.Service/Method` |
 | `load.calls[].rps` | Requests per second for this method |
@@ -1280,6 +1280,35 @@ The others are plain counters.
 | `methods[].seconds` | []object | The per-second scale, see below |
 | `methods[].windows` | []object | The measured part of the run in at most 60 windows, see below; `[]` when there are no windows (a breaking-point search step, nothing measured, or a method outside the eight fastest by plan — see `windows_omitted`). |
 | `windows_omitted` | []string | Methods that the memory limit gave no windows: the run has windows only for the eight methods with the highest planned rate; empty when there was nothing to cut |
+| `recovery` | object | Optional client-side recovery observation; omitted without `load.recovery`. Does not affect ordinary run verdict or exit code (not released) |
+| `recovery.call_index` | int | One-based index of the selected original call in `load.calls` (not released) |
+| `recovery.method` | string | Method row key, as in `methods[].method` (not released) |
+| `recovery.spike_stage` | int | One-based index of the selected constant spike stage (not released) |
+| `recovery.window_us` | int | Configured full observation-window width in whole microseconds (not released) |
+| `recovery.tolerance_percent` | string | Configured allowable p99 growth as a percentage string (not released) |
+| `recovery.baseline_samples` | int | Sum of individually usable successful uncensored latency samples in the planned zero to three full baseline windows. It can include samples from incomplete or otherwise ineligible windows and be nonzero even when the merged baseline p99 bounds are `null` (not released) |
+| `recovery.baseline_p99_low_ns` | int? | Lower bound of the merged baseline p99, widened by the observed clock step, in ns; `null` without valid baseline evidence (not released) |
+| `recovery.baseline_p99_high_ns` | int? | Upper bound of the merged baseline p99, widened by the observed clock step, in ns; `null` without valid baseline evidence (not released) |
+| `recovery.spike_planned` | int | Number of scheduled ticks in the selected spike stage (not released) |
+| `recovery.spike_sent` | int | Number of calls counted as sent from those spike ticks; not a count of arrivals at the server (not released) |
+| `recovery.spike_failed` | int | Failed sent calls among those spike ticks, excluding aborts (not released) |
+| `recovery.post_tail_ns` | int | Duration of the final partial post-spike window excluded from observation, in ns (not released) |
+| `recovery.status` | string | `confirmed`: two consecutive full windows definitely within tolerance; `not_confirmed`: adequate observation without such a pair; `insufficient_data`: no reliable decision. This is not a verdict about the target (not released) |
+| `recovery.confirmation_us` | int? | End of the second consecutive definitely-in-tolerance full post-spike window measured from the spike end, in whole microseconds; `null` unless confirmed. Not the first faster reply (not released) |
+| `recovery.reason` | string | Reason code: `invalid_run`, `generator_limited`, `clock_unreliable`, `baseline_incomplete`, `baseline_invalid`, `baseline_insufficient_samples`, `spike_incomplete`, `post_incomplete`, `post_invalid`, `post_insufficient_samples`, `threshold_uncertain`, `too_few_post_windows`, `no_confirmed_pair`, `confirmed_within_tolerance`, `first_two_within`. `first_two_within` confirms the pair but does not establish instant recovery (not released) |
+| `recovery.windows` | []object | Planned full observation windows in order, at most three baseline and 60 post-spike windows; `[]` if none (not released) |
+| `recovery.windows[].phase` | string | `baseline` or `post` (not released) |
+| `recovery.windows[].index` | int | One-based window index within its phase (not released) |
+| `recovery.windows[].start_ns` | int | Planned window start relative to the run schedule start, in ns; tick membership is by scheduled time (not released) |
+| `recovery.windows[].width_ns` | int | Planned full window width in ns (not released) |
+| `recovery.windows[].planned` | int | Number of scheduled ticks in the window (not released) |
+| `recovery.windows[].sent` | int | Calls counted as sent from those scheduled ticks (not released) |
+| `recovery.windows[].failed` | int | Failed sent calls from those ticks, excluding aborts (not released) |
+| `recovery.windows[].samples` | int | Number of uncensored successful latency samples in the window (not released) |
+| `recovery.windows[].p99_low_ns` | int? | Lower p99 bound widened by the observed clock step, in ns; `null` for a non-eligible window (not released) |
+| `recovery.windows[].p99_high_ns` | int? | Upper p99 bound widened by the observed clock step, in ns; `null` for a non-eligible window (not released) |
+| `recovery.windows[].quality` | string | `eligible`, `incomplete`, `invalid`, or `insufficient_samples`; an eligible window has full valid coverage, no failures and at least 1,000 successful exact samples (not released) |
+| `recovery.windows[].relation` | string? | `within` if the whole widened p99 interval is within tolerance, `above` if definitely above, `uncertain` otherwise; `null` without both eligible post-spike and valid baseline evidence (not released) |
 
 ### Second: `methods[].seconds[]`
 

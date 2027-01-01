@@ -445,4 +445,4 @@ leettest -report-html run.json > run.html
 
 ## 恢复观测（尚未发布）
 
-启用时可选顶层对象 `recovery` 包含选定方法、调用和峰值阶段索引、窗口/容差、基线样本数及扩展后的 p99 纳秒边界、峰值计划/发送/失败计数、排除的尾段、status/reason 和分窗口证据。只有 status 为 `confirmed` 时 `confirmation_us` 才有效：从峰值结束到第二个连续完整且确定落在容差内的窗口结束的时间，不是首次较快回复的时间。如果最初两个窗口已经在容差内，也不能认定瞬间恢复。`not_confirmed` 表示观测充分但未确认窗口对；`insufficient_data` 表示证据不足（confirmation 为 null）。`windows[]` 每行包括阶段/索引、start_ns/width_ns、计数、可空的扩展 p99 边界、质量及关系（不适用时为 null）。不为此观测保留原始响应或请求 ID。未启用时对象不存在，既有报告、比较和 pass 契约不变。
+启用时可选顶层对象 `recovery`（未发布） 包含选定方法、调用和峰值阶段索引、窗口/容差、基线样本数及扩展后的 p99 纳秒边界、峰值计划/发送/失败计数、排除的尾段、status/reason 和分窗口证据。只有 status 为 `confirmed` 时 `confirmation_us` 才有效：从峰值结束到第二个连续完整且确定落在容差内的窗口结束的时间，不是首次较快回复的时间。如果最初两个窗口已经在容差内，也不能认定瞬间恢复。`not_confirmed` 表示观测充分但未确认窗口对；`insufficient_data` 表示证据不足（confirmation 为 null）。`windows[]` 每行包括阶段/索引、start_ns/width_ns、计数、可空的扩展 p99 边界、质量及关系（不适用时为 null）。不为此观测保留原始响应或请求 ID。未启用时对象不存在，既有报告、比较和 pass 契约不变。

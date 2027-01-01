@@ -62,10 +62,10 @@ load:
 | `load.warmup` | 前 N 秒不计入百分位和 `sent`：冷缓存会扭曲它们。预热调用确实会到达目标；报告用一行 `warm-up N sent (M failed), excluded from stats` 输出它们——`sent` 加上这一行就是压测机尝试过的全部调用。除计为 unreachable 或 client error 的调用外，目标都收到了；`cut off` 和超时的调用可能没有完整到达：不打开 HTTP/2 窗口（流量控制）的目标只会收到请求头，它的计数器可能看不到这次调用。计入 `duration`，必须短于每个调用 |
 | `load.ramp` | 在此时间内把每个调用从 0 线性提升到它的 `rps`，之后才开始它的 `duration`：运行时长为 `ramp` + `duration`，而 `duration` 的含义和以前一样（以 `rps` 运行的时间）。不写或 `0s` 表示没有爬升。爬升期间的调用和预热一样不计入百分位和 `sent`，预热在爬升结束时才开始；报告把两者打印在同一行：`ramp and warm-up N sent, excluded from stats`。`pass` 限值和错误占比只按保持阶段计算：在爬升中垮掉后又恢复的目标会通过，只有这一行能看出来。爬升从时刻 0 的一次调用开始。配合 `load.breakpoint`，爬升只在第一级之前从 0 到 `breakpoint.from` 进行一次，并与 `settle` 一起算入它被排除的窗口；之后的各级以及第一级的重复直接按各自速率运行，没有爬升。 |
 | `load.recovery` | 本地一元调用负载峰值后的可选观测（尚未发布）。启用时必须提供下面四个字段；省略此块即关闭。不改变运行判定；参见下方的峰值恢复章节 |
-| `load.recovery.call_index` | 具有显式负载阶段的原始调用编号，从 1 开始，不加引号的整数 |
-| `load.recovery.spike_stage` | 恒定高负载阶段编号，从 1 开始；相邻的基准和峰值后阶段保持相同的正速率 |
-| `load.recovery.window` | 整微秒计的正时长，例如 `10s`；峰值后最多 60 个完整窗口 |
-| `load.recovery.tolerance_percent` | p99 允许增长的百分比字符串，例如 `25%`；范围 `0%` 至 `999999.999%`，最多三位小数 |
+| `load.recovery.call_index` | 具有显式负载阶段的原始调用编号，从 1 开始，不加引号的整数 (未发布) |
+| `load.recovery.spike_stage` | 恒定高负载阶段编号，从 1 开始；相邻的基准和峰值后阶段保持相同的正速率 (未发布) |
+| `load.recovery.window` | 整微秒计的正时长，例如 `10s`；峰值后最多 60 个完整窗口 (未发布) |
+| `load.recovery.tolerance_percent` | p99 允许增长的百分比字符串，例如 `25%`；范围 `0%` 至 `999999.999%`，最多三位小数 (未发布) |
 | `load.stop_on_errors` | 形如 `5%` 或 `0.5%` 的百分数，小数点后最多三位，不超过 `100%` 且大于 0（`0%` 是错误）。当某个方法在最近 5 个完整秒内失败调用的占比严格高于该限值，并且失败调用至少有两个时，运行停止；各方法分别判断，停止行会写出方法名。失败指除 `success` 和 `aborted` 之外的任何类别；没有发出的调用不计入。窗口按调用结束所在的秒计算，每秒检查一次，当前这一秒不在窗口内，爬升和预热在内。卡死的目标最早在第一个以超时结束的调用之后才能被发现，大约是 `timeout` 加 5 秒窗口。停止是软停止，和 Ctrl-C 一样：退出码 3，`incomplete`；它优先于 `pass`（此时 `pass` 为 `unknown/incomplete`），而 `pass` 和 `stop_on_errors` 相互独立。`100%` 表示关闭：报告打印 `stop_on_errors: off (100%)`，该键通过校验但什么也不停止。省略则完全不观察。`app.mode: real` 必须有它（搜索除外）；与 `load.breakpoint` 同用是错误，搜索有自己的 `breakpoint.errors_limit`。 |
 | `load.calls[].method` | 方法全名：`package.Service/Method` |
 | `load.calls[].rps` | 该方法每秒的请求数 |
@@ -1216,6 +1216,35 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].seconds` | []object | 按秒的时间线，见下文 |
 | `methods[].windows` | []object | 运行的测量部分，最多分为 60 个窗口，见下文；运行没有窗口时为 `[]`（崩溃点搜索的一步、没有测到任何内容，或该方法不在计划速度最快的八个之内——见 `windows_omitted`）。 |
 | `windows_omitted` | []string | 内存上限未给窗口的方法：运行只为计划速度最高的八个方法记窗口；没有削减时为空 |
+| `recovery` | object | 可选的客户端恢复观测；未设置 `load.recovery` 时省略。不影响原有运行判定或退出码 (未发布) |
+| `recovery.call_index` | int | 在 `load.calls` 中选定的原始调用编号，从 1 开始 (未发布) |
+| `recovery.method` | string | 方法行键，与 `methods[].method` 一致 (未发布) |
+| `recovery.spike_stage` | int | 选定的恒定高负载阶段编号，从 1 开始 (未发布) |
+| `recovery.window_us` | int | 配置的完整观测窗口宽度，以整微秒计 (未发布) |
+| `recovery.tolerance_percent` | string | 配置的 p99 允许增长量，以百分比字符串表示 (未发布) |
+| `recovery.baseline_samples` | int | 零至三个计划完整基线窗口中单个可用、成功且未删失的延迟样本总数。可以包括来自不完整或其他不合格窗口的可用样本；即使合并后的基线 p99 边界为 `null`，该值也可能大于零（未发布） |
+| `recovery.baseline_p99_low_ns` | int? | 考虑观测到的时钟步长而扩展后的合并基线 p99 下界，单位 ns；无有效基线证据时为 `null` (未发布) |
+| `recovery.baseline_p99_high_ns` | int? | 考虑观测到的时钟步长而扩展后的合并基线 p99 上界，单位 ns；无有效基线证据时为 `null` (未发布) |
+| `recovery.spike_planned` | int | 所选峰值阶段的计划发送时刻数 (未发布) |
+| `recovery.spike_sent` | int | 这些峰值计划时刻中计为已发送的调用数，不代表服务端实际收到的调用数 (未发布) |
+| `recovery.spike_failed` | int | 这些时刻中已发送且失败的调用数，不含中止的调用 (未发布) |
+| `recovery.post_tail_ns` | int | 峰值之后被排除的最后不完整窗口的时长，单位 ns (未发布) |
+| `recovery.status` | string | `confirmed`：两个连续完整窗口确定处于容差内；`not_confirmed`：充分观测但没有此窗口对；`insufficient_data`：无法可靠判断。这不是目标运行判定 (未发布) |
+| `recovery.confirmation_us` | int? | 自峰值结束起，至第二个连续完整且确定处于容差内的窗口结束的整微秒数；未确认时为 `null`。不是首次较快回复的时间 (未发布) |
+| `recovery.reason` | string | 原因代码：`invalid_run`, `generator_limited`, `clock_unreliable`, `baseline_incomplete`, `baseline_invalid`, `baseline_insufficient_samples`, `spike_incomplete`, `post_incomplete`, `post_invalid`, `post_insufficient_samples`, `threshold_uncertain`, `too_few_post_windows`, `no_confirmed_pair`, `confirmed_within_tolerance`, `first_two_within`。`first_two_within` 表示确认了窗口对，但不能证明瞬间恢复 (未发布) |
+| `recovery.windows` | []object | 按时间顺序排列的完整计划观测窗口，最多三个基线窗口和 60 个峰值后窗口；没有时为 `[]` (未发布) |
+| `recovery.windows[].phase` | string | `baseline` 或 `post` (未发布) |
+| `recovery.windows[].index` | int | 该阶段内的窗口编号，从 1 开始 (未发布) |
+| `recovery.windows[].start_ns` | int | 窗口计划起点相对于运行调度起点的偏移，单位 ns；按计划时刻归属窗口 (未发布) |
+| `recovery.windows[].width_ns` | int | 计划的完整窗口宽度，单位 ns (未发布) |
+| `recovery.windows[].planned` | int | 窗口中计划发送时刻数 (未发布) |
+| `recovery.windows[].sent` | int | 这些计划时刻中计为已发送的调用数 (未发布) |
+| `recovery.windows[].failed` | int | 这些时刻中已发送且失败的调用数，不含中止的调用 (未发布) |
+| `recovery.windows[].samples` | int | 窗口内未删失的成功延迟样本数 (未发布) |
+| `recovery.windows[].p99_low_ns` | int? | 考虑观测到的时钟步长而扩展后的 p99 下界，单位 ns；不合格的窗口为 `null` (未发布) |
+| `recovery.windows[].p99_high_ns` | int? | 考虑观测到的时钟步长而扩展后的 p99 上界，单位 ns；不合格的窗口为 `null` (未发布) |
+| `recovery.windows[].quality` | string | `eligible`、`incomplete`、`invalid` 或 `insufficient_samples`；合格窗口必须完整、有效、无失败且至少有 1000 个成功的精确样本 (未发布) |
+| `recovery.windows[].relation` | string? | `within` 表示扩展后的整个 p99 区间在容差内，`above` 表示确定超过容差，否则为 `uncertain`；无合格的峰值后窗口和有效基线证据时为 `null` (未发布) |
 
 ### 秒：`methods[].seconds[]`
 

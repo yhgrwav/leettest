@@ -40,7 +40,8 @@ version. The top-level fields:
   `not_sent_stream`, `not_sent_connection`, `warmup_sent`, `warmup_failed`, `warmup_not_sent`,
   `cap_hit`, `start_lag`, `schedule`, `connections`, `client_waits`, `generator_cpu`, `traffic`,
   `methods`, `scenarios`, `flows`, (not released) `unchecked`, `thresholds`, `notes`,
-  `windows_omitted`, `metadata_refresh`.
+  `windows_omitted`, `metadata_refresh`,
+  (not released) `recovery` (omitted when disabled).
 - A breaking-point search (`mode: "breakpoint"`): `schema_version`, `mode`, `leettest_version`,
   `target`, `name`, `methods_source`, `method`, `started_at`, `settings`, `passport`, `breakpoint`,
   `invalid_reasons`, `thresholds`,
