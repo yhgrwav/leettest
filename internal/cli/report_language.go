@@ -113,6 +113,7 @@ func (l ReportLanguage) format(format string, args ...any) string {
 }
 
 var reportTranslations = map[string]translations{
+	"  start_after: %s\n": {"  задержка старта: %s\n", "  Startverzögerung: %s\n", "  启动延迟：%s\n"},
 	"\nstages of scenario %s (call %d), by planned iteration tick\n": {"\nэтапы сценария %s (вызов %d), по плановому тику итерации\n", "\nStufen des Szenarios %s (Aufruf %d), nach geplantem Iterationstakt\n", "\n场景 %s（调用 %d）的阶段，按计划迭代节拍\n"},
 	"started":                     {"начато", "Starts", "已启动"},
 	"    measured planned: %d\n":  {"    план после разогрева: %d\n", "    geplanter Messanteil: %d\n", "    预热后计划数：%d\n"},

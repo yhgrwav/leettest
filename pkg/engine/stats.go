@@ -1726,7 +1726,13 @@ func (s *Stats) methodWindow(method string, common time.Duration) time.Duration 
 		return common
 	}
 
-	return max(0, min(common, planLength(stages)-s.warmup))
+	// A flow delay is represented by a leading, tick-free stage. It is
+	// outside the method's active window, but remains part of the run clock.
+	start := s.warmup
+	if len(stages) > 1 && stages[0].StartRPS == 0 && stages[0].TargetRPS == 0 {
+		start = max(start, stages[0].Duration)
+	}
+	return max(0, min(common-(start-s.warmup), planLength(stages)-start))
 }
 
 // p99Of is p99 of the observations, undefined while it would be the max.
