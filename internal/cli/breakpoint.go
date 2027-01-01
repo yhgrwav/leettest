@@ -297,13 +297,13 @@ func stepVerdict(s *breakpoint.Step, language ReportLanguage) string {
 func runsTableOf(plan breakpoint.Plan, steps []breakpoint.Step, verdicts []string, indent string, scenario bool, language ReportLanguage) string {
 	heading := "p99"
 	if scenario {
-		heading = "iteration p99"
+		heading = language.text("iteration p99")
 	} else if hasStreamStep(steps) {
-		heading = "first message p99"
+		heading = language.text("first message p99")
 	}
 
 	var b strings.Builder
-	fmt.Fprintln(&b, indent+strings.Join([]string{language.text("kind"), language.text("planned"), language.text("sent"), language.text("failed"), language.text(heading), language.text("verdict")}, "\t"))
+	fmt.Fprintln(&b, indent+strings.Join([]string{language.text("kind"), language.text("planned"), language.text("sent"), language.text("failed"), heading, language.text("verdict")}, "\t"))
 	for i := range steps {
 		s := &steps[i]
 		fmt.Fprintf(&b, "%s%v\t%d\t%d\t%d\t%s\t%s\n", indent, language.text(s.Kind.String()), s.RPS, sentRPS(plan, s), s.Report.Failed, runP99(s.Report, scenario), verdicts[i])
