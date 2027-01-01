@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,6 +33,16 @@ import (
 // output — never method names, targets, paths, notes or error payloads from
 // the report. Errors carry no input content.
 func Render(raw []byte) ([]byte, error) {
+	return renderMarkdown(raw, false)
+}
+
+// RenderWithMethodNames adds validated RPC names to the Methods table. Use it
+// only when the summary's readers may see the service and method names.
+func RenderWithMethodNames(raw []byte) ([]byte, error) {
+	return renderMarkdown(raw, true)
+}
+
+func renderMarkdown(raw []byte, methodNames bool) ([]byte, error) {
 	if err := strictDecode(raw); err != nil {
 		return nil, err
 	}
@@ -79,7 +90,7 @@ func Render(raw []byte) ([]byte, error) {
 	buf.WriteString("# LeetTest summary\n\nmode: " + probe.Mode + "\n")
 	switch probe.Mode {
 	case "run":
-		if err := renderRun(raw, outcome, &buf); err != nil {
+		if err := renderRun(raw, outcome, &buf, methodNames); err != nil {
 			return nil, err
 		}
 	case "breakpoint":
@@ -301,13 +312,14 @@ type mdQuantile struct {
 }
 
 type mdMethod struct {
-	Method  string   `json:"method"`
-	Sent    int64    `json:"sent"`
-	Failed  int64    `json:"failed"`
-	Aborted int64    `json:"aborted"`
-	NotSent int64    `json:"not_sent"`
-	RPS     *float64 `json:"rps"`
-	Latency struct {
+	Method     string          `json:"method"`
+	GRPCMethod json.RawMessage `json:"grpc_method"`
+	Sent       int64           `json:"sent"`
+	Failed     int64           `json:"failed"`
+	Aborted    int64           `json:"aborted"`
+	NotSent    int64           `json:"not_sent"`
+	RPS        *float64        `json:"rps"`
+	Latency    struct {
 		P99 *mdQuantile `json:"p99"`
 	} `json:"latency"`
 }
@@ -384,7 +396,7 @@ func labelOrUnrecognized(code string, known map[string]string) string {
 	return "unrecognized"
 }
 
-func renderRun(raw []byte, outcome string, buf *bytes.Buffer) error {
+func renderRun(raw []byte, outcome string, buf *bytes.Buffer, methodNames bool) error {
 	if !runOutcomes[outcome] {
 		return errors.New("unknown run outcome")
 	}
@@ -415,8 +427,12 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer) error {
 	}
 
 	buf.WriteString("\n## Methods\n\n")
-	buf.WriteString("| # | sent/s | sent | failed | aborted | not_sent | p99 (us) |\n")
-	buf.WriteString("| --- | --- | --- | --- | --- | --- | --- |\n")
+	column, separator := "", ""
+	if methodNames {
+		column, separator = " | method", " | ---"
+	}
+	buf.WriteString("| #" + column + " | sent/s | sent | failed | aborted | not_sent | p99 (us) |\n")
+	buf.WriteString("| ---" + separator + " | --- | --- | --- | --- | --- | --- |\n")
 	rowOf := make(map[string]int, len(r.Methods))
 	for i, m := range r.Methods {
 		rowOf[m.Method] = i + 1
@@ -427,8 +443,12 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer) error {
 				p99 = "≥" + p99
 			}
 		}
-		fmt.Fprintf(buf, "| %d | %s | %d | %d | %d | %d | %s |\n",
-			i+1, floatCell(m.RPS), m.Sent, m.Failed, m.Aborted, m.NotSent, p99)
+		fmt.Fprintf(buf, "| %d", i+1)
+		if methodNames {
+			fmt.Fprintf(buf, " | %s", markdownRPCName(m))
+		}
+		fmt.Fprintf(buf, " | %s | %d | %d | %d | %d | %s |\n",
+			floatCell(m.RPS), m.Sent, m.Failed, m.Aborted, m.NotSent, p99)
 	}
 
 	buf.WriteString("\n## Thresholds\n\n")
@@ -454,6 +474,29 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer) error {
 		fmt.Fprintf(buf, "| %s | %s | %s | %s |\n", row, th.Key, th.Verdict, reason)
 	}
 	return nil
+}
+
+// A code span containing only a protobuf RPC path cannot turn into a link,
+// table delimiter, or terminal control. Never guess a path from a row label.
+var markdownRPCPath = regexp.MustCompile(`^/?[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*/[A-Za-z_][A-Za-z_0-9]*$`)
+
+func markdownRPCName(m mdMethod) string {
+	const maxBytes = 512
+	name := m.Method // Older reports may have only an undecorated method.
+	if len(m.GRPCMethod) > 0 {
+		// Even an all-escaped valid name fits in six bytes per character.
+		if len(m.GRPCMethod) > 6*maxBytes+2 {
+			return "-"
+		}
+		name = ""
+		if err := json.Unmarshal(m.GRPCMethod, &name); err != nil {
+			return "-"
+		}
+	}
+	if len(name) > maxBytes || !markdownRPCPath.MatchString(name) {
+		return "-"
+	}
+	return "`" + name + "`"
 }
 
 type mdBreakpointBlock struct {

@@ -1475,20 +1475,22 @@ obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoin
 
 ## Markdown-Zusammenfassung: `leettest summary` (nicht veröffentlicht)
 
-`leettest summary report.json` liest einen `-json-file`-Bericht und gibt seine Markdown-Zusammenfassung
-nach stdout — für die Seite des Build-Jobs selbst, wo sich ein Build-Log schwer liest. Die Datei ist das
-einzige Argument; alles andere ist Exit-Code `1`, die Datei wird dann nicht gelesen.
+`leettest summary report.json` liest einen gespeicherten JSON-Bericht und schreibt Markdown auf die Standardausgabe. Standardmäßig sind die Zeilen nummeriert, ohne RPC-Namen anzuzeigen.
+
+So zeigst du die RPC-Namen in einer Zusammenfassung für das Entwicklungsteam an:
+
+```sh
+leettest summary -method-names report.json
+```
+
+Nutze diese Option nur, wenn alle Leser der Zusammenfassung die Namen sehen dürfen. Bei einem fehlenden oder ungültigen Namen erscheint ein Strich. Die Grenzwerte verweisen weiterhin auf die Zeilennummern.
 
 | Exit-Code | Was passiert ist |
 |---|---|
 | `0` | Die Zusammenfassung wurde geschrieben, egal was der Bericht sagt: ein verfehlter Grenzwert oder ein ungültiger Lauf ist hier Text auf der Seite, keine Fehlermeldung |
 | `1` | Die Datei war nicht lesbar oder ist kein UTF-8-JSON, das dieses LeetTest zusammenfassen kann (ein anderer `schema_version`, ein `mode` außer `run` oder `breakpoint`, ein Feld vom falschen Typ) |
 
-Die Ausgabe ist deterministisch: dieselbe Datei ergibt immer dieselben Bytes. Sie enthält nur, was der
-Bericht enthält — Methodennamen, Ziel, Notizen und sonstiger Freitext werden nie gedruckt, sodass außer
-den Zahlen nichts vom Lauf auf die Seite gelangt. Ein der Zusammenfassung unbekannter Grundcode erscheint
-als `unrecognized`; die Zusammenfassung erfindet keinen Grund. Meldungen nennen weder die Datei noch
-ihren Inhalt.
+Dieselben Argumente und derselbe Bericht liefern dieselben Bytes. Zieladressen, Notizen und sonstiger Freitext erscheinen nicht. Ein unbekannter Grundcode erscheint als `unrecognized`. Fehlermeldungen nennen weder die Datei noch ihren Inhalt.
 
 ## Berichte vergleichen: `leettest compare`
 

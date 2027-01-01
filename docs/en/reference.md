@@ -1319,19 +1319,22 @@ and there are no ordinary-run fields at the top level. Each run lies in `breakpo
 
 ## Markdown summary: `leettest summary` (not released)
 
-`leettest summary report.json` reads one `-json-file` report and prints a Markdown summary of it to
-stdout — for a CI job's own page, where the build log is hard to read. The file is the only argument;
-anything else is exit code `1`, and the file is not read.
+`leettest summary report.json` reads one saved JSON report and prints Markdown to stdout. By default it numbers the rows without showing RPC names.
+
+To include the RPC names in a summary for the service developers:
+
+```sh
+leettest summary -method-names report.json
+```
+
+Use this flag only if everyone who can read the summary may see those names. A missing or invalid name appears as a dash; thresholds still refer to the numbered rows.
 
 | Exit code | What happened |
 |---|---|
 | `0` | The summary was written, whatever the report says: a missed limit or an invalid run is text on the page, not an error here |
 | `1` | The file could not be read, or is not UTF-8 JSON that this LeetTest summarizes (a wrong `schema_version`, a `mode` other than `run` or `breakpoint`, a type that does not match) |
 
-The output is deterministic: the same file always gives the same bytes. It holds only what the report
-holds — method names, targets, notes and any other free text are never printed, so nothing of the run
-reaches the page beyond the numbers. A reason code the summary does not know is printed as
-`unrecognized`; the summary never invents a reason. Diagnostics name neither the file nor its content.
+The same arguments and report produce the same bytes. Targets, notes and other free text are not printed. An unknown reason code appears as `unrecognized`. Diagnostics quote neither the file nor its contents.
 
 ## Comparing reports: `leettest compare`
 

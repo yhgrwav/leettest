@@ -20,6 +20,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -157,5 +158,88 @@ func TestSummaryWriteFailure(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "the write broke") {
 		t.Errorf("the writer message escaped verbatim: %v", err)
+	}
+}
+
+// Ground: contract — disclosing RPC names is explicit; row numbers still join
+// the Methods and Thresholds tables, even for repeated calls to one RPC.
+func TestSummaryMethodNames(t *testing.T) {
+	const rpc = "/wallet.v1.Wallet/GetBalance"
+	const src = `{"schema_version":1,"mode":"run","outcome":"complete",
+	"methods":[{"method":"/wallet.v1.Wallet/GetBalance"},
+	  {"method":"private scenario (step 2)","grpc_method":"/wallet.v1.Wallet/GetBalance"}],
+	"thresholds":[{"method":"private scenario (step 2)","key":"p99","verdict":"fail"}],
+	"target":"internal-address", "notes":["internal-address"]}`
+	path := summaryFixtureFile(t, src)
+	var out, diag bytes.Buffer
+	if err := runSummary([]string{path}, &out, &diag); err != nil || strings.Contains(out.String(), rpc) {
+		t.Fatalf("unflagged summary: err=%v, method disclosed=%v", err, strings.Contains(out.String(), rpc))
+	}
+	out.Reset()
+	if err := runSummary([]string{"-method-names", path}, &out, &diag); err != nil {
+		t.Fatal(err)
+	}
+	s := out.String()
+	for _, want := range []string{"| # | method |", "| 1 | `" + rpc + "` |", "| 2 | `" + rpc + "` |", "| 2 | p99 | fail |"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing cell %q", want)
+		}
+	}
+	if strings.Contains(s, "private scenario") || strings.Contains(s, "internal-address") || diag.Len() != 0 {
+		t.Fatal("unapproved report text or diagnostics")
+	}
+}
+
+// Ground: boundary — only bounded protobuf RPC identifiers can reach Markdown;
+// a malformed explicit RPC field must not fall back to a decorated row key.
+func TestSummaryMethodNameBoundary(t *testing.T) {
+	exact := "/pkg.S/" + strings.Repeat("M", 505)
+	if len(exact) != 512 {
+		t.Fatal("wrong test boundary")
+	}
+	for _, tc := range []struct{ value, want string }{
+		{"", "`/a.B/C`"}, {"null", "-"}, {"123", "-"}, {"false", "-"},
+		{`"/wallet.Service/Bad|Name"`, "-"}, {`"/x/S\nline"`, "-"},
+		{`"/x/S\u001b[0m"`, "-"}, {`"/x/S\u202e"`, "-"}, {`"http://svc/private"`, "-"},
+		{`"/svc..S/M"`, "-"}, {`"/svc/0name"`, "-"}, {`"/svc/M/extra"`, "-"},
+		{strconv.Quote(exact), "`" + exact + "`"}, {strconv.Quote(exact + "X"), "-"},
+		{`"pkg.Svc/_Do2"`, "`pkg.Svc/_Do2`"},
+	} {
+		src := minimalRun
+		if tc.value != "" {
+			src = strings.Replace(src, `"method":"/a.B/C"`, `"method":"/a.B/C","grpc_method":`+tc.value, 1)
+		}
+		var out, diag bytes.Buffer
+		if err := runSummary([]string{"-method-names", summaryFixtureFile(t, src)}, &out, &diag); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), "| 1 | "+tc.want+" | 10 |") || diag.Len() != 0 {
+			t.Errorf("bad public cell for %s", tc.value)
+		}
+	}
+}
+
+// Ground: contract — a breakpoint has no Methods table and cannot disclose nested
+// labels; an extra argument is not a request to read or print another file.
+func TestSummaryMethodNamesSearchAndArguments(t *testing.T) {
+	const bp = `{"schema_version":1,"mode":"breakpoint","breakpoint":{"outcome":"held_all",
+	"held_rps":10,"rate_unit":"calls","runs":[{"report":{"methods":[{"method":"/private.S/M"}]}}]}}`
+	path := summaryFixtureFile(t, bp)
+	var plain, named, diag bytes.Buffer
+	if err := runSummary([]string{path}, &plain, &diag); err != nil {
+		t.Fatal(err)
+	}
+	if err := runSummary([]string{"-method-names", path}, &named, &diag); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(plain.Bytes(), named.Bytes()) || strings.Contains(named.String(), "private") {
+		t.Fatal("flag changed breakpoint output")
+	}
+	for _, args := range [][]string{{"-private-arg", path}, {"-method-names", path, "private-arg"}} {
+		named.Reset()
+		err := runSummary(args, &named, &diag)
+		if err == nil || strings.Contains(err.Error(), "private") || named.Len() != 0 || diag.Len() != 0 {
+			t.Fatal("invalid arguments were echoed or accepted")
+		}
 	}
 }
