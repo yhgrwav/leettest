@@ -17,6 +17,7 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"reflect"
 	"regexp"
@@ -42,13 +43,16 @@ type editorNode struct {
 	Items         *editorNode            `json:"items"`
 	Enum          []string               `json:"enum"`
 	Minimum       *int64                 `json:"minimum"`
-	Maximum       *int64                 `json:"maximum"`
+	Maximum       *uint64                `json:"maximum"`
 	MaxItems      *int                   `json:"maxItems"`
 	Pattern       string                 `json:"pattern"`
 	Const         json.RawMessage        `json:"const"`
 	MinProperties *int                   `json:"minProperties"`
 	PropertyNames *editorNode            `json:"propertyNames"`
 	MinLength     *int                   `json:"minLength"`
+	If            *editorNode            `json:"if"`
+	Then          *editorNode            `json:"then"`
+	Else          *editorNode            `json:"else"`
 	Not           *editorNode            `json:"not"`
 	AnyOf         []*editorNode          `json:"anyOf"`
 	Examples      []any                  `json:"examples"`
@@ -167,6 +171,16 @@ func checkEditorShape(t *testing.T, root, n *editorNode, typ reflect.Type, at st
 	case typ == editorDurationType:
 		n.types(t, at, "string")
 	case typ == editorPassType:
+		if at == "load.calls[].pass" {
+			call := root.Defs["Call"]
+			if call.If == nil || !slices.Equal(call.If.Required, []string{"stream"}) || call.Then == nil || call.Else == nil {
+				t.Fatal("Call.pass must select the threshold schema by RPC kind")
+			}
+			n = call.Else.Properties["pass"].resolved(t, root, at)
+			streamPass := call.Then.Properties["pass"].resolved(t, root, at)
+			streamPass.closed(t, at, []string{"errors", "streaming"})
+			streamPass.Properties["errors"].resolved(t, root, at+".errors").types(t, at+".errors", "string")
+		}
 		keys := []string{string(threshold.Errors)}
 		for _, k := range latencyKeys {
 			keys = append(keys, string(k))
@@ -204,7 +218,7 @@ func checkEditorShape(t *testing.T, root, n *editorNode, typ reflect.Type, at st
 		n.types(t, at, "boolean")
 	case typ.Kind() == reflect.Float64:
 		n.types(t, at, "number")
-	case typ.Kind() == reflect.Int || typ.Kind() == reflect.Int64:
+	case typ.Kind() == reflect.Int || typ.Kind() == reflect.Int64 || typ.Kind() == reflect.Uint64:
 		n.types(t, at, "integer")
 	default:
 		t.Errorf("%s: unhandled raw YAML type %s", at, typ)
@@ -292,6 +306,66 @@ func TestEditorSchema_MatchesRawYAML(t *testing.T) {
 	checkEditorShape(t, root, root, reflect.TypeFor[MasterConfig](), "")
 }
 
+// The editor must recognize the options and all thresholds in both shipped
+// streaming examples. No target is contacted: Parse checks the runtime model.
+func TestEditorSchema_StreamExamples(t *testing.T) {
+	root := readEditorSchema(t)
+	for _, file := range []string{"../../examples/server-stream.yaml", "../../examples/ru/server-stream.yaml"} {
+		t.Run(file, func(t *testing.T) {
+			b, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Parse(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := &cfg.Load.Calls[0]
+			if c.Stream == nil || c.RawPass == nil {
+				t.Fatal("example lacks stream or pass")
+			}
+			call := root.Defs["Call"]
+			block := call.Properties["stream"].resolved(t, root, "stream")
+			if !slices.Equal(block.Required, []string{"max_duration"}) {
+				t.Errorf("stream requires max_duration")
+			}
+			maxMessages := block.Properties["max_messages"]
+			if maxMessages == nil || maxMessages.Minimum == nil || *maxMessages.Minimum != 1 || maxMessages.Maximum == nil || *maxMessages.Maximum != ^uint64(0) {
+				t.Error("max_messages must fit a positive uint64")
+			}
+			if call.Then == nil {
+				t.Fatal("missing stream pass schema")
+			}
+			pass := call.Then.Properties["pass"].resolved(t, root, "pass")
+			rules := pass.Properties["streaming"].resolved(t, root, "pass.streaming")
+			if pass.MinProperties == nil || *pass.MinProperties != 1 || rules.MinProperties == nil || *rules.MinProperties != 1 {
+				t.Error("empty pass and pass.streaming must be refused")
+			}
+			limits, ok := (*c.RawPass)["streaming"].(map[string]any)
+			if !ok || len(limits) == 0 {
+				t.Fatal("example has no streaming limits")
+			}
+			keys := slices.Sorted(maps.Keys(limits))
+			rules.closed(t, "pass.streaming", keys)
+			for _, key := range keys {
+				n := rules.Properties[key].resolved(t, root, key)
+				switch key {
+				case "messages_per_second_min":
+					n.types(t, key, "number")
+				case "stalled_max", "unexpected_breaks_max":
+					n.types(t, key, "integer")
+				default:
+					n.types(t, key, "string")
+					continue
+				}
+				if n.Minimum == nil || *n.Minimum != 0 {
+					t.Errorf("%s must be nonnegative", key)
+				}
+			}
+		})
+	}
+}
+
 // Ground: boundary — the schema's key enums and numeric bounds that have Go
 // constants must follow them, including the narrower order list on a step.
 func TestEditorSchema_MatchesConfigLimits(t *testing.T) {
@@ -306,7 +380,7 @@ func TestEditorSchema_MatchesConfigLimits(t *testing.T) {
 			t.Errorf("%s.%s enum = %v, want %v", def, key, got, want)
 		}
 	}
-	checkMax := func(def, key string, want int64) {
+	checkMax := func(def, key string, want uint64) {
 		t.Helper()
 		n := root.Defs[def].Properties[key].resolved(t, root, def+"."+key)
 		if n.Maximum == nil || *n.Maximum != want {
