@@ -23,14 +23,14 @@ import (
 	"github.com/yhgrwav/leettest/pkg/share"
 )
 
-const n33Config = "app:\n  target: {ip: localhost, port: 50051}\n  tls: false\n  connections: %v\nload:\n  calls:\n    - method: sample.Service/Call\n      rps: 100\n      duration: 10s\n"
+const connectionFixtureConfig = "app:\n  target: {ip: localhost, port: 50051}\n  tls: false\n  connections: %v\nload:\n  calls:\n    - method: sample.Service/Call\n      rps: 100\n      duration: 10s\n"
 
-func n33Pair(t *testing.T, connections int, p99 time.Duration, tweak func(map[string]any)) []string {
+func connectionFixturePair(t *testing.T, connections int, p99 time.Duration, tweak func(map[string]any)) []string {
 	t.Helper()
-	return n33PairConfig(t, connections, p99, fmt.Sprintf(n33Config, connections), tweak)
+	return connectionFixturePairConfig(t, connections, p99, fmt.Sprintf(connectionFixtureConfig, connections), tweak)
 }
 
-func n33PairConfig(t *testing.T, connections int, p99 time.Duration, config string, tweak func(map[string]any)) []string {
+func connectionFixturePairConfig(t *testing.T, connections int, p99 time.Duration, config string, tweak func(map[string]any)) []string {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "run.yaml")
@@ -71,14 +71,14 @@ func n33PairConfig(t *testing.T, connections int, p99 time.Duration, config stri
 	return []string{path, writeReportFile(t, dir, "run.json", report)}
 }
 
-func n33Object(report map[string]any, key string) map[string]any {
+func connectionFixtureObject(report map[string]any, key string) map[string]any {
 	return report[key].(map[string]any)
 }
-func n33Method(report map[string]any) map[string]any {
+func connectionFixtureMethod(report map[string]any) map[string]any {
 	return report["methods"].([]any)[0].(map[string]any)
 }
 
-func n33Read(t *testing.T, result result, wantCode int, wantOutcome string) map[string]any {
+func connectionFixtureRead(t *testing.T, result result, wantCode int, wantOutcome string) map[string]any {
 	t.Helper()
 	if got := exitCode(result.err); got != wantCode {
 		t.Fatalf("exit %d want %d: %v; stdout %q stderr %q", got, wantCode, result.err, result.stdout, result.stderr)
@@ -96,7 +96,7 @@ func n33Read(t *testing.T, result result, wantCode int, wantOutcome string) map[
 	return out
 }
 
-func n33Run(t *testing.T, pairs ...[]string) result {
+func connectionFixtureRun(t *testing.T, pairs ...[]string) result {
 	t.Helper()
 	args := []string{"compare-connections", "-output", "json", "-min-p99-improvement", "5%"}
 	for _, pair := range pairs {
@@ -108,11 +108,11 @@ func n33Run(t *testing.T, pairs ...[]string) result {
 // Ground: contract — out-of-order saved runs show a plateau only after
 // multiple higher, similarly performing observed connection counts.
 func TestConnectionComparisonObservedPlateau(t *testing.T) {
-	one := n33Pair(t, 1, 100*time.Millisecond, nil)
-	two := n33Pair(t, 2, 70*time.Millisecond, nil)
-	four := n33Pair(t, 4, 69*time.Millisecond, nil)
-	eight := n33Pair(t, 8, 68*time.Millisecond, nil)
-	out := n33Read(t, n33Run(t, eight, one, four, two), 0, "observed_plateau")
+	one := connectionFixturePair(t, 1, 100*time.Millisecond, nil)
+	two := connectionFixturePair(t, 2, 70*time.Millisecond, nil)
+	four := connectionFixturePair(t, 4, 69*time.Millisecond, nil)
+	eight := connectionFixturePair(t, 8, 68*time.Millisecond, nil)
+	out := connectionFixtureRead(t, connectionFixtureRun(t, eight, one, four, two), 0, "observed_plateau")
 	if out["plateau_connections"] != float64(2) {
 		t.Fatalf("plateau: %v", out)
 	}
@@ -128,38 +128,40 @@ func TestConnectionComparisonObservedPlateau(t *testing.T) {
 // two valid points compare but cannot establish a plateau; a worse point does
 // not pass as a plateau.
 func TestConnectionComparisonBoundary(t *testing.T) {
-	a := n33Pair(t, 1, 100*time.Millisecond, nil)
-	b := n33Pair(t, 2, 94*time.Millisecond, nil)
-	c := n33Pair(t, 3, 94*time.Millisecond, nil)
-	d := n33Pair(t, 4, 120*time.Millisecond, nil)
-	out := n33Read(t, n33Run(t, a, b), 2, "unknown")
+	a := connectionFixturePair(t, 1, 100*time.Millisecond, nil)
+	b := connectionFixturePair(t, 2, 94*time.Millisecond, nil)
+	c := connectionFixturePair(t, 3, 94*time.Millisecond, nil)
+	d := connectionFixturePair(t, 4, 120*time.Millisecond, nil)
+	out := connectionFixtureRead(t, connectionFixtureRun(t, a, b), 2, "unknown")
 	if got := out["pairs"].([]any)[0].(map[string]any)["observation"]; got != "improved" {
 		t.Fatalf("above threshold: %v", out)
 	}
 	if _, got := connectionChange(int64(100*time.Millisecond), int64(95*time.Millisecond), share.Percent{Thousandths: 5000}); got != "improved" {
 		t.Fatalf("exact threshold: %s", got)
 	}
-	n33Read(t, n33Run(t, a, c, b), 0, "no_plateau_observed")
-	n33Read(t, n33Run(t, a, b, d), 0, "no_plateau_observed")
-	n33Read(t, n33Run(t, a, n33Pair(t, 2, 104*time.Millisecond, nil), n33Pair(t, 3, 96*time.Millisecond, nil)), 0, "no_plateau_observed")
-	n33Read(t, n33Run(t, a, b, c, d), 0, "no_plateau_observed")
+	connectionFixtureRead(t, connectionFixtureRun(t, a, c, b), 0, "no_plateau_observed")
+	connectionFixtureRead(t, connectionFixtureRun(t, a, b, d), 0, "no_plateau_observed")
+	connectionFixtureRead(t, connectionFixtureRun(t, a, connectionFixturePair(t, 2, 104*time.Millisecond, nil), connectionFixturePair(t, 3, 96*time.Millisecond, nil)), 0, "no_plateau_observed")
+	connectionFixtureRead(t, connectionFixtureRun(t, a, b, c, d), 0, "no_plateau_observed")
 }
 
 // Ground: contract — invalid/incomplete or mismatched evidence cannot be
 // dropped from an otherwise flat series, and no secret values reach output.
 func TestConnectionComparisonUnknownEvidence(t *testing.T) {
-	a := n33Pair(t, 1, 100*time.Millisecond, nil)
-	b := n33Pair(t, 2, 99*time.Millisecond, nil)
+	a := connectionFixturePair(t, 1, 100*time.Millisecond, nil)
+	b := connectionFixturePair(t, 2, 99*time.Millisecond, nil)
 	for _, tc := range []struct {
 		name   string
 		mutate func(map[string]any)
 	}{
-		{"sha", func(r map[string]any) { n33Object(r, "passport")["config_sha256"] = strings.Repeat("a", 64) }},
-		{"connections", func(r map[string]any) { n33Object(r, "settings")["connections"] = 9 }},
-		{"max_in_flight", func(r map[string]any) { n33Object(r, "settings")["max_in_flight"] = 123 }},
+		{"sha", func(r map[string]any) {
+			connectionFixtureObject(r, "passport")["config_sha256"] = strings.Repeat("a", 64)
+		}},
+		{"connections", func(r map[string]any) { connectionFixtureObject(r, "settings")["connections"] = 9 }},
+		{"max_in_flight", func(r map[string]any) { connectionFixtureObject(r, "settings")["max_in_flight"] = 123 }},
 		{"target", func(r map[string]any) { r["target"] = "SECRET_TARGET" }},
 		{"passport", func(r map[string]any) { delete(r, "passport") }},
-		{"machine", func(r map[string]any) { n33Object(r, "passport")["os"] = "darwin" }},
+		{"machine", func(r map[string]any) { connectionFixtureObject(r, "passport")["os"] = "darwin" }},
 		{"fake", func(r map[string]any) { r["methods_source"] = nil }},
 		{"incomplete", func(r map[string]any) { r["outcome"] = "incomplete" }},
 		{"invalid", func(r map[string]any) { r["outcome"] = "invalid" }},
@@ -172,48 +174,56 @@ func TestConnectionComparisonUnknownEvidence(t *testing.T) {
 		{"overflow_clock", func(r map[string]any) { r["clock_step_ns"] = int64(math.MaxInt64) }},
 		{"clock_too_coarse", func(r map[string]any) {
 			r["clock_step_ns"] = 101
-			n33SetQuantile(r, "p50", 400)
+			connectionFixtureSetQuantile(r, "p50", 400)
 		}},
-		{"missing_p50", func(r map[string]any) { delete(n33Object(n33Method(r), "latency"), "p50") }},
-		{"p50_mismatched_units", func(r map[string]any) { n33Object(n33Object(n33Method(r), "latency"), "p50")["us"] = 1 }},
-		{"p50_above_p99", func(r map[string]any) { n33SetQuantile(r, "p50", int64(time.Second)) }},
-		{"p99_outside_run", func(r map[string]any) { n33SetQuantile(r, "p99", int64(11*time.Second)) }},
+		{"missing_p50", func(r map[string]any) { delete(connectionFixtureObject(connectionFixtureMethod(r), "latency"), "p50") }},
+		{"p50_mismatched_units", func(r map[string]any) {
+			connectionFixtureObject(connectionFixtureObject(connectionFixtureMethod(r), "latency"), "p50")["us"] = 1
+		}},
+		{"p50_above_p99", func(r map[string]any) { connectionFixtureSetQuantile(r, "p50", int64(time.Second)) }},
+		{"p99_outside_run", func(r map[string]any) { connectionFixtureSetQuantile(r, "p99", int64(11*time.Second)) }},
 		{"metadata_refresh", func(r map[string]any) { r["metadata_refresh"] = map[string]any{"interval_us": 1000000} }},
 		{"recovery", func(r map[string]any) { r["recovery"] = map[string]any{"status": "recovered"} }},
-		{"start_after", func(r map[string]any) { n33Method(r)["start_after_ns"] = 1 }},
-		{"expect_failures", func(r map[string]any) { n33Method(r)["expect_failures"] = []map[string]any{{"count": 1}} }},
-		{"case_folded_sha", func(r map[string]any) { n33Object(r, "passport")["CONFIG_SHA256"] = strings.Repeat("a", 64) }},
-		{"not_exact", func(r map[string]any) { n33Object(r, "schedule")["exact"] = false }},
-		{"open_count", func(r map[string]any) { n33Object(r, "connections")["open"] = 1 }},
-		{"failed", func(r map[string]any) { n33Method(r)["failed"] = 1 }},
-		{"missing_counter", func(r map[string]any) { delete(n33Method(r), "censored") }},
-		{"lower_bound", func(r map[string]any) { n33Object(n33Object(n33Method(r), "latency"), "p99")["lower_bound"] = true }},
-		{"missing_ns", func(r map[string]any) { delete(n33Object(n33Object(n33Method(r), "latency"), "p99"), "ns") }},
+		{"start_after", func(r map[string]any) { connectionFixtureMethod(r)["start_after_ns"] = 1 }},
+		{"expect_failures", func(r map[string]any) { connectionFixtureMethod(r)["expect_failures"] = []map[string]any{{"count": 1}} }},
+		{"case_folded_sha", func(r map[string]any) {
+			connectionFixtureObject(r, "passport")["CONFIG_SHA256"] = strings.Repeat("a", 64)
+		}},
+		{"not_exact", func(r map[string]any) { connectionFixtureObject(r, "schedule")["exact"] = false }},
+		{"open_count", func(r map[string]any) { connectionFixtureObject(r, "connections")["open"] = 1 }},
+		{"failed", func(r map[string]any) { connectionFixtureMethod(r)["failed"] = 1 }},
+		{"missing_counter", func(r map[string]any) { delete(connectionFixtureMethod(r), "censored") }},
+		{"lower_bound", func(r map[string]any) {
+			connectionFixtureObject(connectionFixtureObject(connectionFixtureMethod(r), "latency"), "p99")["lower_bound"] = true
+		}},
+		{"missing_ns", func(r map[string]any) {
+			delete(connectionFixtureObject(connectionFixtureObject(connectionFixtureMethod(r), "latency"), "p99"), "ns")
+		}},
 		{"too_few_sent", func(r map[string]any) { r["sent"] = 999 }},
-		{"too_few_observations", func(r map[string]any) { n33Method(r)["observations"] = 99 }},
-		{"reconnection", func(r map[string]any) { n33Object(r, "connections")["reconnects"] = 1 }},
+		{"too_few_observations", func(r map[string]any) { connectionFixtureMethod(r)["observations"] = 99 }},
+		{"reconnection", func(r map[string]any) { connectionFixtureObject(r, "connections")["reconnects"] = 1 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := n33Pair(t, 3, 98*time.Millisecond, tc.mutate)
-			res := n33Run(t, a, b, c)
-			out := n33Read(t, res, 2, "unknown")
+			c := connectionFixturePair(t, 3, 98*time.Millisecond, tc.mutate)
+			res := connectionFixtureRun(t, a, b, c)
+			out := connectionFixtureRead(t, res, 2, "unknown")
 			if out["plateau_connections"] != nil || strings.Contains(res.stdout+res.stderr, "SECRET_TARGET") {
 				t.Fatalf("unsafe result: %v", out)
 			}
 		})
 	}
-	changed := n33PairConfig(t, 3, 98*time.Millisecond,
-		strings.Replace(fmt.Sprintf(n33Config, 3), "duration: 10s", "duration: 11s", 1), nil)
-	n33Read(t, n33Run(t, a, b, changed), 2, "unknown")
-	n33Read(t, n33Run(t, a, b, b), 2, "unknown")
-	n33Read(t, n33Run(t, a, b, []string{changed[0], filepath.Join(t.TempDir(), "absent.json")}), 2, "unknown")
+	changed := connectionFixturePairConfig(t, 3, 98*time.Millisecond,
+		strings.Replace(fmt.Sprintf(connectionFixtureConfig, 3), "duration: 10s", "duration: 11s", 1), nil)
+	connectionFixtureRead(t, connectionFixtureRun(t, a, b, changed), 2, "unknown")
+	connectionFixtureRead(t, connectionFixtureRun(t, a, b, b), 2, "unknown")
+	connectionFixtureRead(t, connectionFixtureRun(t, a, b, []string{changed[0], filepath.Join(t.TempDir(), "absent.json")}), 2, "unknown")
 }
 
 // Ground: contract — the threshold is mandatory and must be positive;
 // ordinary compare is still strict about a different config SHA.
 func TestConnectionComparisonIndependentOfCompare(t *testing.T) {
-	a := n33Pair(t, 1, 100*time.Millisecond, nil)
-	b := n33Pair(t, 2, 99*time.Millisecond, nil)
+	a := connectionFixturePair(t, 1, 100*time.Millisecond, nil)
+	b := connectionFixturePair(t, 2, 99*time.Millisecond, nil)
 	for _, threshold := range []string{"", "0%", "100%", "5", "-1%"} {
 		args := []string{"compare-connections"}
 		if threshold != "" {
@@ -234,13 +244,13 @@ func TestConnectionComparisonIndependentOfCompare(t *testing.T) {
 // Ground: contract — exact byte hashes bind each report to its own file,
 // but only the parsed plan and connection count describe the experiment.
 func TestConnectionComparisonConfigProof(t *testing.T) {
-	a := n33Pair(t, 1, 100*time.Millisecond, nil)
-	b := n33PairConfig(t, 2, 99*time.Millisecond, "# harmless comment\n"+fmt.Sprintf(n33Config, 2), nil)
-	c := n33Pair(t, 3, 98*time.Millisecond, nil)
-	n33Read(t, n33Run(t, a, b, c), 0, "observed_plateau")
-	changed := n33PairConfig(t, 3, 98*time.Millisecond, fmt.Sprintf(n33Config, 3)+"      data: {secret: SECRET_VALUE}\n", nil)
-	res := n33Run(t, a, b, changed)
-	out := n33Read(t, res, 2, "unknown")
+	a := connectionFixturePair(t, 1, 100*time.Millisecond, nil)
+	b := connectionFixturePairConfig(t, 2, 99*time.Millisecond, "# harmless comment\n"+fmt.Sprintf(connectionFixtureConfig, 2), nil)
+	c := connectionFixturePair(t, 3, 98*time.Millisecond, nil)
+	connectionFixtureRead(t, connectionFixtureRun(t, a, b, c), 0, "observed_plateau")
+	changed := connectionFixturePairConfig(t, 3, 98*time.Millisecond, fmt.Sprintf(connectionFixtureConfig, 3)+"      data: {secret: SECRET_VALUE}\n", nil)
+	res := connectionFixtureRun(t, a, b, changed)
+	out := connectionFixtureRead(t, res, 2, "unknown")
 	if got := out["points"].([]any)[2].(map[string]any)["reason"]; got != "config_plan_differs" {
 		t.Fatalf("plan difference not checked independently: %v", out)
 	}
@@ -254,14 +264,14 @@ func TestConnectionComparisonConfigProof(t *testing.T) {
 	if err := os.WriteFile(c[0], append(raw, []byte("# changed after run\n")...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	n33Read(t, n33Run(t, a, b, c), 2, "unknown")
+	connectionFixtureRead(t, connectionFixtureRun(t, a, b, c), 2, "unknown")
 }
 
 // Ground: contract — ambiguous report keys do not bind any evidence.
 func TestConnectionComparisonDuplicateJSON(t *testing.T) {
-	a := n33Pair(t, 1, 100*time.Millisecond, nil)
-	b := n33Pair(t, 2, 99*time.Millisecond, nil)
-	c := n33Pair(t, 3, 98*time.Millisecond, nil)
+	a := connectionFixturePair(t, 1, 100*time.Millisecond, nil)
+	b := connectionFixturePair(t, 2, 99*time.Millisecond, nil)
+	c := connectionFixturePair(t, 3, 98*time.Millisecond, nil)
 	raw, err := os.ReadFile(c[1])
 	if err != nil {
 		t.Fatal(err)
@@ -270,7 +280,7 @@ func TestConnectionComparisonDuplicateJSON(t *testing.T) {
 	if err := os.WriteFile(c[1], raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	n33Read(t, n33Run(t, a, b, c), 2, "unknown")
+	connectionFixtureRead(t, connectionFixtureRun(t, a, b, c), 2, "unknown")
 }
 
 // Ground: contract — ramp and warmup stay in the planned ticks but outside
@@ -278,17 +288,17 @@ func TestConnectionComparisonDuplicateJSON(t *testing.T) {
 func TestConnectionComparisonRampWarmupAndText(t *testing.T) {
 	var pairs [][]string
 	for i, ns := range []time.Duration{100 * time.Millisecond, 99 * time.Millisecond, 98 * time.Millisecond} {
-		cfg := strings.Replace(fmt.Sprintf(n33Config, i+1), "load:\n", "load:\n  ramp: 2s\n  warmup: 1s\n", 1)
-		pairs = append(pairs, n33PairConfig(t, i+1, ns, cfg, func(r map[string]any) {
+		cfg := strings.Replace(fmt.Sprintf(connectionFixtureConfig, i+1), "load:\n", "load:\n  ramp: 2s\n  warmup: 1s\n", 1)
+		pairs = append(pairs, connectionFixturePairConfig(t, i+1, ns, cfg, func(r map[string]any) {
 			r["sent"], r["warmup_sent"] = 900, 200
 			r["warmup_us"], r["planned_us"], r["duration_us"] = 3000000, 12000000, 12000000
-			s := n33Object(r, "settings")
+			s := connectionFixtureObject(r, "settings")
 			s["warmup_us"], s["ramp_us"] = 1000000, 2000000
-			m := n33Method(r)
+			m := connectionFixtureMethod(r)
 			m["sent"], m["observations"], m["warmup_sent"], m["planned_duration_us"] = 900, 900, 200, 12000000
 		}))
 	}
-	n33Read(t, n33Run(t, pairs...), 0, "observed_plateau")
+	connectionFixtureRead(t, connectionFixtureRun(t, pairs...), 0, "observed_plateau")
 	args := []string{"compare-connections", "-min-p99-improvement", "5%"}
 	for _, pair := range pairs {
 		args = append(args, pair...)
@@ -323,15 +333,15 @@ func TestConnectionComparisonExactArithmetic(t *testing.T) {
 	}
 }
 
-func n33SetQuantile(r map[string]any, percentile string, value int64) {
-	n33Object(n33Method(r), "latency")[percentile] = map[string]any{"ns": value, "us": value / 1000, "lower_bound": false}
+func connectionFixtureSetQuantile(r map[string]any, percentile string, value int64) {
+	connectionFixtureObject(connectionFixtureMethod(r), "latency")[percentile] = map[string]any{"ns": value, "us": value / 1000, "lower_bound": false}
 }
 
 // Ground: boundary — no claim from overlapping saved runs. At a microsecond
 // boundary the report's actual duration could be up to 999 ns longer.
 func TestConnectionComparisonRunIntervals(t *testing.T) {
-	a := n33Pair(t, 1, 100*time.Millisecond, nil)
-	c := n33Pair(t, 3, 98*time.Millisecond, nil)
+	a := connectionFixturePair(t, 1, 100*time.Millisecond, nil)
+	c := connectionFixturePair(t, 3, 98*time.Millisecond, nil)
 	start := time.Unix(60, 0).UTC()
 	for _, tc := range []struct {
 		offset  time.Duration
@@ -345,8 +355,8 @@ func TestConnectionComparisonRunIntervals(t *testing.T) {
 		{10*time.Second + time.Microsecond, 0, "observed_plateau"},
 	} {
 		t.Run(tc.offset.String(), func(t *testing.T) {
-			b := n33Pair(t, 2, 99*time.Millisecond, func(r map[string]any) { r["started_at"] = start.Add(tc.offset).Format(time.RFC3339Nano) })
-			n33Read(t, n33Run(t, c, b, a), tc.code, tc.outcome)
+			b := connectionFixturePair(t, 2, 99*time.Millisecond, func(r map[string]any) { r["started_at"] = start.Add(tc.offset).Format(time.RFC3339Nano) })
+			connectionFixtureRead(t, connectionFixtureRun(t, c, b, a), tc.code, tc.outcome)
 		})
 	}
 }
@@ -360,9 +370,9 @@ func TestConnectionComparisonPhysicalBounds(t *testing.T) {
 		mutate func(map[string]any)
 	}{
 		{"ends_at_last_tick", func(r map[string]any) { r["duration_us"] = 9990000 }},
-		{"clock_equality", func(r map[string]any) { r["clock_step_ns"] = 100; n33SetQuantile(r, "p50", 400) }},
-		{"post_clock_over_microsecond", func(r map[string]any) { r["clock_step_ns"] = 1200; n33SetQuantile(r, "p50", 5000) }},
-		{"zero_clock_zero_p50", func(r map[string]any) { r["clock_step_ns"] = 0; n33SetQuantile(r, "p50", 0) }},
+		{"clock_equality", func(r map[string]any) { r["clock_step_ns"] = 100; connectionFixtureSetQuantile(r, "p50", 400) }},
+		{"post_clock_over_microsecond", func(r map[string]any) { r["clock_step_ns"] = 1200; connectionFixtureSetQuantile(r, "p50", 5000) }},
+		{"zero_clock_zero_p50", func(r map[string]any) { r["clock_step_ns"] = 0; connectionFixtureSetQuantile(r, "p50", 0) }},
 		{"bucket_and_truncation", func(r map[string]any) {
 			l := metrics.NewLatencies()
 			l.Record(10*time.Second + 900*time.Nanosecond)
@@ -370,25 +380,25 @@ func TestConnectionComparisonPhysicalBounds(t *testing.T) {
 			if q.Value <= 10*time.Second {
 				t.Fatal("fixture did not exercise rounding")
 			}
-			n33SetQuantile(r, "p99", q.Value.Nanoseconds())
+			connectionFixtureSetQuantile(r, "p99", q.Value.Nanoseconds())
 		}},
 		{"legacy_absent_optional", func(r map[string]any) {
 			delete(r, "metadata_refresh")
 			delete(r, "recovery")
-			delete(n33Method(r), "start_after_ns")
-			delete(n33Method(r), "expect_failures")
+			delete(connectionFixtureMethod(r), "start_after_ns")
+			delete(connectionFixtureMethod(r), "expect_failures")
 		}},
 		{"neutral_optional", func(r map[string]any) {
 			r["metadata_refresh"], r["recovery"] = nil, nil
-			n33Method(r)["start_after_ns"], n33Method(r)["expect_failures"] = 0, []any{}
+			connectionFixtureMethod(r)["start_after_ns"], connectionFixtureMethod(r)["expect_failures"] = 0, []any{}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var pairs [][]string
 			for i := 1; i <= 3; i++ {
-				pairs = append(pairs, n33Pair(t, i, 100*time.Millisecond, tc.mutate))
+				pairs = append(pairs, connectionFixturePair(t, i, 100*time.Millisecond, tc.mutate))
 			}
-			n33Read(t, n33Run(t, pairs...), 0, "observed_plateau")
+			connectionFixtureRead(t, connectionFixtureRun(t, pairs...), 0, "observed_plateau")
 		})
 	}
 }
@@ -398,18 +408,18 @@ func TestConnectionComparisonPhysicalBounds(t *testing.T) {
 func TestConnectionComparisonMeasuredTimeBound(t *testing.T) {
 	var pairs [][]string
 	for i := 1; i <= 3; i++ {
-		cfg := strings.Replace(fmt.Sprintf(n33Config, i), "load:\n", "load:\n  ramp: 2s\n  warmup: 1s\n", 1)
-		pairs = append(pairs, n33PairConfig(t, i, 100*time.Millisecond, cfg, func(r map[string]any) {
+		cfg := strings.Replace(fmt.Sprintf(connectionFixtureConfig, i), "load:\n", "load:\n  ramp: 2s\n  warmup: 1s\n", 1)
+		pairs = append(pairs, connectionFixturePairConfig(t, i, 100*time.Millisecond, cfg, func(r map[string]any) {
 			r["sent"], r["warmup_sent"] = 900, 200
 			r["warmup_us"], r["planned_us"], r["duration_us"] = 3000000, 12000000, 12000000
-			s := n33Object(r, "settings")
+			s := connectionFixtureObject(r, "settings")
 			s["warmup_us"], s["ramp_us"] = 1000000, 2000000
-			m := n33Method(r)
+			m := connectionFixtureMethod(r)
 			m["sent"], m["observations"], m["warmup_sent"], m["planned_duration_us"] = 900, 900, 200, 12000000
-			n33SetQuantile(r, "p99", int64(9100*time.Millisecond))
+			connectionFixtureSetQuantile(r, "p99", int64(9100*time.Millisecond))
 		}))
 	}
-	n33Read(t, n33Run(t, pairs...), 2, "unknown")
+	connectionFixtureRead(t, connectionFixtureRun(t, pairs...), 2, "unknown")
 }
 
 // Ground: boundary — constant-stage tick arithmetic and duration rounding
