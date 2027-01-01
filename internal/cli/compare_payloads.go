@@ -15,6 +15,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -22,9 +23,11 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/bits"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -165,9 +168,19 @@ func loadPayloadSide(ctx context.Context, cpath, rpath string) (payloadSide, err
 	if err != nil {
 		return s, errors.New("method must resolve to one unary RPC in the protoset")
 	}
+	if strings.HasPrefix(string(method.Input.FullName()), "google.protobuf.") {
+		return s, errors.New("well-known protobuf message JSON shapes are not supported")
+	}
+	if !reflect.DeepEqual(call.Data, cfg.Load.Calls[0].Data) {
+		return s, errors.New("ambiguous request data")
+	}
 	for k, v := range call.Data {
 		s.field = k
 		f := method.Input.Fields().ByName(protoreflect.Name(k))
+		byJSON := method.Input.Fields().ByJSONName(k)
+		if byJSON != nil && byJSON != f {
+			return s, errors.New("request field name conflicts with a protobuf JSON name")
+		}
 		if _, ok := v.(string); !ok || f == nil || f.IsMap() || f.IsList() || (f.Kind() != protoreflect.StringKind && f.Kind() != protoreflect.BytesKind) {
 			return s, errors.New("data must set one singular protobuf string or bytes field by its proto name")
 		}
@@ -182,14 +195,8 @@ func loadPayloadSide(ctx context.Context, cpath, rpath string) (payloadSide, err
 	if err != nil {
 		return s, errors.New("cannot read report (limit: 32 MiB)")
 	}
-	if err = reportinput.CheckUnique(raw); err != nil {
-		return s, errors.New("invalid or ambiguous JSON report")
-	}
-	if !hasPayloadObservations(raw) {
-		return s, errors.New("report lacks explicit outcome counts or p99 precision")
-	}
-	if err = json.Unmarshal(raw, &s.report); err != nil {
-		return s, errors.New("invalid JSON report")
+	if !strictPayloadReport(raw, &s.report) {
+		return s, errors.New("invalid, ambiguous or incomplete JSON report")
 	}
 	if s.report.Passport == nil || s.report.Passport.ConfigSHA256 != fmt.Sprintf("%x", sha256.Sum256(c)) {
 		return s, errors.New("report passport does not match these exact config bytes")
@@ -200,32 +207,91 @@ func loadPayloadSide(ctx context.Context, cpath, rpath string) (payloadSide, err
 	return s, nil
 }
 
-// Older or partial reports must not turn a missing counter into a measured
-// zero, or a missing precision qualifier into an exact p99.
-func hasPayloadObservations(raw []byte) bool {
-	type counts struct {
-		Failed  *int `json:"failed"`
-		Aborted *int `json:"aborted"`
-		NotSent *int `json:"not_sent"`
+// validatePayloadShape is deliberately stricter than the compatible readers
+// used by ordinary compare and summary. Each non-omitted field of the
+// current report schema must exist under its exact JSON spelling. Only
+// pointers may carry null (omitted optional output extensions remain allowed).
+// It runs after CheckUnique, which also bounds nesting and rejects duplicates.
+func validatePayloadShape(raw json.RawMessage, typ reflect.Type) bool {
+	raw = bytes.TrimSpace(raw)
+	if bytes.Equal(raw, []byte("null")) {
+		return typ.Kind() == reflect.Pointer
 	}
-	var proof struct {
-		counts
-		Methods []struct {
-			counts
-			Latency struct {
-				P99 struct {
-					NS         *int64 `json:"ns"`
-					LowerBound *bool  `json:"lower_bound"`
-				} `json:"p99"`
-			} `json:"latency"`
-		} `json:"methods"`
+	if typ.Kind() == reflect.Pointer {
+		return validatePayloadShape(raw, typ.Elem())
 	}
-	if json.Unmarshal(raw, &proof) != nil || len(proof.Methods) != 1 {
+	switch typ.Kind() {
+	case reflect.Struct:
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(raw, &fields) != nil {
+			return false
+		}
+		for field := range typ.Fields() {
+			if !field.IsExported() {
+				continue
+			}
+			name, opts, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if name == "-" {
+				continue
+			}
+			if name == "" {
+				name = field.Name
+			}
+			value, ok := fields[name]
+			if !ok {
+				if slices.Contains(strings.Split(opts, ","), "omitempty") || slices.Contains(strings.Split(opts, ","), "omitzero") {
+					continue
+				}
+				return false
+			}
+			if !validatePayloadShape(value, field.Type) {
+				return false
+			}
+			delete(fields, name)
+		}
+		return len(fields) == 0 // Also rejects case-folded aliases and unknown fields.
+	case reflect.Slice, reflect.Array:
+		var entries []json.RawMessage
+		if json.Unmarshal(raw, &entries) != nil {
+			return false
+		}
+		for _, entry := range entries {
+			if !validatePayloadShape(entry, typ.Elem()) {
+				return false
+			}
+		}
+	case reflect.Map:
+		var entries map[string]json.RawMessage
+		if json.Unmarshal(raw, &entries) != nil {
+			return false
+		}
+		for _, entry := range entries {
+			if !validatePayloadShape(entry, typ.Elem()) {
+				return false
+			}
+		}
+	}
+	// The typed decoder enforces the primitive's actual type below.
+	return len(raw) > 0
+}
+
+func strictPayloadReport(raw []byte, out *JSONReport) bool {
+	if reportinput.CheckUnique(raw) != nil || !validatePayloadShape(raw, reflect.TypeFor[JSONReport]()) {
 		return false
 	}
-	present := func(c counts) bool { return c.Failed != nil && c.Aborted != nil && c.NotSent != nil }
-	m := proof.Methods[0]
-	return present(proof.counts) && present(m.counts) && m.Latency.P99.NS != nil && m.Latency.P99.LowerBound != nil
+	// These output-only extensions are intentionally skipped by JSONReport's
+	// compatible reader, but cannot come from our restricted workload.
+	var extra struct {
+		Recovery json.RawMessage `json:"recovery"`
+		Methods  []struct {
+			Slowest json.RawMessage `json:"slowest_calls"`
+			Expect  json.RawMessage `json:"expect_failures"`
+		} `json:"methods"`
+	}
+	if json.Unmarshal(raw, &extra) != nil || extra.Recovery != nil || len(extra.Methods) != 1 || extra.Methods[0].Slowest != nil || extra.Methods[0].Expect != nil {
+		return false
+	}
+	return json.Unmarshal(raw, out) == nil
 }
 
 func boundedPayloadFile(path string, limit int64) ([]byte, error) {
@@ -272,11 +338,11 @@ func decodePayloadTemplate(raw []byte, out *payloadTemplate) (err error) {
 
 func checkPayloadReport(s *payloadSide, cfg *config.MasterConfig) error {
 	r := &s.report
-	if r.SchemaVersion != JSONSchemaVersion || r.Mode != ModeRun || r.Outcome != OutcomeComplete || len(r.InvalidReasons) != 0 || r.StopReason != nil || r.CapHit != nil || len(r.Unchecked) != 0 || len(r.Flows) != 0 || len(r.Scenarios) != 0 || len(r.Methods) != 1 || r.MethodsSource == nil || *r.MethodsSource != SourceProtoset {
+	if r.SchemaVersion != JSONSchemaVersion || r.Mode != ModeRun || r.Outcome != OutcomeComplete || len(r.InvalidReasons) != 0 || r.StopReason != nil || r.CapHit != nil || r.Stop != nil || r.SeqOverflow != nil || r.GeneratorLimit != nil || r.MetadataRefresh != nil || r.Thresholds != nil || len(r.Unchecked) != 0 || len(r.Flows) != 0 || len(r.Scenarios) != 0 || len(r.Methods) != 1 || r.MethodsSource == nil || *r.MethodsSource != SourceProtoset {
 		return errors.New("need a complete, valid, real single-method protoset run")
 	}
 	p := r.Passport
-	if r.Settings.Mode != cfg.App.Mode || r.Settings.Connections != cfg.App.Connections || r.Settings.StopOnErrors != nil || r.Settings.MaxInFlight <= 0 || r.LeetTestVersion == "" || p.OS == "" || p.Arch == "" || p.NumCPU <= 0 || p.GOMAXPROCS <= 0 || p.GoVersion == "" || r.Target != string(cfg.App.Address) {
+	if (p.CPUQuota != nil && *p.CPUQuota <= 0) || r.Settings.IdleTimeoutUS != nil || r.Settings.Mode != cfg.App.Mode || r.Settings.Connections != cfg.App.Connections || r.Settings.StopOnErrors != nil || r.Settings.MaxInFlight <= 0 || r.LeetTestVersion == "" || p.OS == "" || p.Arch == "" || p.NumCPU <= 0 || p.GOMAXPROCS <= 0 || p.GoVersion == "" || r.Target != string(cfg.App.Address) {
 		return errors.New("report target or machine identity unavailable or inconsistent")
 	}
 	c := &cfg.Load.Calls[0]
@@ -289,14 +355,14 @@ func checkPayloadReport(s *payloadSide, cfg *config.MasterConfig) error {
 	if d <= 0 || r.PlannedUS != d || r.WarmupUS != 0 || r.Settings.WarmupUS != 0 || r.Settings.RampUS != 0 || !r.Schedule.Exact || len(r.Schedule.NotExactReasons) != 0 || m.PlannedRPSLow != int(c.RPS) || m.PlannedRPSHigh != int(c.RPS) || m.PlannedDurationUS != d || m.TimeoutUS != c.Timeout.Microseconds() || trimSlash(m.Method) != trimSlash(c.Method) || trimSlash(m.GRPCMethod) != trimSlash(c.Method) || m.Scenario != nil || m.Step != nil || m.Dataset != nil || m.Templates != nil || m.Profile != nil {
 		return errors.New("report does not match the fixed unary schedule")
 	}
-	if m.InvalidReason != nil || heldBackBy(*r, m) != "" || r.NotSent != 0 || r.Aborted != 0 || m.NotSent != 0 || m.Aborted != 0 || m.Sent <= 0 || m.Sent != r.Sent || m.Failed != r.Failed || m.Failed < 0 || m.Failed > m.Sent || int64(m.Observations) < metrics.MinCount(.99) || m.Observations > m.Sent || m.Latency.P99 == nil || m.Latency.P99.LowerBound || m.Latency.P99.NS < 0 {
-		return errors.New("no usable exact p99 and complete call counts")
+	if !payloadCountsOK(r, m) || !payloadTimingOK(r, m, c, ticks) {
+		return errors.New("inconsistent call counts, run duration or latency evidence")
 	}
 	if cfg.App.Compression == "" {
 		if r.Settings.Compression != nil || m.RequestBytes != nil {
 			return errors.New("report compression differs from config")
 		}
-	} else if r.Settings.Compression == nil || *r.Settings.Compression != cfg.App.Compression || m.RequestBytes == nil || m.RequestBytes.Raw != float64(s.size) {
+	} else if r.Settings.Compression == nil || *r.Settings.Compression != cfg.App.Compression || m.RequestBytes == nil || m.RequestBytes.Raw != float64(s.size) || m.RequestBytes.Wire < 0 {
 		return errors.New("reported uncompressed request size or compression differs from config")
 	}
 	start, err := time.Parse(time.RFC3339Nano, r.StartedAt)
@@ -306,6 +372,141 @@ func checkPayloadReport(s *payloadSide, cfg *config.MasterConfig) error {
 	s.start = start
 	// Whole microseconds truncate the observed end. Do not infer separation
 	// inside the last microsecond.
-	s.end = start.Add(time.Duration(max(d, r.DurationUS)) * time.Microsecond).Add(time.Microsecond - time.Nanosecond)
+	s.end = start.Add(time.Duration(r.DurationUS) * time.Microsecond).Add(time.Microsecond - time.Nanosecond)
 	return nil
+}
+
+// The single fixed call has no warmup, aborts or unsent calls. The failure
+// categories disjointly partition Failed; successes and timed-out calls alone
+// supply the service latency histogram. Refuse missing or impossible samples.
+func payloadCountsOK(r *JSONReport, m *jsonMethod) bool {
+	for _, n := range []int{r.Aborted, r.NotSent, r.NotSentGenerator, r.NotSentStream, r.NotSentConnection, r.WarmupSent, r.WarmupFailed, r.WarmupNotSent, m.Aborted, m.NotSent, m.NotSentGenerator, m.NotSentStream, m.NotSentConnection, m.WarmupSent, m.WarmupFailed, m.WarmupNotSent, m.InvalidLatencies, m.OutsideTimeline} {
+		if n != 0 {
+			return false
+		}
+	}
+	if m.InvalidReason != nil || m.Warmup != nil || m.Sent <= 0 || m.Sent != r.Sent || m.Failed != r.Failed || m.Failed < 0 || m.Failed > m.Sent || heldBackBy(*r, m) != "" {
+		return false
+	}
+	remaining := m.Failed
+	for _, n := range []int{m.RequestError.Count, m.BadResponse.Count, m.Overload.Count, m.Failure.Count, m.TimedOut, m.CutOff, m.Unreachable, m.Unclassified, m.ClientError} {
+		if n < 0 || n > remaining {
+			return false
+		}
+		remaining -= n
+	}
+	if remaining != 0 || !payloadTimelineOK(m) {
+		return false
+	}
+	for _, w := range [][2]int{{r.ClientWaits.GeneratorCalls, r.ClientWaits.GeneratorTailCalls}, {r.ClientWaits.StreamCalls, r.ClientWaits.StreamTailCalls}, {r.ClientWaits.ConnectionCalls, r.ClientWaits.ConnectionTailCalls}} {
+		if w[0] < 0 || w[0] > m.Sent || w[1] < 0 || w[1] > w[0] {
+			return false
+		}
+	}
+	if m.Observations != m.Sent-m.Failed+m.TimedOut || m.Censored < 0 || m.Censored > m.Observations || m.TimedOutAfterWait < 0 || m.TimedOutAfterWait > m.TimedOut || m.RPS == nil || *m.RPS <= 0 {
+		return false
+	}
+	remaining = m.Failed
+	for _, c := range m.FailureCodes {
+		if c.Count <= 0 || c.Count > remaining || c.Code == "" {
+			return false
+		}
+		remaining -= c.Count
+	}
+	// No response size is available without successful calls. Empty replies
+	// have a size (0); an absent value must never stand in for that number.
+	if m.Sent == m.Failed {
+		return m.ResponseBytes == nil
+	}
+	return m.ResponseBytes != nil && *m.ResponseBytes >= 0
+}
+
+// The saved timeline covers every call when there is no warmup, no unsent
+// call and OutsideTimeline is zero. Sum by subtraction to avoid an overflow
+// letting inconsistent counts masquerade as a valid report.
+func payloadTimelineOK(m *jsonMethod) bool {
+	begun, scheduled, failed := m.Sent, m.Sent, m.Failed
+	remaining := [10]int{m.Sent - m.Failed, m.RequestError.Count, m.BadResponse.Count, m.Overload.Count, m.Failure.Count, m.TimedOut, m.CutOff, m.Unreachable, m.Unclassified, m.ClientError}
+	for _, sec := range m.Seconds {
+		if sec.Warmup || sec.Aborted != 0 || sec.NotSentGenerator != 0 || sec.NotSentStream != 0 || sec.NotSentConnection != 0 || sec.Begun < 0 || sec.Begun > begun || sec.ScheduledSent < 0 || sec.ScheduledSent > scheduled || sec.ScheduledFailed < 0 || sec.ScheduledFailed > sec.ScheduledSent || sec.ScheduledFailed > failed {
+			return false
+		}
+		begun -= sec.Begun
+		scheduled -= sec.ScheduledSent
+		failed -= sec.ScheduledFailed
+		counts := [10]int{sec.Succeeded, sec.RequestError, sec.BadResponse, sec.Overload, sec.Failure, sec.TimedOut, sec.CutOff, sec.Unreachable, sec.Unclassified, sec.ClientError}
+		for i, count := range counts {
+			if count < 0 || count > remaining[i] {
+				return false
+			}
+			remaining[i] -= count
+		}
+	}
+	return begun == 0 && scheduled == 0 && failed == 0 && remaining == [10]int{}
+}
+
+// payloadTick is the exact scheduled offset of a constant-rate call. It uses
+// the same floor as engine.Stage.offset, including sub-microsecond ticks. The
+// caller has already checked that this index is inside the validated plan.
+func payloadTick(index, rate uint64) time.Duration {
+	hi, lo := bits.Mul64(index, uint64(time.Second))
+	at, _ := bits.Div64(hi, lo, rate)
+	return time.Duration(at) //nolint:gosec // index is below Ticks and offset < positive plan duration.
+}
+
+func payloadTimingOK(r *JSONReport, m *jsonMethod, c *config.Call, ticks uint64) bool {
+	if r.DurationUS <= 0 || r.DurationUS >= math.MaxInt64/int64(time.Microsecond) || r.ClockStepNS < 0 || r.Passport.OS != "linux" || r.Passport.GOMAXPROCS < 2 {
+		return false
+	}
+	// The report truncates duration to whole microseconds; the true elapsed
+	// interval may include the remaining 999 ns.
+	elapsed := time.Duration(r.DurationUS)*time.Microsecond + time.Microsecond - time.Nanosecond
+	rate := uint64(c.RPS) //nolint:gosec // validated positive fixed rate.
+	if (m.LastAnswerAtUS != nil && (*m.LastAnswerAtUS < 0 || *m.LastAnswerAtUS > r.DurationUS)) || payloadTick(ticks-1, rate) > elapsed {
+		return false
+	}
+	if int64(m.Observations) < metrics.MinCount(.99) || m.Latency.P99 == nil || m.Latency.P99.LowerBound {
+		return false
+	}
+	q := m.Latency.P99
+	// Verify the exact histogram's bucket upper endpoint, but bound its time
+	// by its *lower* endpoint: the actual latency need not reach the upper edge.
+	floor, ok := metrics.ExactBucketFloor(time.Duration(q.NS))
+	if !ok || q.US != q.NS/1000 {
+		return false
+	}
+	// For an exact p99 at least this many calls took at least the bucket floor.
+	// Even assigning them to the earliest ticks, the last of those must fit.
+	required := metrics.MinAbove(.99, int64(m.Observations))
+	if required < 1 || uint64(required) > ticks || int64(m.Censored) >= required {
+		return false
+	}
+	firstPossible := payloadTick(uint64(required-1), rate)
+	if firstPossible > elapsed || floor > elapsed-firstPossible {
+		return false
+	}
+	// Exact percentiles are monotonic. A lower-bound observation may instead
+	// report its threshold or a bucket bottom: do not compare that representation
+	// as though it were a measurement.
+	var last int64
+	for _, quantile := range []*jsonQuantile{m.Latency.Min, m.Latency.P50, m.Latency.P90, m.Latency.P95, q, m.Latency.P999, m.Latency.Max} {
+		if quantile == nil {
+			continue
+		}
+		if quantile.NS < 0 || quantile.US != quantile.NS/1000 {
+			return false
+		}
+		if quantile.LowerBound {
+			if time.Duration(quantile.NS) > elapsed {
+				return false
+			}
+			continue
+		}
+		bottom, valid := metrics.ExactBucketFloor(time.Duration(quantile.NS))
+		if !valid || bottom > elapsed || quantile.NS < last {
+			return false
+		}
+		last = quantile.NS
+	}
+	return m.Latency.Min != nil && m.Latency.P50 != nil && r.ClockStepNS <= m.Latency.P50.NS/engine.ClockStepRatio && m.Latency.P90 != nil && m.Latency.P95 != nil && m.Latency.Max != nil && (m.Latency.P999 != nil) == (int64(m.Observations) >= metrics.MinCount(.999))
 }

@@ -26,7 +26,12 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	"github.com/yhgrwav/leettest/internal/cli"
+	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
 // Ground: contract — exercise the user's offline command, real configs and the
@@ -43,6 +48,7 @@ func TestComparePayloads(t *testing.T) {
 		{"invalid verdict", true}, {"overlap", true}, {"equal byte counts", true}, {"p99 bound", true},
 		{"different host", true}, {"wrong method", true}, {"no observations", true}, {"different gzip sample", true},
 		{"bytes field", false}, {"changed field", true}, {"multiple documents", true}, {"uncompressed", false}, {"absent failure count", true}, {"absent quantile precision", true}, {"ordinary compare", true}, {"wrong counts", true}, {"not local", true}, {"different connections", true}, {"fractional rate", true},
+		{"missing nullable", true}, {"missing schedule", true}, {"missing us", true}, {"null counts", true}, {"sparse settings", true}, {"case alias", true}, {"case alias only", true}, {"warmup counts", true}, {"unsent cause", true}, {"category sum", true}, {"observation sum", true}, {"bad quota", true}, {"bad precision", true}, {"negative censored", true}, {"impossible exact p99", true}, {"short duration", true}, {"impossible p99", true}, {"late p99 rank", true}, {"json field collision", true}, {"well known value", true}, {"rounded edges", false}, {"fractional tick", false}, {"timeline contradiction", true}, {"wait contradiction", true}, {"mid-bucket p99", true}, {"bad quantile null", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := t.TempDir()
@@ -57,7 +63,7 @@ func TestComparePayloads(t *testing.T) {
 				}
 				return p
 			}
-			if tc.name == "bytes field" {
+			if tc.name == "bytes field" || tc.name == "json field collision" || tc.name == "well known value" {
 				var fset descriptorpb.FileDescriptorSet
 				if unmarshalErr := proto.Unmarshal(schema, &fset); unmarshalErr != nil {
 					t.Fatal(unmarshalErr)
@@ -65,9 +71,26 @@ func TestComparePayloads(t *testing.T) {
 				for _, f := range fset.File {
 					for _, m := range f.MessageType {
 						if m.GetName() == "TransferRequest" {
-							m.Field[0].Type = descriptorpb.FieldDescriptorProto_TYPE_BYTES.Enum()
+							switch tc.name {
+							case "bytes field":
+								m.Field[0].Type = descriptorpb.FieldDescriptorProto_TYPE_BYTES.Enum()
+							case "json field collision":
+								m.Field[0].JsonName = proto.String("source")
+								m.Field[1].JsonName = proto.String("from")
+							}
 						}
 					}
+				}
+				if tc.name == "well known value" {
+					fset.File[0].Dependency = append(fset.File[0].Dependency, "google/protobuf/struct.proto")
+					for _, svc := range fset.File[0].Service {
+						for _, m := range svc.Method {
+							if m.GetName() == "Transfer" {
+								m.InputType = proto.String(".google.protobuf.Value")
+							}
+						}
+					}
+					fset.File = append(fset.File, protodesc.ToFileDescriptorProto(structpb.File_google_protobuf_struct_proto))
 				}
 				schema, err = proto.Marshal(&fset)
 				if err != nil {
@@ -78,6 +101,12 @@ func TestComparePayloads(t *testing.T) {
 			args := []string{"compare-payloads"}
 			for i, body := range []string{"a", secret} {
 				rate := 100
+				if tc.name == "rounded edges" {
+					rate = 1000
+				}
+				if tc.name == "fractional tick" {
+					rate = 101
+				}
 				if i == 1 && tc.name == "equal byte counts" {
 					body = "b"
 				}
@@ -101,7 +130,15 @@ func TestComparePayloads(t *testing.T) {
 				if i == 1 && tc.name == "credentials" {
 					yaml = strings.Replace(yaml, "  tls:", "  metadata: {authorization: "+secret+"}\n  tls:", 1)
 				}
-				if tc.name == "uncompressed" {
+				if tc.name == "rounded edges" {
+					yaml = strings.Replace(yaml, "duration: 10s", "duration: 100ms", 1)
+				}
+				if tc.name == "well known value" {
+					yaml = strings.Replace(yaml, "data: {from:", "data: {string_value:", 1)
+				}
+				compression := "gzip"
+				if tc.name == "uncompressed" || tc.name == "json field collision" || tc.name == "well known value" {
+					compression = ""
 					yaml = strings.Replace(yaml, "  compression: gzip\n", "", 1)
 				}
 				if tc.name == "fractional rate" {
@@ -112,16 +149,20 @@ func TestComparePayloads(t *testing.T) {
 					hash = strings.Repeat("0", 64)
 				}
 				start := time.Date(2026, 1, 1, 0, i, 0, 0, time.UTC)
+				if i == 1 && tc.name == "fractional tick" {
+					start = start.Add(-50 * time.Second).Add(-5 * time.Millisecond)
+				}
 				if i == 1 && tc.name == "overlap" {
 					start = start.Add(-58 * time.Second)
 				}
-				passport := map[string]any{"config_sha256": hash, "os": "linux", "arch": "amd64", "num_cpu": 4, "gomaxprocs": 4, "go_version": "go1.26"}
-				raw := map[string]any{"raw": 2 + len(body), "wire": 12}
-				p99 := map[string]any{"ns": 2500000 + i*1000000, "us": 2500 + i*1000, "lower_bound": false}
-				m := map[string]any{"method": "/" + method, "grpc_method": "/" + method, "sent": 1000, "failed": i, "planned_rps_low": rate, "planned_rps_high": rate, "planned_duration_us": 10000000, "timeout_us": 1000000, "latency": map[string]any{"p99": p99}, "observations": 1000, "request_bytes": raw}
-				report := map[string]any{"schema_version": 1, "mode": "run", "leettest_version": "test", "target": "127.0.0.1:50051", "outcome": "complete", "started_at": start.Format(time.RFC3339Nano), "methods_source": "protoset", "duration_us": 10000000, "planned_us": 10000000, "warmup_us": 0, "schedule": map[string]any{"exact": true}, "passport": passport, "settings": map[string]any{"mode": "local", "compression": "gzip", "connections": 1, "max_in_flight": 5000}, "sent": 1000, "failed": i, "methods": []any{m}}
-				m["aborted"], m["not_sent"] = 0, 0
-				report["aborted"], report["not_sent"] = 0, 0
+				report := payloadReport(t, hash, "/"+method, start, rate, 2+len(body), i, compression, tc.name)
+				m := report["methods"].([]any)[0].(map[string]any)
+				p99 := m["latency"].(map[string]any)["p99"].(map[string]any)
+				passport := report["passport"].(map[string]any)
+				raw, _ := m["request_bytes"].(map[string]any)
+				if tc.name == "bad quota" {
+					passport["cpu_quota"] = -1
+				}
 				if tc.name == "wrong counts" {
 					m["sent"], report["sent"], m["observations"] = 999, 999, 999
 				}
@@ -131,12 +172,59 @@ func TestComparePayloads(t *testing.T) {
 				if tc.name == "different connections" {
 					report["settings"].(map[string]any)["connections"] = 2
 				}
-				if tc.name == "uncompressed" {
-					m["request_bytes"] = nil
-					report["settings"] = map[string]any{"mode": "local", "connections": 1, "max_in_flight": 5000}
-				}
 				if i == 1 {
 					switch tc.name {
+					case "missing nullable":
+						delete(m, "invalid_reason")
+					case "missing schedule":
+						delete(report["schedule"].(map[string]any), "not_exact_reasons")
+					case "missing us":
+						delete(p99, "us")
+					case "null counts":
+						m["aborted"] = nil
+					case "sparse settings":
+						delete(report["settings"].(map[string]any), "warmup_us")
+					case "case alias":
+						m["FAILED"] = 0
+					case "case alias only":
+						m["FAILED"] = m["failed"]
+						delete(m, "failed")
+					case "warmup counts":
+						m["warmup_sent"] = 1
+					case "unsent cause":
+						m["not_sent_generator"] = 1
+					case "category sum":
+						m["failure"].(map[string]any)["count"] = 3
+					case "observation sum":
+						m["observations"] = 900
+					case "bad quota":
+						passport["cpu_quota"] = -1
+					case "bad precision":
+						p99["us"] = 1
+					case "negative censored":
+						m["censored"] = -1
+					case "impossible exact p99":
+						m["censored"] = 100
+					case "timeline contradiction":
+						m["seconds"].([]any)[0].(map[string]any)["scheduled_sent"] = 1
+					case "wait contradiction":
+						report["client_waits"].(map[string]any)["generator_tail_calls"] = 1
+					case "mid-bucket p99":
+						p99["ns"] = 3500000
+						p99["us"] = 3500
+					case "bad quantile null":
+						p99["lower_bound"] = nil
+					case "short duration":
+						report["duration_us"] = 9989999
+						m["last_answer_at_us"] = 9980000
+					case "impossible p99":
+						p99["ns"] = 20015218687
+						p99["us"] = 20015218
+						m["latency"].(map[string]any)["max"] = p99
+					case "late p99 rank":
+						p99["ns"] = 9957277695
+						p99["us"] = 9957277
+						m["latency"].(map[string]any)["max"] = p99
 					case "absent failure count":
 						delete(m, "failed")
 						delete(report, "failed")
@@ -184,11 +272,84 @@ func TestComparePayloads(t *testing.T) {
 			if r.err != nil {
 				t.Fatal(r.err)
 			}
-			for _, w := range []string{"100 RPS", "3 B", "24 B", "2.5ms", "3.5ms", "1/1000"} {
+			if tc.name == "fractional tick" {
+				if !strings.Contains(r.stdout, "101 RPS") || !strings.Contains(r.stdout, "1/1010") {
+					t.Fatalf("bad tick output %q", r.stdout)
+				}
+				return
+			}
+			if tc.name == "rounded edges" {
+				if !strings.Contains(r.stdout, "1000 RPS") || !strings.Contains(r.stdout, "0/100") || !strings.Contains(r.stdout, "120.061951ms") {
+					t.Fatalf("bad edge output %q", r.stdout)
+				}
+				return
+			}
+			for _, w := range []string{"100 RPS", "3 B", "24 B", "2.500607ms", "3.500031ms", "1/1000"} {
 				if !strings.Contains(r.stdout, w) {
 					t.Errorf("missing %s in %q", w, r.stdout)
 				}
 			}
 		})
 	}
+}
+
+// payloadReport builds a serialized fixture with production's report writer
+// from deterministic in-memory Stats results. It starts no RPCs or workers.
+func payloadReport(t *testing.T, hash, method string, start time.Time, rate, size, side int, compression, name string) map[string]any {
+	t.Helper()
+	plan := 10 * time.Second
+	edge := name == "rounded edges"
+	if edge {
+		plan = 100 * time.Millisecond
+	}
+	stats := engine.NewStats()
+	stats.Reserve(plan+time.Second, method)
+	stats.Start(start, 0)
+	var end time.Time
+	ticks := (engine.Stage{StartRPS: rate, TargetRPS: rate, Duration: plan}).Ticks()
+	for k := uint64(0); k < ticks; k++ {
+		at := start.Add(time.Duration(k) * time.Second / time.Duration(rate))
+		latency := time.Duration(2500000 + side*1000000)
+		if edge && k < 2 {
+			latency = 120000100 * time.Nanosecond
+		}
+		if name == "fractional tick" && k == ticks-1 {
+			latency = 10 * time.Nanosecond
+		}
+		done := at.Add(latency)
+		outcome := engine.Outcome{Category: engine.CategorySuccess, SentAt: at, DoneAt: done, RawBytes: size, WireBytes: 12, ResponseBytes: 2}
+		if side == 1 && k == ticks-1 && !edge {
+			outcome.Category = engine.CategoryServerFault
+		}
+		stats.Record(engine.Result{Method: method, ScheduledAt: at, BegunAt: at, Deadline: at.Add(time.Second), Outcome: outcome})
+		if done.After(end) {
+			end = done
+		}
+	}
+	stats.EndSending(start.Add(plan))
+	stats.Finish(end)
+	report := stats.Report()
+	report.Planned = plan
+	m := &report.Methods[0]
+	m.GRPCMethod = method
+	m.RPSLow, m.RPSHigh = rate, rate
+	m.PlannedDuration = plan
+	m.Timeout = time.Second
+	fixture := cli.NewJSONReport(cli.JSONRun{
+		Target: "127.0.0.1:50051", Name: "fixture", Version: "test", Outcome: cli.OutcomeComplete, StartedAt: start,
+		Run: cli.RunReport{
+			Report: report, MethodsSource: &cli.MethodsSource{Kind: cli.SourceProtoset},
+			Passport: &cli.Passport{ConfigSHA256: hash, OS: "linux", Arch: "amd64", NumCPU: 4, GOMAXPROCS: 4, GoVersion: "go1.26"},
+			Settings: &cli.RunSettings{Mode: "local", Compression: compression, MaxInFlight: 5000, Connections: 1},
+		},
+	})
+	raw, err := json.Marshal(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

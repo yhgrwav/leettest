@@ -1534,4 +1534,4 @@ leettest -plain -c "$dir/small.yaml" -json-file "$dir/small.json" &&
 
 保留两份原始 YAML 文件、两份 JSON 报告及未改动的本地 protoset。每份报告都必须与其对应 YAML 文件的 SHA-256 一致；报告本身并未证明运行当时使用的是哪份 protoset。使用 gzip 时，观测到的平均未压缩请求体大小还必须与各自配置计算出的大小一致。不使用 gzip 时，大小是根据配置和 schema 重建的，并非线上测量值。
 
-此命令支持以恒定速率运行一个一元调用，并且只给请求消息中一个顶层非 `repeated`、非 `map` 的 `string` 或 `bytes` 字段赋值（使用 proto 字段名）。仅支持上面的键及可选的 `app.compression: gzip`；TLS 和 timeout 可以省略。两个配置除了该字段的值之外必须相同。protoset 必须是配置文件旁的常规 `.protoset` 文件。大小限制：每份配置 1 MiB、每份 protoset 8 MiB、每份报告 32 MiB。缺少精度信息、记录的设置或机器“护照”不同、调用计数不完整、运行无效或时间区间重叠、调度不精确、样本量不足，这些情况都会报错，不给出比较结果。目前精确调度仅支持 Linux；护照一致并不能证明物理主机或目标服务的条件相同。普通的 `leettest compare` 仍会拒绝不同配置哈希的报告。
+此命令支持以恒定速率运行一个一元调用，并且只给请求消息中一个顶层非 `repeated`、非 `map` 的 `string` 或 `bytes` 字段赋值（使用无歧义的 proto 字段名）。不支持 `google.protobuf.*` 的众所周知输入消息类型。使用当前 LeetTest JSON 格式的完整报告；不接受拼写或大小写不同的 JSON 键、缺少必需字段或相互矛盾的计数。仅支持上面的键及可选的 `app.compression: gzip`；TLS 和 timeout 可以省略。两个配置除了该字段的值之外必须相同。protoset 必须是配置文件旁的常规 `.protoset` 文件。大小限制：每份配置 1 MiB、每份 protoset 8 MiB、每份报告 32 MiB。缺少精度信息、记录的设置或机器“护照”不同、调用计数不完整、运行无效或时间区间重叠、调度不精确、样本量不足，这些情况都会报错，不给出比较结果。目前精确调度仅支持 Linux；护照一致并不能证明物理主机或目标服务的条件相同。普通的 `leettest compare` 仍会拒绝不同配置哈希的报告。

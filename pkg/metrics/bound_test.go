@@ -229,3 +229,31 @@ func TestBucketEdgesMatchTheHistograms(t *testing.T) {
 		}
 	}
 }
+
+// Ground: contract — a serialized exact percentile recovers the actual
+// histogram's lower edge, including the final allocated bucket, and an
+// interior value or impossible bucket cannot masquerade as an exact one.
+func TestExactBucketFloorMatchesHistogram(t *testing.T) {
+	h := hdrhistogram.New(lowestTrackableNanos, highestTrackableNanos, significantFigures)
+	const finalBucket = int64(1<<42) - 1
+	for _, v := range []int64{0, 1, 1234567, highestTrackableNanos, finalBucket} {
+		h.Reset()
+		if err := h.RecordValue(v); err != nil {
+			t.Fatal(err)
+		}
+		floor, ok := ExactBucketFloor(time.Duration(h.Max()))
+		if !ok || floor != time.Duration(h.Min()) {
+			t.Fatalf("value %d: bucket [%d,%d], recovered %v %v", v, h.Min(), h.Max(), floor, ok)
+		}
+		if h.Max() > h.Min() {
+			if _, interior := ExactBucketFloor(time.Duration(h.Max() - 1)); interior {
+				t.Fatal("interior of a bucket accepted")
+			}
+		}
+	}
+	for _, v := range []time.Duration{-1, time.Duration(1<<43) - 1} {
+		if _, ok := ExactBucketFloor(v); ok {
+			t.Fatalf("accepted impossible endpoint %v", v)
+		}
+	}
+}
