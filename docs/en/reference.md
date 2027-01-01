@@ -929,10 +929,12 @@ $ leettest check -c examples/leettest.yaml
 config OK: no local schema; methods and request fields were not checked
 ```
 
-- **Flags.** Exactly one `-c`. Any other flag — `-dry-run`, `-output`, `-json-file` and friends alike — and a second positional argument are
+- **Flags.** Exactly one `-c`. Optional `-machine` adds local machine observations (see below).
+  Other flags — `-dry-run`, `-output`, `-json-file` and friends alike — and a second positional argument are
   refused with exit 1; `check -h` prints the usage and exits 0. A missing file, an unreadable config, an unknown key and a bad rate fail the
   same way as at the start of a run.
-- **Exit code.** `0` with one line on stdout describing the check. `1` when anything is wrong: stdout stays empty and stderr names the offending
+- **Exit code.** `0` with one line on stdout describing the check, plus machine observations if requested. `1` when anything is wrong:
+  stdout stays empty and stderr names the offending
   option, config path, method or dataset file and line — for example `check: load.calls[1].method wallet.Wallet/Ping: method not found`, or a
   bad last row of a dataset as `users.jsonl:3`. Payloads, metadata values and secrets are never echoed.
 - **With a local schema.** In addition to the basic config checks, the schema files exist and parse, each method exists
@@ -941,6 +943,24 @@ config OK: no local schema; methods and request fields were not checked
   `export.prometheus.listen` or a taken `-histograms-file` path is not noticed here because nothing listens and no file is opened.
 - **A search** (`load.breakpoint`) is measured through its first run, the way the run itself checks the engine options; the rest of the ladder
   is the run's business, and check says nothing about it.
+
+### Local machine check (not released)
+
+```sh
+leettest check -c examples/leettest.yaml -machine
+```
+
+After the offline config check, the output adds the Go runtime's visible logical CPU count at startup,
+`GOMAXPROCS`, the detected quota of its own Linux cgroup, the configured connection count and the current
+process's soft open-file-descriptor limit (Linux/macOS; `unknown` when unavailable, including Windows).
+`not detected` for the CPU quota is not a claim that there is no limit.
+
+A detected CPU bound below 2 prompts a warning to lower load or use a less constrained generator. A finite
+file limit at or below the configured connections prompts a warning: if every connection needs a descriptor,
+there is no room for extra ones. A connection setting is not a count of the actual open sockets; `unlimited`
+is the observed soft-limit value, not infinite capacity. Warnings never change the exit code or host settings.
+The check does not measure free CPU, currently unused descriptors, sustainable load, network or the target.
+The absence of warnings does not mean the requested rate is feasible. `-machine=false` leaves the original output unchanged.
 
 ## Stopping
 

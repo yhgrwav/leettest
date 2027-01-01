@@ -1043,10 +1043,12 @@ $ leettest check -c examples/leettest.yaml
 config OK: no local schema; methods and request fields were not checked
 ```
 
-- **Flags.** Genau ein `-c`. Jedes andere Flag — `-dry-run`, `-output`, `-json-file` und ihresgleichen — und ein weiteres Positionsargument
+- **Flags.** Genau ein `-c`. Optional ergänzt `-machine` Informationen zum lokalen Prozess (siehe unten).
+  Andere Flags — `-dry-run`, `-output`, `-json-file` und ihresgleichen — und ein weiteres Positionsargument
   werden mit Exit 1 abgelehnt; `check -h` druckt die Benutzung und endet mit 0. Eine fehlende Datei, eine unlesbare Konfiguration, ein
   unbekannter Schlüssel und eine ungültige Rate scheitern wie am Start eines Laufs.
-- **Exit-Code.** `0` mit einer Zeile zum Prüfumfang auf stdout. `1` bei jedem Problem: stdout bleibt leer, und stderr nennt das beanstandete Flag, den
+- **Exit-Code.** `0` mit einer Zeile zum Prüfumfang auf stdout, auf Wunsch ergänzt um Maschineninformationen. `1` bei jedem Problem:
+  stdout bleibt leer, und stderr nennt das beanstandete Flag, den
   Konfigurationspfad, die Methode oder die dataset-Datei mit Zeile — zum Beispiel `check: load.calls[1].method wallet.Wallet/Ping: method not
   found` oder eine kaputte letzte Zeile als `users.jsonl:3`. Payloads, Metadatenwerte und Geheimnisse werden nie ausgegeben.
 - **Mit lokalem Schema.** Zusätzlich zur Grundprüfung gilt: Die Schema-Dateien existieren und parsen, jede Methode
@@ -1056,6 +1058,25 @@ config OK: no local schema; methods and request fields were not checked
   auf, weil niemand lauscht und keine Datei geöffnet wird.
 - **Eine Suche** (`load.breakpoint`) wird wie beim Lauf über ihren ersten Lauf gemessen, so wie der Lauf selbst die Engine-Optionen prüft; die
   restliche Leiter ist Sache des Laufs, dazu sagt `check` nichts.
+
+### Lokaler Maschinencheck (nicht veröffentlicht)
+
+```sh
+leettest check -c examples/leettest.yaml -machine
+```
+
+Nach dem Offline-Check gibt die Ausgabe die beim Start der Go-Laufzeit sichtbaren logischen CPUs,
+`GOMAXPROCS`, die erkannte Quote der eigenen Linux-cgroup, die konfigurierte Anzahl der Verbindungen und
+das aktuelle weiche Dateideskriptorlimit des Prozesses aus (Linux/macOS; `unknown`, wenn es nicht verfügbar
+ist, auch unter Windows). `not detected` bei der CPU-Quote bedeutet nicht, dass es keine Begrenzung gibt.
+
+Eine erkannte CPU-Begrenzung unter 2 führt zu einer Warnung, die Last zu senken oder einen weniger
+beschränkten Generator zu nutzen. Ein endliches Dateilimit, das die konfigurierte Anzahl der Verbindungen
+nicht übersteigt, führt zu einer Warnung: Benötigt jede Verbindung einen Deskriptor, bleibt kein Platz für
+weitere. Die konfigurierte Zahl ist keine Zählung tatsächlich geöffneter Sockets; `unlimited` ist der ermittelte
+Wert des weichen Limits, keine unbegrenzte Kapazität. Warnungen ändern weder Exit-Code noch Systemeinstellungen.
+Der Check misst weder freie CPU-Kapazität noch ungenutzte Deskriptoren, erreichbare Last, Netzwerk oder Ziel.
+Auch ohne Warnung ist die gewünschte Rate nicht garantiert. `-machine=false` belässt die bisherige Ausgabe.
 
 ## Anhalten
 

@@ -869,9 +869,11 @@ $ leettest check -c examples/leettest.yaml
 config OK: no local schema; methods and request fields were not checked
 ```
 
-- **参数。** 恰好一个 `-c`。任何其他标志——`-dry-run`、`-output`、`-json-file` 等等——以及多余的位置参数都以退出码 1 拒绝；
+- **参数。** 恰好一个 `-c`。可选的 `-machine` 增加本地进程信息（见下文）。
+  其他标志——`-dry-run`、`-output`、`-json-file` 等等——以及多余的位置参数都以退出码 1 拒绝；
   `check -h` 打印用法并以 0 退出。文件缺失、配置不可读、未知键、速率非法，失败方式与压测启动时相同。
-- **退出码。** `0`，stdout 输出一行说明检查范围。任何一处有问题都是 `1`：stdout 保持为空，stderr 点名有问题的选项、配置路径、方法或数据集文件
+- **退出码。** `0`，stdout 输出一行说明检查范围；如有请求，还会输出机器信息。任何一处有问题都是 `1`：
+  stdout 保持为空，stderr 点名有问题的选项、配置路径、方法或数据集文件
   及行号——例如 `check: load.calls[1].method wallet.Wallet/Ping: method not found`，或数据集最后一行损坏报 `users.jsonl:3`。请求体、
   元数据值和密钥永远不会被回显。
 - **有本地模式时。** 除了基本配置，还会检查以下内容：模式文件存在且可解析，每个方法存在且是 unary（流式方法被拒绝），内联请求体、
@@ -879,6 +881,23 @@ config OK: no local schema; methods and request fields were not checked
   被占用的 `export.prometheus.listen` 或已存在的 `-histograms-file` 路径在这里都不会被发现，因为既不监听也不打开任何文件。
 - **搜索**（`load.breakpoint`）按其第一次运行来计量，与压测自己校验引擎选项的方式一致；阶梯的其余部分是压测的事，`check` 对此不作任何
   断言。
+
+### 本地机器检查（未发布）
+
+```sh
+leettest check -c examples/leettest.yaml -machine
+```
+
+完成离线配置检查后，输出还包括 Go 运行时启动时可见的逻辑 CPU 数量、`GOMAXPROCS`、检测到的
+本进程所属 Linux cgroup 的 CPU 配额、配置的连接数以及当前进程打开文件描述符的软上限
+（Linux/macOS；无法获取时显示 `unknown`，包括 Windows）。CPU 配额显示 `not detected`
+并不意味着没有限制。
+
+如果检测到的 CPU 限制小于 2，会提示降低负载或使用限制较少的压测机。如果有限的文件描述符软上限
+不大于配置的连接数，会警告：若每个连接都需要一个描述符，就没有额外的描述符余量。配置的连接数
+并非实际已打开的套接字数；`unlimited` 表示观测到的软上限值，而非无限容量。警告不会改变退出码
+或系统设置。此检查不测量空闲 CPU、未使用的描述符数、可持续负载、网络或目标服务。没有警告也不
+代表所需速率一定可达。`-machine=false` 保留原来的输出。
 
 ## 停止
 
