@@ -25,13 +25,14 @@ import (
 	"strings"
 
 	"github.com/bufbuild/protocompile"
-	"github.com/yhgrwav/leettest/internal/typo"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/dynamicpb"
+
+	"github.com/yhgrwav/leettest/internal/typo"
 
 	// The well-known types a protoset may leave out: their built-in copies.
 	_ "google.golang.org/protobuf/types/known/anypb"

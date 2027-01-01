@@ -23,6 +23,7 @@ import (
 
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
+
 	"github.com/yhgrwav/leettest/internal/typo"
 )
 

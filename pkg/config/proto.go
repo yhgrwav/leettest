@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+
 	"github.com/yhgrwav/leettest/internal/typo"
 )
 

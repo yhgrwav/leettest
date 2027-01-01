@@ -423,10 +423,10 @@ func connectionReportShape(raw []byte) bool {
 	if reportinput.CheckUnique(raw) != nil {
 		return false
 	}
-	top, ok := connectionFields(raw,
+	top, topOK := connectionFields(raw,
 		"schema_version mode leettest_version target methods_source outcome invalid_reasons clock_step_ns started_at duration_us planned_us warmup_us settings passport sent failed aborted not_sent not_sent_generator not_sent_stream not_sent_connection warmup_sent warmup_failed warmup_not_sent schedule connections methods scenarios flows unchecked",
 		"stop_reason stop cap_hit generator_limit tail_wait_cause seq_overflow")
-	if !ok || !connectionCanonicalFields(top, "metadata_refresh recovery") ||
+	if !topOK || !connectionCanonicalFields(top, "metadata_refresh recovery") ||
 		!connectionAbsentOrNull(top["metadata_refresh"]) || !connectionAbsentOrNull(top["recovery"]) {
 		return false
 	}
@@ -446,9 +446,9 @@ func connectionReportShape(raw []byte) bool {
 	if json.Unmarshal(top["methods"], &methods) != nil || len(methods) != 1 {
 		return false
 	}
-	m, ok := connectionFields(methods[0], "method grpc_method sent failed aborted not_sent not_sent_generator not_sent_stream not_sent_connection warmup_sent warmup_failed warmup_not_sent timeout_us planned_rps_low planned_rps_high planned_duration_us observations censored invalid_latencies timed_out timed_out_after_wait cut_off unreachable unclassified outside_timeline client_error request_error overload failure bad_response latency",
+	m, methodOK := connectionFields(methods[0], "method grpc_method sent failed aborted not_sent not_sent_generator not_sent_stream not_sent_connection warmup_sent warmup_failed warmup_not_sent timeout_us planned_rps_low planned_rps_high planned_duration_us observations censored invalid_latencies timed_out timed_out_after_wait cut_off unreachable unclassified outside_timeline client_error request_error overload failure bad_response latency",
 		"invalid_reason scenario step profile dataset templates")
-	if !ok || !connectionCanonicalFields(m, "start_after_ns expect_failures") {
+	if !methodOK || !connectionCanonicalFields(m, "start_after_ns expect_failures") {
 		return false
 	}
 	if raw := m["start_after_ns"]; !connectionAbsentOrNull(raw) {
@@ -462,8 +462,8 @@ func connectionReportShape(raw []byte) bool {
 			return false
 		}
 	}
-	latency, ok := connectionFields(m["latency"], "p50 p99", "")
-	if !ok {
+	latency, latencyOK := connectionFields(m["latency"], "p50 p99", "")
+	if !latencyOK {
 		return false
 	}
 	for _, key := range []string{"p50", "p99"} {
