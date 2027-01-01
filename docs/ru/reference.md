@@ -812,7 +812,9 @@ leettest -c leettest.yaml -repeat 5
 
 Серия останавливается на первом незавершённом или недействительном прогоне, с его кодом выхода и без разброса; остановка между прогонами — код 3. Нарушенный предел `pass:` серию не останавливает, код выхода тогда 4.
 
-При `-repeat` больше 1 живого экрана нет, только строки прогресса. Не работает с `-output json`, `-json-file`, `-histograms-file` и `app.histograms_file`, `-dry-run`, экспортом метрик, `load.breakpoint`, `app.mode: real` и вводом из stdin: код 1 до первого вызова.
+При `-repeat` больше 1 живого экрана нет, только строки прогресса. Не работает с `-json-file`, `-histograms-file` и `app.histograms_file`, `-dry-run`, экспортом метрик, `load.breakpoint`, `app.mode: real` и вводом из stdin: код 1 до первого вызова.
+
+Для скриптов: `leettest -c leettest.yaml -repeat 5 -output json`. В stdout один объект JSON с полями `schema_version: 1`, `mode: "repeat"`, `leettest_version`, `requested_runs`, `completed_runs`, `outcome` и `run_exit_codes` (по одному коду на прогон, давший отчёт). При коде 0 или 4 массив `spread` содержит методы в порядке первого появления, с теми же ключами методов, что и обычный JSON отчёт. В строке `p99_ns` (целые наносекунды) и `sent_per_second` (число), каждый — объект с `min` и `max`. Недоступный диапазон — `null`, а `p99_unavailable` или `sent_per_second_unavailable` указывает первое отсутствующее измерение: `run` (с 1) и `reason` (`too_few_observations`, `lower_bound`, `no_method`, `no_measured_window`, `nonfinite`). Для доступного диапазона объект причины — null. При коде 2 или 3 объект содержит число завершённых прогонов и коды, но `spread` равен null; при коде 1 отчёта нет. Это измеренный разброс, не границы следующего прогона. Отдельные отчёты и история не сохраняются; прогресс в stderr. При `-repeat 1` JSON обычного прогона.
 
 ## Метрики Prometheus
 

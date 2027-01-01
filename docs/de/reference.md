@@ -876,7 +876,9 @@ Die Spanne zeigt, was diese Läufe ergeben haben, und ist keine Grenze für den 
 
 Die Serie endet beim ersten unvollständigen oder ungültigen Lauf, mit dessen Exit-Code und ohne Spanne; ein Abbruch zwischen zwei Läufen ergibt Code 3. Eine verfehlte Grenze in `pass:` beendet sie nicht, der Exit-Code ist dann 4.
 
-Bei `-repeat` über 1 gibt es keinen Live-Bildschirm, nur Fortschrittszeilen. Nicht zusammen mit `-output json`, `-json-file`, `-histograms-file` oder `app.histograms_file`, `-dry-run`, dem Metrik-Export, `load.breakpoint`, `app.mode: real` oder Eingaben von stdin: Code 1 vor dem ersten Aufruf.
+Bei `-repeat` über 1 gibt es keinen Live-Bildschirm, nur Fortschrittszeilen. Nicht zusammen mit `-json-file`, `-histograms-file` oder `app.histograms_file`, `-dry-run`, dem Metrik-Export, `load.breakpoint`, `app.mode: real` oder Eingaben von stdin: Code 1 vor dem ersten Aufruf.
+
+Für Skripte: `leettest -c leettest.yaml -repeat 5 -output json`. Stdout enthält ein JSON-Objekt mit `schema_version: 1`, `mode: "repeat"`, `leettest_version`, `requested_runs`, `completed_runs`, `outcome` und `run_exit_codes` (je ein Code für einen Lauf mit Bericht). Bei Exitcode 0 oder 4 enthält `spread` die Methoden in der Reihenfolge ihres ersten Auftretens, mit denselben Methodenschlüsseln wie im normalen JSON-Bericht. Jede Zeile hat `p99_ns` (ganze Nanosekunden) und `sent_per_second` (Zahl), jeweils ein Objekt mit `min` und `max`. Nicht verfügbare Bereiche sind `null`; `p99_unavailable` oder `sent_per_second_unavailable` nennt die erste fehlende Messung mit `run` (ab 1) und `reason` (`too_few_observations`, `lower_bound`, `no_method`, `no_measured_window`, `nonfinite`). Bei verfügbarem Bereich ist das Grundobjekt null. Bei Exitcode 2 oder 3 enthält das Objekt abgeschlossene Läufe und Codes, aber `spread` ist null; bei Code 1 entsteht kein Bericht. Die Spannweite ist beobachtet, keine Grenze für den nächsten Lauf. Keine einzelnen Berichte oder Historie werden gespeichert; Fortschritt auf stderr. Bei `-repeat 1` bleibt der normale JSON-Bericht.
 
 ## Prometheus-Metriken
 

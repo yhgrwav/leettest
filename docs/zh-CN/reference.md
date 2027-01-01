@@ -740,7 +740,9 @@ leettest -c leettest.yaml -repeat 5
 
 遇到第一次未完成或无效的运行，序列即停止，使用该次运行的退出码，不给出范围；在两次运行之间中断，退出码为 3。未达到 `pass:` 限值不会停止序列，此时退出码为 4。
 
-`-repeat` 大于 1 时没有实时屏幕，只有进度行。不能与 `-output json`、`-json-file`、`-histograms-file` 或 `app.histograms_file`、`-dry-run`、指标导出、`load.breakpoint`、`app.mode: real` 或来自 stdin 的输入同用：在任何调用之前以退出码 1 结束。
+`-repeat` 大于 1 时没有实时屏幕，只有进度行。不能与 `-json-file`、`-histograms-file` 或 `app.histograms_file`、`-dry-run`、指标导出、`load.breakpoint`、`app.mode: real` 或来自 stdin 的输入同用：在任何调用之前以退出码 1 结束。
+
+供脚本使用：`leettest -c leettest.yaml -repeat 5 -output json`。stdout 只输出一个 JSON 对象，包含 `schema_version: 1`、`mode: "repeat"`、`leettest_version`、`requested_runs`、`completed_runs`、`outcome` 和 `run_exit_codes`（每个产生报告的运行对应一个退出码）。退出码为 0 或 4 时，`spread` 按方法首次出现的顺序列出方法，使用与普通 JSON 运行报告相同的方法键。每行的 `p99_ns`（整数纳秒）和 `sent_per_second`（数值）都是包含 `min` 和 `max` 的对象。范围不可用时为 `null`，并由 `p99_unavailable` 或 `sent_per_second_unavailable` 标明首次缺失的测量：`run`（从 1 开始）和 `reason`（`too_few_observations`、`lower_bound`、`no_method`、`no_measured_window`、`nonfinite`）。范围可用时原因对象为 null。退出码为 2 或 3 时，对象记录已完成的运行数和退出码，但 `spread` 为 null；退出码为 1 时不生成报告。这是实际观测到的范围，不是下次运行的界限。不保存各次运行的报告或历史；进度输出到 stderr。使用 `-repeat 1` 时仍输出普通运行 JSON 报告。
 
 ## Prometheus 指标
 

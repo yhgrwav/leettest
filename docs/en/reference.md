@@ -791,7 +791,9 @@ The range is what these runs showed, not a bound on the next one: more runs can 
 
 The series stops at the first run that is not complete, with that run's exit code and no ranges; a stop between runs is exit 3. A missed `pass:` limit does not stop it, and the exit code is then 4.
 
-With `-repeat` above 1 there is no live screen, only progress lines. Not with `-output json`, `-json-file`, `-histograms-file` or `app.histograms_file`, `-dry-run`, the metrics export, `load.breakpoint`, `app.mode: real` or input from stdin: exit code 1 before any call.
+With `-repeat` above 1 there is no live screen, only progress lines. Not with `-json-file`, `-histograms-file` or `app.histograms_file`, `-dry-run`, the metrics export, `load.breakpoint`, `app.mode: real` or input from stdin: exit code 1 before any call.
+
+For scripts, use `leettest -c leettest.yaml -repeat 5 -output json`. Stdout is one JSON object with `schema_version: 1`, `mode: "repeat"`, `leettest_version`, `requested_runs`, `completed_runs`, `outcome` and `run_exit_codes` (one entry per run that produced a report). On exit 0 or 4, `spread` lists the recorded methods in first-appearance order, with the same method keys as an ordinary JSON run. Each row has `p99_ns` (integer nanoseconds) and `sent_per_second` (number), each an object with `min` and `max`. Unavailable ranges are `null`; `p99_unavailable` or `sent_per_second_unavailable` then names the first missing measurement using `run` (1-based) and `reason` (`too_few_observations`, `lower_bound`, `no_method`, `no_measured_window`, `nonfinite`). Available ranges have a null reason object. On exit 2 or 3, the object records completed runs and exit codes but `spread` is null; on exit 1 no report is produced. These are observed ranges, not bounds on the next run. No per-run reports or history are stored; progress is on stderr. With `-repeat 1` the JSON is the ordinary run report.
 
 ## Prometheus metrics
 

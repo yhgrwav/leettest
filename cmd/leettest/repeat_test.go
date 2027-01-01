@@ -38,7 +38,6 @@ func TestRepeat_RefusedBeforeTraffic(t *testing.T) {
 		"overflow":        {"-repeat", "99999999999999999999"},
 		"over the limit":  {"-repeat", "101"},
 		"hexadecimal":     {"-repeat", "0x2"},
-		"json":            {"-repeat", "2", "-output", "json"},
 		"json file":       {"-repeat", "2", "-json-file", filepath.Join(dir, "a.json")},
 		"histograms":      {"-repeat", "2", "-histograms-file", filepath.Join(dir, "h")},
 		"dry run":         {"-repeat", "2", "-dry-run"},
