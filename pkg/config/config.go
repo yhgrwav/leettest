@@ -289,6 +289,8 @@ type Load struct {
 	// Breakpoint searches for the rate the one call's target breaks at,
 	// instead of loading the calls at their rps; nil runs them as configured.
 	Breakpoint *Breakpoint `yaml:"breakpoint"`
+	// Recovery observes one explicit staged call; nil leaves the run unchanged.
+	Recovery *Recovery `yaml:"recovery"`
 	// RawStopOnErrors is stop_on_errors as written, nil when left out (a key
 	// written with no value is refused before). StopOnErrors is it read; zero
 	// when left out; 100% is kept as written (100000 thousandths) and the
@@ -866,6 +868,9 @@ func (l Load) Validate() error {
 	}
 	errs = append(errs, names.refuseScenarioNamesOfMethods()...)
 	errs = append(errs, l.validateFlows()...)
+	if err := l.validateRecovery(); err != nil {
+		errs = append(errs, err)
+	}
 
 	return errors.Join(errs...)
 }

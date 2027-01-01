@@ -515,6 +515,8 @@ type Report struct {
 	// field and the run was stopped there. Nil otherwise.
 	SeqOverflow         *SeqOverflow
 	SlowestCallsEnabled bool
+	// Recovery is bounded final-run evidence, nil unless explicitly selected.
+	Recovery *RecoveryEvidence
 }
 
 type Stats struct {

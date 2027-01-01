@@ -137,6 +137,8 @@ type JSONReport struct {
 	Thresholds *[]jsonThreshold `json:"thresholds"`
 	// Notes are the text report's notes: for people, and reworded freely.
 	Notes []string `json:"notes"`
+	// Recovery is optional final observation; saved readers ignore its shape.
+	Recovery jsonRecovery `json:"recovery,omitzero"`
 }
 
 // jsonSettings is a run's configured settings: the cap and the connections
@@ -610,6 +612,7 @@ func NewJSONReport(run JSONRun) JSONReport {
 	out.InvalidReasons = invalidReasonsJSON(run.Run, out.Methods)
 	out.WindowsOmitted = append([]string{}, run.Run.WindowsOmitted...)
 	out.Unchecked = uncheckedJSON(run.Run.Unchecked)
+	out.Recovery = recoveryJSON(run.Run)
 
 	return out
 }

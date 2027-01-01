@@ -164,6 +164,9 @@ func checkTree(raw []byte) error {
 
 	v := treeVisitor{anchors: anchors}
 	walkDocs(file, &v)
+	for _, doc := range file.Docs {
+		v.visitRecoveryLoad(doc.Body)
+	}
 	v.refuseBesideStages()
 
 	return errors.Join(v.errs...)

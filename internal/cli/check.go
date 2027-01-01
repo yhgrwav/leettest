@@ -104,6 +104,7 @@ func runCheck(args []string, stdout, stderr io.Writer, probe func() machineInfo)
 			Calls:       calls,
 			MaxInFlight: checkMaxInFlight,
 			Windows:     true,
+			Recovery:    cfg.Load.Recovery.Options(),
 		}); err != nil {
 			return fmt.Errorf("check: %w", err)
 		}

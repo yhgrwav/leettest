@@ -288,6 +288,9 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if err != nil {
 		return err
 	}
+	if recoveryErr := checkRecoveryFlags(cfg.Load.Recovery, flags); recoveryErr != nil {
+		return recoveryErr
+	}
 	if flags.slowestCalls && !cfg.App.RequestID {
 		return errors.New("-slowest-calls requires app.request_id: true")
 	}
@@ -815,6 +818,7 @@ func engineOptions(cfg *config.MasterConfig, sender engine.Sender, maxInFlight i
 		WaitFloor:   engine.WaitFloorFor(stepBefore),
 		ClockStep:   stepBefore,
 		Windows:     cfg.Load.Breakpoint == nil,
+		Recovery:    cfg.Load.Recovery.Options(),
 	}
 
 	// A config error does not wait for the network: checked before connecting.
@@ -1074,9 +1078,10 @@ func buildReport(p reportParts) cli.RunReport {
 		maxResponse = strings.TrimSpace(*raw)
 	}
 
+	after := time.Duration(p.stepAfter.Load())
 	run := cli.RunReport{
 		Report: report, Unchecked: p.unchecked, MaxResponse: maxResponse, MethodsSource: p.source,
-		ClockStep: max(p.stepBefore, time.Duration(p.stepAfter.Load())), ClockStepBefore: p.stepBefore,
+		ClockStep: max(p.stepBefore, after), ClockStepBefore: p.stepBefore, ClockStepAfter: after,
 		GeneratorCPU: p.meter.Result(report, p.cores),
 		Name:         cli.ServiceLabel(p.cfg, p.configPath),
 		Passport:     p.passport,

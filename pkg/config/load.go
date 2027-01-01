@@ -219,6 +219,9 @@ func (m *MasterConfig) Validate() error {
 	if m.App.Mode == ModeReal && m.Load.Breakpoint == nil && m.Load.StopOnErrors.Thousandths == 0 {
 		errs = append(errs, ErrRealNeedsStop)
 	}
+	if m.Load.Recovery != nil && m.App.Mode == ModeReal {
+		errs = append(errs, ErrRecoveryReal)
+	}
 	if err := m.Load.Validate(); err != nil {
 		errs = append(errs, err)
 	}

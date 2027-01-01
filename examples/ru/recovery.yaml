@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../../config.schema.json
+# Наблюдение восстановления (не выпущено). Только собственный разрешённый локальный стенд.
+# leettest check -c examples/ru/recovery.yaml
+# На стенде с постоянной задержкой замедление может не наблюдаться.
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+load:
+  recovery: {call_index: 1, spike_stage: 2, window: 10s, tolerance_percent: 25%}
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      data:
+        wallet_id: wallet-42
+      timeout: 1s
+      stages:
+        - {duration: 30s, from: 200, to: 200}
+        - {duration: 10s, from: 500, to: 500}
+        - {duration: 40s, from: 200, to: 200}
