@@ -288,6 +288,9 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if err != nil {
 		return err
 	}
+	if flags.slowestCalls && !cfg.App.RequestID {
+		return errors.New("-slowest-calls requires app.request_id: true")
+	}
 	if checkErr := mcpChildCheck(cfg, flags.configPath); checkErr != nil {
 		return checkErr
 	}
@@ -328,6 +331,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if err != nil {
 		return err
 	}
+	opts.SlowestCalls = flags.slowestCalls
 
 	// Created before the network: a path that cannot be used ends the command
 	// before any call. Removed on every way out that has no report.
@@ -414,7 +418,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 	if search {
 		return runBreakpointSearch(ctx, abort, &stopper, flags.flagSet, flags.fake, flags.connectTimeout, searchSetup{
 			cfg: cfg, configPath: flags.configPath, target: target, sender: sender, calls: calls,
-			errorSamples: errorMessage, unchecked: unchecked, maxInFlight: flags.maxInFlight, json: flags.output == "json",
+			errorSamples: errorMessage, slowestCalls: flags.slowestCalls, unchecked: unchecked, maxInFlight: flags.maxInFlight, json: flags.output == "json",
 			jsonFile: flags.jsonFile, interactive: flags.interactive, stepBefore: stepBefore,
 			source: source, passport: passport, refresh: refresh, dns: dns, closes: closes, language: flags.language,
 		}, stdout, stderr)
@@ -598,6 +602,7 @@ type runFlags struct {
 	dryRun         bool
 	// errorSamples is -error-samples.
 	errorSamples   bool
+	slowestCalls   bool
 	yes            bool
 	output         string
 	jsonFile       string
@@ -628,6 +633,7 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		fakeFail       = flags.Float64("fake-fail-ratio", 0, "share of fake replies that fail, 0 to 1, with -fake")
 		dryRun         = flags.Bool("dry-run", false, "send one request per call, print the request and the reply, measure nothing")
 		errorSamples   = flags.Bool("error-samples", false, "add a few masked failure examples per method and category to the report")
+		slowestCalls   = flags.Bool("slowest-calls", false, "add up to ten slowest observed completed calls per method to the report (not released; requires app.request_id: true)")
 		yes            = flags.Bool("yes", false, "start a real-mode run without asking (app.mode: real asks on a terminal and needs this off one); changes nothing in local mode")
 		showVersion    = flags.Bool("version", false, "print the version and exit")
 		output         = flags.String("output", "text", "report format on stdout: text, or json for scripts")
@@ -675,6 +681,16 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 	if *output != "text" && *output != "json" {
 		return runFlags{}, false, fmt.Errorf("-output %q: want text or json", *output)
 	}
+	if *slowestCalls {
+		switch {
+		case *fake:
+			return runFlags{}, false, errors.New("-slowest-calls does not work with -fake: no real request IDs")
+		case *dryRun:
+			return runFlags{}, false, errors.New("-slowest-calls does not work with -dry-run: no measured calls")
+		case *repeat > 1:
+			return runFlags{}, false, errors.New("-slowest-calls does not work with -repeat greater than 1: the repeat is a range report")
+		}
+	}
 	if err := checkDryRunFlags(flags, *dryRun); err != nil {
 		return runFlags{}, false, err
 	}
@@ -700,6 +716,7 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		dryRun:         *dryRun,
 		yes:            *yes,
 		errorSamples:   *errorSamples,
+		slowestCalls:   *slowestCalls,
 		output:         *output,
 		jsonFile:       *jsonFile,
 		histogramsFile: *histogramsFile,
@@ -766,6 +783,7 @@ func buildSender(cfg *config.MasterConfig, flags runFlags,
 			return nil, nil, "", start, err
 		}
 		start.sent = senderOpts.Metadata
+		senderOpts.SlowestCalls = flags.slowestCalls
 		grpcSender = grpcsender.New(senderOpts)
 		sender = grpcSender
 	}

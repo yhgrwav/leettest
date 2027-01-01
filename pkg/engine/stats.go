@@ -309,6 +309,8 @@ type MethodReport struct {
 	Warmup *WarmupReport
 	// ExpectFailures lists only breached reply rules; nil when none was configured.
 	ExpectFailures []ExpectFailure
+	// SlowestCalls is nil when disabled, empty when enabled without observations.
+	SlowestCalls []SlowCall
 }
 
 // RequestBytes is a mean request size in bytes: Raw is the message, Wire the
@@ -511,7 +513,8 @@ type Report struct {
 	DatasetExhausted *DatasetExhausted
 	// SeqOverflow is set when a templated call's seq reached the limit of its
 	// field and the run was stopped there. Nil otherwise.
-	SeqOverflow *SeqOverflow
+	SeqOverflow         *SeqOverflow
+	SlowestCallsEnabled bool
 }
 
 type Stats struct {

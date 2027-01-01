@@ -229,6 +229,10 @@ nicht zu `4`.
 
 Wie der Stopp funktioniert — in der [Referenz](../en/reference.md#stopping) (englisch).
 
+## Einen langsamen Aufruf im Dienstprotokoll finden
+
+Setzen Sie `app.request_id: true` in der Konfiguration und führen Sie `leettest -c plan.yaml -slowest-calls` aus (nicht veröffentlicht). Der Dienst muss den Header `x-request-id` selbst protokollieren. Der Abschlussbericht listet bis zu zehn langsamste beobachtete, abgeschlossene Aufrufe pro Methodenzeile auf: Sendezeit am Generator in UTC, Dauer ab geplantem Tick, Kategorie und ID. Auch eine Ablehnung mit exakt beobachteter Dauer kann erscheinen; die Liste ersetzt daher kein p99. Warm-up und Aufrufe mit eigener Deadline sind ausgeschlossen; keine passenden Beispiele bedeuten nicht null Latenz. Bei einer Grenzsuche gehören die Listen zu einzelnen Läufen. Bodies, Fehlermeldungen und andere Header werden nicht gespeichert; beim Teilen des Berichts beachten, dass IDs die Zuordnung zum Dienstprotokoll ermöglichen. HTML, `summary` und `compare` ignorieren diese optionale Liste derzeit, Metriken und Fortschrittsanzeige vor dem Abschlussbericht erhalten keine IDs.
+
 ## JSON für Skripte und CI
 
 Mit `-output json` geht genau ein JSON-Objekt und ein Zeilenumbruch nach stdout; alles Übrige — nach

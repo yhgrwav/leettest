@@ -417,6 +417,8 @@ type Options struct {
 	// Windows asks for the report's time windows over the measured part of the
 	// run. Off, a run holds none: a step of a breakpoint search leaves it off.
 	Windows bool
+	// SlowestCalls retains bounded, explicit evidence from completed RPCs.
+	SlowestCalls bool
 	// ErrorSamples, when set, keeps the first distinct masked failure examples
 	// per row and category for the report. It returns the status message of a
 	// failed call's error, empty when there is none; the result is masked
@@ -456,6 +458,8 @@ type Engine struct {
 	// handed is each dataset method's S as at the end of this run, set once at
 	// its end: the counter goes on with the next run, the report does not.
 	handed atomic.Pointer[map[string]runCount]
+	// Separate ledger; nil on ordinary runs.
+	slowest *slowestLedger
 }
 
 // CheckOptions validates everything about the calls and limits that New does,
@@ -544,6 +548,9 @@ func New(opts Options) (*Engine, error) {
 		stats:   NewStats(),
 		pool:    NewWorkerPool(opts.Sender, opts.MaxInFlight),
 		stopped: make(chan struct{}),
+	}
+	if opts.SlowestCalls {
+		e.slowest = slowestFor(opts.Calls)
 	}
 	if opts.WaitFloor > 0 {
 		e.stats.SetWaitFloor(opts.WaitFloor)
@@ -659,6 +666,10 @@ func (e *Engine) Report() Report {
 	report := e.stats.Report()
 	if e.checks != nil {
 		e.checks.fill(report.Methods)
+	}
+	if e.slowest != nil {
+		report.SlowestCallsEnabled = true
+		e.slowest.fill(report.Methods)
 	}
 	report.Incomplete = e.incomplete.Load()
 	report.DatasetExhausted = e.exhausted.Load()
@@ -918,7 +929,13 @@ func (e *Engine) Run(ctx context.Context) error {
 	defer cancel()
 
 	requests := make(chan Request, e.opts.MaxInFlight)
-	results := make(chan Result, e.opts.MaxInFlight)
+	var results chan Result
+	var sampled chan sampledResult
+	if e.slowest == nil {
+		results = make(chan Result, e.opts.MaxInFlight)
+	} else {
+		sampled = make(chan sampledResult, e.opts.MaxInFlight)
+	}
 
 	methods := make([]string, 0, len(e.opts.Calls))
 	for i := range e.opts.Calls {
@@ -1040,10 +1057,14 @@ func (e *Engine) Run(ctx context.Context) error {
 	}()
 
 	var collector sync.WaitGroup
-
-	collector.Go(func() { e.collect(results) })
-
-	sendErr := e.pool.Run(runCtx, requests, results)
+	var sendErr error
+	if sampled == nil {
+		collector.Go(func() { e.collect(results) })
+		sendErr = e.pool.Run(runCtx, requests, results)
+	} else {
+		collector.Go(func() { e.collectSampled(sampled) })
+		sendErr = e.pool.runSampled(runCtx, requests, sampled)
+	}
 	cancel()
 
 	// The dispatcher has handed out its last request once it returns; S is read
@@ -1051,7 +1072,11 @@ func (e *Engine) Run(ctx context.Context) error {
 	schedulers.Wait()
 	e.noteHanded()
 
-	close(results)
+	if sampled == nil {
+		close(results)
+	} else {
+		close(sampled)
+	}
 	collector.Wait()
 
 	e.stats.Finish(time.Now())

@@ -216,6 +216,10 @@ ranked: an invalid run (`2`) outranks an incomplete one (`3`); a stop that print
 
 How the stop works is in the [reference](reference.md#stopping).
 
+## Find a slow call in the service logs
+
+Set `app.request_id: true` in the config and run `leettest -c plan.yaml -slowest-calls` (not released). The service must log the `x-request-id` header itself. The final report lists up to ten slowest observed completed calls per method row, with the generator's UTC send time, duration from the scheduled tick, category and ID. A refusal with an observed exact duration can also appear, so the list is not a replacement for p99. Warm-up and client-deadline calls are excluded; no qualifying examples does not mean zero latency. In a breaking-point search the lists belong to separate runs. Bodies, error messages and other headers are not kept; consider the ability to correlate IDs with service logs before sharing the report. HTML, `summary` and `compare` currently ignore this optional list, and neither metrics nor the in-progress display get IDs.
+
 ## JSON for scripts and CI
 
 With `-output json`, stdout gets exactly one JSON object and a line break; everything else goes to

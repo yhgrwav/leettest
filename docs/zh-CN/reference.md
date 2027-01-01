@@ -42,7 +42,7 @@ load:
 | `app.server_name` | 当服务证书不包含 `target` 中的地址时，用来校验证书的名称。需要 TLS |
 | `app.authority` | 每次调用的 HTTP/2 `:authority`，用于按主机名路由、而该主机名不在地址中的 ingress：`orders.example.test` 或 `orders.example.test:8443`。DNS 名称、IPv4 或带方括号的 IPv6 地址，可带端口；不带协议和路径。未设置时使用 `target` 中的地址。启用 TLS 时需要 `app.server_name`（未发布） |
 | `app.metadata` | 每次调用的请求头：`authorization`、`x-api-key` 等。`${NAME}` 取自环境变量，`${file:PATH}` 取自文件 |
-| `app.request_id` | （尚未发布） `true` 为每个逻辑一元负载调用发送一个随机的 32 字符十六进制 `x-request-id`，透明重试复用该 ID。服务需要自行记录此请求头。省略或设为 false 不添加请求头，原有元数据保持不变。启用时请勿在 `app.metadata` 中设置此请求头。报告不包含生成的 ID。试运行会遮蔽响应、错误以及后续请求预览中的原样回显。模拟发送器不经过网络。 |
+| `app.request_id` | （尚未发布） `true` 为每个逻辑一元负载调用发送一个随机的 32 字符十六进制 `x-request-id`，透明重试复用该 ID。服务需要自行记录此请求头。省略或设为 false 不添加请求头，原有元数据保持不变。启用时请勿在 `app.metadata` 中设置此请求头。如果没有显式指定 `-slowest-calls`，报告不会包含生成的 ID。试运行会遮蔽响应、错误以及后续请求预览中的原样回显。模拟发送器不经过网络。 |
 | `app.metadata_refresh` | 运行期间多久重新读取一次 `${file:PATH}` 的文件：`5m`、`30s`，不小于 `1s`。省略时——每个文件只在启动时读取一次。需要一个读取文件的请求头。报告在 `settings:` 下打印 `metadata refresh:` 行 |
 | `app.max_response_size` | 一次调用接受的最大应答：`16MiB`、`512KB`。单位必填（`MB` = 10⁶ 字节，`MiB` = 2²⁰），小于 2 GiB。省略时为 4 MiB，与 gRPC 相同。更大的应答算作 `bad response`。在途的调用最多可能缓冲上限的两倍：默认每个最多 8 MiB |
 | `app.connections` | 向目标打开多少条连接，1 到 256 的整数。省略时为 1。调用在这些连接间轮流进行，报告打印一个 `Connections:` 块，每条连接一行 |
@@ -740,6 +740,7 @@ load:
 | `-plain` | 不用实时屏幕：每秒一行进度输出到 stderr，与没有终端时相同，并且没有首次运行的对话。报告和退出码不变 |
 | `-lang` | 本次运行文本报告的语言：`en`、`ru`、`de`、`zh-CN`。不加该标志时使用实时屏幕设置中的语言，否则为 `en`。`en` 以 ASCII 输出，其余以 UTF-8 输出。JSON、退出码和 stderr 行不翻译；本参考中的报告行均以英文命名。其他取值以退出码 1 结束 |
 | `-error-samples` | 在报告中加入已屏蔽的失败示例：每一行、每个失败类别保留前 3 个不同的“状态 + 消息”组合。只有与 `quota exceeded` 和 `invalid argument` 完全一致的整条消息原样保留；其他消息（包括空消息）一律变为 `[masked]`。屏蔽无法关闭。示例不代表出现频率：频率以计数器为准。只出现在最终文本报告和 JSON 中，不出现在实时屏幕和日志里。默认关闭；不能与 `-dry-run` 同用 (未发布) |
+| `-slowest-calls` | 要求 `app.request_id: true`。最终文本和 JSON 中每个方法行最多加入 10 个观测到的最慢已完成一元调用：生成器端发送时间（UTC）、从计划时刻起的精确延迟、类别和生成的 ID。不包括预热、未发送、中止、自身截止超时以及缺少实际发送或完成事件的调用。极限搜索的每次运行各有独立列表。不能与 `-fake`、`-dry-run` 或大于 1 的 `-repeat` 一同使用。默认关闭 (未发布) |
 | `-dry-run` | 不加压地检查配置：建立连接、检查方法、每个调用发送一个请求，并打印请求、状态和响应。没有统计，没有报告。详见下面的“压测前检查”一节。不能与 `-fake`、`-output`、`-json-file`、`-label`、`-plain` 一起使用（退出码 1）。 |
 | `-yes` | 不经提问直接启动 `app.mode: real` 的运行。这类运行会在 stderr 打印计划（目标、计划峰值、含爬坡在内的计划时长；搜索则为爬升和区间），并在终端上（stdin 与 stderr 都是终端）于第一次调用之前（含建立连接）询问 `Start? [y/N]`：只有 `y` 或 `yes` 才会启动；其他任何回答或输入结束都以退出码 1 结束且不发送任何请求，在提问时按 Ctrl-C 同样如此。没有终端时，`real` 运行必须加 `-yes`（否则退出码 1）。`-dry-run` 从不询问；`-fake` 与真实目标一样会询问。加了 `-yes` 仍会打印计划行。对 `app.mode: local` 不起作用，它从不询问。 |
 | `-fake` | 用内置的桩代替配置中的服务施压——无需服务即可查看工具。报告会标记为 `fake target` |
@@ -1167,6 +1168,11 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].failure_codes[].count` | int | 数量 |
 | `methods[].failure_codes[].from_target` | bool | `true`——拒绝来自目标：经网络传回的状态或 REFUSED_STREAM，`false`——代码由客户端设置 |
 | `methods[].error_samples` | map | 按失败类别（`request_error`、`overload`、`failure` 等）分组的已屏蔽示例，每类最多 3 个，按接收顺序排列。未使用 `-error-samples` 或该行没有示例时为 `{}`。每一项：`status`——与 `failure_codes` 中相同的代码名，没有代码或不是 gRPC 代码时为 `null`；`message`——`quota exceeded`、`invalid argument` 或 `[masked]` (未发布) |
+| `methods[].slowest_calls` | []object | 未指定 `-slowest-calls` 时省略，无符合条件的调用时为 `[]`。每行最多 10 个，按精确延迟降序排列；相同延迟按较早发送时间，再按 ID 排列。是已完成调用的示例，而非分位数；不保留消息体或秘密请求头 (未发布) |
+| `methods[].slowest_calls[].sent_at` | string | RFC 3339、UTC，秒的小数部分最多 9 位（受时钟分辨率限制）：生成器传输层接收待发送消息体的时刻，并非服务收到消息的时刻 (未发布) |
+| `methods[].slowest_calls[].latency_ns` | int | 从计划时刻到调用完成的精确客户端观测耗时，单位为纳秒，不按直方图桶舍入；并非服务内部处理时间 (未发布) |
+| `methods[].slowest_calls[].category` | string | 已完成调用的规范类别名称，与其他计数器一致 (未发布) |
+| `methods[].slowest_calls[].request_id` | string | 发送端生成的 ID：32 个小写十六进制字符，与实际发送的 `x-request-id` 值完全相同 (未发布) |
 | `methods[].silent_from_s` | int? | 目标从哪一秒起不再应答任何已发出的调用；`null`——没有沉默 |
 | `methods[].silent_sent_rps` | int? | 在那之前一秒发出的调用数（如果沉默从第一秒开始，则为第一秒） |
 | `methods[].silent_planned_rps_low`、`methods[].silent_planned_rps_high` | int? | 那一秒各阶段的计划速率；那一秒没有阶段在运行时也为 `null` |

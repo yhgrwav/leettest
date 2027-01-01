@@ -438,6 +438,7 @@ type jsonMethod struct {
 	// ErrorSamples is {} on a row without examples, and without
 	// -error-samples.
 	ErrorSamples         map[string][]jsonErrorSample `json:"error_samples"`
+	SlowestCalls         jsonSlowCalls                `json:"slowest_calls,omitzero"`
 	SilentFromS          *int                         `json:"silent_from_s"`
 	SilentSentRPS        *int                         `json:"silent_sent_rps"`
 	SilentPlannedRPSLow  *int                         `json:"silent_planned_rps_low"`
@@ -601,7 +602,7 @@ func NewJSONReport(run JSONRun) JSONReport {
 	out.Schedule = scheduleJSON(r.ScheduleNotExact)
 	out.CapHit = capHitJSON(r.CapHit)
 	out.Connections = connectionsOf(r.Connections, run.Run.Closes)
-	out.Methods = methodsJSON(r.Methods, r.Warmup, out.Settings.Compression)
+	out.Methods = methodsJSON(r.Methods, r.Warmup, out.Settings.Compression, r.SlowestCallsEnabled)
 	addProfiles(out.Methods, r.Profiles)
 	out.Scenarios = scenariosJSON(r.Scenarios)
 	out.Flows = flowsJSON(run.Run.Flows)
@@ -726,10 +727,13 @@ func connectionsOf(c *engine.Connections, closes *CloseStats) *jsonConns {
 	return conns
 }
 
-func methodsJSON(methods []engine.MethodReport, warmup time.Duration, compression *string) []jsonMethod {
+func methodsJSON(methods []engine.MethodReport, warmup time.Duration, compression *string, slowestEnabled bool) []jsonMethod {
 	out := make([]jsonMethod, 0, len(methods))
 	for i := range methods {
 		m := jsonMethodOf(&methods[i], warmup)
+		if slowestEnabled {
+			m.SlowestCalls = slowCallsJSON(methods[i].SlowestCalls)
+		}
 		// Without compression raw and wire are the same number: null.
 		if b := methods[i].RequestBytes; b != nil && compression != nil {
 			m.RequestBytes = &jsonRequestBytes{Raw: b.Raw, Wire: b.Wire}

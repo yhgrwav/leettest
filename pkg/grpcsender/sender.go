@@ -92,6 +92,8 @@ type Options struct {
 	// Custom DialOptions and credentials must not add the same header.
 	// It uses the padding next to TLS; no per-call structures are changed.
 	RequestID bool
+	// SlowestCalls captures raw transport evidence only when explicitly enabled.
+	SlowestCalls bool
 	// RootCAs verifies the target under TLS; nil means the system pool.
 	RootCAs *x509.CertPool
 	// Certificates are presented to a target that asks for a client
@@ -298,6 +300,9 @@ func (s *Sender) Connect(ctx context.Context) error {
 		return nil
 	}
 
+	if s.opts.SlowestCalls && !s.opts.RequestID {
+		return ErrSlowestCallsRequiresRequestID
+	}
 	if s.opts.RequestID {
 		// Freeze the opt-in static metadata at Connect too: the caller's
 		// map must not inject a second request ID into a later call or dial.
@@ -478,7 +483,11 @@ func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, na
 	if s.opts.RequestID {
 		// Only the opt-in connection has this interceptor. The regular Send
 		// path and the context it creates stay exactly as before.
-		dialOpts = append(dialOpts, grpc.WithChainUnaryInterceptor(attachRequestID))
+		if s.opts.SlowestCalls {
+			dialOpts = append(dialOpts, grpc.WithChainUnaryInterceptor(attachRequestIDWithEvidence), grpc.WithStatsHandler(slowestStats{}))
+		} else {
+			dialOpts = append(dialOpts, grpc.WithChainUnaryInterceptor(attachRequestID))
+		}
 	}
 	if s.opts.IdleTimeout > 0 {
 		dialOpts = append(dialOpts, grpc.WithIdleTimeout(s.opts.IdleTimeout))

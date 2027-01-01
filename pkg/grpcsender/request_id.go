@@ -36,23 +36,23 @@ const (
 // already has the header that RequestID generates. Values are never included.
 var ErrRequestIDConflict = errors.New("x-request-id is reserved when request IDs are enabled")
 
-// requestIDContext is only called by interceptors installed by the opt-in.
+// generatedRequestID is only called by interceptors installed by the opt-in.
 // The real sender sets invokedAt before handing a workload request to gRPC;
 // the callStats of transportCause's diagnostic probe deliberately leaves it
 // zero. Merely checking callKey would incorrectly tag the probe.
-func requestIDContext(ctx context.Context) (context.Context, error) {
+func generatedRequestID(ctx context.Context) (string, error) {
 	call, ok := ctx.Value(callKey{}).(*callStats)
 	if !ok || call == nil || call.read().invokedAt.IsZero() {
-		return ctx, nil
+		return "", nil
 	}
 	if md, ok := metadata.FromOutgoingContext(ctx); ok {
 		if _, exists := md[requestIDHeader]; exists {
-			return ctx, status.Error(codes.InvalidArgument, ErrRequestIDConflict.Error())
+			return "", status.Error(codes.InvalidArgument, ErrRequestIDConflict.Error())
 		}
 	}
 	var raw [requestIDBytes]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		return ctx, status.Error(codes.Internal, "cannot generate request ID")
+		return "", status.Error(codes.Internal, "cannot generate request ID")
 	}
 	id := hex.EncodeToString(raw[:])
 	if capture, ok := ctx.Value(requestIDRedactionKey{}).(*requestIDRedaction); ok {
@@ -60,15 +60,18 @@ func requestIDContext(ctx context.Context) (context.Context, error) {
 	}
 	// The interceptor is called once per logical RPC, before grpc-go begins
 	// attempts. A transparent retry keeps the same outgoing context.
-	return metadata.AppendToOutgoingContext(ctx, requestIDHeader, id), nil
+	return id, nil
 }
 
 func attachRequestID(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn,
 	invoke grpc.UnaryInvoker, opts ...grpc.CallOption,
 ) error {
-	ctx, err := requestIDContext(ctx)
+	id, err := generatedRequestID(ctx)
 	if err != nil {
 		return err
+	}
+	if id != "" {
+		ctx = metadata.AppendToOutgoingContext(ctx, requestIDHeader, id)
 	}
 	return invoke(ctx, method, req, reply, cc, opts...)
 }
