@@ -1252,7 +1252,9 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 ## Markdown 摘要：`leettest summary`（未发布）
 
 `leettest summary report.json` 读取一份 `-json-file` 报告，把它的 Markdown 摘要打印到 stdout——供构建
-任务自己的页面使用，那里读构建日志很不方便。文件是唯一的参数；其他参数个数都是退出码 `1`，文件不会被读取。
+任务自己的页面使用，那里读构建日志很不方便。如需输出 JUnit XML，请使用
+`leettest summary --format junit report.json`（也接受 `-format junit`）。这两种形式都只读取一份已保存的报告。
+其他参数形式的退出码为 `1`。
 
 | 退出码 | 发生了什么 |
 |---|---|
@@ -1262,6 +1264,11 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 输出是确定的：同一份文件永远给出同样的字节。里面只有报告本来就有的东西——方法名、目标地址、备注以及任何
 自由文本都不会被打印，所以除了数字之外关于这次运行的内容不会上页面。摘要不认识的起因代码印成
 `unrecognized`；摘要从不编造起因。出错信息既不点名文件也不点名其内容。
+
+JUnit XML 的用法见 [CI 的 JUnit 报告](report.md#ci-的-junit-报告)。转换器接受 schema 1 的普通 UTF-8 JSON 文件，
+大小不超过 64 MiB，阈值记录不超过 10,000 条。未达到阈值记为 `failure`，无法判定记为 `error`；无效或中止的测量
+会额外生成一个 `error` 测试。退出码 `0` 表示 XML 已写出，不表示测量通过；转换或输出失败返回 `1`。
+请保留原始压测的退出码。
 
 ## 比较报告：`leettest compare`
 

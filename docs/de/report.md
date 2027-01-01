@@ -531,6 +531,35 @@ stderr nennt den Grund. Jedes andere Flag neben `-report-html` (nicht veröffent
 Vor dem Teilen: Die Seite enthält den Laufnamen, Methoden- und Szenarionamen, Raten und Zeiten, und schon daran lässt
 sich der Dienst erkennen. Zieladresse, Pass, Einstellungen und Notizen enthält sie nicht.
 
+## JUnit für CI
+
+Um die Grenzwerte eines gespeicherten JSON-Berichts als CI-Testergebnisse zu veröffentlichen
+(noch nicht veröffentlicht):
+
+```sh
+leettest summary --format junit report.json > junit.xml
+```
+
+Verwenden Sie einen mit `-json-file` geschriebenen Bericht eines Laufs oder einer Suche nach der
+Belastungsgrenze. Veröffentlichen Sie `junit.xml` mit dem JUnit-Werkzeug Ihres CI-Systems in einem
+separaten Schritt, der auch bei einem fehlgeschlagenen Lasttest ausgeführt wird. Jeder konfigurierte
+Grenzwert ist ein Test mit Zeilennummer und Schlüssel: eingehalten bedeutet Erfolg, verfehlt bedeutet
+Fehlschlag, nicht entscheidbar bedeutet Fehler und niemals Erfolg. Eine ungültige oder gestoppte
+Messung erhält ebenfalls einen Fehlertest. Ohne konfigurierte Grenzwerte gibt es bei einer gültigen
+Messung null Tests.
+
+Der Befehl liest nur den gespeicherten Bericht. Exit-Code 0 bedeutet, dass XML geschrieben wurde,
+nicht dass die Messung bestanden wurde; Code 1 bedeutet einen Konvertierungsfehler. Behalten Sie den
+ursprünglichen Exit-Code des Lasttests als Buildergebnis bei. `leettest summary report.json`
+schreibt weiterhin Markdown. Eingabe: UTF-8-Bericht mit Schema 1, höchstens 64 MiB und 10.000
+Grenzwertzeilen. Methodennamen, Zieladressen, Einstellungen, Labels und Notizen erscheinen nicht im
+XML; die Grenzwertnummer verweist auf die Zeile im ursprünglichen JSON.
+
+Ältere Berichte mit Schema 1 ohne das Feld `thresholds` lassen sich nicht konvertieren: Ein
+fehlendes Feld belegt nicht, dass keine Grenzwerte konfiguriert waren. Manche CI-Systeme blenden
+leere Testsuiten aus oder lehnen sie ab. Veröffentlichen Sie mehrere Berichte in getrennten Jobs
+oder Ergebnisansichten: Testnamen wiederholen sich über Dateien hinweg und können als Duplikate gelten.
+
 ## Weiter
 
 [Referenz](../en/reference.md) (englisch) — jedes Feld der Konfiguration und jedes Flag. [Prometheus-Metriken](../en/reference.md#prometheus-metrics)
