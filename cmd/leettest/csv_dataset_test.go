@@ -60,3 +60,38 @@ func TestCheckCSVDataset(t *testing.T) {
 		t.Fatal("offline checker contacted target")
 	}
 }
+
+// Ground: contract — the offline checker names the header, not a row, for
+// unsupported request shapes, in plain calls and scenario steps alike.
+func TestCheckCSVSpecialRequestShape(t *testing.T) {
+	lis, h := watchTarget(t)
+	for _, tc := range []struct {
+		name, schema, format, input string
+		wantErr                     bool
+	}{
+		{"wrapper", `syntax="proto3"; package grpc.health.v1; import "google/protobuf/wrappers.proto"; service Health { rpc Check(google.protobuf.StringValue) returns (google.protobuf.StringValue); }`, "csv", "\nvalue\nprivate-row-value\n", true},
+		{"ordinary", `syntax="proto3"; package grpc.health.v1; message StringValue { string value=1; } service Health { rpc Check(StringValue) returns (StringValue); }`, "csv", "\nvalue\n001\n", false},
+		{"jsonl", `syntax="proto3"; package grpc.health.v1; import "google/protobuf/wrappers.proto"; service Health { rpc Check(google.protobuf.StringValue) returns (google.protobuf.StringValue); }`, "jsonl", "\"001\"\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, step := range []bool{false, true} {
+				fields := "      dataset: rows\n      dataset_format: " + tc.format + "\n"
+				if step {
+					fields = "      scenario: chain\n      steps:\n        - method: " + checkMethod + "\n" + strings.ReplaceAll(fields, "      ", "          ")
+				}
+				dir := layout(t, map[string]string{"health.proto": tc.schema, "rows": tc.input, "leettest.yaml": checkApp(lis.Addr().String()) + checkBody(fields)})
+				res := checkCLI(t.Context(), t, 5*time.Second, "check", "-c", filepath.Join(dir, "leettest.yaml"))
+				if tc.wantErr {
+					if res.err == nil || !strings.Contains(res.stderr, "rows:2:") || !strings.Contains(res.stderr, "CSV") || !strings.Contains(res.stderr, "JSONL") || strings.Contains(res.stderr+res.stdout, "private-row-value") {
+						t.Errorf("step %t: %v; %s", step, res.err, res.stderr)
+					}
+				} else if res.err != nil {
+					t.Errorf("step %t: %v; %s", step, res.err, res.stderr)
+				}
+			}
+		})
+	}
+	if lis.accepts.Load() != 0 || h.calls.Load() != 0 {
+		t.Fatal("offline checker contacted target")
+	}
+}

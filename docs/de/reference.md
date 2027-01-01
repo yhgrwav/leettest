@@ -669,7 +669,7 @@ w-1,USD
 w-2,EUR
 ```
 
-Der erste CSV-Datensatz enthält die Namen der obersten Protobuf-Felder (Proto- oder JSON-Schreibweise). Jeder weitere Datensatz ergibt eine Anfrage. Felder mit Komma, Anführungszeichen oder Zeilenumbruch in Anführungszeichen setzen; innere Anführungszeichen verdoppeln. Das Schema bestimmt den Typ: `001` bleibt in einem Zeichenkettenfeld Text, ganze Dezimalzahlen werden nicht gerundet, boolesche Werte sind `true` oder `false`, Enums werden per Namen und Bytes als Base64 angegeben. Für verschachtelte Felder, Listen und Maps JSONL verwenden. Ein Fehler nennt die physische Anfangszeile des Datensatzes oder der Kopfzeile. Die Dateiendung ändert den Standard JSONL nicht.
+Der erste CSV-Datensatz enthält die Namen der obersten Protobuf-Felder (Proto- oder JSON-Schreibweise). Ein Spaltenname muss eindeutig ein Feld bezeichnen. Jeder weitere Datensatz ergibt eine Anfrage. Felder mit Komma, Anführungszeichen oder Zeilenumbruch in Anführungszeichen setzen; innere Anführungszeichen verdoppeln. Das Schema bestimmt den Typ: `001` bleibt in einem Zeichenkettenfeld Text, ganze Dezimalzahlen werden nicht gerundet, boolesche Werte sind `true` oder `false`, Enums werden per Namen und Bytes als Base64 angegeben. Für verschachtelte Felder, Listen, Maps und Anfragetypen mit spezieller Protobuf-JSON-Darstellung (z. B. Wrapper, Timestamp oder Any) JSONL verwenden. Ein Fehler nennt die physische Anfangszeile des Datensatzes oder der Kopfzeile. Die Dateiendung ändert den Standard JSONL nicht.
 
 ```yaml
     - method: wallet.v1.WalletService/GetBalance

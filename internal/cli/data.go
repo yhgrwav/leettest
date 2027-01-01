@@ -102,11 +102,20 @@ func recordBody(opts protojson.UnmarshalOptions, desc protoreflect.MessageDescri
 func datasetBodies(opts protojson.UnmarshalOptions, desc protoreflect.MessageDescriptor, call *config.Call) ([][]byte, error) {
 	bodies, bad := recordBodies(opts, desc, call.Records, call.CSVHeader)
 	if bad > 0 {
-		return nil, fmt.Errorf("%w: %s: dataset %s:%d: does not fit %s",
-			ErrRequestData, call.Method, call.Dataset, bad, desc.FullName())
+		return nil, fmt.Errorf("%w: %s: dataset %s:%d: %s",
+			ErrRequestData, call.Method, call.Dataset, bad, datasetMismatch(desc, call.CSVHeader))
 	}
 
 	return bodies, nil
+}
+
+// datasetMismatch names the schema, never data from the file or a raw
+// protojson error (which can include values).
+func datasetMismatch(desc protoreflect.MessageDescriptor, header *config.CSVHeader) string {
+	if header != nil && csvSpecialJSON(desc) {
+		return fmt.Sprintf("CSV requires ordinary protobuf JSON object fields; %s uses a special JSON mapping: use JSONL", desc.FullName())
+	}
+	return "does not fit " + string(desc.FullName())
 }
 
 // recordBodies builds every record in file order. bad is the line of the first
@@ -226,8 +235,8 @@ func AttachMethods(
 				// The step's own method checks its own file: all or none, as the call's.
 				bodies, bad := recordBodies(stepMethod.UnmarshalOptions(), stepMethod.Input, step.Records, step.CSVHeader)
 				if bad > 0 {
-					errs = append(errs, fmt.Errorf("%w: load.calls[%d].steps[%d].dataset: %s:%d: does not fit %s",
-						ErrRequestData, i, k, step.Dataset, bad, stepMethod.Input.FullName()))
+					errs = append(errs, fmt.Errorf("%w: load.calls[%d].steps[%d].dataset: %s:%d: %s",
+						ErrRequestData, i, k, step.Dataset, bad, datasetMismatch(stepMethod.Input, step.CSVHeader)))
 
 					continue
 				}
