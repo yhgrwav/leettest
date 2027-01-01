@@ -621,3 +621,11 @@ func TestToHTML_SearchLatencyChart(t *testing.T) {
 	other := strings.Replace(raw, `"scenario":"cart"`, `"scenario":"cart","latency_metric":"other"`, 1)
 	wantOut(t, convert(t, writeHTMLFixture(t, t.TempDir(), "other.json", []byte(other))), "<svg ")
 }
+
+// Ground: contract — wide data stays in a labelled keyboard-focusable region,
+// never clipped out of the report. Table headings and values remain semantic.
+func TestToHTML_WideTableRemainsReachable(t *testing.T) {
+	out := convert(t, marshalFixture(t, t.TempDir(), "run.json", cli.NewJSONReport(htmlRun())))
+	wantIn(t, out, `class="table-scroll" tabindex="0" role="region" aria-label="Methods"><table><caption>`,
+		`<th scope="col">max</th>`, "</table></div>", "overflow-x:auto", ":focus-visible")
+}

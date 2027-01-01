@@ -58,14 +58,14 @@ func failureEvidence(rows []any) string {
 		appendStatusGroup(&codes, method, arr(row, "failure_codes"))
 	}
 	if cats.Len() > 0 {
-		out.WriteString("<h2>Failed calls by category</h2>\n<table><caption>Recorded nonzero counts by method.</caption>" +
+		out.WriteString("<h2>Failed calls by category</h2>\n" + tableStart("Failed calls by category") + "<caption>Recorded nonzero counts by method.</caption>" +
 			"<thead><tr><th scope=\"col\">Method</th><th scope=\"col\">Category</th><th scope=\"col\">Calls</th></tr></thead><tbody>\n" +
-			cats.String() + "</tbody></table>\n")
+			cats.String() + "</tbody></table></div>\n")
 	}
 	if codes.Len() > 0 {
-		out.WriteString("<h2>Failed calls by gRPC code</h2>\n<table><caption>Status sent by the target or set by the client.</caption>" +
+		out.WriteString("<h2>Failed calls by gRPC code</h2>\n" + tableStart("Failed calls by gRPC code") + "<caption>Status sent by the target or set by the client.</caption>" +
 			"<thead><tr><th scope=\"col\">Code</th><th scope=\"col\">Source</th>" +
-			"<th scope=\"col\">Calls</th></tr></thead>\n" + codes.String() + "</table>\n")
+			"<th scope=\"col\">Calls</th></tr></thead>\n" + codes.String() + "</table></div>\n")
 	}
 	return out.String()
 }

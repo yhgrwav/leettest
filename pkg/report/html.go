@@ -429,6 +429,11 @@ func quantile(m map[string]any, key string) string {
 	return text
 }
 
+// tableStart keeps an overwide table independently scrollable with a keyboard.
+func tableStart(label string) string {
+	return "<div class=\"table-scroll\" tabindex=\"0\" role=\"region\" aria-label=\"" + esc(label) + "\"><table>"
+}
+
 // page wraps a body in the offline document: inline CSS only, no script, no
 // remote asset, a print layout, and text labels beside every colour.
 func page(title, body string) string {
@@ -441,6 +446,7 @@ func page(title, body string) string {
 const css = `body{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#111;background:#fff;margin:1.5rem;max-width:70rem}
 h1{font-size:1.4rem;margin:0 0 .25rem}h2{font-size:1.1rem;margin:1.6rem 0 .5rem;border-bottom:1px solid #ccc;padding-bottom:.2rem}
 h3{font-size:1rem;margin:1.2rem 0 .4rem}p{margin:.4rem 0}ul{margin:.3rem 0 .6rem 1.2rem;padding:0}
+.table-scroll{max-width:100%;overflow-x:auto}.table-scroll:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 table{border-collapse:collapse;width:100%;margin:.5rem 0 1rem;font-size:.9rem}
 caption{text-align:left;font-weight:700;padding:.3rem 0}
 th,td{border:1px solid #bbb;padding:.25rem .45rem;text-align:left;vertical-align:top}
@@ -456,7 +462,7 @@ figure{margin:1rem 0}.plot{display:block;width:100%;max-width:40rem;max-height:1
 .plot line{stroke:currentColor}.plot circle,.plot polygon{fill:currentColor}
 @media screen and (prefers-color-scheme:dark){body{background:#15171a;color:#eee}th{background:#282b30}
 th,td,.dl div{border-color:#636870}.note,.dl dt{color:#c6c8cc}.pass{color:#94dfa5}.fail{color:#ffabb2}.unknown{color:#f3d37e}}
-@media print{body{margin:0;max-width:none}h2{page-break-after:avoid}tr{page-break-inside:avoid}}`
+@media print{.table-scroll{overflow:visible}body{margin:0;max-width:none}h2{page-break-after:avoid}tr{page-break-inside:avoid}}`
 
 func badge(class, text string) string {
 	return `<span class="badge ` + class + `">` + esc(text) + `</span>`
@@ -584,7 +590,7 @@ func unchecked(rows []any) string {
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Unchecked methods</h2>\n<table><caption>Methods whose requests the run did not check." +
+	b.WriteString("<h2>Unchecked methods</h2>\n" + tableStart("Unchecked methods") + "<caption>Methods whose requests the run did not check." +
 		"</caption><thead><tr><th scope=\"col\">Method</th><th scope=\"col\">Reason</th></tr></thead><tbody>\n")
 
 	for _, item := range rows {
@@ -592,7 +598,7 @@ func unchecked(rows []any) string {
 		b.WriteString("<tr><td>" + esc(methodLabel(dash(row, "method"))) + "</td><td>" + esc(dash(row, "reason")) + "</td></tr>\n")
 	}
 
-	b.WriteString("</tbody></table>\n")
+	b.WriteString("</tbody></table></div>\n")
 
 	return b.String()
 }
@@ -606,7 +612,7 @@ func thresholds(list []any) string {
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Thresholds</h2>\n<table><caption>Each configured threshold with its verdict and why; " +
+	b.WriteString("<h2>Thresholds</h2>\n" + tableStart("Thresholds") + "<caption>Each configured threshold with its verdict and why; " +
 		"an undecidable verdict stays undecidable.</caption><thead><tr><th scope=\"col\">Method</th>" +
 		"<th scope=\"col\">Key</th><th scope=\"col\">Verdict</th><th scope=\"col\">Value</th>" +
 		"<th scope=\"col\">Limit</th><th scope=\"col\">Reason</th></tr></thead><tbody>\n")
@@ -638,7 +644,7 @@ func thresholds(list []any) string {
 			"</td><td>" + esc(limit) + "</td><td>" + esc(dash(row, "reason")) + "</td></tr>\n")
 	}
 
-	b.WriteString("</tbody></table>\n")
+	b.WriteString("</tbody></table></div>\n")
 
 	return b.String()
 }
@@ -701,7 +707,7 @@ func methods(rows []any) string {
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Methods</h2>\n<table><caption>Per-method counters and latency percentiles. A zero is a " +
+	b.WriteString("<h2>Methods</h2>\n" + tableStart("Methods") + "<caption>Per-method counters and latency percentiles. A zero is a " +
 		"measured zero; unavailable means the report holds no value for it.</caption><thead><tr>" +
 		"<th scope=\"col\">Method</th><th scope=\"col\">Row</th><th scope=\"col\" class=\"num\">Sent</th>" +
 		"<th scope=\"col\" class=\"num\">Failed</th><th scope=\"col\" class=\"num\">Aborted</th>" +
@@ -746,7 +752,7 @@ func methods(rows []any) string {
 		}
 	}
 
-	b.WriteString("</tbody></table>\n")
+	b.WriteString("</tbody></table></div>\n")
 
 	return b.String()
 }
@@ -765,7 +771,7 @@ func scenarios(rows []any) string {
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Scenarios</h2>\n<table><caption>Scenario iterations split by how they ended." +
+	b.WriteString("<h2>Scenarios</h2>\n" + tableStart("Scenarios") + "<caption>Scenario iterations split by how they ended." +
 		"</caption><thead><tr><th scope=\"col\">Scenario</th><th scope=\"col\" class=\"num\">Iterations</th>")
 
 	for _, key := range categories {
@@ -794,7 +800,7 @@ func scenarios(rows []any) string {
 			"</td></tr>\n")
 	}
 
-	b.WriteString("</tbody></table>\n")
+	b.WriteString("</tbody></table></div>\n")
 
 	return b.String()
 }
@@ -931,7 +937,7 @@ func probes(bp map[string]any, outcome string) string {
 
 	heading, source := searchMetric(bp)
 
-	b.WriteString("<h2>Steps</h2>\n<table><caption>Each step of the search: the rate it planned, the rate it " +
+	b.WriteString("<h2>Steps</h2>\n" + tableStart("Steps") + "<caption>Each step of the search: the rate it planned, the rate it " +
 		"sent, how it ended and why. Broke step is the place in a scenario flow." +
 		"</caption><thead><tr><th scope=\"col\">Kind</th><th scope=\"col\" class=\"num\">Planned rate</th>" +
 		"<th scope=\"col\" class=\"num\">Sent rate</th><th scope=\"col\">Result</th><th scope=\"col\">Why</th>" +
@@ -955,7 +961,7 @@ func probes(bp map[string]any, outcome string) string {
 			esc(count(rep, "failed")) + "</td><td>" + esc(stepLatency(rep, source)) + "</td><td>" + esc(list(rep, "invalid_reasons")) + "</td></tr>\n")
 	}
 
-	b.WriteString("</tbody></table>\n")
+	b.WriteString("</tbody></table></div>\n")
 
 	return b.String()
 }
