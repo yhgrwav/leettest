@@ -1570,6 +1570,12 @@ den Zahlen nichts vom Lauf auf die Seite gelangt. Ein der Zusammenfassung unbeka
 als `unrecognized`; die Zusammenfassung erfindet keinen Grund. Meldungen nennen weder die Datei noch
 ihren Inhalt.
 
+Enthält der Bericht Server-Streams, nennt die Methodentabelle die p99-Metrik jeder Zeile:
+Zeit bis zur ersten Nachricht für Streams und die bisherige unäre Latenz für andere Zeilen. Fehlt
+der Messwert oder die Angabe zur Genauigkeit, erscheint ein Strich; die volle Stream-Dauer bleibt
+im Detailbericht. Grenzwerturteile für Streams bleiben erhalten. Die Zusammenfassung einer
+Streaming-Suche nennt p99 bis zur ersten Nachricht. Rein unäre Tabellen bleiben unverändert.
+
 ## Berichte vergleichen: `leettest compare`
 
 `leettest compare [Flags] vorher.json nachher.json` liest zwei `-json-file`-Berichte derselben Art —

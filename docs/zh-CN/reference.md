@@ -1344,6 +1344,10 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 自由文本都不会被打印，所以除了数字之外关于这次运行的内容不会上页面。摘要不认识的起因代码印成
 `unrecognized`；摘要从不编造起因。出错信息既不点名文件也不点名其内容。
 
+报告包含服务端流式 RPC 时，方法表会标记每行的 p99 指标：流式调用使用首条消息时间，其他调用使用原有的
+一元 RPC 延迟。缺少测量值或精度标志时显示短横线；完整流持续时间仍在详细报告中。流式阈值的判定结果保持
+不变。流式拐点搜索的摘要会标记首条消息 p99 指标。只有一元 RPC 的摘要表格保持原样。
+
 ## 比较报告：`leettest compare`
 
 `leettest compare [参数] before.json after.json` 读取两份同类的 `-json-file` 报告——两次搜索或两次

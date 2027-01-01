@@ -681,4 +681,65 @@ func TestMarkdown_LastDuplicateWins(t *testing.T) {
 	}
 }
 
+func TestMarkdown_MixedStreamAndUnaryRows(t *testing.T) {
+	old := `"latency": {"p99": {"us": 1234, "ns": 1234567, "lower_bound": false}}`
+	for _, tc := range []struct{ name, quantile, want string }{
+		{"observed", `{"us": 72, "lower_bound": false}`, "72"},
+		{"bound", `{"us": 73, "lower_bound": true}`, "≥73"},
+		{"absent", `null`, "-"},
+		{"missing value", `{"lower_bound": false}`, "-"},
+		{"unknown precision", `{"us": 74}`, "-"},
+		{"null value", `{"us": null,"lower_bound": false}`, "-"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := replace(t, runFixture, old, old+`, "streaming":{"first_message":{"p99":`+tc.quantile+`},"duration":{"p99":{"us":77777,"lower_bound":false}}}`)
+			out, err := Render([]byte(src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"| p99 metric | p99 (us) |", "| 1 | 999.5 | 1000 | 10 | 2 | 3 | first message | " + tc.want + " |", "| 2 | 500 | 500 | 0 | 0 | 0 | unary | ≥2000 |"} {
+				if !strings.Contains(string(out), want) {
+					t.Errorf("want %q in %s", want, out)
+				}
+			}
+			if strings.Contains(string(out), "77777") || strings.Contains(string(out), "/pkg.Svc/Do") {
+				t.Error("wrong latency or method identity leaked")
+			}
+		})
+	}
+}
+
+func TestMarkdown_StreamingMalformedFieldsAndUnknownKey(t *testing.T) {
+	old := `"latency": {"p99": {"us": 1234, "ns": 1234567, "lower_bound": false}}`
+	for _, tc := range []string{
+		`"streaming": "secret-source"`,
+		`"streaming": {"first_message": false}`,
+		`"streaming": {"first_message": {"p99": {"us": "secret-source", "lower_bound": false}}}`,
+		`"streaming": {"first_message": {"p99": {"us": 3.5, "lower_bound": false}}}`,
+		`"streaming": {"first_message": {"p99": {"us": -1, "lower_bound": false}}}`,
+		`"streaming": {"first_message": {"p99": {"us": 3, "lower_bound": "secret-source"}}}`,
+	} {
+		src := replace(t, runFixture, old, old+", "+tc)
+		if out, err := Render([]byte(src)); err == nil || len(out) > 0 || strings.Contains(err.Error(), "secret-source") {
+			t.Errorf("malformed stream consumed: %q, %v", out, err)
+		}
+	}
+	src := replace(t, runFixture, `"key": "p99"`, `"key": "streaming.secret-source"`)
+	if out, err := Render([]byte(src)); err == nil || len(out) > 0 || strings.Contains(err.Error(), "secret-source") {
+		t.Error("unknown stream threshold key was not safely rejected")
+	}
+}
+
+func TestMarkdown_BreakpointStreamMetric(t *testing.T) {
+	for _, tc := range []struct{ extra, want string }{
+		{`, "latency_metric": "first_message"`, "latency metric: first message p99"},
+		{`, "latency_metric": "secret-source"`, "latency metric: unrecognized"},
+	} {
+		out, err := Render([]byte(breakpointFixture("held_all", "100", "null", tc.extra)))
+		if err != nil || !strings.Contains(string(out), tc.want) || strings.Contains(string(out), "secret-source") {
+			t.Errorf("wrong metric or diagnostic: %s (%v)", out, err)
+		}
+	}
+}
+
 var _ = json.Marshal // keep encoding/json for fixture helpers if needed

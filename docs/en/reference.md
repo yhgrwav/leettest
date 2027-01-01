@@ -1413,6 +1413,12 @@ holds — method names, targets, notes and any other free text are never printed
 reaches the page beyond the numbers. A reason code the summary does not know is printed as
 `unrecognized`; the summary never invents a reason. Diagnostics name neither the file nor its content.
 
+When a report includes server streams, the methods table labels the p99 metric for each row:
+first-message time for a stream and the original unary latency for other rows. A missing measurement
+or precision flag is shown as a dash; the stream's full duration stays in the detailed report.
+Streaming threshold verdicts are preserved. A streaming breaking-point summary identifies its
+first-message p99 metric. Unary-only summaries keep their original table.
+
 ## Comparing reports: `leettest compare`
 
 `leettest compare [flags] before.json after.json` reads two `-json-file` reports of one kind — two searches or two runs — and prints what changed.
