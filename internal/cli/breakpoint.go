@@ -393,6 +393,7 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 	if why != "" {
 		reportf(w, "  %s\n", why)
 	}
+	reportf(w, "  %s\n", run.Language.onsetLine(run))
 	// S is cumulative, so the last run's report holds the count of the search.
 	if len(res.Steps) > 0 && scenario {
 		printRowData(w, res.Steps[len(res.Steps)-1].Report)
