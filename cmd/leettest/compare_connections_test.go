@@ -40,7 +40,9 @@ func n33PairConfig(t *testing.T, connections int, p99 time.Duration, config stri
 	digest := sha256.Sum256([]byte(config))
 	passport := cmpPassport()
 	passport.ConfigSHA256 = hex.EncodeToString(digest[:])
-	q := metrics.Quantile{Value: p99, Exact: true, Defined: true}
+	hist := metrics.NewLatencies()
+	hist.Record(p99)
+	q := hist.Snapshot().Percentile(.99)
 	doc := cli.NewJSONReport(cli.JSONRun{
 		Target: "localhost:50051", Name: "sample", Version: cmpVersion,
 		Outcome: cli.OutcomeComplete, StartedAt: time.Unix(int64(connections+1)*30, 0).UTC(),
@@ -127,12 +129,15 @@ func TestConnectionComparisonObservedPlateau(t *testing.T) {
 // not pass as a plateau.
 func TestConnectionComparisonBoundary(t *testing.T) {
 	a := n33Pair(t, 1, 100*time.Millisecond, nil)
-	b := n33Pair(t, 2, 95*time.Millisecond, nil)
+	b := n33Pair(t, 2, 94*time.Millisecond, nil)
 	c := n33Pair(t, 3, 94*time.Millisecond, nil)
 	d := n33Pair(t, 4, 120*time.Millisecond, nil)
 	out := n33Read(t, n33Run(t, a, b), 2, "unknown")
 	if got := out["pairs"].([]any)[0].(map[string]any)["observation"]; got != "improved" {
-		t.Fatalf("exact threshold: %v", out)
+		t.Fatalf("above threshold: %v", out)
+	}
+	if _, got := connectionChange(int64(100*time.Millisecond), int64(95*time.Millisecond), share.Percent{Thousandths: 5000}); got != "improved" {
+		t.Fatalf("exact threshold: %s", got)
 	}
 	n33Read(t, n33Run(t, a, c, b), 0, "no_plateau_observed")
 	n33Read(t, n33Run(t, a, b, d), 0, "no_plateau_observed")

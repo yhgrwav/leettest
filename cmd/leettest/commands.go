@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -100,11 +101,11 @@ func runHelp(c commandContext, args []string) error {
 	case 1:
 		cmd, ok := findCommand(args[0])
 		if !ok {
-			return fmt.Errorf("help: unknown command %q%s", args[0], commandHint(args[0]))
+			return fmt.Errorf("help: unknown command%s", commandHint(args[0]))
 		}
 		if cmd.usage != "" {
-			fmt.Fprintln(c.stdout, cmd.usage)
-			return nil
+			_, err := fmt.Fprintln(c.stdout, cmd.usage)
+			return err
 		}
 		c.stderr = c.stdout
 		return cmd.exec(c, []string{"-h"})
@@ -115,7 +116,7 @@ func runHelp(c commandContext, args []string) error {
 
 func runVersion(c commandContext, args []string) error {
 	if len(args) != 0 {
-		return fmt.Errorf("version: unexpected argument %q", args[0])
+		return errors.New("version: unexpected argument")
 	}
 	_, _, err := parseFlags([]string{"-version"}, false, c.stdout, c.stderr)
 	return err

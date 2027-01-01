@@ -16,6 +16,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -38,7 +39,7 @@ func TestCommandHelp_RootAndSubcommands(t *testing.T) {
 	if exitCode(err) != 0 || helpErr != "" || help != stderr {
 		t.Fatalf("help alias: %q, %q, %v", help, helpErr, err)
 	}
-	for _, name := range []string{"compare", "init", "inspect", "check", "mcp", "summary", "help", "version"} {
+	for _, name := range []string{"compare", "compare-connections", "compare-payloads", "init", "inspect", "check", "mcp", "summary", "help", "version"} {
 		if !strings.Contains(help, "  "+name+" ") {
 			t.Errorf("root help missing %q", name)
 		}
@@ -79,6 +80,27 @@ func TestCommandHelp_TypoDoesNotDispatch(t *testing.T) {
 		out, _, err := commandResponse(t, tc.args...)
 		if exitCode(err) != 1 || out != "" || strings.Contains(err.Error(), "did you mean \"compare\"?") != tc.hint {
 			t.Errorf("%q: %q %v", tc.args, out, err)
+		}
+	}
+}
+
+var errHelpOutput = errors.New("help output failed")
+
+type failedHelpWriter struct{}
+
+func (failedHelpWriter) Write([]byte) (int, error) { return 0, errHelpOutput }
+
+// Ground: contract — help propagates output failures and new aliases do not echo arbitrary arguments.
+func TestCommandHelp_OutputAndPrivateArguments(t *testing.T) {
+	var stderr bytes.Buffer
+	err := run(t.Context(), nil, nil, []string{"help", "compare-payloads"}, failedHelpWriter{}, &stderr)
+	if !errors.Is(err, errHelpOutput) {
+		t.Errorf("writer error = %v, want %v", err, errHelpOutput)
+	}
+	for _, args := range [][]string{{"help", "private-token-xyz"}, {"version", "private-token-xyz"}} {
+		_, _, err := commandResponse(t, args...)
+		if err == nil || strings.Contains(err.Error(), "private-token-xyz") {
+			t.Errorf("%s exposed an argument or succeeded: %v", args[0], err)
 		}
 	}
 }
