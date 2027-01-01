@@ -552,6 +552,12 @@ func TestToHTML_MethodFailureEvidence(t *testing.T) {
 		wantIn(t, out, "<td>"+pair+"</td>")
 	}
 	wantOut(t, out, "secret detail", "private detail", ">/shop.Svc/Get")
+	// A method labels its status group once, regardless of how many codes the report retained.
+	_, group, ok := strings.Cut(out, "<h2>Failed calls by gRPC code</h2>")
+	if !ok || strings.Count(group, "shop.Svc/Get (call 2)") != 1 {
+		t.Fatal("expected one method label for all rows of its status group")
+	}
+
 	legacy := strings.Replace(raw, `"overload":{"count":3}`, `"overload":null`, 1)
 	wantOut(t, convert(t, writeHTMLFixture(t, t.TempDir(), "old.json", []byte(legacy))), "<td>overload</td>")
 	for _, mutation := range []string{

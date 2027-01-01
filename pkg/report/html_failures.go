@@ -55,22 +55,7 @@ func failureEvidence(rows []any) string {
 		for _, k := range otherFailureKeys {
 			categoryRow(&cats, method, k, row[k])
 		}
-		for _, code := range arr(row, "failure_codes") {
-			c, _ := code.(map[string]any)
-			n := num(c["count"])
-			if n == "0" {
-				continue
-			}
-			source := "unavailable"
-			if from, ok := c["from_target"].(bool); ok {
-				source = "client"
-				if from {
-					source = "target"
-				}
-			}
-			codes.WriteString("<tr><td>" + method + "</td><td>" + statusLabel(str(c, "code")) + "</td><td>" +
-				source + "</td><td>" + n + "</td></tr>\n")
-		}
+		appendStatusGroup(&codes, method, arr(row, "failure_codes"))
 	}
 	if cats.Len() > 0 {
 		out.WriteString("<h2>Failed calls by category</h2>\n<table><caption>Recorded nonzero counts by method.</caption>" +
@@ -79,8 +64,37 @@ func failureEvidence(rows []any) string {
 	}
 	if codes.Len() > 0 {
 		out.WriteString("<h2>Failed calls by gRPC code</h2>\n<table><caption>Status sent by the target or set by the client.</caption>" +
-			"<thead><tr><th scope=\"col\">Method</th><th scope=\"col\">Code</th><th scope=\"col\">Source</th>" +
-			"<th scope=\"col\">Calls</th></tr></thead><tbody>\n" + codes.String() + "</tbody></table>\n")
+			"<thead><tr><th scope=\"col\">Code</th><th scope=\"col\">Source</th>" +
+			"<th scope=\"col\">Calls</th></tr></thead>\n" + codes.String() + "</table>\n")
 	}
 	return out.String()
+}
+
+// Write the method label once, irrespective of how many distinct status rows
+// were recorded. HTML output stays linear in the saved report size.
+func appendStatusGroup(b *strings.Builder, method string, entries []any) {
+	started := false
+	for _, entry := range entries {
+		c, _ := entry.(map[string]any)
+		n := num(c["count"])
+		if n == "0" {
+			continue
+		}
+		if !started {
+			b.WriteString("<tbody><tr><th scope=\"rowgroup\" colspan=\"3\">" + method + "</th></tr>\n")
+			started = true
+		}
+		source := "unavailable"
+		if from, ok := c["from_target"].(bool); ok {
+			source = "client"
+			if from {
+				source = "target"
+			}
+		}
+		b.WriteString("<tr><td>" + statusLabel(str(c, "code")) + "</td><td>" +
+			source + "</td><td>" + n + "</td></tr>\n")
+	}
+	if started {
+		b.WriteString("</tbody>\n")
+	}
 }
