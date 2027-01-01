@@ -8,6 +8,8 @@
 Sometimes LeetTest prints a report but warns that its numbers cannot be trusted: exit code `2`,
 `outcome: "invalid"` in the JSON. The cause is always named. Fix the environment, not the limits.
 
+For example, if a `pass` limit says there are too few observations, keep the same rate and run longer. Raising the threshold does not collect more samples.
+
 ## When a run is invalid
 
 The causes:
