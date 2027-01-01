@@ -140,46 +140,6 @@ func TestParse_DatasetWeightsThatAreNotWholeNumbers(t *testing.T) {
 	}
 }
 
-// Ground: contract — a scenario step refuses both new orders by name; the file's
-// and the random order keep working there.
-func TestParse_StepDatasetChoiceIsRefused(t *testing.T) {
-	for _, order := range []string{"weighted", "zipf"} {
-		t.Run(order, func(t *testing.T) {
-			_, err := config.Parse([]byte(stepsYAML(order)))
-			if !errors.Is(err, config.ErrScenario) {
-				t.Errorf("error = %v, want %v", err, config.ErrScenario)
-			}
-			if err != nil && !strings.Contains(err.Error(), "load.calls[0].steps[0]") {
-				t.Errorf("error %q does not name the step", err)
-			}
-		})
-	}
-	for _, order := range []string{"file", "random"} {
-		t.Run(order+" stays allowed", func(t *testing.T) {
-			if _, err := config.Parse([]byte(stepsYAML(order))); err != nil {
-				t.Errorf("parse: %v", err)
-			}
-		})
-	}
-}
-
-// dataset_weights is not a step key yet, so it is refused by name rather than
-// read as a typo.
-func TestParse_StepDatasetWeightsKeyIsRefused(t *testing.T) {
-	_, err := config.Parse([]byte(stepWith("          dataset_weights: [1, 2]\n")))
-	if !errors.Is(err, config.ErrScenario) {
-		t.Fatalf("error = %v, want %v", err, config.ErrScenario)
-	}
-	if !strings.Contains(err.Error(), "dataset_weights") {
-		t.Errorf("error %q does not name dataset_weights", err)
-	}
-}
-
-// stepsYAML is a config whose single call has one step with the given order.
-func stepsYAML(order string) string {
-	return datasetYAML("      scenario: pay\n      steps:\n        - method: wallet.v1.WalletService/GetBalance\n          dataset: users.jsonl\n          dataset_order: " + order + "\n")
-}
-
 // stepWith is a config whose single call has one step with the given extra lines.
 func stepWith(extra string) string {
 	return datasetYAML("      scenario: pay\n      steps:\n        - method: wallet.v1.WalletService/GetBalance\n" + extra)

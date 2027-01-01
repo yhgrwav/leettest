@@ -93,8 +93,9 @@ load:
 | `load.calls[].steps[].templates` | `true` 或 `false`（键没有值，以及除 `true`/`false` 之外的任何值，都是错误）：`true` 在步骤的 `data` 中启用 `{{uuid}}` 和 `{{seq}}`，见[下文](#步骤中的模板)。需要调用有 `templates: true`，且步骤的 `data` 中有自己的占位符。省略时：请求体是普通的，而带 `templates: true` 的调用的 `data` 中的花括号是错误：在步骤上写 `templates: true`，或写 `templates: false` 让花括号按文本发出 |
 | `load.calls[].steps[].dataset` | 用请求体文件代替步骤的 `data`，见[下文](#步骤中的-dataset)。读取和检查方式与调用相同，按步骤自己的方法。不能与步骤的 `data` 以及 `templates: true` 同用 |
 | `load.calls[].steps[].dataset_format` | 文件格式：`jsonl`（默认）或 `csv`。需要 `dataset`，文件扩展名不决定格式。 (未发布) |
-| `load.calls[].steps[].dataset_order` | `file`（省略时）或 `random`：步骤中记录的顺序。需要步骤的 `dataset` |
-| `load.calls[].steps[].dataset_seed` | 随机顺序的 seed，0 到 9007199254740991 的整数，同 `load.calls[].dataset_seed`。需要步骤上有 `dataset_order: random` |
+| `load.calls[].steps[].dataset_order` | 步骤记录的顺序或选择分布，见步骤中的 dataset。需要步骤的 dataset。 |
+| `load.calls[].steps[].dataset_weights` | 权重列表，规则与调用相同。仅用于带 `dataset_order: weighted` 的步骤；未发布 |
+| `load.calls[].steps[].dataset_seed` | 随机选择的种子（0 到 9007199254740991），规则与调用相同。 |
 | `load.calls[].steps[].expect` | 同样的规则，检查当前步骤自己的响应。 (尚未发布) |
 | `load.calls[].steps[].extract` | 同 `load.calls[].extract`，针对步骤自己的应答：下一个步骤把这些名称读作 `{{extract.<name>}}`，见[下文](#extract较早应答中的值)。一个名称在场景内只取一次：由调用或某一个步骤取 |
 | `load.calls[].steps[].pass` | 步骤自己那一行的限值，键同 `load.calls[].pass`（见[下文](#pass-限值)）；调用自己的 `pass` 评判第一个步骤，不会传给其他步骤。延迟限值须低于该步骤的超时，`p999` 取调用的 `rps` 和 `duration` |
@@ -556,6 +557,8 @@ leettest check -c examples/expect.yaml
 - **步骤中的 `dataset_reuse: false` 暂不支持**，`rps` 和 `duration` 也一样。
 - **在报告中**，步骤的方法行带有 dataset 的那一行和 `methods[].dataset`。`used` 统计随步骤一起发出的
   迭代数，而不是到达的步骤数。
+
+步骤的 weighted 和 zipf（未发布）遵循下文调用的规则：每次发出的迭代进行一次有放回抽取，即使该迭代未到达该步骤。每个步骤都有自己的种子和抽取顺序。对于这两种顺序，文本报告统计分配了记录的迭代；JSON 中的 `used` 为被分配的不同记录数，`used_max` 为同一记录被分配的最大次数。它们不代表步骤实际发出的请求。
 
 ## 每次调用不同的请求：dataset
 
@@ -1229,14 +1232,14 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].silent_sent_rps` | int? | 在那之前一秒发出的调用数（如果沉默从第一秒开始，则为第一秒） |
 | `methods[].silent_planned_rps_low`、`methods[].silent_planned_rps_high` | int? | 那一秒各阶段的计划速率；那一秒没有阶段在运行时也为 `null` |
 | `methods[].last_answer_at_us` | int? | 目标应答过的最后一个调用的发出时刻；`null`——从未应答 |
-| `methods[].dataset` | object? | 发出该方法的调用或场景步骤的请求文件；`null`——没有。对步骤而言，`used` 和 `used_max` 统计随它一起发出的迭代数，而不是到达它的迭代数（`scenarios[].steps[].reached`） |
+| `methods[].dataset` | object? | 调用或场景步骤的请求文件；没有时为 null。步骤的覆盖率统计分配给已发出迭代的记录，而非实际到达的步骤。 |
 | `methods[].dataset.file` | string | 配置里写的路径 |
 | `methods[].dataset.sha256` | string | 文件在磁盘上原样的 SHA-256（含字节序标记），64 位十六进制 |
 | `methods[].dataset.records` | int | 文件中的请求数 |
-| `methods[].dataset.used` | int | 其中至少发出过一次的数量 |
-| `methods[].dataset.used_max` | int | 被用得最多的那条发出了几次；在搜索中——从第一步算到本次运行结束 |
-| `methods[].dataset.order` | string | `file` 或 `random`：请求发出的顺序 |
-| `methods[].dataset.seed` | int? | 随机顺序的 seed，0 到 9007199254740991；文件顺序为 `null` |
+| `methods[].dataset.used` | int | 至少被分配一次的不同记录数。 |
+| `methods[].dataset.used_max` | int | 单条记录被分配的最大次数；搜索中从第一个搜索阶段至本次运行结束。 |
+| `methods[].dataset.order` | string | 记录的顺序或选择分布。 |
+| `methods[].dataset.seed` | int? | 随机选择的种子，0 到 9007199254740991；文件顺序时为 null。 |
 | `methods[].dataset.reuse` | bool | `false`——该调用每条记录最多发送一次（`dataset_reuse: false`）；否则为 `true` |
 | `methods[].templates` | object? | 该调用的模板（`templates: true`）；`null`——没有。是对象，不是列表。 |
 | `methods[].templates.placeholders` | []string | `data` 用到的占位符，已排序：`seq`、`uuid`。 |

@@ -55,11 +55,11 @@ var (
 // stepKeysLater are the keys of a call that a step will take, and does not yet:
 // refused by name, so the user does not read them as typos.
 var stepKeysLater = map[string]bool{
-	"dataset_reuse": true, "rps": true, "duration": true, "dataset_weights": true,
+	"dataset_reuse": true, "rps": true, "duration": true,
 }
 
 // stepDatasetKeys are the dataset keys a step takes, as a call does.
-var stepDatasetKeys = map[string]bool{"dataset": true, "dataset_format": true, "dataset_order": true, "dataset_seed": true}
+var stepDatasetKeys = map[string]bool{"dataset": true, "dataset_format": true, "dataset_order": true, "dataset_seed": true, "dataset_weights": true}
 
 // errorsLimitPath is the search's errors_limit: left with no value it would
 // be read as left out, and the search would run at the default without a word.
@@ -291,7 +291,7 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 	case match[1] == "dataset_seed" && !whole:
 		v.errs = append(v.errs, fmt.Errorf("line %d: %w", pair.Key.GetToken().Position.Line, emptyKeyErrors[match[1]]))
 	case match[1] == "dataset_weights":
-		v.visitWeights(pair.Key.GetToken().Position.Line, value)
+		v.visitWeights(pair.Key.GetToken().Position.Line, value, "")
 	}
 
 	return v
@@ -300,11 +300,14 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 // visitWeights refuses dataset_weights that is not a list, and an entry that is
 // not a whole number: the decoder takes null, 1.5 and "1" for an int64 without a
 // word, or fails with the library's own message.
-func (v *treeVisitor) visitWeights(line int, value ast.Node) {
+func (v *treeVisitor) visitWeights(line int, value ast.Node, at string) {
+	if at != "" {
+		at += ": "
+	}
 	list, ok := value.(*ast.SequenceNode)
 	if !ok {
-		v.errs = append(v.errs, fmt.Errorf("line %d: %w: dataset_weights must be a list of numbers, as [3, 0, 1]",
-			line, ErrDatasetWeights))
+		v.errs = append(v.errs, fmt.Errorf("%sline %d: %w: dataset_weights must be a list of numbers, as [3, 0, 1]",
+			at, line, ErrDatasetWeights))
 
 		return
 	}
@@ -314,8 +317,8 @@ func (v *treeVisitor) visitWeights(line int, value ast.Node) {
 			continue
 		}
 		if _, whole := entry.(*ast.IntegerNode); !whole {
-			v.errs = append(v.errs, fmt.Errorf("line %d: %w: dataset_weights[%d] is not a whole number",
-				item.GetToken().Position.Line, ErrDatasetWeights, k))
+			v.errs = append(v.errs, fmt.Errorf("%sline %d: %w: dataset_weights[%d] is not a whole number",
+				at, item.GetToken().Position.Line, ErrDatasetWeights, k))
 		}
 	}
 }
@@ -335,7 +338,7 @@ func (v *treeVisitor) visitScenarioKey(pair *ast.MappingValueNode, path string) 
 			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s is not supported in a step yet", line, ErrScenario, name))
 		} else {
 			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s is not a step key: a step has method, timeout, data, templates, "+
-				"extract, expect, dataset, dataset_format, dataset_order, dataset_seed and pass", line, ErrScenario, name))
+				"extract, expect, dataset, dataset_format, dataset_order, dataset_seed, dataset_weights and pass", line, ErrScenario, name))
 		}
 
 		return
@@ -362,6 +365,8 @@ func (v *treeVisitor) visitScenarioKey(pair *ast.MappingValueNode, path string) 
 			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s has no value: write it or leave it out", line, emptyKeyErrors[m[3]], name))
 		case m[3] == "dataset_seed" && !whole:
 			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s is not a whole number", line, ErrDatasetSeed, name))
+		case m[3] == "dataset_weights":
+			v.visitWeights(line, value, name)
 		}
 
 		return

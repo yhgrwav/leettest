@@ -63,7 +63,7 @@ func (m *MasterConfig) readDatasets(dir string) error {
 				call.CSVHeader = header
 				call.Records = records
 				call.DatasetSHA256 = sum
-				if err := call.checkWeightCount(); err != nil {
+				if err := checkWeightCount(call.DatasetWeights, len(call.Records)); err != nil {
 					errs = append(errs, fmt.Errorf("%s: %w", call.where(i), err))
 				}
 			}
@@ -113,6 +113,9 @@ func (c *Call) readStepDataset(dir string, i, k int) []error {
 	}
 
 	step.CSVHeader = header
+	if err := checkWeightCount(step.DatasetWeights, len(records)); err != nil {
+		return []error{fmt.Errorf("%s: %w", at, err)}
+	}
 	step.Records = records
 	step.DatasetSHA256 = sum
 

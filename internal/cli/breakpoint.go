@@ -359,7 +359,11 @@ func printRowData(w io.Writer, report engine.Report) {
 
 	for _, m := range rows {
 		if m.Dataset != nil {
-			reportf(w, "  step %d, %s: %s\n", m.Step, displayMethod(m.Method), strings.TrimPrefix(reportLang(w).datasetLine(m.Dataset), "  "))
+			line := reportLang(w).datasetLine(m.Dataset)
+			if m.Step > 1 {
+				line = reportLang(w).stepDatasetLine(m.Dataset)
+			}
+			reportf(w, "  step %d, %s: %s\n", m.Step, displayMethod(m.Method), strings.TrimPrefix(line, "  "))
 		}
 		if m.Templates != nil {
 			reportf(w, "  step %d, %s: %s\n", m.Step, displayMethod(m.Method), strings.TrimPrefix(reportLang(w).templatesLine(m.Templates), "  "))

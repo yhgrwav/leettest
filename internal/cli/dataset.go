@@ -24,6 +24,15 @@ import (
 	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
+// stepDatasetLine distinguishes draws assigned to scenario iterations from requests sent.
+func (l ReportLanguage) stepDatasetLine(d *engine.DatasetReport) string {
+	if d.Choice == "" {
+		return l.datasetLine(d)
+	}
+	name := path.Base(strings.ReplaceAll(d.File, `\`, "/"))
+	return l.format("  data: %d iterations assigned records with replacement from %s (records in the file: %d), %s order, seed %d", d.Draws, name, d.Records, d.Choice, d.Seed)
+}
+
 // datasetLine is what the text report says of a call's dataset, indented as a
 // sub-line of its method. It states how much of the file went out and how often
 // the most used request did, never that the target saw that many distinct

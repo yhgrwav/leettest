@@ -96,8 +96,9 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].steps[].templates` | `true` or `false` (a key without a value, and anything other than `true`/`false` — an error): `true` turns on `{{uuid}}` and `{{seq}}` in the step's `data`, see [below](#templates-in-a-step). Needs `templates: true` on the call and its own placeholder in the step's `data`. Not set: the body is plain, and braces in the `data` of a call with `templates: true` are an error — write `templates: true` on the step or `templates: false`, so that the braces go out as text |
 | `load.calls[].steps[].dataset` | A file with request bodies for the step instead of its `data`, see [below](#dataset-in-a-step). Read and checked as for a call, against the step's own method. Not allowed together with the step's `data` and with `templates: true` |
 | `load.calls[].steps[].dataset_format` | Input format: `jsonl` (default) or `csv`. Requires a dataset; the file extension does not select the format. (not released) |
-| `load.calls[].steps[].dataset_order` | `file` (not set) or `random`: the order of the step's records. Needs the step's `dataset` |
-| `load.calls[].steps[].dataset_seed` | The seed of the random order, a whole number from 0 to 9007199254740991, like `load.calls[].dataset_seed`. Needs `dataset_order: random` on the step |
+| `load.calls[].steps[].dataset_order` | Order of the step's records or distribution for choosing them, see Dataset in a step. Needs the step's dataset. |
+| `load.calls[].steps[].dataset_weights` | A list of weights, as for the call. Only for a step with `dataset_order: weighted`; not released |
+| `load.calls[].steps[].dataset_seed` | Seed (0 to 9007199254740991) for random selection, as for the call. |
 | `load.calls[].steps[].expect` | The same checks, on this step's own reply. (not released) |
 | `load.calls[].steps[].extract` | Like `load.calls[].extract`, for the reply of the step itself: the next step reads the names as `{{extract.<name>}}`, see [below](#extract-a-value-from-an-earlier-reply). A name is taken in the scenario once: by the call or by one step |
 | `load.calls[].steps[].pass` | The limits of the step's own row, with the keys of `load.calls[].pass` (see [below](#pass-limits)); the call's own `pass` judges the first step and is not inherited by the steps. A latency limit must be below the step's timeout; `p999` takes `rps` and `duration` of the call |
@@ -592,6 +593,8 @@ A step takes its body from a file, as a call does.
 - **`dataset_reuse: false` in a step is not supported yet**, as are `rps` and `duration`.
 - **In the report** the step's method row carries a dataset line and `methods[].dataset`. `used` counts the iterations
   handed out together with the step, not the steps reached.
+
+For a step, weighted and Zipf selection (not released) use exactly the call’s rules below: each handed-out iteration draws one record with replacement, even if the step is never reached. Each step has its own seed and draws. In a step report for either order, the text counts iterations assigned records; JSON counts distinct assigned records in `used` and the largest number of assignments to one record in `used_max`. Neither count means the step sent a request.
 
 ## A different request each call: a dataset
 
@@ -1294,14 +1297,14 @@ The others are plain counters.
 | `methods[].silent_sent_rps` | int? | How many calls went out in the second before it (the first one, if the silence began at the start) |
 | `methods[].silent_planned_rps_low`, `methods[].silent_planned_rps_high` | int? | The planned rate of the stages in the same second; `null` also when no stage was running in it |
 | `methods[].last_answer_at_us` | int? | When the last call that the target answered was sent; `null` — it never answered |
-| `methods[].dataset` | object? | The request file of the call or step of a scenario that this method sends; `null` — there is none. For a step, `used` and `used_max` count the iterations handed out together with it, not the ones that reached it (`scenarios[].steps[].reached`) |
+| `methods[].dataset` | object? | Request file of the call or scenario step; null when absent. In a step, coverage counts assignments to handed-out iterations, not reached steps. |
 | `methods[].dataset.file` | string | The path, as written in the config |
 | `methods[].dataset.sha256` | string | The file's SHA-256 as it lies on disk, with the byte-order mark, 64 hexadecimal digits |
 | `methods[].dataset.records` | int | Requests in the file |
-| `methods[].dataset.used` | int | How many of them were handed to the sender at least once |
-| `methods[].dataset.used_max` | int | How many times the most frequent one was handed to the sender; in a search — from its first step to the end of this run |
-| `methods[].dataset.order` | string | `file` or `random`: in which order the requests went out |
-| `methods[].dataset.seed` | int? | The random order's seed, from 0 to 9007199254740991; `null` for the file's order |
+| `methods[].dataset.used` | int | Number of distinct records assigned at least once. |
+| `methods[].dataset.used_max` | int | Maximum assignments to a single record; in a search, from the first search step to the end of this run. |
+| `methods[].dataset.order` | string | Order or selection distribution of the records. |
+| `methods[].dataset.seed` | int? | Seed of random selection, from 0 to 9007199254740991; null for file order. |
 | `methods[].dataset.reuse` | bool | `false` — the call sends each record at most once (`dataset_reuse: false`); otherwise `true` |
 | `methods[].templates` | object? | The call's templates (`templates: true`); `null` — there are none. An object, not a list. |
 | `methods[].templates.placeholders` | []string | Which placeholders `data` uses, alphabetically: `seq`, `uuid`. |

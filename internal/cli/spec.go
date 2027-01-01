@@ -203,7 +203,7 @@ func stepsFromConfig(call *config.Call) ([]engine.Step, error) {
 			continue
 		}
 
-		counter, err := datasetCounter(step.DatasetOrder, step.DatasetSeed, nil, len(step.Records))
+		counter, err := datasetCounter(step.DatasetOrder, step.DatasetSeed, step.DatasetWeights, len(step.Records))
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: steps[%d]: %w", call.Method, k, err))
 

@@ -272,7 +272,11 @@ func printMethodRow(w io.Writer, m *engine.MethodReport, compression string, ram
 	}
 
 	if m.Dataset != nil {
-		fmt.Fprintln(w, reportLang(w).datasetLine(m.Dataset))
+		if m.Step > 1 {
+			fmt.Fprintln(w, reportLang(w).stepDatasetLine(m.Dataset))
+		} else {
+			fmt.Fprintln(w, reportLang(w).datasetLine(m.Dataset))
+		}
 	}
 	if m.Templates != nil {
 		fmt.Fprintln(w, reportLang(w).templatesLine(m.Templates))

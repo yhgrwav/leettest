@@ -93,8 +93,9 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].steps[].templates` | `true` oder `false` (ein Schlüssel ohne Wert und alles außer `true`/`false` ist ein Fehler): `true` schaltet `{{uuid}}` und `{{seq}}` im `data` des Schritts ein, siehe [unten](#templates-im-schritt). Braucht `templates: true` am Aufruf und einen eigenen Platzhalter im `data` des Schritts. Weggelassen: der Body ist gewöhnlich, und Klammern im `data` eines Aufrufs mit `templates: true` sind ein Fehler: schreiben Sie `templates: true` am Schritt oder `templates: false`, damit die Klammern als Text rausgehen |
 | `load.calls[].steps[].dataset` | Eine Datei mit Anfrage-Bodies für den Schritt statt seines `data`, siehe [unten](#dataset-im-schritt). Wird gelesen und geprüft wie beim Aufruf, gegen die eigene Methode des Schritts. Zusammen mit `data` des Schritts und mit `templates: true` nicht erlaubt |
 | `load.calls[].steps[].dataset_format` | Dateiformat: `jsonl` (Standard) oder `csv`. Benötigt `dataset`; die Dateiendung bestimmt das Format nicht. (nicht veröffentlicht) |
-| `load.calls[].steps[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Datensätze des Schritts. Braucht `dataset` des Schritts |
-| `load.calls[].steps[].dataset_seed` | Seed der zufälligen Reihenfolge, eine ganze Zahl von 0 bis 9007199254740991, wie `load.calls[].dataset_seed`. Braucht `dataset_order: random` am Schritt |
+| `load.calls[].steps[].dataset_order` | Reihenfolge oder Verteilung zur Auswahl der Datensätze, siehe Dataset im Schritt. Braucht dataset des Schritts. |
+| `load.calls[].steps[].dataset_weights` | Liste der Gewichte nach denselben Regeln wie beim Aufruf. Nur für einen Schritt mit `dataset_order: weighted`; nicht veröffentlicht |
+| `load.calls[].steps[].dataset_seed` | Seed der zufälligen Auswahl (0 bis 9007199254740991), wie beim Aufruf. |
 | `load.calls[].steps[].expect` | Dieselben Prüfungen für die Antwort dieses Schritts. (noch nicht veröffentlicht) |
 | `load.calls[].steps[].extract` | Wie `load.calls[].extract`, für die Antwort des Schritts selbst: Der nächste Schritt liest die Namen als `{{extract.<name>}}`, siehe [unten](#extract-ein-wert-aus-einer-früheren-antwort). Ein Name wird im Szenario einmal vergeben: vom Aufruf oder von einem Schritt |
 | `load.calls[].steps[].pass` | Die Grenzen der eigenen Zeile des Schritts, mit den Schlüsseln von `load.calls[].pass` (siehe [unten](#grenzen-pass)); das `pass` des Aufrufs selbst beurteilt den ersten Schritt und wird nicht vererbt. Eine Latenzgrenze liegt unter dem Timeout des Schritts, `p999` nimmt `rps` und `duration` des Aufrufs |
@@ -650,6 +651,8 @@ Ein Schritt nimmt seinen Body aus einer Datei, wie der Aufruf.
   `duration`.
 - **Im Bericht** trägt die Methodenzeile des Schritts die Zeile zum dataset und `methods[].dataset`.
   `used` zählt die Iterationen, die mit dem Schritt rausgingen, nicht die erreichten Schritte.
+
+Weighted und Zipf in einem Schritt (nicht veröffentlicht) folgen den Regeln für Aufrufe unten: Jede ausgegebene Iteration zieht einen Datensatz mit Zurücklegen, auch wenn sie den Schritt nicht erreicht. Jeder Schritt hat seinen eigenen Seed und seine eigene Ziehfolge. Für diese Ordnungen zählt die Textausgabe Iterationen mit zugeordnetem Datensatz; im JSON zählt `used` verschiedene zugeordnete Datensätze, `used_max` die größte Zahl von Zuordnungen zu einem Datensatz. Beides zählt nicht die gesendeten Anfragen des Schritts.
 
 ## Bei jedem Aufruf eine andere Anfrage: dataset
 
@@ -1450,14 +1453,14 @@ Die übrigen sind einfache Zähler.
 | `methods[].silent_sent_rps` | int? | In der Sekunde davor gesendete Aufrufe (in der ersten, wenn das Schweigen dort beginnt) |
 | `methods[].silent_planned_rps_low`, `methods[].silent_planned_rps_high` | int? | Die geplante Rate der Stufen in dieser Sekunde; `null` auch, wenn darin keine Stufe lief |
 | `methods[].last_answer_at_us` | int? | Wann der letzte Aufruf rausging, den das Ziel beantwortet hat; `null` — es hat nie geantwortet |
-| `methods[].dataset` | object? | Die Anfragedatei des Aufrufs oder des Szenario-Schritts, der diese Methode sendet; `null` — es gibt keine. Bei einem Schritt zählen `used` und `used_max` die Iterationen, die mit ihm rausgingen, nicht die, die ihn erreicht haben (`scenarios[].steps[].reached`) |
+| `methods[].dataset` | object? | Anfragedatei des Aufrufs oder Szenarioschritts; null, falls keine vorhanden. Für Schritte zählt die Abdeckung Zuordnungen zu ausgegebenen Iterationen, nicht erreichte Schritte. |
 | `methods[].dataset.file` | string | Der Pfad, wie ihn die Konfiguration schreibt |
 | `methods[].dataset.sha256` | string | SHA-256 der Datei, wie sie auf der Platte liegt, eine Byte-Order-Mark eingeschlossen, 64 Hexziffern |
 | `methods[].dataset.records` | int | Anfragen in der Datei |
-| `methods[].dataset.used` | int | Wie viele davon mindestens einmal rausgingen |
-| `methods[].dataset.used_max` | int | Wie oft die am häufigsten genutzte rausging; in einer Suche — vom ersten Schritt bis zum Ende dieses Laufs |
-| `methods[].dataset.order` | string | `file` oder `random`: in welcher Reihenfolge die Anfragen rausgingen |
-| `methods[].dataset.seed` | int? | Seed einer zufälligen Reihenfolge, 0 bis 9007199254740991; `null` bei der Reihenfolge der Datei |
+| `methods[].dataset.used` | int | Anzahl verschiedener mindestens einmal zugeordneter Datensätze. |
+| `methods[].dataset.used_max` | int | Maximale Zahl der Zuordnungen eines Datensatzes; bei einer Suche vom ersten Suchschritt bis zum Ende dieses Laufs. |
+| `methods[].dataset.order` | string | Reihenfolge oder Auswahlverteilung der Datensätze. |
+| `methods[].dataset.seed` | int? | Seed einer zufälligen Auswahl, 0 bis 9007199254740991; null bei Dateireihenfolge. |
 | `methods[].dataset.reuse` | bool | `false` — der Aufruf sendet jeden Datensatz höchstens einmal (`dataset_reuse: false`); sonst `true` |
 | `methods[].templates` | object? | Die Templates des Aufrufs (`templates: true`); `null` — er hat keine. Ein Objekt, keine Liste. |
 | `methods[].templates.placeholders` | []string | Die Platzhalter, die `data` benutzt, sortiert: `seq`, `uuid`. |
