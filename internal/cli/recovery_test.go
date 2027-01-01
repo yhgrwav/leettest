@@ -83,6 +83,72 @@ func TestRecoveryReportJSON(t *testing.T) {
 	}
 }
 
+// Ground: contract -- enablement, not a successful verdict, controls omission.
+// A stopped run with no data must retain the recovery block and all nullable
+// fields in the block and its planned windows.
+func TestRecoveryReportJSONIncompleteKeepsKeys(t *testing.T) {
+	run := recoveryReportFixture()
+	run.Incomplete = true
+	run.SendingEnded = 0
+	e := run.Recovery
+	e.PlanDone = false
+	e.SpikeSeen, e.SpikeSent = 0, 0
+	e.BaselineSamples = 0
+	e.BaselineP50, e.BaselineP99 = metrics.Quantile{}, metrics.Quantile{}
+	for i := range e.Windows {
+		w := &e.Windows[i]
+		w.Seen, w.Sent, w.Samples = 0, 0, 0
+		w.P50, w.P99 = metrics.Quantile{}, metrics.Quantile{}
+	}
+	input := jsonRun(run.Report)
+	input.Run = run
+	input.Outcome = OutcomeIncomplete
+	out := writeJSON(t, input)
+	got, ok := out["recovery"].(map[string]any)
+	if !ok {
+		t.Fatal("enabled incomplete recovery must be an object")
+	}
+	want := map[string]any{
+		"call_index": float64(1), "method": e.Method, "spike_stage": float64(2),
+		"window_us": float64(10000000), "tolerance_percent": "25%", "baseline_samples": float64(0),
+		"baseline_p99_low_ns": nil, "baseline_p99_high_ns": nil, "spike_planned": float64(2000),
+		"spike_sent": float64(0), "spike_failed": float64(0), "post_tail_ns": float64(0),
+		"status": "insufficient_data", "confirmation_us": nil, "reason": "baseline_incomplete",
+	}
+	for k, expected := range want {
+		if v, present := got[k]; !present || v != expected {
+			t.Errorf("recovery.%s = %v (present %t), want %v", k, v, present, expected)
+		}
+	}
+	windows, ok := got["windows"].([]any)
+	if !ok || len(windows) != len(e.Windows) {
+		t.Fatalf("expected %d planned windows, got %v", len(e.Windows), got["windows"])
+	}
+	for i, raw := range windows {
+		row, ok := raw.(map[string]any)
+		if !ok {
+			t.Fatalf("window %d is not an object", i)
+		}
+		w := e.Windows[i]
+		wantRow := map[string]any{
+			"phase": w.Phase, "index": float64(w.Index), "start_ns": float64(w.Start.Nanoseconds()),
+			"width_ns": float64(w.Width.Nanoseconds()), "planned": float64(w.Planned),
+			"sent": float64(0), "failed": float64(0), "samples": float64(0),
+			"p99_low_ns": nil, "p99_high_ns": nil, "quality": "incomplete", "relation": nil,
+		}
+		for k, expected := range wantRow {
+			if v, present := row[k]; !present || v != expected {
+				t.Errorf("window %d.%s = %v (present %t), want %v", i, k, v, present, expected)
+			}
+		}
+	}
+	run.Recovery = nil
+	input.Run = run
+	if _, present := writeJSON(t, input)["recovery"]; present {
+		t.Fatal("disabled recovery field present on an incomplete run")
+	}
+}
+
 func TestRecoveryReportUnknownAfterAndThreshold(t *testing.T) {
 	for _, tc := range []struct {
 		name, reason string

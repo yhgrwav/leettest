@@ -619,7 +619,10 @@ func TestJSON_NoKeyCanBeDroppedFromTheOutput(t *testing.T) {
 			uncheckedRules := rt == reflect.TypeFor[jsonMethod]() && f.Name == "ExpectFailures" && tag == "expect_failures,omitzero"
 			// Only explicitly enabled slow-call sampling emits this list.
 			unsampled := rt == reflect.TypeFor[jsonMethod]() && f.Name == "SlowestCalls" && tag == "slowest_calls,omitzero"
-			if !stepPassport && !uncheckedRules && !unsampled && (strings.Contains(tag, "omitempty") || strings.Contains(tag, "omitzero")) {
+			// Recovery is omitted only when disabled. An enabled run retains
+			// every key, even without observations (TestRecoveryReportJSONIncompleteKeepsKeys).
+			noRecovery := rt == reflect.TypeFor[JSONReport]() && f.Name == "Recovery" && tag == "recovery,omitzero"
+			if !stepPassport && !uncheckedRules && !unsampled && !noRecovery && (strings.Contains(tag, "omitempty") || strings.Contains(tag, "omitzero")) {
 				t.Errorf("%s.%s may be dropped: %q", rt, f.Name, tag)
 			}
 			check(f.Type)
