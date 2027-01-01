@@ -541,8 +541,9 @@ func hostPort(cfg *config.MasterConfig) string {
 
 // planOf is what a config asks for: the most requests per second at once, and
 // the time from start to end. Each call runs beside the others; a step of a
-// scenario is a request of its own; a ramp and a warm-up come before the
-// calls' durations and are added in full.
+// scenario is a request of its own. For plain calls we conservatively
+// budget the ramp and warm-up in addition to the configured duration.
+// Explicit stage durations already cover warm-up, without adding it twice.
 func planOf(cfg *config.MasterConfig) (peak int64, total time.Duration, err error) {
 	if cfg.Load.Breakpoint != nil {
 		return 0, 0, errors.New("a breakpoint search raises the rate by itself; it is not allowed through MCP")
@@ -565,11 +566,25 @@ func planOf(cfg *config.MasterConfig) (peak int64, total time.Duration, err erro
 					rate = max(rate, int64(*s.To))
 				}
 				if s.Duration != nil {
+					if *s.Duration < 0 || *s.Duration > math.MaxInt64-dur {
+						return 0, 0, errors.New("the plan duration is out of range")
+					}
 					dur += *s.Duration
 				}
 			}
+		} else {
+			if dur < 0 || cfg.Load.Ramp < 0 || cfg.Load.Warmup < 0 ||
+				cfg.Load.Ramp > math.MaxInt64-dur ||
+				cfg.Load.Warmup > math.MaxInt64-dur-cfg.Load.Ramp {
+				return 0, 0, errors.New("the plan duration is out of range")
+			}
+			dur += cfg.Load.Ramp + cfg.Load.Warmup
 		}
-		peak += rate * int64(1+len(c.Steps))
+		requests := int64(len(c.Steps)) + 1
+		if rate < 0 || requests < 1 || rate > (math.MaxInt64-peak)/requests {
+			return 0, 0, errors.New("the plan rate is out of range")
+		}
+		peak += rate * requests
 		if c.Flow != nil && c.Flow.StartAfter > 0 {
 			if dur > math.MaxInt64-c.Flow.StartAfter {
 				return 0, 0, errors.New("flow duration plus start_after overflows")
@@ -579,10 +594,7 @@ func planOf(cfg *config.MasterConfig) (peak int64, total time.Duration, err erro
 		longest = max(longest, dur)
 	}
 
-	if cfg.Load.Ramp > math.MaxInt64-longest || cfg.Load.Warmup > math.MaxInt64-longest-cfg.Load.Ramp {
-		return 0, 0, errors.New("total plan duration overflows")
-	}
-	return peak, cfg.Load.Ramp + cfg.Load.Warmup + longest, nil
+	return peak, longest, nil
 }
 
 // gate says whether the person's limits let run_test send this config.
@@ -611,6 +623,9 @@ func (t *mcpTools) gate(cfg *config.MasterConfig) error {
 	}
 	if total > t.limits.maxDuration {
 		return fmt.Errorf("the config takes %s from start to end; the person allowed %s", total, t.limits.maxDuration)
+	}
+	if total > math.MaxInt64-mcpRunGrace {
+		return errors.New("the plan is too long for the run timeout")
 	}
 
 	return nil
