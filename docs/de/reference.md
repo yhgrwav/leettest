@@ -1783,3 +1783,35 @@ Aufrufe und explizite Stufen werden ab eins gezählt. Direkt vor und nach der Sp
 Alle konfigurierten Methoden, nicht nur der beobachtete Aufruf, müssen anhand lokaler `.proto`-Dateien, eines Protosets oder der Serverreflexion als unär erkannt werden. Bei einer nicht aufgelösten Methode oder einer Streaming-Methode wird der Lauf abgelehnt, statt nur zu warnen. Ohne lokales Schema bleibt `check` eine partielle Offline-Prüfung.
 
 Konfiguration offline prüfen: `leettest check -c examples/recovery.yaml`. Starten Sie Ihren eigenen lokalen Referenzstand, dann `leettest -c examples/recovery.yaml -output json`. Das Beispiel hält 200 Anfragen/s, steigt auf 500 und kehrt zu 200 zurück; es ändert nicht die Serverlatenz. Die Referenz kann ohne Verlangsamung bleiben. Keine dieser Raten für ein nicht genehmigtes Ziel verwenden.
+
+### Zwei Anfragegrößen bei derselben Rate (noch nicht veröffentlicht)
+
+Führen Sie zwei getrennte Läufe aus, statt in einem Dataset verschiedene Größen zu mischen. Die folgenden Befehle senden aus dem Wurzelverzeichnis des Repositorys bei laufendem lokalem Referenzstand in jedem Lauf 100 Anfragen pro Sekunde. Die Methode `Transfer` liefert stets dieselbe Antwort: Eine größere Anfrage vergrößert die Antwort also nicht gleichzeitig.
+
+```sh
+dir=$(mktemp -d)
+cp examples/wallet.protoset "$dir/"
+cat > "$dir/small.yaml" <<'YAML'
+app:
+  target: {ip: 127.0.0.1, port: 50051}
+  tls: false
+  protoset: wallet.protoset
+load:
+  calls:
+    - method: wallet.v1.WalletService/Transfer
+      rps: 100
+      duration: 10s
+      timeout: 1s
+      data: {from: aaa}
+YAML
+sed 's/from: aaa/from: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/' "$dir/small.yaml" > "$dir/large.yaml"
+leettest -plain -c "$dir/small.yaml" -json-file "$dir/small.json" &&
+  leettest -plain -c "$dir/large.yaml" -json-file "$dir/large.json" &&
+  leettest compare-payloads "$dir/small.yaml" "$dir/small.json" "$dir/large.yaml" "$dir/large.json"
+```
+
+Nur der letzte LeetTest-Befehl arbeitet offline. Er gibt die Größe des **konfigurierten unkomprimierten Protobuf-Anfragekörpers** (hier 5 B und 34 B), den gemessenen exakten p99 und die Anzahl fehlgeschlagener und gesendeter Aufrufe aus. Dateinamen, Zugangsdaten und Feldwerte werden nicht ausgegeben. Ein Latenzunterschied ist eine Beobachtung, kein Beweis dafür, dass die Anfragegröße ihn verursacht hat.
+
+Bewahren Sie beide ursprünglichen YAML-Dateien, beide JSON-Berichte und das unveränderte lokale Protoset auf. Jeder Bericht muss zum SHA-256 seiner eigenen YAML-Datei passen; die Berichte belegen nicht, welches Protoset zum Zeitpunkt des Laufs verwendet wurde. Bei gzip muss außerdem die beobachtete mittlere unkomprimierte Anfragegröße mit der jeweils konfigurierten Größe übereinstimmen. Ohne gzip wird die Größe rekonstruiert, nicht auf der Leitung gemessen.
+
+Der Befehl unterstützt einen unären Aufruf mit konstanter Rate und genau einem nicht wiederholten Feld der obersten Ebene vom Typ `string` oder `bytes` (Proto-Feldname). Zulässig sind nur die oben gezeigten Schlüssel und optional `app.compression: gzip`; TLS und Timeout können weggelassen werden. Bis auf den Feldwert müssen die Konfigurationen übereinstimmen. Das Protoset muss als reguläre Datei mit der Endung `.protoset` neben seiner Konfiguration liegen. Größenlimits: 1 MiB je Konfiguration, 8 MiB je Protoset und 32 MiB je Bericht. Fehlende Präzision, unterschiedliche aufgezeichnete Einstellungen oder Maschinenpässe, unvollständige Aufrufzahlen, ungültige oder überlappende Läufe, ein nicht exakter Zeitplan und zu wenige Messwerte führen zu einem Fehler statt zu einem Vergleich. Ein exakter Zeitplan erfordert derzeit Linux; gleiche Pässe belegen nicht, dass die physischen Hosts oder die Bedingungen am Ziel identisch waren. Das gewöhnliche `leettest compare` lehnt weiterhin unterschiedliche Konfigurations-Hashes ab.
