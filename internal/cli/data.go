@@ -142,7 +142,8 @@ var ErrCredentialsRejected = errors.New("target rejected credentials")
 // the target does not serve, or a body that does not fit its message, is a
 // config error, and finding it out from a whole run of failures costs the run.
 // Without reflection a method that has no data is only reported to warn, since
-// it needs no schema to run.
+// it needs no schema to run. Recovery is an exception: its observations are
+// defined only for resolved unary methods, including the other calls in the run.
 //
 // calls are the engine calls built from cfg, in the same order. It hands out
 // what it resolved: the method of each call, in the order of calls, nil for one
@@ -287,6 +288,12 @@ func AttachMethods(
 
 			continue
 		case resolveErr == nil:
+		case cfg.Load.Recovery != nil:
+			// Recovery requires a resolved unary method. Do not expose a raw
+			// reflection error (which can echo metadata), with or without data.
+			errs = append(errs, recoveryMethodRefusal{callIndex: i, method: call.Method, cause: resolveErr})
+
+			continue
 		case len(call.Expect) > 0:
 			errs = append(errs, fmt.Errorf("load.calls[%d].expect: cannot check the response without its schema; set app.proto or app.protoset: %w", i, resolveErr))
 			continue
@@ -396,6 +403,35 @@ func onePerMethod(list []Unchecked) []Unchecked {
 
 	return kept
 }
+
+// recoveryMethodRefusal keeps the resolver's cause for callers without printing
+// a reflection error's message, which might echo credentials or other input.
+type recoveryMethodRefusal struct {
+	callIndex int
+	method    string
+	cause     error
+}
+
+func (e recoveryMethodRefusal) Error() string {
+	reason := status.Code(e.cause).String()
+	switch {
+	case errors.Is(e.cause, descriptor.ErrStreamingUnsupported):
+		reason = descriptor.ErrStreamingUnsupported.Error()
+	case errors.Is(e.cause, descriptor.ErrReflectionUnsupported):
+		reason = descriptor.ErrReflectionUnsupported.Error()
+	case errors.Is(e.cause, descriptor.ErrMethodNotFound):
+		reason = descriptor.ErrMethodNotFound.Error()
+	case errors.Is(e.cause, descriptor.ErrMalformedMethod):
+		reason = descriptor.ErrMalformedMethod.Error()
+	case status.Code(e.cause) == codes.Unauthenticated:
+		reason = "target requires credentials; app.metadata is not set (Unauthenticated)"
+	}
+
+	return fmt.Sprintf("load.calls[%d] (%s): load.recovery requires a resolved unary method: %s; select a unary method and, if reflection is unavailable, set app.proto or app.protoset",
+		e.callIndex, e.method, reason)
+}
+
+func (e recoveryMethodRefusal) Unwrap() error { return e.cause }
 
 // methodError supplies the configured name when the resolver did not already
 // give it. File resolvers also list alternatives after a semicolon; a method
