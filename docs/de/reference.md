@@ -106,7 +106,7 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.flows[].parts[].method` | Die Methode des Teils, der volle Name; Pflicht. Wird vor der Last geprüft wie die Methode eines Aufrufs (nicht veröffentlicht) |
 | `load.flows[].parts[].rps` | Die Rate des Teils, Aufrufe pro Sekunde, wie `load.calls[].rps` (nicht veröffentlicht) |
 | `load.flows[].parts[].duration` | Wie lange der Teil läuft, wie `load.calls[].duration` (nicht veröffentlicht) |
-| `load.flows[].parts[].start_after` | Verzögerung ab Beginn des Laufs (z. B. `250ms`, Standard `0s`). Sie verschiebt diesen Teil samt Anlauf, ohne seine Dauer zu verkürzen. Vor dem Start gibt es keine Ticks. Das Aufwärmen zählt weiter ab Laufbeginn. Erhöht die Verzögerung den vorab reservierten Speicher für die sekundengenauen Zähler aller Methoden um mehr als 64 MiB, wird die Konfiguration abgelehnt. |
+| `load.flows[].parts[].start_after` | Verzögerung ab Beginn des Laufs (z. B. `250ms`, Standard `0s`). Sie verschiebt diesen Teil samt Anlauf, ohne seine Dauer zu verkürzen. Vor dem Start gibt es keine Ticks. Das Aufwärmen zählt weiter ab Laufbeginn. Erhöht die Verzögerung den vorab reservierten Speicher für die sekundengenauen Zähler aller Methoden um mehr als 64 MiB, wird die Konfiguration abgelehnt. (nicht veröffentlicht) |
 | `load.flows[].parts[].timeout` | Wie lange auf die Antwort gewartet wird, wie `load.calls[].timeout` (nicht veröffentlicht) |
 | `load.flows[].parts[].templates` | `true` schaltet die Platzhalter in `data` ein; Pflicht für einen Teil mit `take` (nicht veröffentlicht) |
 | `load.flows[].parts[].data` | Der Request-Body des Teils, geschrieben wie `load.calls[].data`; ein Teil mit `take` liest darin `{{take.<Alias>.<Feld>}}` (nicht veröffentlicht) |
@@ -1367,7 +1367,7 @@ unten den Typ „percentile?" hat.
 | `unchecked[].error` | string | Text für Menschen, ändert sich mit grpc-go |
 | `thresholds` | []object? | Urteile über die `pass`-Grenzen, ein Objekt je Grenze, alle mit denselben Schlüsseln; die, die nicht zu einer Grenze gehören, sind `null`. `null` — keine Grenzen gesetzt (keine leere Liste, die sich als „alles bestanden“ läse). Eine Suche schreibt es auf oberster Ebene |
 | `thresholds[].method` | string? | Der Schlüssel der Zeile, die die Grenze beurteilt hat, mit führendem Schrägstrich, derselbe wie `methods[].method` dieser Zeile (`/pkg.Svc/Get (checkout, step 2)` für eine wiederholte Methode eines Szenarios); `null` — die Grenze einer Suche oder eines ganzen Durchlaufs |
-| `thresholds[].scenario` | string? | Szenarioname, nur bei einer Grenze für den ganzen Durchlauf. |
+| `thresholds[].scenario` | string? | Szenarioname, nur bei einer Grenze für den ganzen Durchlauf. (nicht veröffentlicht) |
 | `thresholds[].key` | string | `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, `held_rps` |
 | `thresholds[].verdict` | string | `pass`, `fail`, `unknown` |
 | `thresholds[].reason` | string? | Warum `unknown`, aus der Liste: `incomplete`, `invalid`, `few_observations`, `run_limit`, `generator`, `stream`, `client_errors`, `nothing_sent`, `censored`; `null` bei `pass` und `fail` |
@@ -1396,7 +1396,7 @@ Die übrigen sind einfache Zähler.
 | `methods[].timeout_us` | int | Das Timeout der Methode |
 | `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | Niedrigste und höchste geplante Rate des gemessenen Teils des Plans, nach dem ausgeschlossenen Fenster: Ein Aufruf mit Anlauf gibt sein `rps` zweimal |
 | `methods[].planned_duration_us` | int | Wie lange die Methode gehen sollte, wie konfiguriert, der Anlauf eingeschlossen. `0` bei der Methode eines Szenario-Schritts (und `0` in `planned_rps_low`/`planned_rps_high`): sie hat keinen eigenen Plan, die Schritte stehen in `scenarios[].steps[].method` |
-| `methods[].start_after_ns` | int | Verzögerung dieses Teils vor seiner ersten Phase in Nanosekunden; fehlt beim sofortigen Start. |
+| `methods[].start_after_ns` | int | Verzögerung dieses Teils vor seiner ersten Phase in Nanosekunden; fehlt beim sofortigen Start. (nicht veröffentlicht) |
 | `methods[].profile` | object? | Stufen des Aufrufs dieser Zeile (nicht veröffentlicht); `null` ohne `load.calls[].stages` |
 | `methods[].profile.call_index` | int | Nummer des Aufrufs in der Konfiguration, ab 1 (nicht veröffentlicht) |
 | `methods[].profile.stages` | []object | Ein Objekt je Stufe, der Reihe nach (nicht veröffentlicht) |

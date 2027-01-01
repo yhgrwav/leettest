@@ -386,6 +386,17 @@ type jsonExpectFailure struct {
 	Count    int    `json:"count"`
 }
 
+// jsonStartAfter is output-only plan metadata. Compare never consumes it:
+// schema-v1 readers previously ignored any value of this field. Do not retain
+// or validate foreign values on input; the default marshaler still writes an
+// exact integer (omitempty skips zero).
+type jsonStartAfter int64
+
+func (d *jsonStartAfter) UnmarshalJSON(_ []byte) error {
+	*d = 0
+	return nil
+}
+
 type jsonMethod struct {
 	// Method is the row's key: the gRPC method, with the scenario and step
 	// added when the method is in the run more than once. GRPCMethod is the
@@ -396,23 +407,23 @@ type jsonMethod struct {
 	GRPCMethod string  `json:"grpc_method"`
 	// InvalidReason says the method measured nothing about load: request_error,
 	// client_error, bad_response or mixed; null when it did.
-	InvalidReason     *string  `json:"invalid_reason"`
-	Sent              int      `json:"sent"`
-	Failed            int      `json:"failed"`
-	Aborted           int      `json:"aborted"`
-	NotSent           int      `json:"not_sent"`
-	NotSentGenerator  int      `json:"not_sent_generator"`
-	NotSentStream     int      `json:"not_sent_stream"`
-	NotSentConnection int      `json:"not_sent_connection"`
-	WarmupSent        int      `json:"warmup_sent"`
-	WarmupFailed      int      `json:"warmup_failed"`
-	WarmupNotSent     int      `json:"warmup_not_sent"`
-	RPS               *float64 `json:"rps"`
-	TimeoutUS         int64    `json:"timeout_us"`
-	PlannedRPSLow     int      `json:"planned_rps_low"`
-	PlannedRPSHigh    int      `json:"planned_rps_high"`
-	PlannedDurationUS int64    `json:"planned_duration_us"`
-	StartAfterNS      int64    `json:"start_after_ns,omitempty"`
+	InvalidReason     *string        `json:"invalid_reason"`
+	Sent              int            `json:"sent"`
+	Failed            int            `json:"failed"`
+	Aborted           int            `json:"aborted"`
+	NotSent           int            `json:"not_sent"`
+	NotSentGenerator  int            `json:"not_sent_generator"`
+	NotSentStream     int            `json:"not_sent_stream"`
+	NotSentConnection int            `json:"not_sent_connection"`
+	WarmupSent        int            `json:"warmup_sent"`
+	WarmupFailed      int            `json:"warmup_failed"`
+	WarmupNotSent     int            `json:"warmup_not_sent"`
+	RPS               *float64       `json:"rps"`
+	TimeoutUS         int64          `json:"timeout_us"`
+	PlannedRPSLow     int            `json:"planned_rps_low"`
+	PlannedRPSHigh    int            `json:"planned_rps_high"`
+	PlannedDurationUS int64          `json:"planned_duration_us"`
+	StartAfterNS      jsonStartAfter `json:"start_after_ns,omitempty"`
 	// RequestBytes is null without compression.
 	RequestBytes *jsonRequestBytes `json:"request_bytes"`
 	// ResponseBytes is the mean reply body of the measured successes, after
@@ -857,7 +868,7 @@ func jsonMethodOf(m *engine.MethodReport, warmup time.Duration) jsonMethod {
 		NotSentConnection: m.NotSentConnection,
 		WarmupSent:        m.WarmupSent, WarmupFailed: m.WarmupFailed, WarmupNotSent: m.WarmupNotSent,
 		TimeoutUS: micros(m.Timeout), PlannedRPSLow: m.RPSLow, PlannedRPSHigh: m.RPSHigh,
-		PlannedDurationUS: micros(m.PlannedDuration), StartAfterNS: int64(m.StartAfter),
+		PlannedDurationUS: micros(m.PlannedDuration), StartAfterNS: jsonStartAfter(m.StartAfter),
 		ResponseBytes: m.ResponseBytes, Warmup: warmupJSON(m.Warmup),
 		Latency: jsonLatency{
 			Min: quantile(m.Min), P50: quantile(m.P50), P90: quantile(m.P90),

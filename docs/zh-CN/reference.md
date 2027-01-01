@@ -106,7 +106,7 @@ load:
 | `load.flows[].parts[].method` | 该部分的方法，全名；必填。在加压前检查，与调用的方法相同 (未发布) |
 | `load.flows[].parts[].rps` | 该部分的速率，每秒调用数，同 `load.calls[].rps` (未发布) |
 | `load.flows[].parts[].duration` | 该部分运行多久，同 `load.calls[].duration` (未发布) |
-| `load.flows[].parts[].start_after` | 从运行开始计算的延迟（如 `250ms`，默认为 `0s`）。整个部分及其爬升阶段一起后移，持续时间不变。开始之前不会调度请求。预热仍从整个运行开始计时。 若延迟使所有方法的逐秒计数器需要额外预分配超过 64 MiB，则拒绝该配置。 |
+| `load.flows[].parts[].start_after` | 从运行开始计算的延迟（如 `250ms`，默认为 `0s`）。整个部分及其爬升阶段一起后移，持续时间不变。开始之前不会调度请求。预热仍从整个运行开始计时。 若延迟使所有方法的逐秒计数器需要额外预分配超过 64 MiB，则拒绝该配置。 (未发布) |
 | `load.flows[].parts[].timeout` | 等待响应多久，同 `load.calls[].timeout` (未发布) |
 | `load.flows[].parts[].templates` | `true` 打开 `data` 中的占位符；带 `take` 的部分必填 (未发布) |
 | `load.flows[].parts[].data` | 该部分的请求体，写法同 `load.calls[].data`；带 `take` 的部分在其中读取 `{{take.<别名>.<字段>}}` (未发布) |
@@ -1147,7 +1147,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `unchecked[].error` | string | 给人看的文本，随 grpc-go 变化 |
 | `thresholds` | []object? | `pass` 限值的结论，每个限值一个对象，键都相同；不属于该限值的键为 `null`。`null`——没有设置限值（不是空列表，空列表会被读成“全部通过”）。搜索把它写在顶层 |
 | `thresholds[].method` | string? | 该限值所判定的行的键，带前导斜杠，与那一行的 `methods[].method` 相同（场景重复方法形如 `/pkg.Svc/Get (checkout, step 2)`）；`null`——搜索或整次迭代的限值 |
-| `thresholds[].scenario` | string? | 仅用于整次迭代限值的场景名称。 |
+| `thresholds[].scenario` | string? | 仅用于整次迭代限值的场景名称。 (未发布) |
 | `thresholds[].key` | string | `p50`、`p90`、`p95`、`p99`、`p999`、`errors`、`held_rps` |
 | `thresholds[].verdict` | string | `pass`、`fail`、`unknown` |
 | `thresholds[].reason` | string? | 为什么是 `unknown`，取自列表：`incomplete`、`invalid`、`few_observations`、`run_limit`、`generator`、`stream`、`client_errors`、`nothing_sent`、`censored`；`pass` 和 `fail` 时为 `null` |
@@ -1175,7 +1175,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].timeout_us` | int | 该方法的超时 |
 | `methods[].planned_rps_low`、`methods[].planned_rps_high` | int | 计划中被测量部分（被排除的窗口之后）最低和最高的计划速率：带爬升的调用会给出两次它的 `rps` |
 | `methods[].planned_duration_us` | int | 该方法计划运行多久，按配置，包括爬升。场景步骤的方法为 `0`（`planned_rps_low`/`planned_rps_high` 中也为 `0`）：它没有自己的计划，步骤列在 `scenarios[].steps[].method` 中 |
-| `methods[].start_after_ns` | int | 该流程部分在第一个阶段开始前的延迟，单位为纳秒。立即启动时不输出此字段。 |
+| `methods[].start_after_ns` | int | 该流程部分在第一个阶段开始前的延迟，单位为纳秒。立即启动时不输出此字段。 (未发布) |
 | `methods[].profile` | object? | 该行调用的阶段（未发布）；没有 `load.calls[].stages` 时为 `null` |
 | `methods[].profile.call_index` | int | 调用在配置中的序号，从 1 起 （未发布） |
 | `methods[].profile.stages` | []object | 按顺序每个阶段一个对象 （未发布） |

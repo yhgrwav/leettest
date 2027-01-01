@@ -109,7 +109,7 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.flows[].parts[].method` | The part's method, the full name; required. Checked before the load, like the call's method (not released) |
 | `load.flows[].parts[].rps` | The part's rate, calls per second, as `load.calls[].rps` (not released) |
 | `load.flows[].parts[].duration` | How long the part runs, as `load.calls[].duration` (not released) |
-| `load.flows[].parts[].start_after` | Delay from the start of the run (for example `250ms`; default `0s`). It shifts this part, including its ramp, without shortening its duration. No ticks are attempted before it starts. Warm-up is still measured from run start. If delaying the longest plan would add more than 64 MiB of preallocated timeline counters across methods, the config is rejected. |
+| `load.flows[].parts[].start_after` | Delay from the start of the run (for example `250ms`; default `0s`). It shifts this part, including its ramp, without shortening its duration. No ticks are attempted before it starts. Warm-up is still measured from run start. If delaying the longest plan would add more than 64 MiB of preallocated timeline counters across methods, the config is rejected. (not released) |
 | `load.flows[].parts[].timeout` | How long to wait for a reply, as `load.calls[].timeout` (not released) |
 | `load.flows[].parts[].templates` | `true` turns on the placeholders in `data`; required for a part with `take` (not released) |
 | `load.flows[].parts[].data` | The part's request body, written like `load.calls[].data`; a part with `take` reads `{{take.<alias>.<field>}}` in it (not released) |
@@ -1211,7 +1211,7 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `unchecked[].error` | string | Text for a person, changes together with grpc-go |
 | `thresholds` | []object? | Verdicts for the `pass` limits, one object per limit; all objects have the same keys, and a key that does not apply is `null`. `null` — no limits set (not an empty list, which would read as "everything passed"). A search writes it at the top level |
 | `thresholds[].method` | string? | The key of the row the limit judged, with a leading slash, the same as `methods[].method` of that row (`/pkg.Svc/Get (checkout, step 2)` for a repeated scenario method); `null` — a search or whole-iteration limit |
-| `thresholds[].scenario` | string? | Optional scenario name; present only for a whole-iteration limit. |
+| `thresholds[].scenario` | string? | Optional scenario name; present only for a whole-iteration limit. (not released) |
 | `thresholds[].key` | string | `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, `held_rps` |
 | `thresholds[].verdict` | string | `pass`, `fail`, `unknown` |
 | `thresholds[].reason` | string? | Why `unknown`, from the list: `incomplete`, `invalid`, `few_observations`, `run_limit`, `generator`, `stream`, `client_errors`, `nothing_sent`, `censored`; `null` for `pass` and `fail` |
@@ -1240,7 +1240,7 @@ The others are plain counters.
 | `methods[].timeout_us` | int | The method's timeout |
 | `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | The lowest and the highest planned rate of the measured part of the plan, after the excluded window: a call with a ramp gives its `rps` twice |
 | `methods[].planned_duration_us` | int | How long the method should have gone, as set, the ramp included. `0` for a scenario's step method (and `0` in `planned_rps_low`/`planned_rps_high`): it has no plan of its own; the steps are named in `scenarios[].steps[].method` |
-| `methods[].start_after_ns` | int | Delay of this flow part before its first stage in nanoseconds. Omitted for an immediate start. |
+| `methods[].start_after_ns` | int | Delay of this flow part before its first stage in nanoseconds. Omitted for an immediate start. (not released) |
 | `methods[].profile` | object? | The stages of the row's call (not released); `null` without `load.calls[].stages` |
 | `methods[].profile.call_index` | int | The call's number in the config, from 1 (not released) |
 | `methods[].profile.stages` | []object | One per stage, in order (not released) |
