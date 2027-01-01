@@ -197,6 +197,13 @@ func TestRun_JSONKeysAreSchemaV1(t *testing.T) {
 		}
 	}
 	for p := range schema {
+		// This config has no reply checks; its optional diagnostics must be absent.
+		if p == "methods[].expect_failures" {
+			if paths[p] {
+				t.Errorf("output includes %q for a run without checks", p)
+			}
+			continue
+		}
 		parent := ""
 		if i := strings.LastIndex(p, "."); i >= 0 {
 			parent = p[:i]

@@ -203,3 +203,8 @@ func BenchmarkIterate_Extract(b *testing.B) {
 		}},
 	})
 }
+
+// BenchmarkCall_Plain measures an ordinary call without retaining or decoding its reply.
+func BenchmarkCall_Plain(b *testing.B) {
+	benchIterate(b, &Call{Method: "a/One"})
+}

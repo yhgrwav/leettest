@@ -30,6 +30,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 
+	replyv1 "github.com/yhgrwav/leettest/test/stand/proto/reply/v1"
 	walletv1 "github.com/yhgrwav/leettest/test/stand/proto/wallet/v1"
 )
 
@@ -242,6 +243,7 @@ func startOn(lis net.Listener, answer Answer, reflect bool, opts []grpc.ServerOp
 
 	grpc_health_v1.RegisterHealthServer(s.srv, s)
 	walletv1.RegisterWalletServiceServer(s.srv, wallet{s: s})
+	replyv1.RegisterReplyServiceServer(s.srv, replyOracle{s: s})
 	if reflect {
 		reflection.Register(s.srv)
 	}

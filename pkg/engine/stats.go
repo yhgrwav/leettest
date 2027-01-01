@@ -307,6 +307,8 @@ type MethodReport struct {
 	// part; nil when no warm-up call left an observation, a censored one
 	// included.
 	Warmup *WarmupReport
+	// ExpectFailures lists only breached reply rules; nil when none was configured.
+	ExpectFailures []ExpectFailure
 }
 
 // RequestBytes is a mean request size in bytes: Raw is the message, Wire the

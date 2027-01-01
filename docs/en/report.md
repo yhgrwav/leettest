@@ -61,6 +61,7 @@ backend answers `UNAVAILABLE`, and the client cannot tell one from the other.
   or compressed with an encoding the client did not announce, or it breaks unary semantics: OK with no
   message, or an extra message; or, in a scenario, the reply lacks a value the next step reads
   (`extract`): the code then stays `OK`, as the target sent it.
+  If a reply fails one or more `expect` rules, it counts as one bad response. The lines below it name each failing field and operator, not the values. A failed rule adds no target error code. (not released)
 - `client error` — the client itself refused to send: the request did not encode, the codec or an
   interceptor failed.
 

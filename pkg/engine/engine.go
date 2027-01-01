@@ -86,6 +86,9 @@ type Call struct {
 	// key is the key of the call's report row (RowKeys), stored by New; empty
 	// means Method, as for a call built by hand.
 	key string
+	// CheckedReplies marks report rows with reply checks even if none failed.
+	// Index 0 is the call's own reply; 1 is its first following step.
+	CheckedReplies map[int]bool
 }
 
 // extractOf is the function that takes the values out of the reply of step k of
@@ -422,9 +425,10 @@ type Options struct {
 }
 
 type Engine struct {
-	opts  Options
-	stats *Stats
-	pool  *WorkerPool
+	checks *expectLedger
+	opts   Options
+	stats  *Stats
+	pool   *WorkerPool
 
 	// targets is each method's highest planned rate, worked out once: the
 	// live view asks for it on every frame.
@@ -535,6 +539,7 @@ func New(opts Options) (*Engine, error) {
 	opts.Calls = countedCalls(keyedCalls(opts.Calls))
 
 	e := &Engine{
+		checks:  checksFor(opts.Calls),
 		opts:    opts,
 		stats:   NewStats(),
 		pool:    NewWorkerPool(opts.Sender, opts.MaxInFlight),
@@ -652,6 +657,9 @@ func (e *Engine) longestTimeout() time.Duration {
 // under the lock every worker records through. For live data use Snapshot.
 func (e *Engine) Report() Report {
 	report := e.stats.Report()
+	if e.checks != nil {
+		e.checks.fill(report.Methods)
+	}
 	report.Incomplete = e.incomplete.Load()
 	report.DatasetExhausted = e.exhausted.Load()
 	report.SeqOverflow = e.seqOverflow.Load()
@@ -1033,11 +1041,7 @@ func (e *Engine) Run(ctx context.Context) error {
 
 	var collector sync.WaitGroup
 
-	collector.Go(func() {
-		for result := range results {
-			e.stats.Record(result)
-		}
-	})
+	collector.Go(func() { e.collect(results) })
 
 	sendErr := e.pool.Run(runCtx, requests, results)
 	cancel()
