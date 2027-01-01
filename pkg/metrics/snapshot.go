@@ -72,6 +72,17 @@ func (q Quantile) Floor() time.Duration {
 	return q.Value
 }
 
+// LatencyBucketFloor is the lowest value in the method latency histogram's
+// bucket containing value. A saved exact quantile carries the bucket's top,
+// so validating physical limits must allow for this rounding. Negative values
+// are returned unchanged; they are not observations the histogram records.
+func LatencyBucketFloor(value time.Duration) time.Duration {
+	if value < 0 {
+		return value
+	}
+	return time.Duration(lowestEquivalent(int64(value), significantFigures))
+}
+
 // cumBar is one non-empty histogram bucket with the running count of all
 // observations at or below it, used to answer rank queries by binary search
 // instead of a fresh Distribution() walk per percentile.

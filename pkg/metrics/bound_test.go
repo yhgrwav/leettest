@@ -229,3 +229,16 @@ func TestBucketEdgesMatchTheHistograms(t *testing.T) {
 		}
 	}
 }
+
+// Ground: contract — a saved quantile lacks Low; its bucket's physical
+// lower bound must equal the histogram's exact quantile floor.
+func TestLatencyBucketFloorMatchesExactQuantileFloor(t *testing.T) {
+	for _, value := range []time.Duration{0, 1, 2047, 2048, 2050, 1 * time.Millisecond, 10*time.Second + 900*time.Nanosecond, time.Hour} {
+		l := NewLatencies()
+		l.Record(value)
+		q := l.Snapshot().Percentile(.99)
+		if !q.Defined || !q.Exact || LatencyBucketFloor(q.Value) != q.Floor() || LatencyBucketFloor(q.Value) > value {
+			t.Fatalf("value %v: quantile %+v floor %v", value, q, LatencyBucketFloor(q.Value))
+		}
+	}
+}

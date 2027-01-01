@@ -118,22 +118,28 @@ func compareConnectionEvidence(paths []string, limit share.Percent) connectionCo
 	out.Pairs = make([]connectionPair, 0, max(0, len(paths)/2-1))
 	var base *connectionEvidence
 	seenCounts, seenStarts := map[int]bool{}, map[time.Time]bool{}
+	intervals := make([]connectionInterval, 0, len(paths)/2)
 	for i := 0; i < len(paths); i += 2 {
 		e := readConnectionEvidence(i/2+1, paths[i], paths[i+1])
 		if e.point.Reason == "" {
 			start, _ := time.Parse(time.RFC3339Nano, e.rep.StartedAt)
 			start = start.UTC()
+			upper, _ := connectionDurationUpper(e.rep.DurationUS) // validated with the report
+			interval := connectionInterval{start, start.Add(upper)}
 			switch {
 			case seenCounts[*e.point.Connections]:
 				e.point.Reason = "duplicate_connections"
 			case seenStarts[start]:
 				e.point.Reason = "duplicate_run"
+			case connectionIntervalsOverlap(intervals, interval):
+				e.point.Reason = "overlapping_or_uncertain_runs"
 			case base != nil && !sameConnectionPlan(base.cfg, e.cfg):
 				e.point.Reason = "config_plan_differs"
 			case base != nil && !sameConnectionReports(base.rep, e.rep):
 				e.point.Reason = "run_context_differs"
 			}
 			seenCounts[*e.point.Connections], seenStarts[start] = true, true
+			intervals = append(intervals, interval)
 		}
 		if e.point.Reason != "" {
 			// A mismatched or invalid point must never be silently discarded to
@@ -291,7 +297,7 @@ func checkConnectionReport(cfg *config.MasterConfig, r cli.JSONReport) string {
 	}
 	if r.Outcome != cli.OutcomeComplete || len(r.InvalidReasons) != 0 || !r.Schedule.Exact ||
 		len(r.Schedule.NotExactReasons) != 0 || r.StopReason != nil || r.Stop != nil || r.CapHit != nil ||
-		r.GeneratorLimit != nil || r.TailWaitCause != nil || r.SeqOverflow != nil {
+		r.GeneratorLimit != nil || r.TailWaitCause != nil || r.SeqOverflow != nil || r.MetadataRefresh != nil {
 		return "run_not_complete_and_valid"
 	}
 	a, l, c, s := cfg.App, cfg.Load, cfg.Load.Calls[0], r.Settings
@@ -313,7 +319,7 @@ func checkConnectionReport(cfg *config.MasterConfig, r cli.JSONReport) string {
 	if measured < int(metrics.MinCount(.99)) || total == math.MaxInt || total < measured {
 		return "insufficient_plan_samples"
 	}
-	if r.PlannedUS != (l.Ramp+c.Duration).Microseconds() || r.WarmupUS != excluded.Microseconds() || r.DurationUS <= 0 ||
+	if r.PlannedUS != (l.Ramp+c.Duration).Microseconds() || r.WarmupUS != excluded.Microseconds() ||
 		r.Sent != measured || r.WarmupSent != total-measured || r.Failed != 0 || r.Aborted != 0 ||
 		r.NotSent != 0 || r.NotSentGenerator != 0 || r.NotSentStream != 0 || r.NotSentConnection != 0 ||
 		r.WarmupFailed != 0 || r.WarmupNotSent != 0 ||
@@ -331,14 +337,76 @@ func checkConnectionReport(cfg *config.MasterConfig, r cli.JSONReport) string {
 		m.Censored != 0 || m.InvalidLatencies != 0 || m.Unclassified != 0 ||
 		m.TimedOut != 0 || m.TimedOutAfterWait != 0 || m.CutOff != 0 || m.Unreachable != 0 ||
 		m.OutsideTimeline != 0 || m.ClientError != 0 || m.RequestError.Count != 0 ||
-		m.Overload.Count != 0 || m.Failure.Count != 0 || m.BadResponse.Count != 0 {
+		m.Overload.Count != 0 || m.Failure.Count != 0 || m.BadResponse.Count != 0 || len(m.ExpectFailures) != 0 {
 		return "method_counts_or_plan_incomplete"
 	}
-	q := m.Latency.P99
+	q, median := m.Latency.P99, m.Latency.P50
 	if q == nil || q.NS <= 0 || q.LowerBound || q.US != q.NS/1000 {
 		return "p99_missing_or_inexact"
 	}
+	if median == nil || median.NS < 0 || median.NS > q.NS || median.LowerBound || median.US != median.NS/1000 {
+		return "p50_missing_or_inconsistent"
+	}
+	// The CLI records max(before, after); a step >= 1us is not itself
+	// invalid. Apply ClockTooCoarse's per-method inequality without the
+	// potentially overflowing multiplication. Clock growth is only known
+	// from invalid_reasons, since the report does not store both steps.
+	if r.ClockStepNS < 0 || r.ClockStepNS > median.NS/engine.ClockStepRatio {
+		return "clock_step_inconsistent"
+	}
+	upper, ok := connectionDurationUpper(r.DurationUS)
+	last, validLast := connectionLastTick(stages[len(stages)-1], l.Ramp)
+	if !ok || !validLast || upper < last || upper < excluded {
+		return "duration_inconsistent"
+	}
+	// Latencies use DoneAt - ScheduledAt and measured ticks are at or after
+	// the exact excluded time. Duration is truncated to us; a quantile is
+	// the histogram bucket's top, not necessarily a raw measured value.
+	if metrics.LatencyBucketFloor(time.Duration(q.NS)) > upper-excluded {
+		return "p99_outside_measured_time"
+	}
 	return ""
+}
+
+// A duration_us on disk is a truncated time.Duration. Give it its full
+// possible ns range, capped at MaxInt64, rather than inventing precision.
+func connectionDurationUpper(us int64) (time.Duration, bool) {
+	const nanosPerMicro = int64(time.Microsecond)
+	if us < 0 || us > math.MaxInt64/nanosPerMicro {
+		return 0, false
+	}
+	lower := us * nanosPerMicro
+	return time.Duration(lower + min(nanosPerMicro-1, math.MaxInt64-lower)), true
+}
+
+// The supported plan ends with a constant-rate stage after any ramp. The
+// scheduler places tick i at floor(i*1s/rate). Use the existing tick count
+// and exact arithmetic, including very large plans, without iterating ticks.
+func connectionLastTick(stage engine.Stage, ramp time.Duration) (time.Duration, bool) {
+	n := stage.Ticks()
+	if n == 0 || stage.StartRPS != stage.TargetRPS || stage.TargetRPS <= 0 || ramp < 0 {
+		return 0, false
+	}
+	ns := new(big.Int).Mul(new(big.Int).SetUint64(n-1), big.NewInt(int64(time.Second)))
+	ns.Quo(ns, big.NewInt(int64(stage.TargetRPS)))
+	if !ns.IsInt64() || ns.Int64() >= int64(stage.Duration) || int64(ramp) > math.MaxInt64-ns.Int64() {
+		return 0, false
+	}
+	return ramp + time.Duration(ns.Int64()), true
+}
+
+// A conservative half-open interval from the reported wall-clock start
+// through the largest possible finish. An ambiguous rounding overlap is
+// unknown, not evidence that the two runs overlapped or were independent.
+type connectionInterval struct{ start, end time.Time }
+
+func connectionIntervalsOverlap(previous []connectionInterval, next connectionInterval) bool {
+	for _, p := range previous {
+		if p.start.Before(next.end) && next.start.Before(p.end) {
+			return true
+		}
+	}
+	return false
 }
 
 func connectionOptionalMatches[T comparable](p *T, want T) bool {
@@ -356,9 +424,10 @@ func connectionReportShape(raw []byte) bool {
 		return false
 	}
 	top, ok := connectionFields(raw,
-		"schema_version mode leettest_version target methods_source outcome invalid_reasons started_at duration_us planned_us warmup_us settings passport sent failed aborted not_sent not_sent_generator not_sent_stream not_sent_connection warmup_sent warmup_failed warmup_not_sent schedule connections methods scenarios flows unchecked",
+		"schema_version mode leettest_version target methods_source outcome invalid_reasons clock_step_ns started_at duration_us planned_us warmup_us settings passport sent failed aborted not_sent not_sent_generator not_sent_stream not_sent_connection warmup_sent warmup_failed warmup_not_sent schedule connections methods scenarios flows unchecked",
 		"stop_reason stop cap_hit generator_limit tail_wait_cause seq_overflow")
-	if !ok {
+	if !ok || !connectionCanonicalFields(top, "metadata_refresh recovery") ||
+		!connectionAbsentOrNull(top["metadata_refresh"]) || !connectionAbsentOrNull(top["recovery"]) {
 		return false
 	}
 	if _, ok := connectionFields(top["passport"], "config_sha256 os arch num_cpu gomaxprocs go_version", "cpu_quota"); !ok {
@@ -379,20 +448,30 @@ func connectionReportShape(raw []byte) bool {
 	}
 	m, ok := connectionFields(methods[0], "method grpc_method sent failed aborted not_sent not_sent_generator not_sent_stream not_sent_connection warmup_sent warmup_failed warmup_not_sent timeout_us planned_rps_low planned_rps_high planned_duration_us observations censored invalid_latencies timed_out timed_out_after_wait cut_off unreachable unclassified outside_timeline client_error request_error overload failure bad_response latency",
 		"invalid_reason scenario step profile dataset templates")
-	if !ok {
+	if !ok || !connectionCanonicalFields(m, "start_after_ns expect_failures") {
 		return false
+	}
+	if raw := m["start_after_ns"]; !connectionAbsentOrNull(raw) {
+		var delay int64
+		if json.Unmarshal(raw, &delay) != nil || delay != 0 {
+			return false
+		}
 	}
 	for _, key := range []string{"request_error", "overload", "failure", "bad_response"} {
 		if _, ok := connectionFields(m[key], "count", ""); !ok {
 			return false
 		}
 	}
-	latency, ok := connectionFields(m["latency"], "p99", "")
+	latency, ok := connectionFields(m["latency"], "p50 p99", "")
 	if !ok {
 		return false
 	}
-	_, ok = connectionFields(latency["p99"], "ns us lower_bound", "")
-	return ok
+	for _, key := range []string{"p50", "p99"} {
+		if _, ok := connectionFields(latency[key], "ns us lower_bound", ""); !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func connectionFields(raw []byte, required, nullable string) (map[string]json.RawMessage, bool) {
@@ -400,22 +479,36 @@ func connectionFields(raw []byte, required, nullable string) (map[string]json.Ra
 	if json.Unmarshal(raw, &obj) != nil || obj == nil {
 		return nil, false
 	}
-	// encoding/json accepts case-insensitive field spellings; an alternate
-	// spelling of a consumed key must not be able to override its real value.
 	for _, keys := range []string{required, nullable} {
 		for _, key := range strings.Fields(keys) {
 			value, found := obj[key]
-			if !found || (keys == required && bytes.Equal(bytes.TrimSpace(value), []byte("null"))) {
+			if !found || (keys == required && connectionAbsentOrNull(value)) {
 				return nil, false
 			}
-			for actual := range obj {
-				if actual != key && strings.EqualFold(actual, key) {
-					return nil, false
-				}
-			}
+		}
+		if !connectionCanonicalFields(obj, keys) {
+			return nil, false
 		}
 	}
 	return obj, true
+}
+
+func connectionAbsentOrNull(raw json.RawMessage) bool {
+	return len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
+}
+
+// encoding/json accepts case-insensitive field spellings; an alternate
+// spelling of a consumed key must not be able to override its real value.
+// Additive fields can be absent, but their spellings must still be canonical.
+func connectionCanonicalFields(obj map[string]json.RawMessage, keys string) bool {
+	for _, key := range strings.Fields(keys) {
+		for actual := range obj {
+			if actual != key && strings.EqualFold(actual, key) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func readConnectionFile(path string, limit int64) ([]byte, error) {

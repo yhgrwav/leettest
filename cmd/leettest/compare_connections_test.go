@@ -43,7 +43,7 @@ func n33PairConfig(t *testing.T, connections int, p99 time.Duration, config stri
 	q := metrics.Quantile{Value: p99, Exact: true, Defined: true}
 	doc := cli.NewJSONReport(cli.JSONRun{
 		Target: "localhost:50051", Name: "sample", Version: cmpVersion,
-		Outcome: cli.OutcomeComplete, StartedAt: time.Unix(int64(connections+1), 0).UTC(),
+		Outcome: cli.OutcomeComplete, StartedAt: time.Unix(int64(connections+1)*30, 0).UTC(),
 		Run: cli.RunReport{
 			Settings: &cli.RunSettings{Mode: "local", MaxInFlight: 5000, Connections: connections},
 			Passport: passport, MethodsSource: cli.ReflectionSource(), ClockStep: time.Nanosecond,
@@ -160,6 +160,23 @@ func TestConnectionComparisonUnknownEvidence(t *testing.T) {
 		{"invalid", func(r map[string]any) { r["outcome"] = "invalid" }},
 		{"invalid_reasons", func(r map[string]any) { r["invalid_reasons"] = []string{"generator_late"} }},
 		{"stop", func(r map[string]any) { r["stop"] = map[string]any{} }},
+		{"duration_before_last_tick", func(r map[string]any) { r["duration_us"] = 9989999 }},
+		{"duration_overflow", func(r map[string]any) { r["duration_us"] = int64(math.MaxInt64) }},
+		{"missing_clock", func(r map[string]any) { delete(r, "clock_step_ns") }},
+		{"negative_clock", func(r map[string]any) { r["clock_step_ns"] = -1 }},
+		{"overflow_clock", func(r map[string]any) { r["clock_step_ns"] = int64(math.MaxInt64) }},
+		{"clock_too_coarse", func(r map[string]any) {
+			r["clock_step_ns"] = 101
+			n33SetQuantile(r, "p50", 400)
+		}},
+		{"missing_p50", func(r map[string]any) { delete(n33Object(n33Method(r), "latency"), "p50") }},
+		{"p50_mismatched_units", func(r map[string]any) { n33Object(n33Object(n33Method(r), "latency"), "p50")["us"] = 1 }},
+		{"p50_above_p99", func(r map[string]any) { n33SetQuantile(r, "p50", int64(time.Second)) }},
+		{"p99_outside_run", func(r map[string]any) { n33SetQuantile(r, "p99", int64(11*time.Second)) }},
+		{"metadata_refresh", func(r map[string]any) { r["metadata_refresh"] = map[string]any{"interval_us": 1000000} }},
+		{"recovery", func(r map[string]any) { r["recovery"] = map[string]any{"status": "recovered"} }},
+		{"start_after", func(r map[string]any) { n33Method(r)["start_after_ns"] = 1 }},
+		{"expect_failures", func(r map[string]any) { n33Method(r)["expect_failures"] = []map[string]any{{"count": 1}} }},
 		{"case_folded_sha", func(r map[string]any) { n33Object(r, "passport")["CONFIG_SHA256"] = strings.Repeat("a", 64) }},
 		{"not_exact", func(r map[string]any) { n33Object(r, "schedule")["exact"] = false }},
 		{"open_count", func(r map[string]any) { n33Object(r, "connections")["open"] = 1 }},
@@ -298,5 +315,119 @@ func TestConnectionComparisonExactArithmetic(t *testing.T) {
 		if _, got := connectionChange(base, tc.next, limit); got != tc.want {
 			t.Fatalf("%d: %s want %s", tc.next, got, tc.want)
 		}
+	}
+}
+
+func n33SetQuantile(r map[string]any, percentile string, value int64) {
+	n33Object(n33Method(r), "latency")[percentile] = map[string]any{"ns": value, "us": value / 1000, "lower_bound": false}
+}
+
+// Ground: boundary — no claim from overlapping saved runs. At a microsecond
+// boundary the report's actual duration could be up to 999 ns longer.
+func TestConnectionComparisonRunIntervals(t *testing.T) {
+	a := n33Pair(t, 1, 100*time.Millisecond, nil)
+	c := n33Pair(t, 3, 98*time.Millisecond, nil)
+	start := time.Unix(60, 0).UTC()
+	for _, tc := range []struct {
+		offset  time.Duration
+		code    int
+		outcome string
+	}{
+		{9 * time.Second, 2, "unknown"},
+		{10 * time.Second, 2, "unknown"},
+		{10*time.Second + 998*time.Nanosecond, 2, "unknown"},
+		{10*time.Second + 999*time.Nanosecond, 0, "observed_plateau"},
+		{10*time.Second + time.Microsecond, 0, "observed_plateau"},
+	} {
+		t.Run(tc.offset.String(), func(t *testing.T) {
+			b := n33Pair(t, 2, 99*time.Millisecond, func(r map[string]any) { r["started_at"] = start.Add(tc.offset).Format(time.RFC3339Nano) })
+			n33Read(t, n33Run(t, c, b, a), tc.code, tc.outcome)
+		})
+	}
+}
+
+// Ground: boundary — the last scheduled tick may precede the plan end,
+// duration_us truncates nanoseconds, and HDR's returned top can be above
+// the raw measured latency. Clock validity uses the existing p50 rule.
+func TestConnectionComparisonPhysicalBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{"ends_at_last_tick", func(r map[string]any) { r["duration_us"] = 9990000 }},
+		{"clock_equality", func(r map[string]any) { r["clock_step_ns"] = 100; n33SetQuantile(r, "p50", 400) }},
+		{"post_clock_over_microsecond", func(r map[string]any) { r["clock_step_ns"] = 1200; n33SetQuantile(r, "p50", 5000) }},
+		{"zero_clock_zero_p50", func(r map[string]any) { r["clock_step_ns"] = 0; n33SetQuantile(r, "p50", 0) }},
+		{"bucket_and_truncation", func(r map[string]any) {
+			l := metrics.NewLatencies()
+			l.Record(10*time.Second + 900*time.Nanosecond)
+			q := l.Snapshot().Percentile(.99)
+			if q.Value <= 10*time.Second {
+				t.Fatal("fixture did not exercise rounding")
+			}
+			n33SetQuantile(r, "p99", q.Value.Nanoseconds())
+		}},
+		{"legacy_absent_optional", func(r map[string]any) {
+			delete(r, "metadata_refresh")
+			delete(r, "recovery")
+			delete(n33Method(r), "start_after_ns")
+			delete(n33Method(r), "expect_failures")
+		}},
+		{"neutral_optional", func(r map[string]any) {
+			r["metadata_refresh"], r["recovery"] = nil, nil
+			n33Method(r)["start_after_ns"], n33Method(r)["expect_failures"] = 0, []any{}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var pairs [][]string
+			for i := 1; i <= 3; i++ {
+				pairs = append(pairs, n33Pair(t, i, 100*time.Millisecond, tc.mutate))
+			}
+			n33Read(t, n33Run(t, pairs...), 0, "observed_plateau")
+		})
+	}
+}
+
+// Ground: boundary — latency cannot cover the excluded ramp and warm-up
+// time; its plausible maximum is the measured portion of the run.
+func TestConnectionComparisonMeasuredTimeBound(t *testing.T) {
+	var pairs [][]string
+	for i := 1; i <= 3; i++ {
+		cfg := strings.Replace(fmt.Sprintf(n33Config, i), "load:\n", "load:\n  ramp: 2s\n  warmup: 1s\n", 1)
+		pairs = append(pairs, n33PairConfig(t, i, 100*time.Millisecond, cfg, func(r map[string]any) {
+			r["sent"], r["warmup_sent"] = 900, 200
+			r["warmup_us"], r["planned_us"], r["duration_us"] = 3000000, 12000000, 12000000
+			s := n33Object(r, "settings")
+			s["warmup_us"], s["ramp_us"] = 1000000, 2000000
+			m := n33Method(r)
+			m["sent"], m["observations"], m["warmup_sent"], m["planned_duration_us"] = 900, 900, 200, 12000000
+			n33SetQuantile(r, "p99", int64(9100*time.Millisecond))
+		}))
+	}
+	n33Read(t, n33Run(t, pairs...), 2, "unknown")
+}
+
+// Ground: boundary — constant-stage tick arithmetic and duration rounding
+// do not overflow even for plans whose tick index times 1s exceeds int64.
+func TestConnectionComparisonTimeArithmetic(t *testing.T) {
+	for _, tc := range []struct {
+		stage      engine.Stage
+		ramp, want time.Duration
+	}{
+		{engine.Stage{StartRPS: 3, TargetRPS: 3, Duration: 1100 * time.Millisecond}, 123 * time.Nanosecond, time.Second + 123*time.Nanosecond},
+		{engine.Stage{StartRPS: 1000000, TargetRPS: 1000000, Duration: 3 * time.Hour}, time.Second, 3*time.Hour + time.Second - time.Microsecond},
+	} {
+		if got, ok := connectionLastTick(tc.stage, tc.ramp); !ok || got != tc.want {
+			t.Fatalf("last tick %v/%v want %v", got, ok, tc.want)
+		}
+	}
+	if got, ok := connectionDurationUpper(math.MaxInt64 / 1000); !ok || got != time.Duration(math.MaxInt64) {
+		t.Fatalf("duration limit %v/%v", got, ok)
+	}
+	if _, ok := connectionDurationUpper(math.MaxInt64/1000 + 1); ok {
+		t.Fatal("overflow accepted")
+	}
+	if got, ok := connectionDurationUpper(0); !ok || got != 999*time.Nanosecond {
+		t.Fatalf("zero-us interval %v/%v", got, ok)
 	}
 }
