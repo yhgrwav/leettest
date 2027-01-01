@@ -542,9 +542,23 @@ func New(opts Options) (*Engine, error) {
 		return nil, err
 	}
 	// Select once per engine, whether the caller is the CLI, a search step, or a Go program.
-	// An all-unary run keeps the original sender and workers have no extra branch.
-	if selector, ok := opts.Sender.(interface{ WithServerStreams([]Call) Sender }); ok {
-		opts.Sender = selector.WithServerStreams(opts.Calls)
+	// Only a run with streams may select another sender: a unary wrapper could
+	// inherit the selection method from its embedded sender without implementing it.
+	if selector, ok := opts.Sender.(StreamSenderSelector); ok {
+		for i := range opts.Calls {
+			if opts.Calls[i].Stream == nil {
+				continue
+			}
+			selected, err := selector.SelectServerStreams(opts.Sender, opts.Calls)
+			if err != nil {
+				return nil, fmt.Errorf("select server stream transport: %w", err)
+			}
+			if selected == nil {
+				return nil, ErrNoSender
+			}
+			opts.Sender = selected
+			break
+		}
 	}
 	opts.Calls = countedCalls(keyedCalls(opts.Calls))
 

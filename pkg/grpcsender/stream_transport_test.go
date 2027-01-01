@@ -16,6 +16,7 @@ package grpcsender
 
 import (
 	"context"
+	"errors"
 	"io"
 	"testing"
 	"time"
@@ -232,6 +233,43 @@ func TestUnaryOnlyKeepsOriginalSender(t *testing.T) {
 	w, ok := mixed.(*streamSender)
 	if !ok || w.byRow["a/Watch"].MaxMessages != 1 || w.byRow["a/Watch (call 2)"].MaxMessages != 2 {
 		t.Fatal("limits of repeated calls were mixed")
+	}
+}
+
+// Ground: compatibility - a caller's wrapper must not be silently replaced
+// by a promoted selection method for a mixed or streaming run.
+func TestStreamTransportRejectsImplicitWrappedSender(t *testing.T) {
+	s := New(Options{})
+	wrapper := &lateSender{Sender: s}
+	call := engine.Call{Method: "test/Watch", Stream: &engine.StreamOptions{MaxDuration: time.Second}, Timeout: 2 * time.Second,
+		Stages: []engine.Stage{{TargetRPS: 1, Duration: time.Millisecond}}}
+	unary := engine.Call{Method: "test/Get", Timeout: 2 * time.Second, Stages: call.Stages}
+	for _, calls := range [][]engine.Call{{call}, {unary, call}} {
+		if _, err := engine.New(engine.Options{Calls: calls, Sender: wrapper, MaxInFlight: 8}); !errors.Is(err, ErrWrappedStreamSender) {
+			t.Fatalf("promoted selector did not reject the wrapped sender: %v", err)
+		}
+	}
+}
+
+// Ground: contract - selecting a native sender directly (including a native
+// stream sender selected explicitly) is supported; an embedded selector is not.
+func TestStreamTransportSelectsNativeSender(t *testing.T) {
+	s := New(Options{})
+	call := engine.Call{Method: "test/Watch", Stream: &engine.StreamOptions{MaxDuration: time.Second}, Timeout: 2 * time.Second,
+		Stages: []engine.Stage{{TargetRPS: 1, Duration: time.Millisecond}}}
+	calls := []engine.Call{call}
+	for _, sender := range []engine.Sender{s, s.WithServerStreams(calls)} {
+		if _, err := engine.New(engine.Options{Calls: calls, Sender: sender, MaxInFlight: 8}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type wrappedStream struct{ *streamSender }
+	chosen, ok := s.WithServerStreams(calls).(*streamSender)
+	if !ok {
+		t.Fatal("native stream selection failed")
+	}
+	if _, err := engine.New(engine.Options{Calls: calls, Sender: &wrappedStream{chosen}, MaxInFlight: 8}); !errors.Is(err, ErrWrappedStreamSender) {
+		t.Fatalf("promoted selector did not reject the wrapped stream sender: %v", err)
 	}
 }
 

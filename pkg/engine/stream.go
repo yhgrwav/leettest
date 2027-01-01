@@ -74,6 +74,15 @@ type StreamObserver interface {
 	StreamClosed(row string, tick, at time.Time)
 }
 
+// StreamSenderSelector optionally selects transport for a run with streams.
+// original is the actual Sender supplied by the caller, which may be an outer
+// wrapper. A selector must preserve that wrapper's policies or return an error;
+// it must not replace an outer sender merely because it inherited this method.
+// Custom senders that already implement stream transport need no selector.
+type StreamSenderSelector interface {
+	SelectServerStreams(original Sender, calls []Call) (Sender, error)
+}
+
 // StreamEventSource registers an observer before the run starts.
 type StreamEventSource interface {
 	SetStreamObserver(StreamObserver)

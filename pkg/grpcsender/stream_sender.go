@@ -16,6 +16,7 @@ package grpcsender
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,7 +26,21 @@ import (
 	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
-// WithServerStreams selects stream handling once. Unary-only runs retain their original sender.
+// ErrWrappedStreamSender says a wrapper needs an explicit stream selector.
+var ErrWrappedStreamSender = errors.New("wrapped gRPC sender needs an explicit stream selector")
+
+// SelectServerStreams implements engine.StreamSenderSelector. Refuse a promoted
+// selector on an outer wrapper rather than discarding its Send or other policy.
+func (s *Sender) SelectServerStreams(original engine.Sender, calls []engine.Call) (engine.Sender, error) {
+	if native, ok := original.(*Sender); !ok || native != s {
+		return nil, ErrWrappedStreamSender
+	}
+	return s.WithServerStreams(calls), nil
+}
+
+// WithServerStreams selects stream handling for exactly calls. For a different
+// plan or when constructing an engine, supply the original Sender. With no
+// streams this returns the original sender.
 func (s *Sender) WithServerStreams(calls []engine.Call) engine.Sender {
 	var streams map[string]engine.StreamOptions
 	var keys [][]string
@@ -50,6 +65,16 @@ type streamSender struct {
 	byRow    map[string]engine.StreamOptions
 	observer engine.StreamObserver
 	draining atomic.Bool
+}
+
+// A caller may explicitly choose the native stream transport before engine.New.
+// Refresh its row options for this run, without accepting a promoted method
+// from an outer wrapper.
+func (s *streamSender) SelectServerStreams(original engine.Sender, calls []engine.Call) (engine.Sender, error) {
+	if native, ok := original.(*streamSender); !ok || native != s {
+		return nil, ErrWrappedStreamSender
+	}
+	return s.WithServerStreams(calls), nil
 }
 
 func (s *streamSender) SetStreamObserver(observer engine.StreamObserver) {

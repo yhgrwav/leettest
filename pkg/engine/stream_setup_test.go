@@ -15,6 +15,7 @@
 package engine
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -23,11 +24,13 @@ type runStreamSelector struct {
 	FakeSender
 	calls    []Call
 	selected Sender
+	original Sender
+	err      error
 }
 
-func (s *runStreamSelector) WithServerStreams(calls []Call) Sender {
-	s.calls = calls
-	return s.selected
+func (s *runStreamSelector) SelectServerStreams(original Sender, calls []Call) (Sender, error) {
+	s.calls, s.original = calls, original
+	return s.selected, s.err
 }
 
 // Ground: contract - constructing the engine directly must select the same transport as the CLI,
@@ -41,8 +44,43 @@ func TestEngineSelectsStreamTransportAtConstruction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.calls) != 1 || s.calls[0].Stream != stream || e.pool.Sender != s.selected || e.opts.Sender != s.selected {
+	if s.original != s || len(s.calls) != 1 || s.calls[0].Stream != stream || e.pool.Sender != s.selected || e.opts.Sender != s.selected {
 		t.Fatal("stream transport not selected for this run")
+	}
+}
+
+// Ground: compatibility - an all-unary run must preserve the exact sender supplied
+// by the caller, even if a wrapper embeds a sender that can select stream transport.
+func TestEngineKeepsUnarySenderWrapper(t *testing.T) {
+	s := &runStreamSelector{selected: &FakeSender{}}
+	c := Call{Method: "test/Get", Timeout: 2 * time.Second, Stages: []Stage{{TargetRPS: 1, Duration: time.Millisecond}}}
+	e, err := New(Options{Calls: []Call{c}, Sender: s, MaxInFlight: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.calls) != 0 || e.pool.Sender != s || e.opts.Sender != s {
+		t.Fatal("an all-unary run replaced its caller's sender wrapper")
+	}
+}
+
+// Ground: contract - a selector error or nil replacement cannot produce an engine,
+// and an explicit wrapper is allowed to retain its identity.
+func TestEngineStreamSelectorHonorsExplicitChoice(t *testing.T) {
+	call := Call{Method: "test/Watch", Stream: &StreamOptions{MaxDuration: time.Second}, Timeout: 2 * time.Second,
+		Stages: []Stage{{TargetRPS: 1, Duration: time.Millisecond}}}
+	s := &runStreamSelector{}
+	if _, err := New(Options{Calls: []Call{call}, Sender: s, MaxInFlight: 8}); !errors.Is(err, ErrNoSender) {
+		t.Fatalf("nil selected sender: %v", err)
+	}
+	want := errors.New("selection forbidden")
+	s.err = want
+	if _, err := New(Options{Calls: []Call{call}, Sender: s, MaxInFlight: 8}); !errors.Is(err, want) {
+		t.Fatalf("selector error: %v", err)
+	}
+	s.err, s.selected = nil, s
+	e, err := New(Options{Calls: []Call{call}, Sender: s, MaxInFlight: 8})
+	if err != nil || e.pool.Sender != s || e.opts.Sender != s {
+		t.Fatal("explicit wrapper did not retain its Send: ", err)
 	}
 }
 
