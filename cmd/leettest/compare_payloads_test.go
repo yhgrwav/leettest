@@ -50,7 +50,7 @@ func TestComparePayloads(t *testing.T) {
 		{"different host", true}, {"wrong method", true}, {"no observations", true}, {"different gzip sample", true},
 		{"bytes field", false}, {"changed field", true}, {"multiple documents", true}, {"uncompressed", false}, {"absent failure count", true}, {"absent quantile precision", true}, {"ordinary compare", true}, {"wrong counts", true}, {"not local", true}, {"different connections", true}, {"fractional rate", true},
 		{"missing nullable", true}, {"missing schedule", true}, {"missing us", true}, {"null counts", true}, {"sparse settings", true}, {"case alias", true}, {"case alias only", true}, {"warmup counts", true}, {"unsent cause", true}, {"category sum", true}, {"observation sum", true}, {"bad quota", true}, {"bad precision", true}, {"negative censored", true}, {"impossible exact p99", true}, {"short duration", true}, {"impossible p99", true}, {"late p99 rank", true}, {"json field collision", true}, {"well known value", true}, {"rounded edges", false}, {"fractional tick", false}, {"timeline contradiction", true}, {"wait contradiction", true}, {"mid-bucket p99", true}, {"bad quantile null", true},
-		{"offset zero", false}, {"valid censored", false}, {"offset nonzero", true}, {"offset negative", true}, {"offset null", true}, {"offset fractional", true}, {"offset string", true}, {"offset object", true}, {"bound minimum", true}, {"bound p50", true}, {"bound p90", true}, {"bound p95", true}, {"censored beyond timeouts", true},
+		{"offset zero", false}, {"valid censored", false}, {"offset nonzero", true}, {"offset negative", true}, {"offset null", true}, {"offset fractional", true}, {"offset string", true}, {"offset object", true}, {"bound minimum", true}, {"bound p50", true}, {"bound p90", true}, {"bound p95", true}, {"censored beyond timeouts", true}, {"scheduled shift", true}, {"finished before begun", true}, {"terminal inflight", true}, {"event after run", true}, {"nonterminal inflight", true}, {"partial second", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := t.TempDir()
@@ -106,7 +106,7 @@ func TestComparePayloads(t *testing.T) {
 				if tc.name == "rounded edges" {
 					rate = 1000
 				}
-				if tc.name == "fractional tick" {
+				if tc.name == "fractional tick" || tc.name == "partial second" {
 					rate = 101
 				}
 				if i == 1 && tc.name == "equal byte counts" {
@@ -134,6 +134,9 @@ func TestComparePayloads(t *testing.T) {
 				}
 				if tc.name == "rounded edges" {
 					yaml = strings.Replace(yaml, "duration: 10s", "duration: 100ms", 1)
+				}
+				if tc.name == "partial second" {
+					yaml = strings.Replace(yaml, "duration: 10s", "duration: 1005ms", 1)
 				}
 				if tc.name == "well known value" {
 					yaml = strings.Replace(yaml, "data: {from:", "data: {string_value:", 1)
@@ -207,6 +210,37 @@ func TestComparePayloads(t *testing.T) {
 						m["censored"] = -1
 					case "impossible exact p99":
 						m["censored"] = 100
+					case "scheduled shift":
+						rows := m["seconds"].([]any)
+						first, next := rows[0].(map[string]any), rows[1].(map[string]any)
+						first["scheduled_sent"] = first["scheduled_sent"].(float64) - 1
+						next["scheduled_sent"] = next["scheduled_sent"].(float64) + 1
+					case "finished before begun":
+						rows := m["seconds"].([]any)
+						first, next := rows[0].(map[string]any), rows[1].(map[string]any)
+						first["succeeded"] = first["succeeded"].(float64) + 1
+						next["succeeded"] = next["succeeded"].(float64) - 1
+					case "event after run":
+						rows := m["seconds"].([]any)
+						last := rows[len(rows)-1].(map[string]any)
+						last["failure"] = last["failure"].(float64) - 1
+						last["in_flight"] = 1
+						tail := make(map[string]any)
+						for k, v := range last {
+							if _, ok := v.(float64); ok {
+								tail[k] = 0
+							} else {
+								tail[k] = v
+							}
+						}
+						tail["failure"] = 1
+						m["seconds"] = append(rows, tail)
+					case "terminal inflight":
+						rows := m["seconds"].([]any)
+						rows[len(rows)-1].(map[string]any)["in_flight"] = 1
+					case "nonterminal inflight":
+						rows := m["seconds"].([]any)
+						rows[0].(map[string]any)["in_flight"] = 1
 					case "timeline contradiction":
 						m["seconds"].([]any)[0].(map[string]any)["scheduled_sent"] = 1
 					case "wait contradiction":
@@ -306,6 +340,12 @@ func TestComparePayloads(t *testing.T) {
 			if r.err != nil {
 				t.Fatal(r.err)
 			}
+			if tc.name == "partial second" {
+				if !strings.Contains(r.stdout, "101 RPS") || !strings.Contains(r.stdout, "1/102") {
+					t.Fatalf("bad partial second output %q", r.stdout)
+				}
+				return
+			}
 			if tc.name == "fractional tick" {
 				if !strings.Contains(r.stdout, "101 RPS") || !strings.Contains(r.stdout, "1/1010") {
 					t.Fatalf("bad tick output %q", r.stdout)
@@ -332,6 +372,9 @@ func TestComparePayloads(t *testing.T) {
 func payloadReport(t *testing.T, hash, method string, start time.Time, rate, size, side int, compression, name string) map[string]any {
 	t.Helper()
 	plan := 10 * time.Second
+	if name == "partial second" {
+		plan = 1005 * time.Millisecond
+	}
 	edge := name == "rounded edges"
 	if edge {
 		plan = 100 * time.Millisecond
