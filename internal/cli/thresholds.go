@@ -15,6 +15,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -24,16 +25,30 @@ import (
 	"github.com/yhgrwav/leettest/pkg/threshold"
 )
 
+// thresholdScenario is display metadata. Compare never compares scenario
+// threshold labels; they were unknown fields in older schema-v1 readers.
+// Preserve valid strings but do not make a foreign value a new input error.
+// The dedicated summary/HTML readers validate the fields they consume.
+type thresholdScenario string
+
+func (s *thresholdScenario) UnmarshalJSON(raw []byte) error {
+	var label string
+	if err := json.Unmarshal(raw, &label); err == nil {
+		*s = thresholdScenario(label)
+	}
+	return nil
+}
+
 // jsonThreshold is the verdict on one limit, the same twelve keys for every
 // key, with an additional scenario key on whole-iteration limits only. The
 // ones that do not belong to it are null. Durations are whole
 // microseconds, the percent is as the config wrote it.
 type jsonThreshold struct {
 	// Method is null for a search or whole-iteration limit.
-	Method   *string `json:"method"`
-	Scenario *string `json:"scenario,omitempty"`
-	Key      string  `json:"key"`
-	Verdict  string  `json:"verdict"`
+	Method   *string            `json:"method"`
+	Scenario *thresholdScenario `json:"scenario,omitempty"`
+	Key      string             `json:"key"`
+	Verdict  string             `json:"verdict"`
 	// Reason says why a verdict is unknown; null for pass and fail.
 	Reason *string `json:"reason"`
 	// LimitUS and Value belong to a latency limit; Value is null when the
@@ -69,7 +84,7 @@ func thresholdsJSON(results []threshold.Result) *[]jsonThreshold {
 func jsonThresholdOf(r *threshold.Result) jsonThreshold {
 	t := jsonThreshold{Key: string(r.Key), Verdict: string(r.Verdict)}
 	if r.Scenario != "" {
-		t.Scenario = new(r.Scenario)
+		t.Scenario = new(thresholdScenario(r.Scenario))
 	}
 	if r.Method != "" {
 		t.Method = new(r.Method)

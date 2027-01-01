@@ -15,6 +15,7 @@
 package config_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -60,6 +61,44 @@ func TestIterationPass_RejectsInvalidConfig(t *testing.T) {
 			_, err := config.Parse(tt.raw)
 			if err == nil || !strings.Contains(err.Error(), "iteration_pass") {
 				t.Fatalf("wanted iteration_pass rejection, got %v", err)
+			}
+		})
+	}
+}
+
+// Ground: contract - inherited declarations cannot silently lose a limit.
+// This includes merged calls/root mappings and aliases of the whole call.
+func TestIterationPass_InheritedNull(t *testing.T) {
+	rootMerge := func(raw []byte) []byte {
+		return []byte("<<:\n  " + strings.ReplaceAll(strings.TrimSuffix(string(raw), "\n"), "\n", "\n  ") + "\n")
+	}
+	for _, tc := range []struct {
+		name           string
+		raw            []byte
+		valid, enabled bool
+	}{
+		{"merge null", passScenario("10", "1s", "      <<: {iteration_pass: null}\n", transferStep("")), false, false},
+		{"merged null alias", passScenario("10", "1s", "      data: &defaults {iteration_pass: null}\n      <<: *defaults\n", transferStep("")), false, false},
+		{"merged sequence null", passScenario("10", "1s", "      <<: [{iteration_pass: ~}]\n", transferStep("")), false, false},
+		{"null behind merged root", rootMerge(passScenario("10", "1s", "      iteration_pass: null\n", transferStep(""))), false, false},
+		{"null override", passScenario("10", "1s", "      <<: {iteration_pass: null}\n      iteration_pass: {errors: 1%}\n", transferStep("")), false, false},
+		{"merged null limit", passScenario("10", "1s", "      iteration_pass:\n        <<: {p99: null}\n        p99: 1ms\n        errors: 1%\n", transferStep("")), false, false},
+		{"direct valid", passScenario("10", "1s", "      iteration_pass: {errors: 1%}\n", transferStep("")), true, true},
+		{"merged valid", passScenario("10", "1s", "      <<: {iteration_pass: {errors: 1%}}\n", transferStep("")), true, true},
+		{"valid root merge", rootMerge(passScenario("10", "1s", "      iteration_pass: {errors: 1%}\n", transferStep(""))), true, true},
+		{"payload not a declaration", passScenario("10", "1s", "      data: {iteration_pass: null}\n", transferStep("")), true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := config.Parse(tc.raw)
+			if tc.valid {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if (cfg.Load.Calls[0].IterationPass.Errors != nil) != tc.enabled {
+					t.Fatalf("unexpected opt-in: %+v", cfg.Load.Calls[0].IterationPass)
+				}
+			} else if err == nil || !errors.Is(err, config.ErrThreshold) || !strings.Contains(err.Error(), "iteration_pass") {
+				t.Fatalf("want iteration_pass error, got %v", err)
 			}
 		})
 	}
