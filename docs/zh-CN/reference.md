@@ -1503,3 +1503,35 @@ p99 的增长按打印的 `ns` 计算和判定——即直方图桶的上沿，�
 所有配置的方法（不仅是被观测的调用）均须通过本地 `.proto` 文件、protoset 或服务端反射确认为一元方法。方法无法解析或属于流式调用时，运行会被拒绝，而非仅给出警告。没有本地描述文件时，`check` 仍只进行部分离线检查。
 
 离线检查：`leettest check -c examples/recovery.yaml`。启动自己的本地参考服务，再运行 `leettest -c examples/recovery.yaml -output json`。示例从每秒 200 请求升到 500，再回到 200；不改变服务端延迟，也不保证服务减速。勿将这些速率用于未获授权的目标。
+
+### 相同速率下的两种请求大小（未发布）
+
+分别运行两次，而不是在同一个 dataset 中混用不同大小的请求。启动本地参考测试服务后，从仓库根目录执行以下命令，每次运行均发送每秒 100 个请求。测试服务的 `Transfer` 方法总是返回相同的响应，因此增大请求不会同时增大响应。
+
+```sh
+dir=$(mktemp -d)
+cp examples/wallet.protoset "$dir/"
+cat > "$dir/small.yaml" <<'YAML'
+app:
+  target: {ip: 127.0.0.1, port: 50051}
+  tls: false
+  protoset: wallet.protoset
+load:
+  calls:
+    - method: wallet.v1.WalletService/Transfer
+      rps: 100
+      duration: 10s
+      timeout: 1s
+      data: {from: aaa}
+YAML
+sed 's/from: aaa/from: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/' "$dir/small.yaml" > "$dir/large.yaml"
+leettest -plain -c "$dir/small.yaml" -json-file "$dir/small.json" &&
+  leettest -plain -c "$dir/large.yaml" -json-file "$dir/large.json" &&
+  leettest compare-payloads "$dir/small.yaml" "$dir/small.json" "$dir/large.yaml" "$dir/large.json"
+```
+
+只有最后一条 LeetTest 命令以离线方式运行。它输出各自的**配置所对应的未压缩 protobuf 请求体大小**（此处为 5 B 和 34 B）、实际测得的精确 p99，以及失败数和发送数。不输出文件名、凭据或请求体字段值。延迟差异是观测结果，并不能证明它是由请求大小造成的。
+
+保留两份原始 YAML 文件、两份 JSON 报告及未改动的本地 protoset。每份报告都必须与其对应 YAML 文件的 SHA-256 一致；报告本身并未证明运行当时使用的是哪份 protoset。使用 gzip 时，观测到的平均未压缩请求体大小还必须与各自配置计算出的大小一致。不使用 gzip 时，大小是根据配置和 schema 重建的，并非线上测量值。
+
+此命令支持以恒定速率运行一个一元调用，并且只给请求消息中一个顶层非 `repeated`、非 `map` 的 `string` 或 `bytes` 字段赋值（使用 proto 字段名）。仅支持上面的键及可选的 `app.compression: gzip`；TLS 和 timeout 可以省略。两个配置除了该字段的值之外必须相同。protoset 必须是配置文件旁的常规 `.protoset` 文件。大小限制：每份配置 1 MiB、每份 protoset 8 MiB、每份报告 32 MiB。缺少精度信息、记录的设置或机器“护照”不同、调用计数不完整、运行无效或时间区间重叠、调度不精确、样本量不足，这些情况都会报错，不给出比较结果。目前精确调度仅支持 Linux；护照一致并不能证明物理主机或目标服务的条件相同。普通的 `leettest compare` 仍会拒绝不同配置哈希的报告。
