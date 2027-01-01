@@ -362,7 +362,7 @@ func checkConnectionReport(cfg *config.MasterConfig, r cli.JSONReport) string {
 	// Latencies use DoneAt - ScheduledAt and measured ticks are at or after
 	// the exact excluded time. Duration is truncated to us; a quantile is
 	// the histogram bucket's top, not necessarily a raw measured value.
-	if metrics.LatencyBucketFloor(time.Duration(q.NS)) > upper-excluded {
+	if floor, ok := metrics.ExactBucketFloor(time.Duration(q.NS)); !ok || floor > upper-excluded {
 		return "p99_outside_measured_time"
 	}
 	return ""
