@@ -891,8 +891,10 @@ func connectAndCheckMethods(ctx context.Context, stderr io.Writer, sender *grpcs
 	for i := range cfg.Load.Calls {
 		call := &cfg.Load.Calls[i]
 		call.Records = nil
+		call.CSVHeader = nil
 		for k := range call.Steps {
 			call.Steps[k].Records = nil
+			call.Steps[k].CSVHeader = nil
 		}
 	}
 

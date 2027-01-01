@@ -77,6 +77,7 @@ load:
 | `load.calls[].timeout` | 等待应答的时长。省略时为 `2s`。零不会关闭超时，而是错误。短于一小时：`59m59s` 被接受，`1h` 是错误，因为直方图不存一小时及以上的延迟 |
 | `load.calls[].data` | 请求体，见[下文](#请求体)。省略时为空消息 |
 | `load.calls[].dataset` | 用请求体文件代替 `data`，见[下文](#每次调用不同的请求dataset)。不能与 `data` 同时使用 |
+| `load.calls[].dataset_format` | 文件格式：`jsonl`（默认）或 `csv`。需要 `dataset`，文件扩展名不决定格式。 (未发布) |
 | `load.calls[].dataset_order` | `file`（省略时）或 `random`：文件中请求的顺序；为每个请求抽取一条记录的顺序见下文。需要 `dataset` |
 | `load.calls[].dataset_weights` | 0 到 9007199254740991 的整数列表，按文件顺序每条记录一个数字——如 `[3, 0, 1]`。第 `i` 条记录发出的次数是权重为 1 的记录之 `weight[i]` 倍；`0` 让该记录不被使用。总和须在 1 到 9007199254740991 之间。需要 `dataset_order: weighted`；未发布 |
 | `load.calls[].dataset_seed` | 0 到 9007199254740991 的整数，固定随机顺序。需要 `dataset_order: random`。省略时自行选取并在报告中输出 |
@@ -91,6 +92,7 @@ load:
 | `load.calls[].steps[].data` | 步骤的请求体，写法同 `load.calls[].data`（见[下文](#请求体)），并在压测前按步骤自己的方法检查；字段有误是配置错误，与调用相同。省略时为空消息。其中的 `{{…}}` 仅在 `templates: false` 或调用没有 `templates: true` 时是文本；见下一行。需要 reflection，或 `app.proto` / `app.protoset`，与调用的 `data` 相同 |
 | `load.calls[].steps[].templates` | `true` 或 `false`（键没有值，以及除 `true`/`false` 之外的任何值，都是错误）：`true` 在步骤的 `data` 中启用 `{{uuid}}` 和 `{{seq}}`，见[下文](#步骤中的模板)。需要调用有 `templates: true`，且步骤的 `data` 中有自己的占位符。省略时：请求体是普通的，而带 `templates: true` 的调用的 `data` 中的花括号是错误：在步骤上写 `templates: true`，或写 `templates: false` 让花括号按文本发出 |
 | `load.calls[].steps[].dataset` | 用请求体文件代替步骤的 `data`，见[下文](#步骤中的-dataset)。读取和检查方式与调用相同，按步骤自己的方法。不能与步骤的 `data` 以及 `templates: true` 同用 |
+| `load.calls[].steps[].dataset_format` | 文件格式：`jsonl`（默认）或 `csv`。需要 `dataset`，文件扩展名不决定格式。 (未发布) |
 | `load.calls[].steps[].dataset_order` | `file`（省略时）或 `random`：步骤中记录的顺序。需要步骤的 `dataset` |
 | `load.calls[].steps[].dataset_seed` | 随机顺序的 seed，0 到 9007199254740991 的整数，同 `load.calls[].dataset_seed`。需要步骤上有 `dataset_order: random` |
 | `load.calls[].steps[].expect` | 同样的规则，检查当前步骤自己的响应。 (尚未发布) |
@@ -543,7 +545,7 @@ leettest check -c examples/expect.yaml
           dataset_seed: 42
 ```
 
-- **文件规则与调用相同：** 每行一个 JSON，相对路径从配置文件所在目录算起，每一行在压测前按步骤自己的
+- **文件规则与调用相同：** 默认每行一个 JSON，相对路径从配置文件所在目录算起，每一行在压测前按步骤自己的
   方法检查；错误会指出 `load.calls[i].steps[k].dataset: transfers.jsonl:3`，并且不打印该行内容。
 - **步骤在文件中有自己的位置**，与调用的位置分开。它每发出一次迭代前进一次，而不是每到达一个步骤
   前进一次：第 5 次迭代取第五条记录，即使第 4 次迭代在到达该步骤之前就失败了。
@@ -555,6 +557,21 @@ leettest check -c examples/expect.yaml
   迭代数，而不是到达的步骤数。
 
 ## 每次调用不同的请求：dataset
+
+在使用 CSV 文件的调用或步骤上指定格式：
+
+```yaml
+      dataset: wallets.csv
+      dataset_format: csv
+```
+
+```csv
+wallet_id,currency
+w-1,USD
+w-2,EUR
+```
+
+首条记录是表头，使用顶层 protobuf 字段名或其 JSON 名称。此后每条记录对应一个请求。含逗号、双引号或换行的字段要用双引号包裹，字段内的双引号写两次。类型由模式决定：字符串字段中的 `001` 保持不变；十进制整数不会被舍入；布尔值写 `true` 或 `false`；枚举用名称，字节字段用 base64。嵌套字段、列表和映射请用 JSONL。报错显示问题记录或表头起始处的物理行号。文件扩展名不会改变默认的 JSONL 格式。
 
 ```yaml
     - method: wallet.v1.WalletService/GetBalance
@@ -568,7 +585,7 @@ leettest check -c examples/expect.yaml
 {"wallet_id": "w-2", "currency": "EUR"}
 ```
 
-`dataset` 是请求体文件，每行一个 JSON，形式与 `data` 相同。相对路径从配置文件所在目录算起。第一个
+`dataset` 是请求体文件，默认每行一个 JSON，形式与 `data` 相同。相对路径从配置文件所在目录算起。第一个
 请求用第一行，第二个请求用第二行，用完最后一行后从头再来。空行会被跳过。启动前会读取文件，并把
 每一行对照方法的消息进行检查——按 `data` 的规则并通过 reflection；错误会指出行号，如
 `wallets.jsonl:3`，但绝不会打印那一行的内容。没有任何请求的文件是错误。

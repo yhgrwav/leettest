@@ -77,6 +77,7 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].timeout` | Wie lange auf eine Antwort gewartet wird. Weggelassen — `2s`. Null schaltet es nicht ab, es ist ein Fehler. Unter einer Stunde: `59m59s` wird angenommen, `1h` ist ein Fehler, weil das Histogramm keine Latenz ab einer Stunde speichert |
 | `load.calls[].data` | Der Anfrage-Body, siehe [unten](#anfrage-body). Weggelassen — eine leere Nachricht |
 | `load.calls[].dataset` | Eine Datei mit Anfrage-Bodies statt `data`, siehe [unten](#bei-jedem-aufruf-eine-andere-anfrage-dataset). Zusammen mit `data` nicht erlaubt |
+| `load.calls[].dataset_format` | Dateiformat: `jsonl` (Standard) oder `csv`. Benötigt `dataset`; die Dateiendung bestimmt das Format nicht. (nicht veröffentlicht) |
 | `load.calls[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Anfragen aus der Datei; die Reihenfolgen, die pro Anfrage einen Datensatz ziehen, stehen weiter unten. Braucht `dataset` |
 | `load.calls[].dataset_weights` | Eine Liste ganzer Zahlen von 0 bis 9007199254740991, eine pro Datensatz der Datei in ihrer Reihenfolge — wie `[3, 0, 1]`. Datensatz `i` geht `weight[i]`-mal so oft raus wie einer mit Gewicht 1; `0` lässt ihn ungenutzt. Die Summe liegt zwischen 1 und 9007199254740991. Braucht `dataset_order: weighted`; nicht veröffentlicht |
 | `load.calls[].dataset_seed` | Eine ganze Zahl von 0 bis 9007199254740991, legt eine zufällige Reihenfolge fest. Braucht `dataset_order: random`. Weggelassen — wird selbst gewählt und im Bericht ausgegeben |
@@ -91,6 +92,7 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].steps[].data` | Der Anfrage-Body des Schritts, geschrieben wie `load.calls[].data` (siehe [unten](#anfrage-body)) und vor der Last gegen die eigene Methode des Schritts geprüft; ein falsches Feld ist ein Konfigurationsfehler, wie beim Aufruf. Weggelassen — eine leere Nachricht. `{{…}}` darin ist nur Text bei `templates: false` oder bei einem Aufruf ohne `templates: true`; siehe die nächste Zeile. Braucht Reflection oder `app.proto` / `app.protoset`, wie `data` des Aufrufs |
 | `load.calls[].steps[].templates` | `true` oder `false` (ein Schlüssel ohne Wert und alles außer `true`/`false` ist ein Fehler): `true` schaltet `{{uuid}}` und `{{seq}}` im `data` des Schritts ein, siehe [unten](#templates-im-schritt). Braucht `templates: true` am Aufruf und einen eigenen Platzhalter im `data` des Schritts. Weggelassen: der Body ist gewöhnlich, und Klammern im `data` eines Aufrufs mit `templates: true` sind ein Fehler: schreiben Sie `templates: true` am Schritt oder `templates: false`, damit die Klammern als Text rausgehen |
 | `load.calls[].steps[].dataset` | Eine Datei mit Anfrage-Bodies für den Schritt statt seines `data`, siehe [unten](#dataset-im-schritt). Wird gelesen und geprüft wie beim Aufruf, gegen die eigene Methode des Schritts. Zusammen mit `data` des Schritts und mit `templates: true` nicht erlaubt |
+| `load.calls[].steps[].dataset_format` | Dateiformat: `jsonl` (Standard) oder `csv`. Benötigt `dataset`; die Dateiendung bestimmt das Format nicht. (nicht veröffentlicht) |
 | `load.calls[].steps[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Datensätze des Schritts. Braucht `dataset` des Schritts |
 | `load.calls[].steps[].dataset_seed` | Seed der zufälligen Reihenfolge, eine ganze Zahl von 0 bis 9007199254740991, wie `load.calls[].dataset_seed`. Braucht `dataset_order: random` am Schritt |
 | `load.calls[].steps[].expect` | Dieselben Prüfungen für die Antwort dieses Schritts. (noch nicht veröffentlicht) |
@@ -632,7 +634,7 @@ Ein Schritt nimmt seinen Body aus einer Datei, wie der Aufruf.
           dataset_seed: 42
 ```
 
-- **Dieselben Dateiregeln wie beim Aufruf:** ein JSON je Zeile, ein relativer Pfad gilt ab dem
+- **Dieselben Dateiregeln wie beim Aufruf:** standardmäßig ein JSON je Zeile, ein relativer Pfad gilt ab dem
   Verzeichnis der Konfigurationsdatei, jede Zeile wird vor der Last gegen die eigene Methode des
   Schritts geprüft; ein Fehler nennt `load.calls[i].steps[k].dataset: transfers.jsonl:3` und gibt die
   Zeile nicht aus.
@@ -650,6 +652,21 @@ Ein Schritt nimmt seinen Body aus einer Datei, wie der Aufruf.
 
 ## Bei jedem Aufruf eine andere Anfrage: dataset
 
+Das CSV-Format wird am Aufruf oder Schritt angegeben, zu dem die Datei gehört:
+
+```yaml
+      dataset: wallets.csv
+      dataset_format: csv
+```
+
+```csv
+wallet_id,currency
+w-1,USD
+w-2,EUR
+```
+
+Der erste CSV-Datensatz enthält die Namen der obersten Protobuf-Felder (Proto- oder JSON-Schreibweise). Jeder weitere Datensatz ergibt eine Anfrage. Felder mit Komma, Anführungszeichen oder Zeilenumbruch in Anführungszeichen setzen; innere Anführungszeichen verdoppeln. Das Schema bestimmt den Typ: `001` bleibt in einem Zeichenkettenfeld Text, ganze Dezimalzahlen werden nicht gerundet, boolesche Werte sind `true` oder `false`, Enums werden per Namen und Bytes als Base64 angegeben. Für verschachtelte Felder, Listen und Maps JSONL verwenden. Ein Fehler nennt die physische Anfangszeile des Datensatzes oder der Kopfzeile. Die Dateiendung ändert den Standard JSONL nicht.
+
 ```yaml
     - method: wallet.v1.WalletService/GetBalance
       rps: 800
@@ -662,7 +679,7 @@ Ein Schritt nimmt seinen Body aus einer Datei, wie der Aufruf.
 {"wallet_id": "w-2", "currency": "EUR"}
 ```
 
-`dataset` ist eine Datei mit Anfrage-Bodies, ein JSON je Zeile, in derselben Form wie bei `data`. Ein
+`dataset` ist eine Datei mit Anfrage-Bodies, standardmäßig ein JSON je Zeile, in derselben Form wie bei `data`. Ein
 relativer Pfad gilt ab dem Verzeichnis der Konfigurationsdatei. Die erste Anfrage geht mit der ersten
 Zeile raus, die zweite mit der zweiten, nach der letzten Zeile fängt es von vorn an. Leere Zeilen
 werden übersprungen. Die Datei wird gelesen, und jede Zeile wird vor dem Start gegen die Nachricht

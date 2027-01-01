@@ -314,6 +314,8 @@ func TestEditorSchema_MatchesConfigLimits(t *testing.T) {
 		}
 	}
 	checkEnum("App", "mode", ModeLocal, ModeReal)
+	checkEnum("Call", "dataset_format", "jsonl", "csv")
+	checkEnum("Step", "dataset_format", "jsonl", "csv")
 	checkEnum("Call", "dataset_order", DatasetOrderFile, DatasetOrderRandom, DatasetOrderWeighted, DatasetOrderZipf)
 	checkEnum("Step", "dataset_order", DatasetOrderFile, DatasetOrderRandom)
 	checkMax("Call", "dataset_seed", MaxDatasetSeed)

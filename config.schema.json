@@ -134,7 +134,8 @@
         "rps": {"$ref": "#/$defs/Rate", "description": "Target requests (or scenario iterations) per second."},
         "duration": {"$ref": "#/$defs/Duration", "description": "Duration at target load."},
         "data": {"description": "Request body in protobuf JSON form. Its fields and shape depend on the method schema; null sends an empty message."},
-        "dataset": {"type": "string", "description": "JSON Lines file with request bodies, relative to the config.", "minLength": 1},
+        "dataset": {"type": "string", "description": "File with request bodies (JSON Lines by default), relative to the config.", "minLength": 1},
+        "dataset_format": {"type": "string", "enum": ["jsonl", "csv"], "default": "jsonl", "description": "Dataset file format; defaults to jsonl regardless of file name."},
         "dataset_order": {"type": "string", "description": "Order or distribution used to read the dataset.", "enum": ["file", "random", "weighted", "zipf"]},
         "dataset_seed": {"type": "integer", "description": "Optional deterministic seed for random selection.", "minimum": 0, "maximum": 9007199254740991},
         "dataset_weights": {"type": "array", "description": "One nonnegative integer weight per dataset row.", "items": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "minItems": 1},
@@ -148,7 +149,7 @@
         "steps": {"type": "array", "description": "Later sequential calls in a scenario.", "items": {"$ref": "#/$defs/Step"}, "minItems": 1},
         "stages": {"type": "array", "description": "Load profile replacing rps and duration; rates are calls or scenario iterations per second. Warmup must be shorter than the total stage duration; leave rps and duration out.", "items": {"$ref": "#/$defs/LoadStage"}, "minItems": 1, "maxItems": 100}
       },
-      "dependentRequired": {"scenario": ["steps"], "steps": ["scenario"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset"], "dataset_reuse": ["dataset"]},
+      "dependentRequired": {"scenario": ["steps"], "steps": ["scenario"], "dataset_format": ["dataset"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset"], "dataset_reuse": ["dataset"]},
       "not": {"anyOf": [{"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}, {"required": ["stages", "rps"]}, {"required": ["stages", "duration"]}]}
     },
     "LoadStage": {
@@ -172,12 +173,13 @@
         "templates": {"type": "boolean", "description": "Expand placeholders in this step when enabled on the scenario."},
         "extract": {"type": "object", "description": "Extract reply fields for later steps.", "additionalProperties": {"type": "string", "minLength": 1}},
         "expect": {"$ref": "#/$defs/Expect", "description": "Optional checks of fields in this unary step reply. All checks must pass."},
-        "dataset": {"type": "string", "description": "JSON Lines file with request bodies for this step.", "minLength": 1},
+        "dataset": {"type": "string", "description": "File with request bodies (JSON Lines by default) for this step.", "minLength": 1},
+        "dataset_format": {"type": "string", "enum": ["jsonl", "csv"], "default": "jsonl", "description": "Dataset file format; defaults to jsonl regardless of file name."},
         "dataset_order": {"type": "string", "description": "File or random order; other distributions are not supported in steps.", "enum": ["file", "random"]},
         "dataset_seed": {"type": "integer", "description": "Optional random-order seed.", "minimum": 0, "maximum": 9007199254740991},
         "pass": {"$ref": "#/$defs/Pass", "description": "Limits used to judge this step."}
       },
-      "dependentRequired": {"dataset_order": ["dataset"], "dataset_seed": ["dataset"]},
+      "dependentRequired": {"dataset_format": ["dataset"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"]},
       "not": {"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}
     },
     "Expect": {
