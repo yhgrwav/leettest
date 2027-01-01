@@ -196,6 +196,89 @@ func TestRun_DryRunFailsWhenACallFails(t *testing.T) {
 	}
 }
 
+// Ground: contract — a standalone dry run must not accept an OK reply the
+// configured check would reject during a measured run.
+func TestRun_DryRunChecksPlainReply(t *testing.T) {
+	const actual = "actual-reply-marker"
+	const wrong = "configured-expect-marker"
+	for _, tc := range []struct {
+		name, expect, operator string
+		code                   int
+	}{
+		{"matching", `" ` + actual + `"`, "", 0},
+		{"mismatch", `"` + wrong + `"`, "equal", 1},
+		{"regex mismatch", `{regex: "^` + wrong + `"}`, "regex", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addr, target := startEchoTarget(t, actual)
+			cfg := dryConfig(t, addr, "", dryCall(unaryCallMethod, "      expect:\n        username: "+tc.expect+"\n"))
+			res := runCLI(t.Context(), t, 3*time.Second, "-c", cfg, "-dry-run")
+			if got := exitCode(res.err); got != tc.code {
+				t.Errorf("exit code %d, want %d; err %v\nstdout:\n%s\nstderr:\n%s", got, tc.code, res.err, res.stdout, res.stderr)
+			}
+			if got := len(target.received()); got != 1 {
+				t.Errorf("target got %d calls, want 1", got)
+			}
+			if tc.code == 0 {
+				if !strings.Contains(res.stdout, unaryCallMethod+": success, OK,") || !strings.Contains(res.stdout, actual) {
+					t.Errorf("matching reply not shown as success:\n%s", res.stdout)
+				}
+			} else {
+				if !strings.Contains(res.stdout, unaryCallMethod+": bad_response, OK sent by the target,") || !strings.Contains(res.stdout, "reply did not meet expectations") ||
+					!strings.Contains(res.stdout, "expect username "+tc.operator+"\n") {
+					t.Errorf("mismatch not shown as a local bad response:\n%s", res.stdout)
+				}
+				all := res.stdout + res.stderr + fmt.Sprint(res.err)
+				if strings.Contains(all, actual) || strings.Contains(all, wrong) {
+					t.Errorf("a failed reply check printed a value:\n%s", all)
+				}
+			}
+			if !strings.Contains(res.stdout, "nothing measured") || strings.Contains(res.stdout, "run finished") {
+				t.Errorf("dry run must not report measurements:\n%s", res.stdout)
+			}
+		})
+	}
+}
+
+// Ground: contract — a dry-run scenario names the failed rule, hides the
+// rejected reply and sends no step after it.
+func TestRun_DryRunChecksScenarioReply(t *testing.T) {
+	const actual = "actual-reply-marker"
+	const wrong = "configured-expect-marker"
+	addr, target := startEchoTarget(t, actual)
+	cfg := dryConfig(t, addr, "", dryCall(unaryCallMethod, "      scenario: reply-check\n      expect:\n        username: "+wrong+"\n      steps:\n        - method: "+unaryCallMethod+"\n"))
+	res := runCLI(t.Context(), t, 3*time.Second, "-c", cfg, "-dry-run")
+	if got := exitCode(res.err); got != 1 {
+		t.Fatalf("exit code %d, want 1; err %v\n%s\n%s", got, res.err, res.stdout, res.stderr)
+	}
+	if got := len(target.received()); got != 1 {
+		t.Errorf("target got %d calls, want 1", got)
+	}
+	for _, want := range []string{"step 1 of 2, " + unaryCallMethod + ": bad_response, OK sent by the target,", "expect username equal\n", "step 2 of 2, " + unaryCallMethod + ": not reached"} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, res.stdout)
+		}
+	}
+	all := res.stdout + res.stderr + fmt.Sprint(res.err)
+	if strings.Contains(all, actual) || strings.Contains(all, wrong) {
+		t.Errorf("a failed reply check printed a value:\n%s", all)
+	}
+}
+
+// Ground: contract — a transport failure stays a transport failure even
+// when the method has a configured reply check.
+func TestRun_DryRunDoesNotCheckFailedRPC(t *testing.T) {
+	target := startReflectingTarget(t)
+	// The test service leaves this unary method unimplemented, but reflection
+	// still knows its SimpleResponse descriptor.
+	const method = "grpc.testing.TestService/CacheableUnaryCall"
+	cfg := dryConfig(t, target.addr, "", dryCall(method, "      expect:\n        username: {not_empty: true}\n"))
+	res := runCLI(t.Context(), t, 3*time.Second, "-c", cfg, "-dry-run")
+	if got := exitCode(res.err); got != 1 || !strings.Contains(res.stdout, "Unimplemented sent by the target") || strings.Contains(res.stdout, "reply did not meet expectations") || strings.Contains(res.stdout, "bad_response") {
+		t.Errorf("transport failure changed by expect; exit %d, err %v\n%s\n%s", got, res.err, res.stdout, res.stderr)
+	}
+}
+
 // A dry run is its own process: its request is the first record of the file,
 // whatever the order the load would take.
 // Ground: contract — "the first record in file order, whatever dataset_order and dataset_seed" (Spec 3).
