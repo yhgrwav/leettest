@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	"github.com/yhgrwav/leettest/internal/cli"
 	"github.com/yhgrwav/leettest/pkg/config"
@@ -68,7 +69,9 @@ func TestExamples_RunAgainstStand(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s := stand.StartOn(lis, nil, opts...)
+			// The streaming example receives two SERVING replies, then EOF.
+			serving := stand.WatchMessage{Status: healthpb.HealthCheckResponse_SERVING}
+			s := stand.StartWatchOn(lis, stand.WatchPlan{Messages: []stand.WatchMessage{serving, serving}}, opts...)
 			defer s.Stop()
 			cfg.App.Address = config.ConnectionString(s.Target())
 
@@ -119,14 +122,18 @@ func TestExamples_RunAgainstStand(t *testing.T) {
 						payloads = [][]byte{call.Template.Build(1)}
 					}
 				}
+				send := sender.WithServerStreams(calls[i : i+1])
 				for _, payload := range payloads {
 					now := time.Now()
-					out, err := sender.Send(ctx, engine.Request{
+					out, err := send.Send(ctx, engine.Request{
 						Method: call.Method, Payload: payload, ScheduledAt: now, Deadline: now.Add(call.Timeout),
 						KeepResponse: call.KeepResponse,
 					})
 					if err != nil || out.Category != engine.CategorySuccess {
 						t.Errorf("%s: category %v, error %v, status %v", call.Method, out.Category, err, out.Err)
+					}
+					if cfg.Load.Calls[i].Stream != nil && (out.Stream == nil || out.Stream.Messages != 2 || out.Stream.End != engine.StreamEOF) {
+						t.Errorf("%s: want two messages and EOF, got %+v", call.Method, out.Stream)
 					}
 					if call.Extract != nil {
 						if extractErr := call.Extract(out.Response, values[i]); extractErr != nil {
