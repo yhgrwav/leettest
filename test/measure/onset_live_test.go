@@ -304,7 +304,7 @@ func runOnsetProfile(t *testing.T, base string, profile onsetProfile) {
 	if listenErr != nil {
 		t.Fatal(listenErr)
 	}
-	target := grpc.NewServer()
+	target := grpc.NewServer(grpc.WaitForHandlers(true))
 	grpc_health_v1.RegisterHealthServer(target, journal)
 	go func() { _ = target.Serve(lis) }()
 	const method = "/grpc.health.v1.Health/Check"
