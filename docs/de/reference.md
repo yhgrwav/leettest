@@ -649,8 +649,7 @@ Ein Schritt nimmt seinen Body aus einer Datei, wie der Aufruf.
   als Text rausgehen.
 - **`dataset_reuse: false` im Schritt wird noch nicht unterstützt**, ebenso wenig wie `rps` und
   `duration`.
-- **Im Bericht** trägt die Methodenzeile des Schritts die Zeile zum dataset und `methods[].dataset`.
-  `used` zählt die Iterationen, die mit dem Schritt rausgingen, nicht die erreichten Schritte.
+- **Im Bericht** enthält die Methodenzeile des Schritts dataset und `methods[].dataset`. Im JSON zählt `used` verschiedene zugeordnete Datensätze, `used_max` die meisten Zuordnungen eines Datensatzes. Das ist nicht die Zahl erreichter Schritte.
 
 Weighted und Zipf in einem Schritt (nicht veröffentlicht) folgen den Regeln für Aufrufe unten: Jede ausgegebene Iteration zieht einen Datensatz mit Zurücklegen, auch wenn sie den Schritt nicht erreicht. Jeder Schritt hat seinen eigenen Seed und seine eigene Ziehfolge. Für diese Ordnungen zählt die Textausgabe Iterationen mit zugeordnetem Datensatz; im JSON zählt `used` verschiedene zugeordnete Datensätze, `used_max` die größte Zahl von Zuordnungen zu einem Datensatz. Beides zählt nicht die gesendeten Anfragen des Schritts.
 

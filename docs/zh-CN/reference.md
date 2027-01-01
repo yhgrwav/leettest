@@ -555,8 +555,7 @@ leettest check -c examples/expect.yaml
   `templates: true` 的调用上，含 `{{` 的记录是错误，附行号；在步骤上写 `templates: false`，让花括号
   按文本发出。
 - **步骤中的 `dataset_reuse: false` 暂不支持**，`rps` 和 `duration` 也一样。
-- **在报告中**，步骤的方法行带有 dataset 的那一行和 `methods[].dataset`。`used` 统计随步骤一起发出的
-  迭代数，而不是到达的步骤数。
+- **在报告中**，步骤的方法行包含 dataset 和 `methods[].dataset`。JSON 中 `used` 统计分配过的不同记录数，`used_max` 统计单条记录被分配的最多次数；两者都不是到达步骤的次数。
 
 步骤的 weighted 和 zipf（未发布）遵循下文调用的规则：每次发出的迭代进行一次有放回抽取，即使该迭代未到达该步骤。每个步骤都有自己的种子和抽取顺序。对于这两种顺序，文本报告统计分配了记录的迭代；JSON 中的 `used` 为被分配的不同记录数，`used_max` 为同一记录被分配的最大次数。它们不代表步骤实际发出的请求。
 

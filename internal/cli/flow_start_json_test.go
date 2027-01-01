@@ -6,9 +6,10 @@
 package cli
 
 import (
-	"github.com/yhgrwav/leettest/pkg/engine"
 	"testing"
 	"time"
+
+	"github.com/yhgrwav/leettest/pkg/engine"
 )
 
 // Ground: contract — the additive delay is exact in nanoseconds and absent for old runs.

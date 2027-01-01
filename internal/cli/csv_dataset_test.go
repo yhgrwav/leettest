@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yhgrwav/leettest/pkg/config"
+
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
@@ -35,8 +37,6 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
-
-	"github.com/yhgrwav/leettest/pkg/config"
 )
 
 // Ground: contract — the binary protobuf decoded independently must retain every integer bit and string digit.

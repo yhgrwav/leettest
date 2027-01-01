@@ -591,8 +591,7 @@ A step takes its body from a file, as a call does.
   a call with `templates: true` a record with `{{` is an error with its line number; write `templates: false` on the step
   so that the braces go out as text.
 - **`dataset_reuse: false` in a step is not supported yet**, as are `rps` and `duration`.
-- **In the report** the step's method row carries a dataset line and `methods[].dataset`. `used` counts the iterations
-  handed out together with the step, not the steps reached.
+- **In the report** the step's method row carries a dataset line and `methods[].dataset`. JSON `used` counts distinct assigned records; `used_max` is the most assignments to one record. Neither counts steps reached.
 
 For a step, weighted and Zipf selection (not released) use exactly the call’s rules below: each handed-out iteration draws one record with replacement, even if the step is never reached. Each step has its own seed and draws. In a step report for either order, the text counts iterations assigned records; JSON counts distinct assigned records in `used` and the largest number of assignments to one record in `used_max`. Neither count means the step sent a request.
 

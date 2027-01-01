@@ -150,7 +150,8 @@
         "steps": {"type": "array", "description": "Later sequential calls in a scenario.", "items": {"$ref": "#/$defs/Step"}, "minItems": 1},
         "stages": {"type": "array", "description": "Load profile replacing rps and duration; rates are calls or scenario iterations per second. Warmup must be shorter than the total stage duration; leave rps and duration out.", "items": {"$ref": "#/$defs/LoadStage"}, "minItems": 1, "maxItems": 100}
       },
-      "dependentRequired": {"scenario": ["steps"], "steps": ["scenario"], "iteration_pass": ["scenario", "steps"], "dataset_format": ["dataset"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset"], "dataset_reuse": ["dataset"]},      "not": {"anyOf": [{"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}, {"required": ["stages", "rps"]}, {"required": ["stages", "duration"]}]}
+      "dependentRequired": {"scenario": ["steps"], "steps": ["scenario"], "iteration_pass": ["scenario", "steps"], "dataset_format": ["dataset"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset"], "dataset_reuse": ["dataset"]},      "allOf": [{"$ref": "#/$defs/WeightedDatasetOrder"}],
+      "not": {"anyOf": [{"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}, {"required": ["stages", "rps"]}, {"required": ["stages", "duration"]}]}
     },
     "LoadStage": {
       "type": "object",
@@ -181,6 +182,7 @@
         "pass": {"$ref": "#/$defs/Pass", "description": "Limits used to judge this step."}
       },
       "dependentRequired": {"dataset_format": ["dataset"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset", "dataset_order"]},
+      "allOf": [{"$ref": "#/$defs/WeightedDatasetOrder"}],
       "not": {"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}
     },
     "Expect": {
@@ -195,6 +197,12 @@
           {"type": "object", "description": "Check a string with a Go regular expression, compiled before the run.", "additionalProperties": false, "required": ["regex"], "properties": {"regex": {"type": "string", "description": "Go regexp pattern; runtime validation remains authoritative."}}}
         ]
       }
+    },
+    "WeightedDatasetOrder": {
+      "allOf": [
+        {"if": {"required": ["dataset_order"], "properties": {"dataset_order": {"const": "weighted"}}}, "then": {"required": ["dataset_weights"]}},
+        {"if": {"required": ["dataset_weights"]}, "then": {"required": ["dataset_order"], "properties": {"dataset_order": {"const": "weighted"}}}}
+      ]
     },
     "Pass": {
       "type": "object",
