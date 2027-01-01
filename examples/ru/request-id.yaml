@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../../config.schema.json
+# Идентификаторы запросов (не выпущено): включить генерацию x-request-id для каждого логического унарного вызова.
+# На локальном стенде: make stand, затем leettest -c examples/ru/request-id.yaml.
+# На своём сервисе настройте запись этого заголовка в журнал, чтобы находить отдельные вызовы.
+# Не задавайте x-request-id в app.metadata, если request_id: true.
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+  request_id: true
+
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      data:
+        wallet_id: wallet-42
+      rps: 1
+      duration: 3s
+      timeout: 1s
