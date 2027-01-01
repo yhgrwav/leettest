@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"hash/crc32"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -206,9 +207,9 @@ func TestHistograms_StreamFormatRoundTrip(t *testing.T) {
 		if h.Kind == KindScenario {
 			code = 2
 		}
-		snap, err := h.Snapshot.MarshalBinary()
-		if err != nil {
-			t.Fatal(err)
+		snap, snapErr := h.Snapshot.MarshalBinary()
+		if snapErr != nil {
+			t.Fatal(snapErr)
 		}
 		entries = append(entries, [3][]byte{{code}, []byte(h.Name), snap})
 	}
@@ -216,15 +217,15 @@ func TestHistograms_StreamFormatRoundTrip(t *testing.T) {
 	if !bytes.Equal(raw, old) {
 		t.Fatal("original format changed")
 	}
-	if _, err := UnmarshalHistograms(old); err != nil {
-		t.Fatalf("v1 unreadable: %v", err)
+	if _, readErr := UnmarshalHistograms(old); readErr != nil {
+		t.Fatalf("v1 unreadable: %v", readErr)
 	}
 	streams := []Histogram{
 		{"stream_first_message", legacy[0].Name, legacy[1].Snapshot},
 		{"stream_duration", legacy[0].Name, legacy[2].Snapshot},
 		{"stream_gap", legacy[0].Name, legacy[3].Snapshot},
 	}
-	want := append(legacy, streams...)
+	want := slices.Concat(legacy, streams)
 	raw, err = MarshalHistograms(want)
 	if err != nil {
 		t.Fatal(err)
