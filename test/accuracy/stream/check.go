@@ -42,10 +42,15 @@ func checkOracle(obs stand.WatchStats) error {
 	return nil
 }
 
-// JSONReport represents these counters as integers, so zero alone cannot prove
-// that the producer actually reported them. Keep this presence check local to
-// the accuracy tool; the serialized report and its reader need not change.
-func requireZeroCounterFields(raw []byte) error {
+// JSONReport uses non-pointer counters and lower-bound flags and accepts
+// legacy microseconds when ns is absent. New streaming evidence must actually
+// report these fields. Keep this strict presence check local to the accuracy
+// tool; regular report readers still accept their existing formats.
+func requireExplicitMeasurementFields(raw []byte) error {
+	type quantile struct {
+		NS         *int64 `json:"ns"`
+		LowerBound *bool  `json:"lower_bound"`
+	}
 	var r struct {
 		Methods []struct {
 			Failed    *int `json:"failed"`
@@ -55,6 +60,14 @@ func requireZeroCounterFields(raw []byte) error {
 				Censored struct {
 					Count *int `json:"count"`
 				} `json:"censored"`
+				FirstMessage struct {
+					P50 quantile `json:"p50"`
+				} `json:"first_message"`
+				Duration struct {
+					P50 quantile `json:"p50"`
+					P90 quantile `json:"p90"`
+					P99 quantile `json:"p99"`
+				} `json:"duration"`
 			} `json:"streaming"`
 		} `json:"methods"`
 	}
@@ -75,6 +88,22 @@ func requireZeroCounterFields(raw []byte) error {
 	case m.Streaming.Censored.Count == nil:
 		return errors.New("missing or null methods[0].streaming.censored.count")
 	}
+	for _, q := range []struct {
+		path  string
+		value quantile
+	}{
+		{"first_message.p50", m.Streaming.FirstMessage.P50},
+		{"duration.p50", m.Streaming.Duration.P50},
+		{"duration.p90", m.Streaming.Duration.P90},
+		{"duration.p99", m.Streaming.Duration.P99},
+	} {
+		if q.value.NS == nil {
+			return fmt.Errorf("missing or null methods[0].streaming.%s.ns", q.path)
+		}
+		if q.value.LowerBound == nil {
+			return fmt.Errorf("missing or null methods[0].streaming.%s.lower_bound", q.path)
+		}
+	}
 	return nil
 }
 
@@ -89,7 +118,7 @@ func leetNumbers(raw []byte, obs stand.WatchStats) (numbers, error) {
 	if r.SchemaVersion != 1 || r.Mode != "run" || r.Outcome != "complete" || !r.Schedule.Exact || len(r.InvalidReasons) != 0 || len(r.Methods) != 1 {
 		return numbers{}, fmt.Errorf("no complete, exactly scheduled single-method report: outcome=%q invalid=%v schedule=%+v", r.Outcome, r.InvalidReasons, r.Schedule)
 	}
-	if err := requireZeroCounterFields(raw); err != nil {
+	if err := requireExplicitMeasurementFields(raw); err != nil {
 		return numbers{}, err
 	}
 	m := r.Methods[0]

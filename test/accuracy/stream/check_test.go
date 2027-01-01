@@ -25,7 +25,7 @@ import (
 	"github.com/yhgrwav/leettest/test/stand"
 )
 
-const leetFixture = `{"schema_version":1,"mode":"run","outcome":"complete","schedule":{"exact":true},"methods":[{"method":"/grpc.health.v1.Health/Watch","sent":200,"failed":0,"not_sent":0,"aborted":0,"streaming":{"first_message":{"count":200,"p50":{"ns":20000000}},"gaps":{"count":400},"duration":{"count":200,"p50":{"ns":64000000},"p90":{"ns":65000000},"p99":{"ns":66000000}},"messages_received":600,"bytes_received":800,"censored":{"count":0}}}]}`
+const leetFixture = `{"schema_version":1,"mode":"run","outcome":"complete","schedule":{"exact":true},"methods":[{"method":"/grpc.health.v1.Health/Watch","sent":200,"failed":0,"not_sent":0,"aborted":0,"streaming":{"first_message":{"count":200,"p50":{"ns":20000000,"lower_bound":false}},"gaps":{"count":400},"duration":{"count":200,"p50":{"ns":64000000,"lower_bound":false},"p90":{"ns":65000000,"lower_bound":false},"p99":{"ns":66000000,"lower_bound":false}},"messages_received":600,"bytes_received":800,"censored":{"count":0}}}]}`
 const ghzFixture = `{"count":200,"errorDistribution":{},"statusCodeDistribution":{"OK":200},"latencyDistribution":[{"percentage":50,"latency":64000000},{"percentage":90,"latency":65000000},{"percentage":99,"latency":66000000}]}`
 
 // Ground: contract - ghz measures whole RPCs, not time to the first message; the stand is independent.
@@ -64,7 +64,7 @@ func TestCrossToolChecksRejectUnusableData(t *testing.T) {
 	}{
 		{"invalid run", "complete", "invalid", false}, {"wrong RPC count", `"sent":200`, `"sent":199`, false},
 		{"wrong message count", `"messages_received":600`, `"messages_received":599`, false}, {"wrong byte count", `"bytes_received":800`, `"bytes_received":799`, false}, {"wrong gaps", `"gaps":{"count":400}`, `"gaps":{"count":399}`, false},
-		{"absent percentile", `{"ns":66000000}`, "null", false}, {"censored", "\"censored\":{\"count\":0}", "\"censored\":{\"count\":1}", false},
+		{"absent percentile", `{"ns":66000000,"lower_bound":false}`, "null", false}, {"censored", "\"censored\":{\"count\":0}", "\"censored\":{\"count\":1}", false},
 		{"missing failed", `"failed":0,`, "", false}, {"null failed", `"failed":0`, `"failed":null`, false},
 		{"missing aborted", `"aborted":0,`, "", false}, {"null aborted", `"aborted":0`, `"aborted":null`, false},
 		{"missing not_sent", `"not_sent":0,`, "", false}, {"null not_sent", `"not_sent":0`, `"not_sent":null`, false},
@@ -84,6 +84,41 @@ func TestCrossToolChecksRejectUnusableData(t *testing.T) {
 	}
 	if _, err := leetNumbers([]byte(leetFixture), stand.WatchStats{}); err == nil {
 		t.Fatal("missing stand observation accepted")
+	}
+}
+
+// Ground: contract - an omitted lower_bound flag cannot prove the quantile
+// was measured exactly. Every displayed or compared LeetTest quantile needs
+// an explicit false and nanoseconds, including the first-message observation
+// not in ghz. Falling back to legacy microseconds is not acceptable evidence.
+func TestCrossToolChecksRequireExplicitQuantileFields(t *testing.T) {
+	obs := stand.WatchStats{Started: 200, Sent: 600, Bytes: 800}
+	for _, quantile := range []struct{ name, ns, us string }{
+		{"first-message p50", "20000000", "20000"},
+		{"duration p50", "64000000", "64000"},
+		{"duration p90", "65000000", "65000"},
+		{"duration p99", "66000000", "66000"},
+	} {
+		t.Run(quantile.name, func(t *testing.T) {
+			field := `{"ns":` + quantile.ns + `,"lower_bound":false}`
+			for _, tc := range []struct{ name, replacement string }{
+				{"missing lower_bound", `{"ns":` + quantile.ns + `}`},
+				{"null lower_bound", `{"ns":` + quantile.ns + `,"lower_bound":null}`},
+				{"true lower_bound", `{"ns":` + quantile.ns + `,"lower_bound":true}`},
+				{"missing ns", `{"us":` + quantile.us + `,"lower_bound":false}`},
+				{"null ns", `{"us":` + quantile.us + `,"ns":null,"lower_bound":false}`},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					broken := strings.Replace(leetFixture, field, tc.replacement, 1)
+					if broken == leetFixture {
+						t.Fatal("fixture did not contain the quantile field")
+					}
+					if _, err := leetNumbers([]byte(broken), obs); err == nil {
+						t.Fatal("quantile without explicit exact nanoseconds accepted")
+					}
+				})
+			}
+		})
 	}
 }
 
