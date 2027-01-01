@@ -496,3 +496,21 @@ func TestMCPServerLimitsProtoReads(t *testing.T) {
 		t.Errorf("an import outside -root must be refused: %s", out.String())
 	}
 }
+
+// Ground: boundary — the MCP duration limit covers the idle period; it cannot conceal a longer run.
+func TestFlowStartAfterMCPLimit(t *testing.T) {
+	load := "load:\n  flows:\n    - name: f\n      parts:\n        - {method: a.B/Call, rps: 1, duration: 1s, start_after: "
+	for _, tc := range []struct {
+		delay  string
+		reject bool
+	}{{"29s", false}, {"29.000000001s", true}} {
+		cfg, err := config.Parse([]byte(mcpConfig(mcpTarget, load+tc.delay+"}\n")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := mcpTools{limits: mcpLimited()}
+		if got := server.gate(cfg); (got != nil) != tc.reject {
+			t.Errorf("%s: %v", tc.delay, got)
+		}
+	}
+}

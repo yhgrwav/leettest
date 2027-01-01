@@ -106,6 +106,7 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.flows[].parts[].method` | The part's method, the full name; required. Checked before the load, like the call's method (not released) |
 | `load.flows[].parts[].rps` | The part's rate, calls per second, as `load.calls[].rps` (not released) |
 | `load.flows[].parts[].duration` | How long the part runs, as `load.calls[].duration` (not released) |
+| `load.flows[].parts[].start_after` | Delay from the start of the run (for example `250ms`; default `0s`). It shifts this part, including its ramp, without shortening its duration. No ticks are attempted before it starts. Warm-up is still measured from run start. If delaying the longest plan would add more than 64 MiB of preallocated timeline counters across methods, the config is rejected. |
 | `load.flows[].parts[].timeout` | How long to wait for a reply, as `load.calls[].timeout` (not released) |
 | `load.flows[].parts[].templates` | `true` turns on the placeholders in `data`; required for a part with `take` (not released) |
 | `load.flows[].parts[].data` | The part's request body, written like `load.calls[].data`; a part with `take` reads `{{take.<alias>.<field>}}` in it (not released) |
@@ -782,7 +783,7 @@ part with `take` reads records from it. Each part is its own row in the report.
 - **An empty pool.** A tick of a `take`-part that finds too few records is skipped, not waited for, and is counted in the pool line
   of the report (`ticks skipped (no record)`) and in the JSON field `empty`. If a pool never got a record, or a
   part found too few at every tick and sent nothing, the run is invalid (exit code 2, `flow_starved` in `invalid_reasons`).
-- **Not supported yet:** a delayed start of a part (`start_after`) (a part that takes before the first reply starts with skipped ticks); the breaking-point search with flows (`load.breakpoint` with `flows` is an error).
+- **Not supported:** breaking-point search with flows (`load.breakpoint` with `flows` is an error).
 - `-dry-run` checks the methods and bodies of the parts against the schema and sends none of them. `-fake` runs flows without pools.
 - **Secrets.** Values from replies are not printed to the report, the logs or the JSON; the report has only counts.
 
@@ -1215,6 +1216,7 @@ The others are plain counters.
 | `methods[].timeout_us` | int | The method's timeout |
 | `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | The lowest and the highest planned rate of the measured part of the plan, after the excluded window: a call with a ramp gives its `rps` twice |
 | `methods[].planned_duration_us` | int | How long the method should have gone, as set, the ramp included. `0` for a scenario's step method (and `0` in `planned_rps_low`/`planned_rps_high`): it has no plan of its own; the steps are named in `scenarios[].steps[].method` |
+| `methods[].start_after_ns` | int | Delay of this flow part before its first stage in nanoseconds. Omitted for an immediate start. |
 | `methods[].profile` | object? | The stages of the row's call (not released); `null` without `load.calls[].stages` |
 | `methods[].profile.call_index` | int | The call's number in the config, from 1 (not released) |
 | `methods[].profile.stages` | []object | One per stage, in order (not released) |

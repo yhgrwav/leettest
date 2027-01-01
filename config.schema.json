@@ -255,6 +255,7 @@
         "method": {"type": "string", "description": "RPC name as package.Service/Method.", "minLength": 1, "pattern": "^.+\\..+/[^/]+$"},
         "rps": {"$ref": "#/$defs/PositiveRate", "description": "Target calls per second of this part."},
         "duration": {"$ref": "#/$defs/Duration", "description": "Length of this part at its target rate."},
+        "start_after": {"$ref": "#/$defs/Duration", "pattern": "^[^-]", "description": "Delay from run start before this part starts its ramp or fixed rate. Omitted or 0s starts immediately."},
         "timeout": {"$ref": "#/$defs/Duration", "description": "Per-RPC timeout for this part."},
         "templates": {"type": "boolean", "description": "Expand placeholders when building the request body."},
         "data": {"description": "Request body in protobuf JSON form. Its fields and shape depend on the method schema; null sends an empty message."},

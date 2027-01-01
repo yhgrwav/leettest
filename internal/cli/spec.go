@@ -83,6 +83,13 @@ func CallsFromConfig(cfg *config.MasterConfig) ([]engine.Call, error) {
 			}}, built.Stages...)
 		}
 
+		if call.Flow != nil && call.Flow.StartAfter != 0 {
+			if err := built.DelayStart(call.Flow.StartAfter); err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", call.Method, err))
+				continue
+			}
+		}
+
 		if call.Dataset != "" {
 			if len(call.Records) == 0 {
 				errs = append(errs, fmt.Errorf("%s: dataset %s: not read; load the config with LoadFile",
