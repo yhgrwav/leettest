@@ -406,7 +406,7 @@ func payloadCountsOK(r *JSONReport, m *jsonMethod) bool {
 		}
 		remaining -= n
 	}
-	if remaining != 0 || !payloadTimelineOK(m) {
+	if remaining != 0 || !payloadTimelineOK(m, r.DurationUS) {
 		return false
 	}
 	for _, w := range [][2]int{{r.ClientWaits.GeneratorCalls, r.ClientWaits.GeneratorTailCalls}, {r.ClientWaits.StreamCalls, r.ClientWaits.StreamTailCalls}, {r.ClientWaits.ConnectionCalls, r.ClientWaits.ConnectionTailCalls}} {
@@ -435,25 +435,40 @@ func payloadCountsOK(r *JSONReport, m *jsonMethod) bool {
 // The saved timeline covers every call when there is no warmup, no unsent
 // call and OutsideTimeline is zero. Sum by subtraction to avoid an overflow
 // letting inconsistent counts masquerade as a valid report.
-func payloadTimelineOK(m *jsonMethod) bool {
+func payloadTimelineOK(m *jsonMethod, durationUS int64) bool {
+	// timeline.used ends in the second of the last scheduled, begun or done
+	// event. The truncated microsecond duration still determines that upper
+	// second exactly: its missing nanoseconds cannot cross a second boundary.
+	if durationUS < 0 || int64(len(m.Seconds)) > durationUS/time.Second.Microseconds()+1 {
+		return false
+	}
 	begun, scheduled, failed := m.Sent, m.Sent, m.Failed
+	inFlight := 0
 	remaining := [10]int{m.Sent - m.Failed, m.RequestError.Count, m.BadResponse.Count, m.Overload.Count, m.Failure.Count, m.TimedOut, m.CutOff, m.Unreachable, m.Unclassified, m.ClientError}
 	for _, sec := range m.Seconds {
-		if sec.Warmup || sec.Aborted != 0 || sec.NotSentGenerator != 0 || sec.NotSentStream != 0 || sec.NotSentConnection != 0 || sec.Begun < 0 || sec.Begun > begun || sec.ScheduledSent < 0 || sec.ScheduledSent > scheduled || sec.ScheduledFailed < 0 || sec.ScheduledFailed > sec.ScheduledSent || sec.ScheduledFailed > failed {
+		if sec.Warmup || sec.Aborted != 0 || sec.NotSentGenerator != 0 || sec.NotSentStream != 0 || sec.NotSentConnection != 0 || sec.Begun < 0 || sec.Begun > begun || sec.ScheduledSent != min(m.PlannedRPSHigh, scheduled) || sec.ScheduledFailed < 0 || sec.ScheduledFailed > sec.ScheduledSent || sec.ScheduledFailed > failed {
 			return false
 		}
+		// The fixed-rate schedule begins at offset zero. Each full second has
+		// exactly rate ticks, then at most the remaining ticks in the final
+		// partial second, and zero in drain seconds.
 		begun -= sec.Begun
+		inFlight += sec.Begun // cumulative begins are bounded by m.Sent.
 		scheduled -= sec.ScheduledSent
 		failed -= sec.ScheduledFailed
 		counts := [10]int{sec.Succeeded, sec.RequestError, sec.BadResponse, sec.Overload, sec.Failure, sec.TimedOut, sec.CutOff, sec.Unreachable, sec.Unclassified, sec.ClientError}
 		for i, count := range counts {
-			if count < 0 || count > remaining[i] {
+			if count < 0 || count > remaining[i] || count > inFlight {
 				return false
 			}
 			remaining[i] -= count
+			inFlight -= count
+		}
+		if sec.InFlight != inFlight {
+			return false
 		}
 	}
-	return begun == 0 && scheduled == 0 && failed == 0 && remaining == [10]int{}
+	return inFlight == 0 && begun == 0 && scheduled == 0 && failed == 0 && remaining == [10]int{}
 }
 
 // payloadTick is the exact scheduled offset of a constant-rate call. It uses
