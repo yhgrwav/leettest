@@ -1,0 +1,302 @@
+// Copyright 2026 yhgrwav
+//
+// Licensed under the Apache License, Version 2.0, subject to the
+// Commons Clause License Condition v1.0. See LICENSE in this repository for details.
+
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/yhgrwav/leettest/internal/cli"
+	"github.com/yhgrwav/leettest/pkg/engine"
+	"github.com/yhgrwav/leettest/pkg/metrics"
+	"github.com/yhgrwav/leettest/pkg/share"
+)
+
+const n33Config = "app:\n  target: {ip: localhost, port: 50051}\n  tls: false\n  connections: %v\nload:\n  calls:\n    - method: sample.Service/Call\n      rps: 100\n      duration: 10s\n"
+
+func n33Pair(t *testing.T, connections int, p99 time.Duration, tweak func(map[string]any)) []string {
+	t.Helper()
+	return n33PairConfig(t, connections, p99, fmt.Sprintf(n33Config, connections), tweak)
+}
+
+func n33PairConfig(t *testing.T, connections int, p99 time.Duration, config string, tweak func(map[string]any)) []string {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "run.yaml")
+	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256([]byte(config))
+	passport := cmpPassport()
+	passport.ConfigSHA256 = hex.EncodeToString(digest[:])
+	q := metrics.Quantile{Value: p99, Exact: true, Defined: true}
+	doc := cli.NewJSONReport(cli.JSONRun{
+		Target: "localhost:50051", Name: "sample", Version: cmpVersion,
+		Outcome: cli.OutcomeComplete, StartedAt: time.Unix(int64(connections+1), 0).UTC(),
+		Run: cli.RunReport{
+			Settings: &cli.RunSettings{Mode: "local", MaxInFlight: 5000, Connections: connections},
+			Passport: passport, MethodsSource: cli.ReflectionSource(), ClockStep: time.Nanosecond,
+			Report: engine.Report{Planned: 10 * time.Second, Duration: 10 * time.Second, Sent: 1000,
+				Connections: &engine.Connections{Open: connections},
+				Methods: []engine.MethodReport{{Method: "/sample.Service/Call", GRPCMethod: "/sample.Service/Call",
+					Sent: 1000, Latencies: 1000, P99: q, P50: q, RPSLow: 100, RPSHigh: 100,
+					PlannedDuration: 10 * time.Second, Timeout: 2 * time.Second}},
+			},
+		},
+	})
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report map[string]any
+	if err := json.Unmarshal(raw, &report); err != nil {
+		t.Fatal(err)
+	}
+	if tweak != nil {
+		tweak(report)
+	}
+	return []string{path, writeReportFile(t, dir, "run.json", report)}
+}
+
+func n33Object(report map[string]any, key string) map[string]any {
+	return report[key].(map[string]any)
+}
+func n33Method(report map[string]any) map[string]any {
+	return report["methods"].([]any)[0].(map[string]any)
+}
+
+func n33Read(t *testing.T, result result, wantCode int, wantOutcome string) map[string]any {
+	t.Helper()
+	if got := exitCode(result.err); got != wantCode {
+		t.Fatalf("exit %d want %d: %v; stdout %q stderr %q", got, wantCode, result.err, result.stdout, result.stderr)
+	}
+	var out map[string]any
+	if err := json.Unmarshal([]byte(result.stdout), &out); err != nil {
+		t.Fatalf("invalid result %q: %v", result.stdout, err)
+	}
+	if out["outcome"] != wantOutcome {
+		t.Fatalf("outcome %v want %s: %v", out["outcome"], wantOutcome, out)
+	}
+	if !strings.Contains(fmt.Sprint(out["caveat"]), "load balancer") {
+		t.Fatal("missing load balancer caveat")
+	}
+	return out
+}
+
+func n33Run(t *testing.T, pairs ...[]string) result {
+	t.Helper()
+	args := []string{"compare-connections", "-output", "json", "-min-p99-improvement", "5%"}
+	for _, pair := range pairs {
+		args = append(args, pair...)
+	}
+	return runCLI(t.Context(), t, 5*time.Second, args...)
+}
+
+// Ground: contract — out-of-order saved runs show a plateau only after
+// multiple higher, similarly performing observed connection counts.
+func TestConnectionComparisonObservedPlateau(t *testing.T) {
+	one := n33Pair(t, 1, 100*time.Millisecond, nil)
+	two := n33Pair(t, 2, 70*time.Millisecond, nil)
+	four := n33Pair(t, 4, 69*time.Millisecond, nil)
+	eight := n33Pair(t, 8, 68*time.Millisecond, nil)
+	out := n33Read(t, n33Run(t, eight, one, four, two), 0, "observed_plateau")
+	if out["plateau_connections"] != float64(2) {
+		t.Fatalf("plateau: %v", out)
+	}
+	points := out["points"].([]any)
+	for i, want := range []int{1, 2, 4, 8} {
+		if got := points[i].(map[string]any)["connections"]; got != float64(want) {
+			t.Fatalf("point %d: %v", i, got)
+		}
+	}
+}
+
+// Ground: boundary — equality with the threshold counts as an improvement;
+// two valid points compare but cannot establish a plateau; a worse point does
+// not pass as a plateau.
+func TestConnectionComparisonBoundary(t *testing.T) {
+	a := n33Pair(t, 1, 100*time.Millisecond, nil)
+	b := n33Pair(t, 2, 95*time.Millisecond, nil)
+	c := n33Pair(t, 3, 94*time.Millisecond, nil)
+	d := n33Pair(t, 4, 120*time.Millisecond, nil)
+	out := n33Read(t, n33Run(t, a, b), 2, "unknown")
+	if got := out["pairs"].([]any)[0].(map[string]any)["observation"]; got != "improved" {
+		t.Fatalf("exact threshold: %v", out)
+	}
+	n33Read(t, n33Run(t, a, c, b), 0, "no_plateau_observed")
+	n33Read(t, n33Run(t, a, b, d), 0, "no_plateau_observed")
+	n33Read(t, n33Run(t, a, n33Pair(t, 2, 104*time.Millisecond, nil), n33Pair(t, 3, 96*time.Millisecond, nil)), 0, "no_plateau_observed")
+	n33Read(t, n33Run(t, a, b, c, d), 0, "no_plateau_observed")
+}
+
+// Ground: contract — invalid/incomplete or mismatched evidence cannot be
+// dropped from an otherwise flat series, and no secret values reach output.
+func TestConnectionComparisonUnknownEvidence(t *testing.T) {
+	a := n33Pair(t, 1, 100*time.Millisecond, nil)
+	b := n33Pair(t, 2, 99*time.Millisecond, nil)
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{"sha", func(r map[string]any) { n33Object(r, "passport")["config_sha256"] = strings.Repeat("a", 64) }},
+		{"connections", func(r map[string]any) { n33Object(r, "settings")["connections"] = 9 }},
+		{"max_in_flight", func(r map[string]any) { n33Object(r, "settings")["max_in_flight"] = 123 }},
+		{"target", func(r map[string]any) { r["target"] = "SECRET_TARGET" }},
+		{"passport", func(r map[string]any) { delete(r, "passport") }},
+		{"machine", func(r map[string]any) { n33Object(r, "passport")["os"] = "darwin" }},
+		{"fake", func(r map[string]any) { r["methods_source"] = nil }},
+		{"incomplete", func(r map[string]any) { r["outcome"] = "incomplete" }},
+		{"invalid", func(r map[string]any) { r["outcome"] = "invalid" }},
+		{"invalid_reasons", func(r map[string]any) { r["invalid_reasons"] = []string{"generator_late"} }},
+		{"stop", func(r map[string]any) { r["stop"] = map[string]any{} }},
+		{"case_folded_sha", func(r map[string]any) { n33Object(r, "passport")["CONFIG_SHA256"] = strings.Repeat("a", 64) }},
+		{"not_exact", func(r map[string]any) { n33Object(r, "schedule")["exact"] = false }},
+		{"open_count", func(r map[string]any) { n33Object(r, "connections")["open"] = 1 }},
+		{"failed", func(r map[string]any) { n33Method(r)["failed"] = 1 }},
+		{"missing_counter", func(r map[string]any) { delete(n33Method(r), "censored") }},
+		{"lower_bound", func(r map[string]any) { n33Object(n33Object(n33Method(r), "latency"), "p99")["lower_bound"] = true }},
+		{"missing_ns", func(r map[string]any) { delete(n33Object(n33Object(n33Method(r), "latency"), "p99"), "ns") }},
+		{"too_few_sent", func(r map[string]any) { r["sent"] = 999 }},
+		{"too_few_observations", func(r map[string]any) { n33Method(r)["observations"] = 99 }},
+		{"reconnection", func(r map[string]any) { n33Object(r, "connections")["reconnects"] = 1 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := n33Pair(t, 3, 98*time.Millisecond, tc.mutate)
+			res := n33Run(t, a, b, c)
+			out := n33Read(t, res, 2, "unknown")
+			if out["plateau_connections"] != nil || strings.Contains(res.stdout+res.stderr, "SECRET_TARGET") {
+				t.Fatalf("unsafe result: %v", out)
+			}
+		})
+	}
+	changed := n33PairConfig(t, 3, 98*time.Millisecond,
+		strings.Replace(fmt.Sprintf(n33Config, 3), "duration: 10s", "duration: 11s", 1), nil)
+	n33Read(t, n33Run(t, a, b, changed), 2, "unknown")
+	n33Read(t, n33Run(t, a, b, b), 2, "unknown")
+	n33Read(t, n33Run(t, a, b, []string{changed[0], filepath.Join(t.TempDir(), "absent.json")}), 2, "unknown")
+}
+
+// Ground: contract — the threshold is mandatory and must be positive;
+// ordinary compare is still strict about a different config SHA.
+func TestConnectionComparisonIndependentOfCompare(t *testing.T) {
+	a := n33Pair(t, 1, 100*time.Millisecond, nil)
+	b := n33Pair(t, 2, 99*time.Millisecond, nil)
+	for _, threshold := range []string{"", "0%", "100%", "5", "-1%"} {
+		args := []string{"compare-connections"}
+		if threshold != "" {
+			args = append(args, "-min-p99-improvement", threshold)
+		}
+		args = append(append(args, a...), b...)
+		res := runCLI(t.Context(), t, 5*time.Second, args...)
+		if exitCode(res.err) != 1 {
+			t.Fatalf("threshold %q: %v", threshold, res.err)
+		}
+	}
+	ordinary := runCLI(t.Context(), t, 5*time.Second, "compare", a[1], b[1])
+	if exitCode(ordinary.err) != 2 || !strings.Contains(ordinary.stdout, "config_sha256") {
+		t.Fatalf("ordinary compare changed: %+v", ordinary)
+	}
+}
+
+// Ground: contract — exact byte hashes bind each report to its own file,
+// but only the parsed plan and connection count describe the experiment.
+func TestConnectionComparisonConfigProof(t *testing.T) {
+	a := n33Pair(t, 1, 100*time.Millisecond, nil)
+	b := n33PairConfig(t, 2, 99*time.Millisecond, "# harmless comment\n"+fmt.Sprintf(n33Config, 2), nil)
+	c := n33Pair(t, 3, 98*time.Millisecond, nil)
+	n33Read(t, n33Run(t, a, b, c), 0, "observed_plateau")
+	changed := n33PairConfig(t, 3, 98*time.Millisecond, fmt.Sprintf(n33Config, 3)+"      data: {secret: SECRET_VALUE}\n", nil)
+	res := n33Run(t, a, b, changed)
+	out := n33Read(t, res, 2, "unknown")
+	if got := out["points"].([]any)[2].(map[string]any)["reason"]; got != "config_plan_differs" {
+		t.Fatalf("plan difference not checked independently: %v", out)
+	}
+	if strings.Contains(res.stdout+res.stderr, "SECRET_VALUE") {
+		t.Fatal("configured values leaked")
+	}
+	raw, err := os.ReadFile(c[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(c[0], append(raw, []byte("# changed after run\n")...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	n33Read(t, n33Run(t, a, b, c), 2, "unknown")
+}
+
+// Ground: contract — ambiguous report keys do not bind any evidence.
+func TestConnectionComparisonDuplicateJSON(t *testing.T) {
+	a := n33Pair(t, 1, 100*time.Millisecond, nil)
+	b := n33Pair(t, 2, 99*time.Millisecond, nil)
+	c := n33Pair(t, 3, 98*time.Millisecond, nil)
+	raw, err := os.ReadFile(c[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = append(raw[:len(raw)-1], []byte(`, "sent":1000}`)...)
+	if err := os.WriteFile(c[1], raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	n33Read(t, n33Run(t, a, b, c), 2, "unknown")
+}
+
+// Ground: contract — ramp and warmup stay in the planned ticks but outside
+// the measured distribution; text and JSON consume the same observation.
+func TestConnectionComparisonRampWarmupAndText(t *testing.T) {
+	var pairs [][]string
+	for i, ns := range []time.Duration{100 * time.Millisecond, 99 * time.Millisecond, 98 * time.Millisecond} {
+		cfg := strings.Replace(fmt.Sprintf(n33Config, i+1), "load:\n", "load:\n  ramp: 2s\n  warmup: 1s\n", 1)
+		pairs = append(pairs, n33PairConfig(t, i+1, ns, cfg, func(r map[string]any) {
+			r["sent"], r["warmup_sent"] = 900, 200
+			r["warmup_us"], r["planned_us"], r["duration_us"] = 3000000, 12000000, 12000000
+			s := n33Object(r, "settings")
+			s["warmup_us"], s["ramp_us"] = 1000000, 2000000
+			m := n33Method(r)
+			m["sent"], m["observations"], m["warmup_sent"], m["planned_duration_us"] = 900, 900, 200, 12000000
+		}))
+	}
+	n33Read(t, n33Run(t, pairs...), 0, "observed_plateau")
+	args := []string{"compare-connections", "-min-p99-improvement", "5%"}
+	for _, pair := range pairs {
+		args = append(args, pair...)
+	}
+	res := runCLI(t.Context(), t, 5*time.Second, args...)
+	if res.err != nil || !strings.Contains(res.stdout, "observed_plateau from 1 tested connections") ||
+		!strings.Contains(res.stdout, "load balancer") {
+		t.Fatalf("text: %v %q", res.err, res.stdout)
+	}
+}
+
+// Ground: boundary — no multiplication overflow or rounding at the exact
+// threshold, even for p99 near the largest representable duration.
+func TestConnectionComparisonExactArithmetic(t *testing.T) {
+	limit, err := share.Parse("5%", "threshold")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := (int64(math.MaxInt64) / 20) * 20
+	for _, tc := range []struct {
+		next int64
+		want string
+	}{
+		{base - base/20, "improved"},
+		{base - base/20 + 1, "within_threshold"},
+		{math.MaxInt64, "within_threshold"},
+		{1, "improved"},
+	} {
+		if _, got := connectionChange(base, tc.next, limit); got != tc.want {
+			t.Fatalf("%d: %s want %s", tc.next, got, tc.want)
+		}
+	}
+}

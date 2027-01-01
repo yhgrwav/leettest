@@ -1721,6 +1721,24 @@ passt:
 - `broke_at_first` — die Suche brach auf der ersten Stufe, ein Rückgang ist nicht zu sehen;
 - `lower_bound` — die Suche endete vor dem Bruch, die Kapazität ist eine Untergrenze.
 
+## Verbindungszahlen vergleichen: `leettest compare-connections` (nicht veröffentlicht)
+
+Vergleichen Sie gespeicherte, getrennte Läufe desselben Experiments:
+
+```sh
+leettest compare-connections -min-p99-improvement 5% -output json one.yaml one.json two.yaml two.json four.yaml four.json
+```
+
+Flags stehen zuerst. Jedes Paar besteht aus der ursprünglichen Konfiguration und ihrem eigenen gespeicherten `-json-file`-Bericht. Die explizite Schwelle liegt über 0% und unter 100% und hat höchstens drei Nachkommastellen. Standardausgabe ist Text. Der Befehl arbeitet offline: Er kontaktiert kein Ziel, startet keinen Lasttest, liest keine referenzierten Datendateien und ändert den normalen `leettest compare` nicht.
+
+Die Konfigurationsbytes müssen zu `passport.config_sha256` des jeweiligen Berichts passen; die geparsten Konfigurationen müssen bis auf `app.connections` übereinstimmen. Die erste Version unterstützt genau eine Unary-Methode mit konstanter Rate und Reflection (Ramp und Warm-up sind erlaubt), ohne Profile, Szenarien, Flows, Suche, Recovery, Datensätze, Templates, DNS- oder Metadaten-Refresh, externe Deskriptor-/Zertifikatsdateien oder Metadaten-Ersetzungen. Konfigurationen dürfen höchstens 1 MiB und Berichte höchstens 64 MiB groß sein. Verschiedene Verbindungszahlen und getrennte Läufe sind erforderlich; konfigurierte und geöffnete Verbindungen müssen übereinstimmen, ohne Reconnects. Ziel, Version, Maschinenmerkmale des Passes und In-flight-Limit müssen gleich sein. Es zählen nur vollständige, gültige Läufe mit exaktem Zeitplan, allen erfolgreich gesendeten geplanten Takten und genügend exakten, nicht zensierten p99-Beobachtungen. Fehlende, mehrdeutige, nicht unterstützte oder ungültige Daten machen die gesamte Beobachtung unbekannt; sie werden nicht stillschweigend entfernt.
+
+Die Punkte werden nach Verbindungszahl sortiert. Die Verbesserung von a nach b ist (p99(a) − p99(b)) / p99(a); Erreichen der Schwelle zählt als Verbesserung. Ein Plateau wird nur beobachtet, wenn die p99-Werte einer Zahl und mindestens zweier höherer getesteter Zahlen paarweise in beide Richtungen strikt innerhalb der Schwelle liegen. Eine erhebliche Verschlechterung ist kein Plateau. Die Entscheidung verwendet ganze Nanosekunden und exakte Brüche, die angezeigten Prozentwerte werden auf drei Dezimalstellen gerundet. Zwei verwendbare Zahlen reichen zum Paarvergleich, nicht zum Plateau.
+
+JSON gibt ein Objekt aus: `schema_version: 1`, `mode: compare_connections`, `outcome` (`observed_plateau`, `no_plateau_observed` oder `unknown`), `min_p99_improvement`, nullable `plateau_connections`, `points` (Eingabepaar, Verbindungen, p99 in ns, Beobachtungen, Grund bei nicht verwendbarem Punkt), benachbarte `pairs` (von, bis, p99-Verbesserung in Prozent, Beobachtung), Grund bei Unklarheit und Hinweis. Exit 0: Beobachtung entschieden, auch ohne beobachtetes Plateau; Exit 2: unbekannt; Exit 1: Bedien- oder Schreibfehler.
+
+Dies ist nur eine Beobachtung auf Client-Seite bei getesteter Last und Verbindungszahl. Load Balancer oder DNS können verschiedene Verbindungen auf unterschiedliche Backends leiten. Wiederholen Sie das Experiment zur Prüfung von Schwankungen; ein Plateau beweist weder einen Serverengpass oder Kapazitätsgrenze noch eine optimale Verbindungszahl.
+
 ## Schema prüfen: `leettest inspect` (nicht veröffentlicht)
 
 `leettest inspect [Flags]` liest ein Schema und druckt seine Methoden oder eine Methode mit ihren Typen.

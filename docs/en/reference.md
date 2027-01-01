@@ -1554,6 +1554,24 @@ The causes of `unknown` are a closed list; of the first six, the first matching 
 - `broke_at_first` — the search broke on the first step, the fall is not visible;
 - `lower_bound` — the search ended before a break, the capacity is a lower bound.
 
+## Comparing connection counts: `leettest compare-connections` (not released)
+
+Compare saved, separate runs of the same experiment:
+
+```sh
+leettest compare-connections -min-p99-improvement 5% -output json one.yaml one.json two.yaml two.json four.yaml four.json
+```
+
+Flags come first. Each pair is the original config file and its own saved `-json-file` report, in that order. The explicit threshold must be above 0% and below 100%, with at most three decimal places. Text is the default output. This command is offline: it does not connect to a target, run a test, read referenced data files, or change ordinary `leettest compare`.
+
+The config bytes must match each report's `passport.config_sha256`; the parsed configurations must match except for `app.connections`. The first version supports one fixed-rate unary method resolved by reflection (ramp and warm-up are allowed), without profiles, scenarios, flows, searches, recovery, datasets, templates, DNS or metadata refresh, external descriptor/certificate files, or metadata substitutions. Use files up to 1 MiB for configs and 64 MiB for reports. Counts must be distinct, from separate runs, and the report must show the configured and opened connections, no reconnects, identical target, version, machine passport characteristics and in-flight cap. Only complete, valid, exact-schedule runs that sent all planned ticks successfully, with enough uncensored exact p99 observations, count. Missing, ambiguous, unsupported, or invalid evidence makes the entire observation unknown; it is not silently discarded.
+
+Points are sorted by connection count. The improvement from a to b is (p99(a) − p99(b)) / p99(a); reaching the threshold counts as an improvement. The command reports a tested plateau only if one count and at least two higher sampled counts have p99 values strictly within the threshold of each other in either direction. A substantial deterioration is not a plateau. The comparisons use exact integer nanoseconds and rational arithmetic; displayed percentage changes are rounded to three decimal places. Two usable counts are enough for a pair comparison, not for a plateau.
+
+JSON mode writes one object with `schema_version: 1`, `mode: compare_connections`, `outcome` (`observed_plateau`, `no_plateau_observed`, or `unknown`), `min_p99_improvement`, nullable `plateau_connections`, `points` (input pair, connections, p99 in ns, observations, reason if unusable), adjacent `pairs` (from, to, p99 improvement as a percent, observation), the reason for an unknown result, and a caveat. Exit 0 means the plateau observation was decided, including no plateau observed; exit 2 is unknown; exit 1 is usage or write failure.
+
+This is only the observed client-side result at the tested load and counts. A load balancer or DNS may send different connections to different backends. Repeat experiments to check noise; a plateau is neither a proven server bottleneck or capacity limit nor a recommended optimal connection count.
+
 ## Inspecting a schema: `leettest inspect` (not released)
 
 `leettest inspect [flags]` reads a schema and prints its methods, or one method with its types. The

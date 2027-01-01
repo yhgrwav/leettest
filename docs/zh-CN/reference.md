@@ -1484,6 +1484,24 @@ p99 的增长按打印的 `ns` 计算和判定——即直方图桶的上沿，�
 - `broke_at_first` — 搜索在第一级就崩溃了，看不到下降；
 - `lower_bound` — 搜索在崩溃前就结束了，容量是下界。
 
+## 比较连接数：`leettest compare-connections`（未发布）
+
+比较同一实验的多次独立运行所保存的报告：
+
+```sh
+leettest compare-connections -min-p99-improvement 5% -output json one.yaml one.json two.yaml two.json four.yaml four.json
+```
+
+参数放在文件之前。每对文件依次为原始配置和自身保存的 `-json-file` 报告。必须显式指定大于 0%、小于 100% 的阈值，最多三位小数。默认输出文本。该命令完全离线：不连接目标、不发起负载、不读取配置引用的数据文件，也不改变普通的 `leettest compare`。
+
+各配置的原始字节必须与其报告中的 `passport.config_sha256` 对应；解析后的配置除 `app.connections` 外必须相同。首版只支持通过 reflection 解析、固定速率的单个 unary 方法（可有 ramp 和 warmup），不支持 profiles、scenarios、flows、搜索、recovery、数据集、模板、DNS 或元数据刷新、外部描述符/证书文件及元数据替换。配置文件最多 1 MiB，报告最多 64 MiB。连接数必须不同，运行必须独立，配置连接数与打开的连接数一致，且不存在重连。目标、版本、机器 passport 特征和 in-flight 上限相同。只接受完整、有效、调度精确的运行：计划中的请求全部成功发送，并有足够的未删失的精确 p99 观测。任何缺失、有歧义、不支持或无效的证据都使整个观察结果为未知，不会悄悄丢弃该点。
+
+按连接数对各点排序。从 a 到 b 的改善率为 (p99(a) − p99(b)) / p99(a)，达到阈值算作改善。只有一个连接数及至少两个更大的实测连接数的 p99 两两在两个方向上均严格小于阈值时，才报告观察到平台期。明显变差并非平台期。判断使用整数纳秒和精确分数，显示的百分比四舍五入为三位小数。两个可用连接数足以比较一对点，但不能确定平台期。
+
+JSON 输出一个对象：`schema_version: 1`、`mode: compare_connections`、`outcome`（`observed_plateau`、`no_plateau_observed` 或 `unknown`）、`min_p99_improvement`、可为 null 的 `plateau_connections`、`points`（输入对编号、连接数、纳秒 p99、观测数、不可用原因）、相邻 `pairs`（起始与终止连接数、p99 改善百分比、观察结果）、未知原因和注意事项。退出码 0 表示已作出平台期观察判断（也包括未观察到平台期），2 表示未知，1 表示用法或写入错误。
+
+这只是已测试负载和连接数下的客户端观察。负载均衡器或 DNS 可能把不同连接分配到不同后端。应重复运行以检查波动；平台期不能证明服务器瓶颈或容量上限，也不代表推荐的最佳连接数。
+
 ## 查看 schema：`leettest inspect`（未发布）
 
 `leettest inspect [参数]` 读取 schema 并打印它的方法，或一个方法及其类型。该命令不调用任何东西：既不调用
