@@ -42,6 +42,7 @@ load:
 | `app.server_name` | 当服务证书不包含 `target` 中的地址时，用来校验证书的名称。需要 TLS |
 | `app.authority` | 每次调用的 HTTP/2 `:authority`，用于按主机名路由、而该主机名不在地址中的 ingress：`orders.example.test` 或 `orders.example.test:8443`。DNS 名称、IPv4 或带方括号的 IPv6 地址，可带端口；不带协议和路径。未设置时使用 `target` 中的地址。启用 TLS 时需要 `app.server_name`（未发布） |
 | `app.metadata` | 每次调用的请求头：`authorization`、`x-api-key` 等。`${NAME}` 取自环境变量，`${file:PATH}` 取自文件 |
+| `app.request_id` | （尚未发布） `true` 为每个逻辑一元负载调用发送一个随机的 32 字符十六进制 `x-request-id`，透明重试复用该 ID。服务需要自行记录此请求头。省略或设为 false 不添加请求头，原有元数据保持不变。启用时请勿在 `app.metadata` 中设置此请求头。报告不包含生成的 ID。试运行会遮蔽响应、错误以及后续请求预览中的原样回显。模拟发送器不经过网络。 |
 | `app.metadata_refresh` | 运行期间多久重新读取一次 `${file:PATH}` 的文件：`5m`、`30s`，不小于 `1s`。省略时——每个文件只在启动时读取一次。需要一个读取文件的请求头。报告在 `settings:` 下打印 `metadata refresh:` 行 |
 | `app.max_response_size` | 一次调用接受的最大应答：`16MiB`、`512KB`。单位必填（`MB` = 10⁶ 字节，`MiB` = 2²⁰），小于 2 GiB。省略时为 4 MiB，与 gRPC 相同。更大的应答算作 `bad response`。在途的调用最多可能缓冲上限的两倍：默认每个最多 8 MiB |
 | `app.connections` | 向目标打开多少条连接，1 到 256 的整数。省略时为 1。调用在这些连接间轮流进行，报告打印一个 `Connections:` 块，每条连接一行 |

@@ -1221,6 +1221,7 @@ func senderOptions(app *config.App, dryRun bool) (grpcsender.Options, []config.F
 		Target:           string(app.Address),
 		TLS:              app.UseTLS,
 		Metadata:         metadata,
+		RequestID:        app.RequestID,
 		ServerName:       app.ServerName,
 		Authority:        app.Authority,
 		MaxResponseBytes: app.MaxResponseBytes,

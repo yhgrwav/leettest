@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"strconv"
 	"strings"
@@ -87,6 +88,10 @@ type Options struct {
 	// TLS turns on transport credentials; without it the connection is
 	// insecure, which is the usual case for a service behind a mesh.
 	TLS bool
+	// RequestID adds a fresh x-request-id to each logical workload RPC.
+	// Custom DialOptions and credentials must not add the same header.
+	// It uses the padding next to TLS; no per-call structures are changed.
+	RequestID bool
 	// RootCAs verifies the target under TLS; nil means the system pool.
 	RootCAs *x509.CertPool
 	// Certificates are presented to a target that asks for a client
@@ -293,6 +298,17 @@ func (s *Sender) Connect(ctx context.Context) error {
 		return nil
 	}
 
+	if s.opts.RequestID {
+		// Freeze the opt-in static metadata at Connect too: the caller's
+		// map must not inject a second request ID into a later call or dial.
+		s.opts.Metadata = maps.Clone(s.opts.Metadata)
+		for k := range s.opts.Metadata {
+			if strings.EqualFold(k, requestIDHeader) {
+				return ErrRequestIDConflict
+			}
+		}
+	}
+
 	// Before anything is dialled: a name that cannot route belongs to the run's
 	// configuration, not to the target.
 	if err := checkAuthority(s.opts.Authority, s.opts.TLS, s.opts.ServerName); err != nil {
@@ -459,6 +475,11 @@ func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, na
 		dialOpts = append(dialOpts, grpc.WithChainUnaryInterceptor(gate.intercept(l)))
 	}
 	dialOpts = append(dialOpts, s.opts.DialOptions...)
+	if s.opts.RequestID {
+		// Only the opt-in connection has this interceptor. The regular Send
+		// path and the context it creates stay exactly as before.
+		dialOpts = append(dialOpts, grpc.WithChainUnaryInterceptor(attachRequestID))
+	}
 	if s.opts.IdleTimeout > 0 {
 		dialOpts = append(dialOpts, grpc.WithIdleTimeout(s.opts.IdleTimeout))
 	}

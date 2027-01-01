@@ -180,6 +180,8 @@ type App struct {
 	Address ConnectionString       `yaml:"-"`
 	TLS     *bool                  `yaml:"tls"`
 	UseTLS  bool                   `yaml:"-"`
+	// RequestID generates an x-request-id header for every workload call.
+	RequestID bool `yaml:"request_id"`
 	// CA is a PEM file of certificates that verify the target instead of the
 	// system pool. Cert and Key are a PEM client certificate and its key for a
 	// target that asks for one. LoadFile makes relative paths relative to the

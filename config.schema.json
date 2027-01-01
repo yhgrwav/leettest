@@ -32,6 +32,7 @@
         "authority": {"type": "string", "description": "Override the HTTP/2 :authority header; TLS still verifies server_name."},
         "metadata": {"type": "object", "description": "Call metadata headers and string values, including environment or file placeholders.", "additionalProperties": {"type": "string"}},
         "histograms_file": {"type": "string", "description": "Path for the new histogram export file.", "minLength": 1},
+        "request_id": {"type": "boolean", "default": false, "description": "Generate a random x-request-id for workload calls; do not set that header in metadata."},
         "metadata_refresh": {"$ref": "#/$defs/Duration", "description": "Interval for rereading file-backed metadata (at least 1s)."},
         "idle_timeout": {"$ref": "#/$defs/IdleTimeout", "description": "Idle connection time, at least 1s; omit it for the gRPC default (30m). Explicit 0s is invalid."},
         "dns_refresh_interval": {"$ref": "#/$defs/Duration", "description": "Interval for refreshing a bare host with multiple connections; 0s disables it."},
@@ -44,6 +45,12 @@
         "mode": {"type": "string", "description": "Local mode or real mode with required load safety settings.", "enum": ["local", "real"], "default": "local"}
       },
       "dependentRequired": {"cert": ["key"], "key": ["cert"]},
+      "allOf": [
+        {
+          "if": {"required": ["request_id"], "properties": {"request_id": {"const": true}}},
+          "then": {"properties": {"metadata": {"propertyNames": {"not": {"pattern": "^[xX]-[rR][eE][qQ][uU][eE][sS][tT]-[iI][dD]$"}}}}}
+        }
+      ],
       "not": {"required": ["proto", "protoset"]}
     },
     "ConnectionStringTarget": {
