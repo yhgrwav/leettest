@@ -592,8 +592,8 @@ func TestJSON_ARateThatIsNotANumberIsNull(t *testing.T) {
 	}
 }
 
-// The schema snapshot cannot see a missing key. Only the two documented
-// optional fields may be omitted, and no JSON type may hide keys in a marshaler.
+// The schema snapshot cannot see a missing key. Only the documented
+// optional fields below may be omitted, and no JSON type may hide keys in a marshaler.
 func TestJSON_NoKeyCanBeDroppedFromTheOutput(t *testing.T) {
 	marshaler := reflect.TypeFor[json.Marshaler]()
 	seen := map[reflect.Type]bool{}
@@ -617,7 +617,10 @@ func TestJSON_NoKeyCanBeDroppedFromTheOutput(t *testing.T) {
 			// Unchecked methods omit this additive field. Checked methods keep
 			// an empty list even on success (TestReplyCheckReportJSON).
 			uncheckedRules := rt == reflect.TypeFor[jsonMethod]() && f.Name == "ExpectFailures" && tag == "expect_failures,omitzero"
-			if !stepPassport && !uncheckedRules && (strings.Contains(tag, "omitempty") || strings.Contains(tag, "omitzero")) {
+			// Unary methods omit the streaming block; a streaming method
+			// keeps it even with zero observations (TestStreamReportEmptyJSON).
+			unaryStream := rt == reflect.TypeFor[jsonMethod]() && f.Name == "Streaming" && f.Type == reflect.TypeFor[*jsonStreaming]() && tag == "streaming,omitempty"
+			if !stepPassport && !uncheckedRules && !unaryStream && (strings.Contains(tag, "omitempty") || strings.Contains(tag, "omitzero")) {
 				t.Errorf("%s.%s may be dropped: %q", rt, f.Name, tag)
 			}
 			check(f.Type)

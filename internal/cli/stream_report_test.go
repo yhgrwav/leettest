@@ -88,6 +88,37 @@ func TestStreamReportJSON(t *testing.T) {
 	}
 }
 
+// Ground: contract - the block is omitted on a unary method, not when a
+// configured server-streaming method has zero measured calls.
+func TestStreamReportEmptyJSON(t *testing.T) {
+	r := engine.Report{Methods: []engine.MethodReport{
+		{Method: "a.B/Unary"},
+		{Method: "a.B/Stream", Streaming: &engine.StreamReport{
+			Limits: engine.StreamLimits{Timeout: time.Second, MaxDuration: time.Second / 2},
+		}},
+	}}
+	out := writeJSON(t, jsonRun(r))
+	methods := field(t, out, "methods").([]any)
+	if _, exists := methods[0].(map[string]any)["streaming"]; exists {
+		t.Error("unary report gained a streaming block")
+	}
+	st := field(t, methods[1], "streaming")
+	for _, path := range [][]string{
+		{"first_message", "count"}, {"duration", "count"}, {"gaps", "count"},
+		{"censored", "count"}, {"messages_received"},
+	} {
+		if got := field(t, st, path...); got != float64(0) {
+			t.Errorf("%v = %v, want explicit zero", path, got)
+		}
+	}
+	if got := field(t, st, "first_message", "p99"); got != nil {
+		t.Errorf("unmeasured p99 = %v, want null", got)
+	}
+	if got := field(t, st, "limits", "timeout_ns"); got != float64(time.Second) {
+		t.Errorf("timeout = %v, want %d", got, time.Second)
+	}
+}
+
 // Ground: contract - the method row makes clear which latency is shown; the
 // other measurements and the unfinished count must remain visible.
 func TestStreamReportText(t *testing.T) {
