@@ -74,8 +74,8 @@ func TestMode_NoModeNoLine(t *testing.T) {
 }
 
 // Ground: contract — the search tells the mode in the same place: after the
-// name, before the settings, below the answer block and above the table of
-// runs. The answer block itself is untouched.
+// name, before the settings, below the answer and separate onset blocks and
+// above the table of runs. The answer block itself is untouched.
 func TestMode_ASearchTellsItAboveTheSettings(t *testing.T) {
 	for _, mode := range []string{"local", "real"} {
 		run := echoSearch(bpPlan, 2)
@@ -93,7 +93,8 @@ func TestMode_ASearchTellsItAboveTheSettings(t *testing.T) {
 		if table < 0 {
 			t.Fatalf("%s: no table of runs:\n%s", mode, out)
 		}
-		want := "name: wallet\nmode: " + mode + "\nsettings: settle 1s, hold 5s, max in flight per step, connections 2\n\n"
+		want := "  p99 growth onset: not determined (missing step evidence)\n\n" +
+			"name: wallet\nmode: " + mode + "\nsettings: settle 1s, hold 5s, max in flight per step, connections 2\n\n"
 		if got := rest[:table]; got != want {
 			t.Errorf("%s: between the answer and the table:\n%q\nwant\n%q", mode, got, want)
 		}

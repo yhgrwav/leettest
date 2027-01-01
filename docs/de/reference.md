@@ -42,6 +42,7 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `app.server_name` | Der Name, gegen den das Zertifikat des Dienstes geprüft wird, wenn es die Adresse aus `target` nicht nennt. Braucht TLS |
 | `app.authority` | Das HTTP/2-`:authority` jedes Aufrufs, für einen Ingress, der nach einem Hostnamen routet, den die Adresse nicht enthält: `orders.example.test` oder `orders.example.test:8443`. Ein DNS-Name, eine IPv4- oder eine IPv6-Adresse in eckigen Klammern, optional mit Port; ohne Schema und Pfad. Nicht gesetzt — die Adresse aus `target`. Mit TLS ist `app.server_name` nötig (nicht veröffentlicht) |
 | `app.metadata` | Header jedes Aufrufs: `authorization`, `x-api-key` usw. `${NAME}` kommt aus einer Umgebungsvariable, `${file:PATH}` aus einer Datei |
+| `app.request_id` | (noch nicht veröffentlicht) `true` sendet eine zufällige 32-stellige hexadezimale `x-request-id` je logischem unären Lastaufruf; transparente Wiederholungsversuche behalten dieselbe ID. Der Dienst muss den Header selbst protokollieren. Ohne Einstellung oder bei false bleibt die normale Metadatenverarbeitung unverändert. Bei aktivierter Option diesen Header nicht in `app.metadata` setzen. Ohne das ausdrückliche Flag `-slowest-calls` enthält der Bericht keine erzeugten IDs. Ein Dry-Run maskiert ihre exakten Echos in Antworten, Fehlermeldungen und späteren Anfragevorschauen. Der Fake-Sender sendet nichts über das Netz. |
 | `app.metadata_refresh` | Wie oft die Dateien aus `${file:PATH}` während des Laufs erneut gelesen werden: `5m`, `30s`, mindestens `1s`. Weggelassen — jede Datei wird einmal gelesen, beim Start. Braucht einen Header, der eine Datei liest. Der Bericht druckt eine Zeile `metadata refresh:` unter `settings:` |
 | `app.max_response_size` | Die größte Antwort, die ein Aufruf annimmt: `16MiB`, `512KB`. Die Einheit ist Pflicht (`MB` = 10⁶ Bytes, `MiB` = 2²⁰), unter 2 GiB. Weggelassen — 4 MiB, wie in gRPC. Eine größere Antwort ist eine `bad response`. Ein laufender Aufruf kann bis zum Doppelten des Limits puffern: standardmäßig bis zu 8 MiB je Aufruf |
 | `app.connections` | Wie viele Verbindungen zum Ziel geöffnet werden, eine ganze Zahl von 1 bis 256. Weggelassen — 1. Die Aufrufe nehmen die Verbindungen reihum, der Bericht druckt einen Block `Connections:`, eine Zeile je Verbindung |
@@ -875,6 +876,7 @@ Der Bericht druckt einen Block pro Flow: `pool wallets: 40 put, 76 taken, 0 repl
 | `-plain` | Ohne Live-Bildschirm: eine Fortschrittszeile pro Sekunde auf stderr, wie ohne Terminal, und ohne den Dialog beim ersten Start. Der Bericht und die Exit-Codes sind dieselben |
 | `-lang` | Die Sprache des Textberichts für diesen Lauf: `en`, `ru`, `de`, `zh-CN`. Ohne das Flag die Sprache aus den Einstellungen des Live-Bildschirms, sonst `en`. `en` wird in ASCII ausgegeben, die anderen in UTF-8. JSON, Exit-Codes und stderr-Zeilen werden nicht übersetzt; diese Referenz nennt Berichtszeilen auf Englisch. Jeder andere Wert endet mit Exit-Code 1 |
 | `-error-samples` | Ergänzt den Bericht um maskierte Fehlerbeispiele: je Zeile und Fehlerkategorie die ersten 3 verschiedenen Paare aus Status und Meldung. Unverändert bleiben nur die Meldungen `quota exceeded` und `invalid argument`, wenn sie exakt und vollständig übereinstimmen; jede andere, auch eine leere, wird zu `[masked]`. Die Maskierung lässt sich nicht abschalten. Beispiele sagen nichts über Häufigkeiten: dafür gelten die Zähler. Ausgabe im abschließenden Textbericht und im JSON, nicht auf dem Live-Bildschirm oder in Logs. Standardmäßig aus; nicht mit `-dry-run` (nicht veröffentlicht) |
+| `-slowest-calls` | Erfordert `app.request_id: true`. Fügt dem finalen Text- und JSON-Bericht pro Methodenzeile bis zu 10 langsamste beobachtete, abgeschlossene unäre Aufrufe hinzu: Sendezeit am Generator (UTC), exakte Latenz ab geplantem Tick, Kategorie und erzeugte ID. Warm-up, nicht gesendete und abgebrochene Aufrufe, eigene Deadlines sowie fehlende echte Sende- oder Abschlussereignisse sind ausgeschlossen. Bei einer Grenzsuche gilt die Liste je Lauf. Nicht mit `-fake`, `-dry-run` oder `-repeat` größer 1. Standardmäßig aus (nicht veröffentlicht) |
 | `-dry-run` | Die Konfiguration ohne Last prüfen: verbinden, die Methoden prüfen, pro Aufruf eine Anfrage senden und die Anfrage, den Status und die Antwort ausgeben. Keine Statistik, kein Bericht. Einzelheiten im Abschnitt „Prüfen vor der Last“ unten. Nicht zusammen mit `-fake`, `-output`, `-json-file`, `-label`, `-plain` (Exit-Code 1). |
 | `-yes` | Startet einen Lauf mit `app.mode: real` ohne die Frage. Ein solcher Lauf gibt seinen Plan auf stderr aus (Ziel, geplante Spitze, geplante Dauer mit dem Anlauf darin; bei einer Suche der Anlauf und der Bereich) und fragt auf einem Terminal (stdin und stderr beide) vor dem ersten Aufruf, die Verbindung eingeschlossen, `Start? [y/N]`: nur `y` oder `yes` startet; alles andere und das Ende der Eingabe ist Exit 1 ohne gesendete Anfrage, ebenso Strg+C bei der Frage. Ohne Terminal braucht ein `real`-Lauf `-yes` (ohne es Exit 1). `-dry-run` fragt nie; `-fake` fragt wie ein echtes Ziel. Mit `-yes` wird die Planzeile trotzdem ausgegeben. Mit `app.mode: local` ändert es nichts, er fragt nie. |
 | `-fake` | Statt des Dienstes aus der Konfiguration einen eingebauten Platzhalter belasten — um das Werkzeug ohne Dienst anzusehen. Der Bericht ist als `fake target` markiert |
@@ -896,7 +898,9 @@ Die Spanne zeigt, was diese Läufe ergeben haben, und ist keine Grenze für den 
 
 Die Serie endet beim ersten unvollständigen oder ungültigen Lauf, mit dessen Exit-Code und ohne Spanne; ein Abbruch zwischen zwei Läufen ergibt Code 3. Eine verfehlte Grenze in `pass:` beendet sie nicht, der Exit-Code ist dann 4.
 
-Bei `-repeat` über 1 gibt es keinen Live-Bildschirm, nur Fortschrittszeilen. Nicht zusammen mit `-output json`, `-json-file`, `-histograms-file` oder `app.histograms_file`, `-dry-run`, dem Metrik-Export, `load.breakpoint`, `app.mode: real` oder Eingaben von stdin: Code 1 vor dem ersten Aufruf.
+Bei `-repeat` über 1 gibt es keinen Live-Bildschirm, nur Fortschrittszeilen. Nicht zusammen mit `-json-file`, `-histograms-file` oder `app.histograms_file`, `-dry-run`, dem Metrik-Export, `load.breakpoint`, `app.mode: real` oder Eingaben von stdin: Code 1 vor dem ersten Aufruf.
+
+Für Skripte: `leettest -c leettest.yaml -repeat 5 -output json`. Stdout enthält ein JSON-Objekt mit `schema_version: 1`, `mode: "repeat"`, `leettest_version`, `requested_runs`, `completed_runs`, `outcome` und `run_exit_codes` (je ein Code für einen Lauf mit Bericht). Bei Exitcode 0 oder 4 enthält `spread` die Methoden in der Reihenfolge ihres ersten Auftretens, mit denselben Methodenschlüsseln wie im normalen JSON-Bericht. Jede Zeile hat `p99_ns` (ganze Nanosekunden) und `sent_per_second` (Zahl), jeweils ein Objekt mit `min` und `max`. Nicht verfügbare Bereiche sind `null`; `p99_unavailable` oder `sent_per_second_unavailable` nennt die erste fehlende Messung mit `run` (ab 1) und `reason` (`too_few_observations`, `lower_bound`, `no_method`, `no_measured_window`, `nonfinite`). Bei verfügbarem Bereich ist das Grundobjekt null. Bei Exitcode 2 oder 3 enthält das Objekt abgeschlossene Läufe und Codes, aber `spread` ist null; bei Code 1 entsteht kein Bericht. Die Spannweite ist beobachtet, keine Grenze für den nächsten Lauf. Keine einzelnen Berichte oder Historie werden gespeichert; Fortschritt auf stderr. Bei `-repeat 1` bleibt der normale JSON-Bericht.
 
 ## Prometheus-Metriken
 
@@ -1024,26 +1028,28 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
 
 ## Der Offline-Check: `leettest check` (nicht veröffentlicht)
 
-`leettest check -c scenario.yaml` (nicht veröffentlicht) beantwortet eine Frage: Baut diese Konfiguration eine gültige Last aus den Dateien auf
-dieser Festplatte. Es liest die Konfiguration, kompiliert `app.proto` oder lädt `app.protoset`, findet gegen dieses lokale Schema jeden Aufruf,
-jeden Schritt jedes Szenarios und jedes Teil jedes Flows, prüft jeden Datensatz jeder dataset-Datei und jede Vorlage — und berührt nichts: kein
-DNS, keine Verbindung, kein Reflection beim Server, keine Anfrage, kein Metrik-Port, keine Berichtsdatei. Was `-dry-run` über den Weg zum Dienst
-beweist, behauptet `check` nie: Es sagt nichts über Erreichbarkeit, Zugangsdaten oder das eingerollte Schema aus, und eine Konfiguration ohne
-`app.proto` und `app.protoset` weist es zurück, statt das Schema beim Ziel zu erfragen. Nützlich in CI, wo es kein Ziel gibt, oder vor einem Dry
-Run, wenn der Rechner das Ziel nicht einmal sehen kann.
+`leettest check -c scenario.yaml` (nicht veröffentlicht) prüft Konfiguration und lokale Datensätze, ohne das Ziel zu
+kontaktieren, einen Metrik-Port zu öffnen oder einen Bericht zu schreiben. Eine Konfiguration, die normalerweise
+Server-Reflection nutzt, lässt sich auch ohne lokales Schema prüfen: Lastparameter, Syntax der Datensätze und Anzahl
+der Einträge werden geprüft, Methoden und Anfragefelder dagegen nicht. Mit `app.proto` oder `app.protoset` werden
+auch die Methoden von Aufrufen, Schritten und Flow-Teilen sowie die Anfrageinhalte gegen das Schema geprüft. Ein
+fehlerhaftes angegebenes Schema ist ein Fehler. Erreichbarkeit und Zugangsdaten prüft keiner der beiden Modi.
 
 ```console
 $ leettest check -c examples/proto.yaml
 config OK: only local inputs were checked
+
+$ leettest check -c examples/leettest.yaml
+config OK: no local schema; methods and request fields were not checked
 ```
 
 - **Flags.** Genau ein `-c`. Jedes andere Flag — `-dry-run`, `-output`, `-json-file` und ihresgleichen — und ein weiteres Positionsargument
   werden mit Exit 1 abgelehnt; `check -h` druckt die Benutzung und endet mit 0. Eine fehlende Datei, eine unlesbare Konfiguration, ein
   unbekannter Schlüssel und eine ungültige Rate scheitern wie am Start eines Laufs.
-- **Exit-Code.** `0` mit der einen Zeile oben auf stdout. `1` bei jedem Problem: stdout bleibt leer, und stderr nennt das beanstandete Flag, den
+- **Exit-Code.** `0` mit einer Zeile zum Prüfumfang auf stdout. `1` bei jedem Problem: stdout bleibt leer, und stderr nennt das beanstandete Flag, den
   Konfigurationspfad, die Methode oder die dataset-Datei mit Zeile — zum Beispiel `check: load.calls[1].method wallet.Wallet/Ping: method not
   found` oder eine kaputte letzte Zeile als `users.jsonl:3`. Payloads, Metadatenwerte und Geheimnisse werden nie ausgegeben.
-- **Was statisch geprüft wird.** Alles, was ein Lauf misst, bevor er die Engine baut: Die Schema-Dateien existieren und parsen, jede Methode
+- **Mit lokalem Schema.** Zusätzlich zur Grundprüfung gilt: Die Schema-Dateien existieren und parsen, jede Methode
   existiert und ist unary (ein Streaming-Methode wird abgelehnt), Inline-Bodies, Vorlagen und Feldbindungen decodieren gegen das Schema, jeder
   Datensatz passt — alle Zeilen, deshalb wirft eine kaputte letzte Zeile die ganze Datei um —, und Export- und Histogramm-Einstellungen werden
   nur als Einstellungen geprüft: ein belegtes `export.prometheus.listen` oder ein vorhandener Pfad hinter `-histograms-file` fällt hier nicht
@@ -1381,6 +1387,11 @@ Die übrigen sind einfache Zähler.
 | `methods[].failure_codes[].count` | int | Wie viele |
 | `methods[].failure_codes[].from_target` | bool | `true` — das Ziel hat die Ablehnung geschickt: ein Status über die Leitung oder REFUSED_STREAM, `false` — der Client hat den Code gesetzt |
 | `methods[].error_samples` | map | Die maskierten Beispiele je Fehlerkategorie (`request_error`, `overload`, `failure`, …), höchstens 3 je Kategorie, in der Reihenfolge der Annahme. `{}` ohne `-error-samples` und in einer Zeile ohne Beispiele. Ein Eintrag: `status` — der Codename wie in `failure_codes`, `null`, wenn es keinen gibt oder er kein gRPC-Code ist; `message` — `quota exceeded`, `invalid argument` oder `[masked]` (nicht veröffentlicht) |
+| `methods[].slowest_calls` | []object | Fehlt ohne `-slowest-calls`, `[]`, wenn kein Aufruf die Bedingungen erfüllt. Bis zu 10 je Zeile, absteigend nach exakter Latenz; bei Gleichstand frühere Sendezeit, dann ID. Beispiele abgeschlossener Aufrufe, keine Perzentile; keine Bodies oder geheimen Header (nicht veröffentlicht) |
+| `methods[].slowest_calls[].sent_at` | string | RFC 3339, UTC, mit bis zu 9 Nachkommastellen der Sekunden (abhängig von der Uhrauflösung): Annahme des Bodys zur Übertragung durch den Generator-Transport, nicht Ankunft beim Dienst (nicht veröffentlicht) |
+| `methods[].slowest_calls[].latency_ns` | int | Exakte beobachtete clientseitige Dauer eines abgeschlossenen Aufrufs ab geplantem Tick in Nanosekunden, ohne Rundung auf Histogramm-Buckets; nicht die Verarbeitungszeit im Dienst (nicht veröffentlicht) |
+| `methods[].slowest_calls[].category` | string | Kanonischer Kategoriename des abgeschlossenen Aufrufs, wie bei den übrigen Zählern (nicht veröffentlicht) |
+| `methods[].slowest_calls[].request_id` | string | Vom Sender erzeugte ID: 32 kleingeschriebene Hexadezimalzeichen, exakt der gesendete Wert von `x-request-id` (nicht veröffentlicht) |
 | `methods[].silent_from_s` | int? | Die Sekunde, ab der das Ziel keinen der gesendeten Aufrufe beantwortet hat; `null` — kein Schweigen |
 | `methods[].silent_sent_rps` | int? | In der Sekunde davor gesendete Aufrufe (in der ersten, wenn das Schweigen dort beginnt) |
 | `methods[].silent_planned_rps_low`, `methods[].silent_planned_rps_high` | int? | Die geplante Rate der Stufen in dieser Sekunde; `null` auch, wenn darin keine Stufe lief |
@@ -1497,6 +1508,18 @@ obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoin
 
 ## Markdown-Zusammenfassung: `leettest summary` (nicht veröffentlicht)
 
+### Methodennamen anzeigen
+
+So zeigst du die RPC-Namen in einer Zusammenfassung für das Entwicklungsteam an:
+
+```sh
+leettest summary -method-names report.json
+```
+
+Nutze diese Option nur, wenn alle Leser der Zusammenfassung die Namen sehen dürfen. Bei einem fehlenden oder ungültigen Namen erscheint ein Strich. Die Grenzwerte verweisen weiterhin auf die Zeilennummern.
+
+### Ohne Methodennamen (Standard)
+
 `leettest summary report.json` liest einen `-json-file`-Bericht und gibt seine Markdown-Zusammenfassung
 nach stdout — für die Seite des Build-Jobs selbst, wo sich ein Build-Log schwer liest. Die Datei ist das
 einzige Argument; alles andere ist Exit-Code `1`, die Datei wird dann nicht gelesen.
@@ -1515,7 +1538,7 @@ ihren Inhalt.
 ## Berichte vergleichen: `leettest compare`
 
 `leettest compare [Flags] vorher.json nachher.json` liest zwei `-json-file`-Berichte derselben Art —
-zwei Suchen oder zwei Läufe — und gibt aus, was sich geändert hat. Die Flags stehen vor den Dateien.
+zwei Suchen oder zwei Läufe — und gibt aus, was sich geändert hat. Flags können vor, zwischen oder nach den Dateien stehen. Beginnt ein Dateiname mit einem Bindestrich, steht davor `--`.
 
 | Flag | Was es tut |
 |---|---|

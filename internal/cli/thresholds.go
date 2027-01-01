@@ -191,6 +191,16 @@ func thresholdCells(language ReportLanguage, r *threshold.Result, run *RunReport
 
 	if r.Reason != "" {
 		detail += " - " + language.text(reasonWords[r.Reason])
+		if r.Verdict == threshold.VerdictUnknown {
+			switch r.Reason {
+			case threshold.ReasonFewObservations:
+				detail += ". " + language.text("Run longer at the same rate to collect more measured calls.")
+			case threshold.ReasonClientErrors:
+				detail += ". " + language.text("Resolve the client-side failures and repeat the run.")
+			case threshold.ReasonNothingSent:
+				detail += ". " + language.text("Check the not-sent counts and confirm that the plan schedules this method after warm-up.")
+			}
+		}
 	}
 
 	return append(cells, language.text(string(r.Verdict)), detail)

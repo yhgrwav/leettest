@@ -73,6 +73,30 @@ All keys, outcomes and causes are in the [report](../report.md#breaking-point-se
   [several connections](connections.md). The search does not reconnect: if the service drops the
   connection, the step is broken.
 
+## Where p99 starts growing faster than load
+
+The text report also estimates where p99 first grew faster than load for two consecutive increases. It shows an interval (not a precise point) and a confirming step. This is a client observation, not a diagnosis of the server. An invalid or stopped search, a missing or uncertain measurement, or an isolated jump cannot establish the interval. The result and exit code of the search do not change.
+
+The rule needs four successive original steps with at least 10,000 successful observations each (100 in the top percentile by rank); warm-up, ramp, repeats and recovery probes do not count. It compares the full p99 bucket expanded by the clock uncertainty against a 10% margin over the actual load increase. It is an exploratory rule, not a statistical confidence guarantee. With a 30s hold and 5s settle, start at 400 requests/s or more if your test target can safely sustain it. For scenarios the observations are whole iterations, and rates count iterations/s. Rates that are not integers are shown as exact fractions.
+
+For a controlled four-step test replace the breakpoint block with:
+
+```yaml
+  breakpoint:
+    from: 500
+    to: 800
+    step: 100
+    settle: 5s
+    hold: 30s
+    p99_limit: 300ms
+```
+
+```sh
+leettest -c leettest.yaml
+```
+
+Even with this configuration the interval may be undetermined; a result is printed only if the measurements meet the rule.
+
 ## Next
 
 - [Report, breaking-point search](../report.md#breaking-point-search) — the full breakdown.

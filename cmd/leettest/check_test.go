@@ -93,13 +93,17 @@ func watchTarget(t *testing.T) (*countingListener, *countedHealth) {
 // the local schema. The target is unreachable-by-choice in most cases below;
 // here it is real, which is what makes the zero-traffic claim mean something.
 func checkApp(addr string) string {
+	return checkTarget(addr) + "  proto:\n    files: [health.proto]\n"
+}
+
+func checkTarget(addr string) string {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		panic(err)
 	}
 
 	return "app:\n  target:\n    ip: " + host + "\n    port: " + port +
-		"\n  tls: false\n  proto:\n    files: [health.proto]\n"
+		"\n  tls: false\n"
 }
 
 // checkBody is one call of the health Check with extra lines after it. Named
@@ -180,6 +184,35 @@ func TestCheck_ValidOfflineConfig(t *testing.T) {
 	}
 	if n := h.calls.Load(); n != 0 {
 		t.Errorf("the target served %d calls, want none", n)
+	}
+}
+
+// Ground: contract — a reflection-based config is useful to check offline.
+// A method and body absent from the watched service pass only as unchecked;
+// there must be no traffic, no payload in the output and no claim of a full check.
+func TestCheck_WithoutSchemaReportsPartialCheck(t *testing.T) {
+	lis, service := watchTarget(t)
+	cfg := filepath.Join(t.TempDir(), "leettest.yaml")
+	body := strings.Replace(checkBody("      data: {unknown_field: private-marker}\n"), checkMethod, missingMethod, 1)
+	if err := os.WriteFile(cfg, []byte(checkTarget(lis.Addr().String())+body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	res := checkCLI(t.Context(), t, 4*time.Second, "check", "-c", cfg)
+	if res.err != nil || res.stderr != "" {
+		t.Fatalf("check: %v, stderr: %s", res.err, res.stderr)
+	}
+	line := strings.TrimSpace(res.stdout)
+	for _, want := range []string{"methods", "fields", "not checked"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("stdout = %q, want it to disclose %q", line, want)
+		}
+	}
+	if strings.Contains(line, "\n") || strings.Contains(line, "private-marker") {
+		t.Errorf("stdout = %q, want a single line without request values", line)
+	}
+	if n := lis.accepts.Load() + service.calls.Load(); n != 0 {
+		t.Errorf("the offline check contacted the target: %d connections and calls", n)
 	}
 }
 

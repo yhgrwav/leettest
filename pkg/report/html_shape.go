@@ -16,6 +16,7 @@ package report
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,6 +36,7 @@ type kind int
 const (
 	kindString kind = iota
 	kindInt
+	kindCount
 	kindNumber
 	kindBool
 	kindObject
@@ -57,6 +59,10 @@ func (s shape) check(v any, at string) (field, problem string) {
 	case kindInt:
 		if n, ok := v.(json.Number); !ok || strings.ContainsAny(n.String(), ".eE") {
 			return at, "must be an integer"
+		}
+	case kindCount:
+		if n, ok := v.(json.Number); !ok || strings.ContainsAny(n.String(), "-.eE") {
+			return at, "must be a nonnegative integer"
 		}
 	case kindNumber:
 		if _, ok := v.(json.Number); !ok {
@@ -127,16 +133,26 @@ func (s shape) checkObject(v any, at string) (field, problem string) {
 func object(strs, ints, bools string, nested map[string]shape, required ...string) shape {
 	fields := map[string]shape{}
 	for k, names := range map[kind]string{kindString: strs, kindInt: ints, kindBool: bools} {
-		for _, name := range strings.Fields(names) {
+		for name := range strings.FieldsSeq(names) {
 			fields[name] = shape{kind: k}
 		}
 	}
 
-	for name, s := range nested {
-		fields[name] = s
-	}
+	maps.Copy(fields, nested)
 
 	return shape{kind: kindObject, fields: fields, required: required}
+}
+
+func failureShape(fields map[string]shape) map[string]shape {
+	n := shape{kind: kindCount}
+	for _, key := range answerFailureKeys {
+		fields[key] = object("", "", "", map[string]shape{"count": n})
+	}
+	for _, key := range otherFailureKeys {
+		fields[key] = n
+	}
+	fields["failure_codes"] = arrayOf(object("code", "", "from_target", map[string]shape{"count": n}, "code", "count"))
+	return fields
 }
 
 func arrayOf(elem shape) shape { return shape{kind: kindArray, elem: &elem} }
@@ -152,17 +168,27 @@ var (
 	thresholdShape = object("method key verdict reason limit_percent", "limit_us bad total limit_rps held_rps", "",
 		map[string]shape{"value": quantileShape}, "key", "verdict")
 	methodShape = object("method invalid_reason", "sent failed aborted not_sent observations censored", "",
-		map[string]shape{
+		failureShape(map[string]shape{
+			"windows": arrayOf(object("", "start_us p99_us", "p99_bound", nil)),
 			"latency": latencyShape,
 			"warmup":  object("", "calls censored", "", map[string]shape{"p50": quantileShape, "p99": quantileShape}),
-		}, "method", "sent", "failed")
+		}), "method", "sent", "failed")
 	scenarioShape = object("name", "iterations", "", map[string]shape{
 		"categories": object("", strings.Join(categories, " "), "", nil),
 		"latency":    latencyShape,
 	}, "name")
+	// Only the nested fields used by the search table are inspected.
+	probeLatencyRow = object("", "", "", map[string]shape{
+		"latency": object("", "", "", map[string]shape{
+			"p99": object("", "us ns", "lower_bound", nil, "us"),
+		}),
+	})
 	probeShape = object("kind why", "planned_rps sent_rps", "broken recovered", map[string]shape{
 		"broke_step": brokeStepShape,
-		"report":     object("", "sent failed", "", map[string]shape{"invalid_reasons": textsShape}),
+		"report": object("", "sent failed", "", map[string]shape{
+			"invalid_reasons": textsShape,
+			"methods":         arrayOf(probeLatencyRow), "scenarios": arrayOf(probeLatencyRow),
+		}),
 	}, "kind", "planned_rps", "broken")
 )
 
@@ -186,7 +212,7 @@ var shapes = map[string]shape{
 		map[string]shape{
 			"invalid_reasons": textsShape,
 			"thresholds":      arrayOf(thresholdShape),
-			"breakpoint": object("outcome errors_limit why stop_reason scenario rate_unit", "held_rps broke_rps", "",
+			"breakpoint": object("outcome errors_limit why stop_reason scenario rate_unit latency_metric", "held_rps broke_rps", "",
 				map[string]shape{"broke_step": brokeStepShape, "runs": arrayOf(probeShape)}, "outcome", "runs"),
 		},
 		"leettest_version", "started_at", "breakpoint"),

@@ -35,6 +35,19 @@ func PrintRepeatLabel(w io.Writer, language ReportLanguage, i, n int) {
 func PrintRepeatRanges(w io.Writer, language ReportLanguage, runs []RunReport) {
 	w = reportWriter(w, language)
 
+	methods := repeatMethods(runs)
+
+	reportf(w, "\nspread of %d runs of one plan, lowest to highest:\n", len(runs))
+
+	for _, method := range methods {
+		fmt.Fprintf(w, "  %s\n", displayMethod(method))
+		printRange(w, "p99", runs, method, p99Of, formatLatency)
+		printRange(w, "sent/s", runs, method, rateOf, func(v float64) string { return fmt.Sprintf("%.0f", v) })
+	}
+}
+
+// repeatMethods lists the method identities in first-appearance order.
+func repeatMethods(runs []RunReport) []string {
 	var methods []string
 	for r := range runs {
 		for i := range runs[r].Methods {
@@ -44,13 +57,7 @@ func PrintRepeatRanges(w io.Writer, language ReportLanguage, runs []RunReport) {
 		}
 	}
 
-	reportf(w, "\nspread of %d runs of one plan, lowest to highest:\n", len(runs))
-
-	for _, method := range methods {
-		fmt.Fprintf(w, "  %s\n", displayMethod(method))
-		printRange(w, "p99", runs, method, p99Of, formatLatency)
-		printRange(w, "sent/s", runs, method, rateOf, func(v float64) string { return fmt.Sprintf("%.0f", v) })
-	}
+	return methods
 }
 
 // p99Of is the run's measured p99, or why there is none to compare.
@@ -77,24 +84,36 @@ func rateOf(run *RunReport, m *engine.MethodReport) (rate float64, why string) {
 func printRange[T cmp.Ordered](w io.Writer, name string, runs []RunReport, method string,
 	value func(*RunReport, *engine.MethodReport) (T, string), format func(T) string,
 ) {
-	values := make([]T, 0, len(runs))
+	minimum, maximum, run, why := repeatRange(runs, method, value)
+	if why != "" {
+		reportf(w, "    %s: unavailable (run %d: %s)\n", name, run, reportLang(w).text(why))
+		return
+	}
 
+	reportf(w, "    %s: %s to %s\n", reportLang(w).text(name), format(minimum), format(maximum))
+}
+
+// repeatRange returns the range of measured values, or the first 1-based run
+// that makes it unavailable. A missing row is not a measurement.
+func repeatRange[T cmp.Ordered](runs []RunReport, method string,
+	value func(*RunReport, *engine.MethodReport) (T, string),
+) (minimum, maximum T, badRun int, reason string) {
 	for i := range runs {
 		run := &runs[i]
 		var v T
-
 		why := "no row for the method"
 		if at := slices.IndexFunc(run.Methods, func(m engine.MethodReport) bool { return m.Method == method }); at >= 0 {
 			v, why = value(run, &run.Methods[at])
 		}
 		if why != "" {
-			reportf(w, "    %s: unavailable (run %d: %s)\n", name, i+1, reportLang(w).text(why))
-
-			return
+			return minimum, maximum, i + 1, why
 		}
-
-		values = append(values, v)
+		if i == 0 {
+			minimum, maximum = v, v
+		} else {
+			minimum, maximum = min(minimum, v), max(maximum, v)
+		}
 	}
 
-	reportf(w, "    %s: %s to %s\n", reportLang(w).text(name), format(slices.Min(values)), format(slices.Max(values)))
+	return minimum, maximum, 0, ""
 }

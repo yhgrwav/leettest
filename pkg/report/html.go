@@ -20,22 +20,18 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/yhgrwav/leettest/internal/reportinput"
 )
-
-// errDuplicateKey is what strictDecodeHTML reports for an object that names one key
-// twice, at any depth. encoding/json tolerates it, so the document is walked by
-// hand: a report whose keys are ambiguous is not a report this page can render.
-var errDuplicateKey = errors.New("an object repeats a key")
-
-var errMalformed = errors.New("the file is not well-formed JSON")
 
 // ToHTML reads the JSON report at path (schema_version 1, a plain run or a
 // breaking-point search) and writes it to w as one self-contained UTF-8 HTML
@@ -95,16 +91,9 @@ func decodeReport(raw []byte, path string) (map[string]any, error) {
 		return fail("want one JSON object, the document starts with something else")
 	}
 
-	if err := strictDecodeHTML(trimmed); err != nil {
-		return fail(err.Error())
-	}
-
-	dec := json.NewDecoder(strings.NewReader(trimmed))
-	dec.UseNumber()
-
 	var doc map[string]any
-	if err := dec.Decode(&doc); err != nil {
-		return fail(errMalformed.Error())
+	if err := reportinput.Decode([]byte(trimmed), reportinput.HTML, &doc); err != nil {
+		return fail(err.Error())
 	}
 
 	// Read from the map, not a struct: a struct also matches "Schema_Version".
@@ -126,67 +115,8 @@ func decodeReport(raw []byte, path string) (map[string]any, error) {
 	return doc, nil
 }
 
-// strictDecodeHTML walks the document's tokens, which is how a duplicate key at
-// any depth is found, and requires that nothing follows the first value.
-func strictDecodeHTML(trimmed string) error {
-	dec := json.NewDecoder(strings.NewReader(trimmed))
-	dec.UseNumber()
-
-	if err := walkValue(dec, 0); err != nil {
-		return err
-	}
-
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return errors.New("more than one JSON document, or bytes after it")
-	}
-
-	return nil
-}
-
-// maxDepth bounds the walk's recursion; a report nests far less.
-const maxDepth = 100
-
-// walkValue consumes one value, rejecting a key an object has already named.
-func walkValue(dec *json.Decoder, depth int) error {
-	tok, err := dec.Token()
-	if err != nil || depth > maxDepth {
-		return errMalformed
-	}
-
-	delim, ok := tok.(json.Delim)
-	if !ok {
-		return nil
-	}
-
-	seen := map[string]bool{}
-
-	for dec.More() {
-		if delim == '{' {
-			keyTok, err := dec.Token()
-
-			key, ok := keyTok.(string)
-			if err != nil || !ok {
-				return errMalformed
-			}
-
-			if seen[key] {
-				return errDuplicateKey
-			}
-
-			seen[key] = true
-		}
-
-		if err := walkValue(dec, depth+1); err != nil {
-			return err
-		}
-	}
-
-	if _, err := dec.Token(); err != nil {
-		return errMalformed
-	}
-
-	return nil
-}
+// strictDecodeHTML validates inputs for exporters which do not need a JSON tree.
+func strictDecodeHTML(trimmed string) error { return reportinput.CheckUnique([]byte(trimmed)) }
 
 // decodeText returns the file as UTF-8 text, turning a byte-order-marked
 // UTF-16 document the way config.UTF8Text does and refusing one that looks
@@ -336,6 +266,9 @@ func list(m map[string]any, key string) string {
 	parts := make([]string, 0, len(items))
 	for _, item := range items {
 		if s, ok := item.(string); ok {
+			if key == "windows_omitted" {
+				s = methodLabel(s)
+			}
 			parts = append(parts, s)
 		}
 	}
@@ -424,6 +357,11 @@ func quantile(m map[string]any, key string) string {
 	return text
 }
 
+// tableStart keeps an overwide table independently scrollable with a keyboard.
+func tableStart(label string) string {
+	return "<div class=\"table-scroll\" tabindex=\"0\" role=\"region\" aria-label=\"" + esc(label) + "\"><table>"
+}
+
 // page wraps a body in the offline document: inline CSS only, no script, no
 // remote asset, a print layout, and text labels beside every colour.
 func page(title, body string) string {
@@ -436,6 +374,7 @@ func page(title, body string) string {
 const css = `body{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#111;background:#fff;margin:1.5rem;max-width:70rem}
 h1{font-size:1.4rem;margin:0 0 .25rem}h2{font-size:1.1rem;margin:1.6rem 0 .5rem;border-bottom:1px solid #ccc;padding-bottom:.2rem}
 h3{font-size:1rem;margin:1.2rem 0 .4rem}p{margin:.4rem 0}ul{margin:.3rem 0 .6rem 1.2rem;padding:0}
+.table-scroll{max-width:100%;overflow-x:auto}.table-scroll:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 table{border-collapse:collapse;width:100%;margin:.5rem 0 1rem;font-size:.9rem}
 caption{text-align:left;font-weight:700;padding:.3rem 0}
 th,td{border:1px solid #bbb;padding:.25rem .45rem;text-align:left;vertical-align:top}
@@ -447,7 +386,11 @@ th{background:#f2f2f2}
 .dl div{border:1px solid #ddd;padding:.35rem .5rem}.dl dt{font-size:.75rem;text-transform:uppercase;letter-spacing:.03em;color:#555}
 .dl dd{margin:.15rem 0 0;font-size:1.05rem;word-break:break-all}
 .note{color:#555;font-size:.85rem}
-@media print{body{margin:0;max-width:none}h2{page-break-after:avoid}tr{page-break-inside:avoid}}`
+figure{margin:1rem 0}.plot{display:block;width:100%;max-width:40rem;max-height:14rem;color:inherit}
+.plot line{stroke:currentColor}.plot circle,.plot polygon{fill:currentColor}
+@media screen and (prefers-color-scheme:dark){body{background:#15171a;color:#eee}th{background:#282b30}
+th,td,.dl div{border-color:#636870}.note,.dl dt{color:#c6c8cc}.pass{color:#94dfa5}.fail{color:#ffabb2}.unknown{color:#f3d37e}}
+@media print{.table-scroll{overflow:visible}body{margin:0;max-width:none}h2{page-break-after:avoid}tr{page-break-inside:avoid}}`
 
 func badge(class, text string) string {
 	return `<span class="badge ` + class + `">` + esc(text) + `</span>`
@@ -514,6 +457,9 @@ func renderRunHTML(doc map[string]any) string {
 		b.WriteString(section)
 	}
 
+	b.WriteString(failureEvidence(arr(doc, "methods")))
+	b.WriteString(windowCharts(arr(doc, "methods")))
+
 	if section := scenarios(arr(doc, "scenarios")); section != "" {
 		b.WriteString(section)
 	}
@@ -572,15 +518,15 @@ func unchecked(rows []any) string {
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Unchecked methods</h2>\n<table><caption>Methods whose requests the run did not check." +
+	b.WriteString("<h2>Unchecked methods</h2>\n" + tableStart("Unchecked methods") + "<caption>Methods whose requests the run did not check." +
 		"</caption><thead><tr><th scope=\"col\">Method</th><th scope=\"col\">Reason</th></tr></thead><tbody>\n")
 
 	for _, item := range rows {
 		row, _ := item.(map[string]any)
-		b.WriteString("<tr><td>" + esc(dash(row, "method")) + "</td><td>" + esc(dash(row, "reason")) + "</td></tr>\n")
+		b.WriteString("<tr><td>" + esc(methodLabel(dash(row, "method"))) + "</td><td>" + esc(dash(row, "reason")) + "</td></tr>\n")
 	}
 
-	b.WriteString("</tbody></table>\n")
+	b.WriteString("</tbody></table></div>\n")
 
 	return b.String()
 }
@@ -594,7 +540,7 @@ func thresholds(list []any) string {
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Thresholds</h2>\n<table><caption>Each configured threshold with its verdict and why; " +
+	b.WriteString("<h2>Thresholds</h2>\n" + tableStart("Thresholds") + "<caption>Each configured threshold with its verdict and why; " +
 		"an undecidable verdict stays undecidable.</caption><thead><tr><th scope=\"col\">Method</th>" +
 		"<th scope=\"col\">Key</th><th scope=\"col\">Verdict</th><th scope=\"col\">Value</th>" +
 		"<th scope=\"col\">Limit</th><th scope=\"col\">Reason</th></tr></thead><tbody>\n")
@@ -621,12 +567,12 @@ func thresholds(list []any) string {
 			verdictCell += `<span class="note"> — undecidable on this run</span>`
 		}
 
-		b.WriteString("<tr><td>" + esc(dash(row, "method")) + "</td><td>" + esc(str(row, "key")) + "</td><td>" +
+		b.WriteString("<tr><td>" + esc(methodLabel(dash(row, "method"))) + "</td><td>" + esc(str(row, "key")) + "</td><td>" +
 			verdictCell + "</td><td>" + esc(value) +
 			"</td><td>" + esc(limit) + "</td><td>" + esc(dash(row, "reason")) + "</td></tr>\n")
 	}
 
-	b.WriteString("</tbody></table>\n")
+	b.WriteString("</tbody></table></div>\n")
 
 	return b.String()
 }
@@ -668,7 +614,7 @@ func stopEvidence(stop map[string]any) string {
 	var b strings.Builder
 
 	b.WriteString("<h2>Stop evidence</h2>\n<div class=\"dl\">\n")
-	b.WriteString(stat("Method", dash(stop, "method")))
+	b.WriteString(stat("Method", methodLabel(dash(stop, "method"))))
 	b.WriteString(stat("Failed", count(stop, "failed")))
 	b.WriteString(stat("Total", count(stop, "total")))
 	b.WriteString(stat("Limit", count(stop, "limit")))
@@ -689,7 +635,7 @@ func methods(rows []any) string {
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Methods</h2>\n<table><caption>Per-method counters and latency percentiles. A zero is a " +
+	b.WriteString("<h2>Methods</h2>\n" + tableStart("Methods") + "<caption>Per-method counters and latency percentiles. A zero is a " +
 		"measured zero; unavailable means the report holds no value for it.</caption><thead><tr>" +
 		"<th scope=\"col\">Method</th><th scope=\"col\">Row</th><th scope=\"col\" class=\"num\">Sent</th>" +
 		"<th scope=\"col\" class=\"num\">Failed</th><th scope=\"col\" class=\"num\">Aborted</th>" +
@@ -706,7 +652,7 @@ func methods(rows []any) string {
 
 		latency := obj(row, "latency")
 
-		b.WriteString("<tr><td>" + esc(str(row, "method")) + "</td><td>")
+		b.WriteString("<tr><td>" + esc(methodLabel(str(row, "method"))) + "</td><td>")
 
 		if reason := str(row, "invalid_reason"); reason != "" {
 			b.WriteString(badge("unknown", "not measured: "+reason))
@@ -734,7 +680,7 @@ func methods(rows []any) string {
 		}
 	}
 
-	b.WriteString("</tbody></table>\n")
+	b.WriteString("</tbody></table></div>\n")
 
 	return b.String()
 }
@@ -753,7 +699,7 @@ func scenarios(rows []any) string {
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Scenarios</h2>\n<table><caption>Scenario iterations split by how they ended." +
+	b.WriteString("<h2>Scenarios</h2>\n" + tableStart("Scenarios") + "<caption>Scenario iterations split by how they ended." +
 		"</caption><thead><tr><th scope=\"col\">Scenario</th><th scope=\"col\" class=\"num\">Iterations</th>")
 
 	for _, key := range categories {
@@ -782,7 +728,7 @@ func scenarios(rows []any) string {
 			"</td></tr>\n")
 	}
 
-	b.WriteString("</tbody></table>\n")
+	b.WriteString("</tbody></table></div>\n")
 
 	return b.String()
 }
@@ -804,7 +750,7 @@ func renderBreakpointHTML(doc map[string]any) string {
 	b.WriteString(origin(doc))
 
 	if method := str(doc, "method"); method != "" {
-		b.WriteString("<p>Method <strong>" + esc(method) + "</strong></p>\n")
+		b.WriteString("<p>Method <strong>" + esc(methodLabel(method)) + "</strong></p>\n")
 	}
 
 	if scenario := str(bp, "scenario"); scenario != "" {
@@ -831,7 +777,9 @@ func renderBreakpointHTML(doc map[string]any) string {
 
 	b.WriteString("<h2>Bounds</h2>\n<p>" + boundsSentence(bp) + "</p>\n")
 
-	if section := probes(arr(bp, "runs"), outcome); section != "" {
+	b.WriteString(searchChart(bp))
+
+	if section := probes(bp, outcome); section != "" {
 		b.WriteString(section)
 	}
 
@@ -907,19 +855,22 @@ func stepResult(row map[string]any) (class, text string) {
 	return "pass", "held"
 }
 
-func probes(rows []any, outcome string) string {
+func probes(bp map[string]any, outcome string) string {
+	rows := arr(bp, "runs")
 	if len(rows) == 0 {
 		return ""
 	}
 
 	var b strings.Builder
 
-	b.WriteString("<h2>Steps</h2>\n<table><caption>Each step of the search: the rate it planned, the rate it " +
+	heading, source := searchMetric(bp)
+
+	b.WriteString("<h2>Steps</h2>\n" + tableStart("Steps") + "<caption>Each step of the search: the rate it planned, the rate it " +
 		"sent, how it ended and why. Broke step is the place in a scenario flow." +
 		"</caption><thead><tr><th scope=\"col\">Kind</th><th scope=\"col\" class=\"num\">Planned rate</th>" +
 		"<th scope=\"col\" class=\"num\">Sent rate</th><th scope=\"col\">Result</th><th scope=\"col\">Why</th>" +
 		"<th scope=\"col\">Broke step</th><th scope=\"col\" class=\"num\">Sent</th>" +
-		"<th scope=\"col\" class=\"num\">Failed</th><th scope=\"col\">Invalid reasons</th></tr></thead><tbody>\n")
+		"<th scope=\"col\" class=\"num\">Failed</th><th scope=\"col\">" + heading + "</th><th scope=\"col\">Invalid reasons</th></tr></thead><tbody>\n")
 
 	for i, item := range rows {
 		row, _ := item.(map[string]any)
@@ -935,12 +886,64 @@ func probes(rows []any, outcome string) string {
 			esc(count(row, "planned_rps")) + "</td><td class=\"num\">" + esc(count(row, "sent_rps")) +
 			"</td><td>" + badge(class, result) + "</td><td>" + esc(dash(row, "why")) + "</td><td>" +
 			esc(brokeStep(row)) + "</td><td class=\"num\">" + esc(count(rep, "sent")) + "</td><td class=\"num\">" +
-			esc(count(rep, "failed")) + "</td><td>" + esc(list(rep, "invalid_reasons")) + "</td></tr>\n")
+			esc(count(rep, "failed")) + "</td><td>" + esc(stepLatency(rep, source)) + "</td><td>" + esc(list(rep, "invalid_reasons")) + "</td></tr>\n")
 	}
 
-	b.WriteString("</tbody></table>\n")
+	b.WriteString("</tbody></table></div>\n")
 
 	return b.String()
+}
+
+func searchMetric(bp map[string]any) (heading, source string) {
+	scenario := str(bp, "scenario") != "" || str(bp, "rate_unit") == "iterations"
+	heading, source = "p99", "methods"
+	if scenario {
+		heading, source = "Iteration p99", "scenarios"
+	}
+	if str(bp, "latency_metric") != "" {
+		source = "" // A different latency metric must not be reported as ordinary RPC latency.
+	}
+	return heading, source
+}
+
+// stepLatency takes the same row as the text report. Do not mix a scenario
+// iteration with an individual RPC, or reconstruct a missing percentile.
+func stepLatency(rep map[string]any, source string) string {
+	d, lower, ok := sampleLatency(rep, source)
+	if !ok {
+		return "unavailable"
+	}
+	if lower {
+		return "at least " + d.String()
+	}
+	return d.String()
+}
+
+func sampleLatency(rep map[string]any, source string) (time.Duration, bool, bool) {
+	if source == "" {
+		return 0, false, false
+	}
+	rows := arr(rep, source)
+	if len(rows) == 0 {
+		return 0, false, false
+	}
+
+	row, _ := rows[0].(map[string]any)
+	q := obj(obj(row, "latency"), "p99")
+	if q == nil {
+		return 0, false, false
+	}
+
+	key, unit := "ns", time.Nanosecond
+	if !has(q, key) {
+		key, unit = "us", time.Microsecond
+	}
+	n, err := strconv.ParseInt(num(q[key]), 10, 64)
+	if err != nil || n < 0 || n > math.MaxInt64/int64(unit) {
+		return 0, false, false
+	}
+	lower, _ := q["lower_bound"].(bool)
+	return time.Duration(n) * unit, lower, true
 }
 
 // brokeStep prints the 1-based place in a flow where a run first broke, or a
@@ -951,5 +954,5 @@ func brokeStep(row map[string]any) string {
 		return "-"
 	}
 
-	return count(step, "step") + " " + dash(step, "method")
+	return count(step, "step") + " " + methodLabel(dash(step, "method"))
 }

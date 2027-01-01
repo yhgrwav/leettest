@@ -306,7 +306,9 @@ jobs:
       - name: Start the service under test
         run: |
           cp examples/ci.yaml load.yaml
-          bin/stand -delay 20ms -life 60s &
+          # A few milliseconds of shared-runner jitter must not set the p99 of
+          # our reference service. Keep its delay halfway to the 200ms limit.
+          bin/stand -delay 100ms -life 60s &
           sleep 1
       # example workflow: start
       - name: Run the load

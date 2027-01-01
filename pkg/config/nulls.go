@@ -208,6 +208,15 @@ func (v *treeVisitor) Visit(node ast.Node) ast.Visitor {
 	if m := callRateKeyPath.FindStringSubmatch(path); m != nil {
 		v.rateKeys = append(v.rateKeys, rateKey{call: m[1], key: m[2], line: pair.Key.GetToken().Position.Line})
 	}
+	if path == "$.app.request_id" {
+		if value, resolved := v.unwrap(pair.Value); resolved {
+			if _, isBool := value.(*ast.BoolNode); !isBool {
+				v.errs = append(v.errs, fmt.Errorf("line %d: %w: write true or false, or leave it out",
+					pair.Key.GetToken().Position.Line, ErrInvalidRequestID))
+			}
+		}
+		return v
+	}
 	if rule, ok := noValueRuleOf(path); ok {
 		if value, resolved := v.unwrap(pair.Value); resolved {
 			if _, null := value.(*ast.NullNode); null {

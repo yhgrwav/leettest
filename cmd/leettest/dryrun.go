@@ -102,8 +102,13 @@ func runDryRun(ctx context.Context, stdout, stderr io.Writer, cfg *config.Master
 		}
 	}
 
-	printer := &cli.DryRunPrinter{
-		W: stdout, Total: len(calls) - parts, Scenarios: scenarios, Redact: cli.DryRunRedactor(cfg.App.RawMetadata, os.LookupEnv, start.files, start.sent),
+	printer := &cli.DryRunPrinter{W: stdout, Total: len(calls) - parts, Scenarios: scenarios}
+	if cfg.App.RequestID {
+		var find func(string) [][2]int
+		ctx, find = grpcsender.WithRequestIDRedaction(ctx)
+		printer.Redact, printer.RedactRequestIDs = cli.DryRunRedactorsWithRequestIDs(cfg.App.RawMetadata, os.LookupEnv, start.files, find, start.sent)
+	} else {
+		printer.Redact = cli.DryRunRedactor(cfg.App.RawMetadata, os.LookupEnv, start.files, start.sent)
 	}
 	printer.Header()
 
@@ -131,7 +136,7 @@ func runDryRun(ctx context.Context, stdout, stderr io.Writer, cfg *config.Master
 					return stopped()
 				}
 
-				return fmt.Errorf("dry run: scenario %s: %w", cfgCall.Scenario, err)
+				return dryRunError(printer.RedactRequestIDs, fmt.Errorf("dry run: scenario %s: %w", cfgCall.Scenario, err))
 			}
 
 			if !printDryScenario(printer, cfgCall, &calls[i], steps, methods[i], infos[i]) {
@@ -158,7 +163,7 @@ func runDryRun(ctx context.Context, stdout, stderr io.Writer, cfg *config.Master
 				return stopped()
 			}
 
-			return fmt.Errorf("dry run: %s: %w", call.Method, err)
+			return dryRunError(printer.RedactRequestIDs, fmt.Errorf("dry run: %s: %w", call.Method, err))
 		}
 
 		returned := time.Now()
@@ -191,6 +196,25 @@ func runDryRun(ctx context.Context, stdout, stderr io.Writer, cfg *config.Master
 
 	return nil
 }
+
+// dryRunError masks a generated request ID if a target-supplied value
+// reached an error outside a printed block. Other errors stay identical.
+func dryRunError(redact func(string) string, err error) error {
+	if redact != nil {
+		if text := redact(err.Error()); text != err.Error() {
+			return maskedDryRunError{err, text}
+		}
+	}
+	return err
+}
+
+type maskedDryRunError struct {
+	cause error
+	text  string
+}
+
+func (e maskedDryRunError) Error() string { return e.text }
+func (e maskedDryRunError) Unwrap() error { return e.cause }
 
 // dryStep is one step of a scenario's dry iteration: what went out, when, and
 // how the worker judged the reply, the reply itself kept in Outcome.Response.

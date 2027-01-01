@@ -21,7 +21,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -85,6 +88,12 @@ type Options struct {
 	// TLS turns on transport credentials; without it the connection is
 	// insecure, which is the usual case for a service behind a mesh.
 	TLS bool
+	// RequestID adds a fresh x-request-id to each logical workload RPC.
+	// Custom DialOptions and credentials must not add the same header.
+	// It uses the padding next to TLS; no per-call structures are changed.
+	RequestID bool
+	// SlowestCalls captures raw transport evidence only when explicitly enabled.
+	SlowestCalls bool
 	// RootCAs verifies the target under TLS; nil means the system pool.
 	RootCAs *x509.CertPool
 	// Certificates are presented to a target that asks for a client
@@ -291,6 +300,20 @@ func (s *Sender) Connect(ctx context.Context) error {
 		return nil
 	}
 
+	if s.opts.SlowestCalls && !s.opts.RequestID {
+		return ErrSlowestCallsRequiresRequestID
+	}
+	if s.opts.RequestID {
+		// Freeze the opt-in static metadata at Connect too: the caller's
+		// map must not inject a second request ID into a later call or dial.
+		s.opts.Metadata = maps.Clone(s.opts.Metadata)
+		for k := range s.opts.Metadata {
+			if strings.EqualFold(k, requestIDHeader) {
+				return ErrRequestIDConflict
+			}
+		}
+	}
+
 	// Before anything is dialled: a name that cannot route belongs to the run's
 	// configuration, not to the target.
 	if err := checkAuthority(s.opts.Authority, s.opts.TLS, s.opts.ServerName); err != nil {
@@ -457,6 +480,15 @@ func (s *Sender) dialOptions(l *link, creds credentials.TransportCredentials, na
 		dialOpts = append(dialOpts, grpc.WithChainUnaryInterceptor(gate.intercept(l)))
 	}
 	dialOpts = append(dialOpts, s.opts.DialOptions...)
+	if s.opts.RequestID {
+		// Only the opt-in connection has this interceptor. The regular Send
+		// path and the context it creates stay exactly as before.
+		if s.opts.SlowestCalls {
+			dialOpts = append(dialOpts, grpc.WithChainUnaryInterceptor(attachRequestIDWithEvidence), grpc.WithStatsHandler(slowestStats{}))
+		} else {
+			dialOpts = append(dialOpts, grpc.WithChainUnaryInterceptor(attachRequestID))
+		}
+	}
 	if s.opts.IdleTimeout > 0 {
 		dialOpts = append(dialOpts, grpc.WithIdleTimeout(s.opts.IdleTimeout))
 	}
@@ -679,7 +711,31 @@ func transportCause(ctx context.Context, conn *grpc.ClientConn) error {
 		return ctx.Err()
 	}
 
-	return errors.New(status.Convert(err).Message())
+	return errors.New(transportMessage(status.Convert(err).Message()))
+}
+
+// grpc-go renders its local connection error as a quoted description. Keep the
+// cause's escapes intact: a quoted newline must not become a new terminal line.
+func transportMessage(msg string) string {
+	desc, ok := strings.CutPrefix(msg, "connection error: desc = ")
+	if !ok {
+		return msg
+	}
+	quoted, err := strconv.QuotedPrefix(desc)
+	if err != nil || quoted != desc {
+		return msg
+	}
+	cause, ok := strings.CutPrefix(quoted, `"transport: `)
+	if !ok {
+		return msg
+	}
+	cause = strings.TrimSuffix(cause, `"`)
+	cause = strings.TrimPrefix(cause, "Error while dialing: ")
+	if cause == "" {
+		return msg
+	}
+
+	return cause
 }
 
 // Close releases every connection. Calling it twice is safe.

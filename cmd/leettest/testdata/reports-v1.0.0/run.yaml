@@ -1,0 +1,9 @@
+app:
+  target: {ip: 127.0.0.1, port: 1}
+  tls: false
+load:
+  calls:
+    - method: grpc.health.v1.Health/Check
+      rps: 4
+      duration: 1s
+      timeout: 1s

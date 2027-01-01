@@ -73,6 +73,30 @@ Alle Schlüssel, Ergebnisse und Ursachen stehen im
   [mehrere Verbindungen](connections.md). Die Suche baut keine Verbindung neu auf: Reißt der Dienst
   sie ab, ist die Stufe gebrochen.
 
+## Wann p99 schneller wächst als die Last
+
+Der Textbericht nennt auch das Intervall, in dem p99 erstmals bei zwei aufeinanderfolgenden Erhöhungen schneller als die Last anstieg, sowie die bestätigende Stufe. Dies ist eine Clientbeobachtung und keine Diagnose des Servers. Eine ungültige oder abgebrochene Suche, fehlende oder ungewisse Messdaten oder ein einzelner Sprung belegen kein Intervall. Suchergebnis und Exit-Code bleiben unverändert.
+
+Die Regel benötigt vier aufeinanderfolgende ursprüngliche Stufen mit jeweils mindestens 10.000 erfolgreichen Beobachtungen (100 im obersten Prozent nach Rang). Rampe, Settle, Wiederholungen und Erholungsproben zählen nicht dazu. Verglichen werden die vollständigen p99-Intervallgrenzen einschließlich der Uhrenungenauigkeit mit einem Aufschlag von 10% auf den tatsächlichen Lastanstieg. Das ist eine Beobachtungsregel, keine Garantie statistischer Signifikanz. Bei 30s Hold und 5s Settle beginne ab 400 Anfragen/s, falls dein Testziel diese Last sicher tragen kann. Für Szenarien gelten ganze Iterationen und Iterationen/s. Nichtganzzahlige Raten erscheinen als exakte Brüche.
+
+Ersetze für eine kontrollierte Prüfung über vier Stufen den Breakpoint-Block durch:
+
+```yaml
+  breakpoint:
+    from: 500
+    to: 800
+    step: 100
+    settle: 5s
+    hold: 30s
+    p99_limit: 300ms
+```
+
+```sh
+leettest -c leettest.yaml
+```
+
+Auch bei dieser Konfiguration kann das Intervall unbestimmt bleiben; es wird nur ausgegeben, wenn die Messungen die Regel erfüllen.
+
 ## Weiter
 
 - [Bericht, Suche nach dem Bruchpunkt](../../en/report.md#breaking-point-search) (englisch) — die

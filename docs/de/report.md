@@ -229,6 +229,10 @@ nicht zu `4`.
 
 Wie der Stopp funktioniert — in der [Referenz](../en/reference.md#stopping) (englisch).
 
+## Einen langsamen Aufruf im Dienstprotokoll finden
+
+Setzen Sie `app.request_id: true` in der Konfiguration und führen Sie `leettest -c plan.yaml -slowest-calls` aus (nicht veröffentlicht). Der Dienst muss den Header `x-request-id` selbst protokollieren. Der Abschlussbericht listet bis zu zehn langsamste beobachtete, abgeschlossene Aufrufe pro Methodenzeile auf: Sendezeit am Generator in UTC, Dauer ab geplantem Tick, Kategorie und ID. Auch eine Ablehnung mit exakt beobachteter Dauer kann erscheinen; die Liste ersetzt daher kein p99. Warm-up und Aufrufe mit eigener Deadline sind ausgeschlossen; keine passenden Beispiele bedeuten nicht null Latenz. Bei einer Grenzsuche gehören die Listen zu einzelnen Läufen. Bodies, Fehlermeldungen und andere Header werden nicht gespeichert; beim Teilen des Berichts beachten, dass IDs die Zuordnung zum Dienstprotokoll ermöglichen. HTML, `summary` und `compare` ignorieren diese optionale Liste derzeit, Metriken und Fortschrittsanzeige vor dem Abschlussbericht erhalten keine IDs.
+
 ## JSON für Skripte und CI
 
 Mit `-output json` geht genau ein JSON-Objekt und ein Zeilenumbruch nach stdout; alles Übrige — nach
@@ -520,6 +524,12 @@ offline HTML-Seite, um ihn ohne LeetTest im Browser zu lesen:
 ```sh
 leettest -report-html run.json > run.html
 ```
+
+Fensterdiagramme zeigen den p99 eines Verfahrens über die Zeit nach dem Aufwärmen. Bei der Grenzlastsuche steht die tatsächlich gesendete Rate auf der x-Achse. Fehlende Messwerte bleiben Lücken; Dreiecke markieren Untergrenzen. Die Koordinatenliste enthält die genauen Werte.
+
+Für einen Lauf werden nur aufgezeichnete Fehlerkategorien und gRPC-Statuscodes mit einem Zähler größer als null aufgeführt. Codes vom Ziel und vom Client bleiben getrennt. In älteren Berichten kann diese Aufschlüsselung fehlen.
+
+Bei der Grenzlastsuche zeigt jeder Schritt seinen eigenen p99: die Dauer eines RPC-Aufrufs oder einer ganzen Szenarioiteration. Fehlende Messwerte werden als „unavailable“ angezeigt, nicht als null.
 
 Die Seite zeigt Ergebnis oder Suchgrenzen, Summen, Schwellen, Latenzen je Methode, Szenarios und die Stopp-Evidenz.
 Sie lädt keine Skripte und nichts aus dem Netz. Eingabe ist ein mit `-json-file` geschriebener Bericht eines Laufs

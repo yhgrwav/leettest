@@ -24,6 +24,7 @@ import (
 	"io"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -64,8 +65,8 @@ func checkRepeatFlags(flags *flag.FlagSet, n int, configPath, output string) err
 	if n == 1 {
 		return nil
 	}
-	if output != "text" {
-		return errors.New("-repeat prints text reports: leave -output json out")
+	if output != "text" && output != "json" {
+		return errors.New("-repeat needs text or json output")
 	}
 	if isStdin(configPath) {
 		return errors.New("-repeat does not read from standard input: give -c a file")
@@ -218,31 +219,70 @@ type repeatSeries struct {
 // of them are complete. A run that is not complete ends the series with its own
 // code.
 func (s *repeatSeries) run(ctx context.Context) error {
-	var (
-		reports []cli.RunReport
-		missed  error
-	)
+	info, _ := debug.ReadBuildInfo()
+	return s.runWith(ctx, s.once, versionString(version, info))
+}
 
+// runWith keeps the series' result and formatting independent of the sender.
+// Once a run produced a report we record its exit code, but only complete
+// valid runs contribute a p99 range.
+func (s *repeatSeries) runWith(ctx context.Context,
+	once func(context.Context, int) (cli.RunReport, error, error), buildVersion string,
+) error {
+	reports, codes, result := s.collect(ctx, once)
+	if s.flags.output == "json" {
+		if outcome, ok := outcomeOf(result); ok {
+			data, err := encodeJSON(func(w io.Writer) error {
+				return cli.WriteRepeatJSON(w, cli.RepeatJSON{
+					Version: buildVersion, Requested: s.flags.repeat, Outcome: outcome,
+					RunExitCodes: codes, Runs: reports,
+				})
+			})
+			if err != nil {
+				return err
+			}
+			n, err := s.stdout.Write(data)
+			if err == nil && n != len(data) {
+				err = io.ErrShortWrite
+			}
+			if err != nil {
+				return fmt.Errorf("write the JSON report: %w", err)
+			}
+		}
+	} else if repeatGoesOn(result) {
+		cli.PrintRepeatRanges(s.stdout, s.settings.EffectiveReportLanguage(), reports)
+	}
+
+	return result
+}
+
+func (s *repeatSeries) collect(ctx context.Context,
+	once func(context.Context, int) (cli.RunReport, error, error),
+) (reports []cli.RunReport, codes []int, result error) {
+	var missed error
 	for i := 1; i <= s.flags.repeat; i++ {
 		if i > 1 && (s.stopped.Load() || ctx.Err() != nil) {
-			return fmt.Errorf("-repeat stopped after %d of %d runs, no spread is printed: %w",
+			return reports, codes, fmt.Errorf("-repeat stopped after %d of %d runs, no spread is printed: %w",
 				i-1, s.flags.repeat, ErrIncomplete)
 		}
 
-		report, result, err := s.once(ctx, i)
+		report, ended, err := once(ctx, i)
 		if err != nil {
 			// A press while connecting for a later run: the series is short.
 			if i > 1 && ctx.Err() != nil {
-				return errors.Join(ErrIncomplete, err)
+				return reports, codes, errors.Join(ErrIncomplete, err)
 			}
 
-			return err
+			return reports, codes, err
 		}
-		if !repeatGoesOn(result) {
-			return result
+		if _, ok := outcomeOf(ended); ok {
+			codes = append(codes, exitCode(ended))
 		}
-		if result != nil {
-			missed = result
+		if !repeatGoesOn(ended) {
+			return reports, codes, ended
+		}
+		if ended != nil {
+			missed = ended
 		}
 		reports = append(reports, report)
 		if i < s.flags.repeat {
@@ -250,9 +290,7 @@ func (s *repeatSeries) run(ctx context.Context) error {
 		}
 	}
 
-	cli.PrintRepeatRanges(s.stdout, s.settings.EffectiveReportLanguage(), reports)
-
-	return missed
+	return reports, codes, missed
 }
 
 // once is one ordinary run with progress lines: err is a run without a report,
@@ -367,6 +405,13 @@ func (s *repeatSeries) once(ctx context.Context, i int) (report cli.RunReport, r
 		fmt.Fprintln(s.stderr, cli.StopLine(*report.Stop, report.StopPlanned))
 	}
 	result = runResult(report, runErr)
+
+	// JSON mode writes one document for the whole series, never concatenated
+	// run reports. Finish this run's signal handler as writeReport normally does.
+	if s.flags.output == "json" {
+		stopper.Finish()
+		return report, result, nil
+	}
 
 	cli.PrintRepeatLabel(s.stdout, report.Language, i, s.flags.repeat)
 	err = writeReport(s.stdout, stopper, cli.ServiceLabel(cfg, s.flags.configPath), s.target, s.flags.output, "", report, result)

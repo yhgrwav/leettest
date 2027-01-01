@@ -82,7 +82,7 @@ func TestPrintReport_Profiles(t *testing.T) {
 	cli.PrintReport(&out, "t", stagedRun())
 
 	rows := map[string]string{}
-	for _, line := range strings.Split(out.String(), "\n") {
+	for line := range strings.SplitSeq(out.String(), "\n") {
 		if f := strings.Fields(line); len(f) > 1 && (f[len(f)-1] == "complete" || f[len(f)-1] == "pending") {
 			rows[f[len(f)-1]] = strings.Join(f, " ")
 		}

@@ -80,6 +80,9 @@ type DryRunPrinter struct {
 	// Redact is applied to the target's message and to the reply's JSON before
 	// the cut; nil leaves them as they came.
 	Redact func(string) string
+	// RedactRequestIDs masks a request preview that contains a generated
+	// ID, including any overlapping secret spans in the original text.
+	RedactRequestIDs func(string) string
 
 	printed int
 }
@@ -140,13 +143,18 @@ func (p *DryRunPrinter) Call(call DryRunCall) {
 
 	b.WriteString(": ")
 
-	if call.Info == nil {
-		b.WriteString("{}")
-	} else if text, err := dryRunJSON(call.Info, call.Info.Input, call.Request); err != nil {
-		fmt.Fprintf(&b, "%d bytes, not decoded: %v", len(call.Request), err)
-	} else {
-		b.WriteString(text)
+	request := "{}"
+	if call.Info != nil {
+		var err error
+		request, err = dryRunJSON(call.Info, call.Info.Input, call.Request)
+		if err != nil {
+			request = fmt.Sprintf("%d bytes, not decoded: %v", len(call.Request), err)
+		}
 	}
+	if p.RedactRequestIDs != nil {
+		request = p.RedactRequestIDs(request)
+	}
+	b.WriteString(request)
 
 	b.WriteByte('\n')
 
@@ -342,6 +350,38 @@ func dryRunJSON(m *descriptor.Method, desc protoreflect.MessageDescriptor, body 
 func DryRunRedactor(raw map[string]string, lookup func(string) (string, bool), files []config.FileValue,
 	sent ...map[string]string,
 ) func(string) string {
+	forms := dryRunSecretForms(raw, lookup, files, sent)
+	if len(forms) == 0 {
+		return func(s string) string { return s }
+	}
+	return func(s string) string { return redactForms(s, forms, nil) }
+}
+
+// DryRunRedactorsWithRequestIDs merges generated ID spans with the ordinary
+// credential spans against the same original string. Chaining replacements
+// would leave the uncovered part of an overlapping secret visible. A request
+// preview without a generated ID is still shown just as before.
+func DryRunRedactorsWithRequestIDs(raw map[string]string, lookup func(string) (string, bool), files []config.FileValue,
+	find func(string) [][2]int, sent ...map[string]string,
+) (response, request func(string) string) {
+	forms := dryRunSecretForms(raw, lookup, files, sent)
+	if find == nil {
+		return func(s string) string { return redactForms(s, forms, nil) }, func(s string) string { return s }
+	}
+	return func(s string) string {
+			return redactForms(s, forms, find(s))
+		}, func(s string) string {
+			matches := find(s)
+			if len(matches) == 0 {
+				return s
+			}
+			return redactForms(s, forms, matches)
+		}
+}
+
+func dryRunSecretForms(raw map[string]string, lookup func(string) (string, bool), files []config.FileValue,
+	sent []map[string]string,
+) []secretForm {
 	seen := map[string]bool{}
 
 	var names []string
@@ -394,11 +434,7 @@ func DryRunRedactor(raw map[string]string, lookup func(string) (string, bool), f
 		}
 	}
 
-	if len(forms) == 0 {
-		return func(s string) string { return s }
-	}
-
-	return func(s string) string { return redactForms(s, forms) }
+	return forms
 }
 
 // secretForm is a text to hide and what to show in its place.
@@ -418,7 +454,7 @@ type span struct {
 }
 
 // redactForms replaces the pieces of s that forms cover: see DryRunRedactor.
-func redactForms(s string, forms []secretForm) string {
+func redactForms(s string, forms []secretForm, requestIDs [][2]int) string {
 	var spans []span
 
 	for i := range forms {
@@ -433,6 +469,14 @@ func redactForms(s string, forms []secretForm) string {
 		}
 	}
 
+	// The sender's ID ranges come from this same string. Never search
+	// inside a placeholder inserted for another form.
+	for _, r := range requestIDs {
+		if r[0] < 0 || r[1] > len(s) || r[0] >= r[1] {
+			continue
+		}
+		spans = append(spans, span{r[0], r[1], &secretForm{s[r[0]:r[1]], "[request-id]"}})
+	}
 	if len(spans) == 0 {
 		return s
 	}

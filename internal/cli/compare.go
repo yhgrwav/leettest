@@ -17,7 +17,6 @@ package cli
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
 	"maps"
@@ -27,6 +26,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yhgrwav/leettest/internal/reportinput"
 	"github.com/yhgrwav/leettest/pkg/compare"
 	"github.com/yhgrwav/leettest/pkg/config"
 	shr "github.com/yhgrwav/leettest/pkg/share"
@@ -63,7 +63,7 @@ func ReadReport(path string) (ComparedReport, error) {
 		SchemaVersion int    `json:"schema_version"`
 		Mode          string `json:"mode"`
 	}
-	if err = json.Unmarshal(raw, &head); err != nil {
+	if err = reportinput.Decode(raw, reportinput.Compare, &head); err != nil {
 		return ComparedReport{}, fmt.Errorf("%s: not a JSON report: %w", path, err)
 	}
 
@@ -75,9 +75,9 @@ func ReadReport(path string) (ComparedReport, error) {
 
 	switch head.Mode {
 	case ModeRun:
-		err = json.Unmarshal(raw, &out.Run)
+		err = reportinput.Decode(raw, reportinput.Compare, &out.Run)
 	case ModeBreakpoint:
-		err = json.Unmarshal(raw, &out.Search)
+		err = reportinput.Decode(raw, reportinput.Compare, &out.Search)
 	default:
 		return ComparedReport{}, fmt.Errorf("%s: mode %q is neither a plain run nor a breakpoint search report", path, head.Mode)
 	}

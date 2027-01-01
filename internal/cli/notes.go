@@ -295,8 +295,12 @@ func (l ReportLanguage) requestRejectedNotes(report engine.Report, maxResponse s
 	var notes []string
 	if report.RequestRejected {
 		for i := range report.Methods {
-			if note := l.invalidNote(&report.Methods[i], maxResponse); note != "" {
+			m := &report.Methods[i]
+			if note := l.invalidNote(m, maxResponse); note != "" {
 				notes = append(notes, l.noteLine("%s", note))
+				if m.Sent == m.ClientError {
+					notes = append(notes, l.text("Check one request against the method schema and the codes set by the client."))
+				}
 			}
 		}
 	}
@@ -368,7 +372,7 @@ func (l ReportLanguage) capHitNote(report engine.Report) []string {
 		"does not honor deadlines; the target is not what filled the cap. At the hit %d slots\n"+
 		"were being held past their own deadline; %d call was refused by the cap and\n"+
 		"never sent.",
-		formatDuration(engine.ReleaseMargin), formatDuration(hit.At), hit.OverDeadline, hit.Unsent)}
+		formatDuration(engine.ReleaseMargin), formatDuration(hit.At), hit.OverDeadline, hit.Unsent) + "\n" + l.text("Retry on an idle generator. If the cap is hit again, check that the sender returns when its deadline expires.")}
 }
 
 func (l ReportLanguage) incompleteNote(report engine.Report) []string {
@@ -445,12 +449,17 @@ func (l ReportLanguage) runNotes(run RunReport) []string {
 		notes = append(notes, line)
 	}
 
+	coarseMethod := coarseClockMethod(run)
 	if clockGrew(run) {
-		notes = append(notes, l.format("invalid run: clock step changed during the run: %s before, %s after. The floor of\n"+
+		clockNote := l.format("invalid run: clock step changed during the run: %s before, %s after. The floor of\n"+
 			"\"waited\" was set from the step before, so the waits by cause are counted wrong.",
-			formatLatency(run.ClockStepBefore), formatLatency(run.ClockStep)))
+			formatLatency(run.ClockStepBefore), formatLatency(run.ClockStep))
+		if coarseMethod == nil {
+			clockNote += "\n" + l.text("Repeat on a host with a stable clock before comparing the waits.")
+		}
+		notes = append(notes, clockNote)
 	}
-	if m := coarseClockMethod(run); m != nil {
+	if m := coarseMethod; m != nil {
 		notes = append(notes, l.format("invalid run: the clock step on this host (%s) is over a quarter of the p50 of\n"+
 			"%s (%s). Each latency is off by up to one step, so the percentiles are\n"+
 			"off by over %d%%. Run on a host with a finer clock, such as Linux next to the target.",
@@ -552,13 +561,13 @@ func (l ReportLanguage) invalidNote(m *engine.MethodReport, maxResponse string) 
 		case oversized == 0 && missed == 0:
 			return l.format("invalid run: responses of %s came compressed with an encoding the client does\n"+
 				"not accept. gRPC lets a server compress only with an encoding the client\n"+
-				"announced in grpc-accept-encoding: the target or a proxy in front of it breaks that.", name)
+				"announced in grpc-accept-encoding: the target or a proxy in front of it breaks that.", name) + "\n" + l.text("Configure the target or proxy to use an encoding the client accepts.")
 		}
 	}
 
 	return l.format("invalid run: every measured call of %s failed the same way at any rate:\n"+
 		"request error %d, client error %d, bad response %d. Nothing about the load was\n"+
-		"tested there.", name, m.Rejected.Count, m.ClientError, bad)
+		"tested there.", name, m.Rejected.Count, m.ClientError, bad) + "\n" + l.text("Check one failing call and its reported code before repeating the run.")
 }
 
 // The step after the run is clockGrowthNum/clockGrowthDen of the one before

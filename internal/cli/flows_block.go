@@ -30,11 +30,13 @@ func printFlowBlocks(w io.Writer, run RunReport) {
 
 			if p.starved() {
 				reportf(w, "  invalid run: nothing was ever put into pool %s, so the parts that take from it sent nothing\n", p.Name)
+				reportf(w, "  Check that the producing step succeeds and its put reads a field present in the reply.\n")
 			}
 		}
 
 		for _, part := range flow.Starved {
 			reportf(w, "  invalid run: part %d (%s) found too few records at every tick and sent nothing\n", part.Part, part.Method)
+			reportf(w, "  Compare the number of records this part needs with the number its producers put into the pools it reads.\n")
 		}
 	}
 }

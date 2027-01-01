@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yhgrwav/leettest/pkg/engine"
 )
@@ -375,9 +376,34 @@ func TestGeneratorCPULine_AddsNothingToTheSearchSummary(t *testing.T) {
 
 	var with, without bytes.Buffer
 	PrintBreakpoint(&with, BreakpointRun{Target: "t:1", Method: "pkg.Svc/Do", Plan: bpPlan, Result: res, Runs: runs})
-	PrintBreakpoint(&without, BreakpointRun{Target: "t:1", Method: "pkg.Svc/Do", Plan: bpPlan, Result: res})
+	// Onset uses the optional per-step clock evidence. Keep the aligned
+	// run reports identical here and remove only the CPU measurements.
+	withoutCPU := slices.Clone(runs)
+	for i := range withoutCPU {
+		withoutCPU[i].GeneratorCPU = nil
+	}
+	PrintBreakpoint(&without, BreakpointRun{Target: "t:1", Method: "pkg.Svc/Do", Plan: bpPlan, Result: res, Runs: withoutCPU})
 
 	if with.String() != without.String() {
 		t.Errorf("the summary differs with the CPU objects:\nwith:\n%s\nwithout:\n%s", with.String(), without.String())
+	}
+}
+
+// Ground: contract — CPU telemetry is not onset evidence. A valid search
+// with known clock bounds keeps its confirmed onset and all other text.
+func TestGeneratorCPULine_AddsNothingToAConfirmedOnset(t *testing.T) {
+	run := onsetFixture(20*time.Millisecond, 20*time.Millisecond, 40*time.Millisecond, 80*time.Millisecond)
+	var without, with bytes.Buffer
+	PrintBreakpoint(&without, run)
+	if !strings.Contains(without.String(), "(600, 700] rps, confirmed at 800 rps") {
+		t.Fatal("fixture did not establish the growth onset")
+	}
+	cpu := cpuReport(3, 0, 3, 3)
+	for i := range run.Runs {
+		run.Runs[i].GeneratorCPU = layCPU(t, cpu, 1, perSecond(1, .95, .95, .95))
+	}
+	PrintBreakpoint(&with, run)
+	if with.String() != without.String() {
+		t.Error("adding CPU telemetry changed a valid search report")
 	}
 }

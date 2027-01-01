@@ -144,6 +144,7 @@ func PrintReport(w io.Writer, target string, run RunReport) {
 	printWindowsBlocks(w, run)
 	printRunNotes(w, run)
 	printErrorSamples(w, run)
+	printSlowestCalls(w, run.Report, 0)
 	printConnectionsBlock(w, target, run.Connections)
 	printUncheckedNote(w, run.Unchecked)
 	printThresholdsBlock(w, run)

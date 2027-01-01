@@ -48,6 +48,7 @@ type searchSetup struct {
 	capSet bool
 	// errorSamples is every step's engine.Options.ErrorSamples; nil is off.
 	errorSamples func(error) string
+	slowestCalls bool
 	connect      time.Duration
 	json         bool
 	// jsonFile is the -json-file path, empty when not given.
@@ -282,7 +283,7 @@ func (r *searchRunner) step(_ context.Context, rps int, settle, hold time.Durati
 	before := clockStep()
 	eng, err := engine.New(engine.Options{
 		Calls: calls, Sender: r.s.sender, MaxInFlight: need, Warmup: ramp + settle, WaitFloor: engine.WaitFloorFor(before), ClockStep: before,
-		ErrorSamples: r.s.errorSamples,
+		ErrorSamples: r.s.errorSamples, SlowestCalls: r.s.slowestCalls,
 	})
 	if err != nil {
 		return engine.Report{}, err

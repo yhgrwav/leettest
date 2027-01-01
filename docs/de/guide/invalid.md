@@ -8,6 +8,8 @@ Manchmal druckt LeetTest einen Bericht, warnt aber, dass seinen Zahlen nicht zu 
 `2`, im JSON `outcome: "invalid"`. Die Ursache wird immer genannt. Richten Sie die Umgebung, nicht die
 Grenzen.
 
+Meldet ein `pass`-Grenzwert zu wenige Beobachtungen, verlängern Sie den Lauf bei gleicher Rate. Ein höherer Grenzwert liefert keine zusätzlichen Messwerte.
+
 ## Wann ein Lauf ungültig ist
 
 Die Ursachen:

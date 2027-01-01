@@ -45,6 +45,7 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `app.server_name` | The name to verify the service's certificate against, if it does not name the address from `target`. Needs TLS |
 | `app.authority` | The HTTP/2 `:authority` of every call, for an ingress that routes on a host name the address does not carry: `orders.example.test` or `orders.example.test:8443`. A DNS name, an IPv4 or a bracketed IPv6 address, optionally with a port; no scheme or path. Not set — the address from `target`. With TLS it needs `app.server_name` (not released) |
 | `app.metadata` | The headers of every call: `authorization`, `x-api-key` and the like. `${NAME}` is taken from an environment variable, `${file:PATH}` — from a file |
+| `app.request_id` | (not released) `true` sends a random 32-character hexadecimal `x-request-id` on each logical unary workload RPC; transparent retries reuse the ID. The service must log the header itself. Omitted or false adds nothing and keeps ordinary metadata. Do not define this header in `app.metadata` when enabled. Reports do not include generated IDs without the explicit `-slowest-calls` flag. A dry run masks their exact echoes in replies, errors and later request previews. The fake sender has no wire. |
 | `app.metadata_refresh` | How often during the run to re-read the files from `${file:PATH}`: `5m`, `30s`, at least `1s`. Not set — each file is read once, at the start. Needs a header that reads a file. The report prints a `metadata refresh:` line under `settings:` |
 | `app.max_response_size` | The largest reply a call accepts: `16MiB`, `512KB`. The unit is required (`MB` = 10⁶ bytes, `MiB` = 2²⁰), less than 2 GiB. Not set — 4 MiB, as in gRPC. A larger reply — `bad response`. A call in flight holds up to two limits in memory: by default up to 8 MiB each |
 | `app.connections` | How many connections to open to the target, a whole number from 1 to 256. Not set — 1. Calls go over the connections in turn; the report prints a `Connections:` block — a line per connection |
@@ -790,6 +791,7 @@ The report prints a block per flow: `pool wallets: 40 put, 76 taken, 0 replaced,
 | `-plain` | No live screen: a progress line once a second in stderr, as without a terminal, and no first-run dialog. The report and the exit codes are the same |
 | `-lang` | The language of the text report for this run: `en`, `ru`, `de`, `zh-CN`. Without the flag — the language from the live screen's settings, otherwise `en`. `en` is printed in ASCII, the others in UTF-8. The JSON, the exit codes and the stderr lines are not translated; the report's lines in this reference are named in English. Another value — code 1 |
 | `-error-samples` | Adds masked failure examples to the report: for each row and failure category, the first 3 distinct pairs of status and message. Only the messages `quota exceeded` and `invalid argument`, matched exactly and whole, are kept as they are; every other one, an empty one too, becomes `[masked]`. The masking cannot be turned off. Examples are not frequencies: count by the counters. Printed in the final text report and the JSON, not on the live screen or in the logs. Off by default; not with `-dry-run` (not released) |
+| `-slowest-calls` | Requires `app.request_id: true`. Adds up to 10 slowest observed completed unary RPCs per method row to the final text and JSON: generator-side UTC send time, exact latency from the scheduled tick, category and generated ID. Excludes warm-up, unsent, abandoned and client-deadline calls and calls lacking real send and completion events. A separate list per search run. Not with `-fake`, `-dry-run` or `-repeat` greater than 1. Off by default (not released) |
 | `-dry-run` | Check the config without load: connect, check the methods, send one request per call and print the request, the status and the reply. No statistics and no report. Details — in the section "Check before the load" below. Not together with `-fake`, `-output`, `-json-file`, `-label`, `-plain` (code 1) |
 | `-yes` | Starts a run with `app.mode: real` without asking. Such a run prints its plan to stderr (the target, the planned peak, the planned duration with the ramp inside; for a search, the ramp and the range) and on the terminal (stdin and stderr are both used) before the first call, the connection included, it asks `Start? [y/N]`: only `y` or `yes` starts it; anything else and end of input — exit 1, nothing sent, and the same for Ctrl-C at the question. Without a terminal a `real` run needs `-yes` (without it exit 1). `-dry-run` does not ask; `-fake` asks, as a real target does. With `-yes` the plan line is still printed. With `app.mode: local` it changes nothing: that mode never asks |
 | `-fake` | Load a built-in stub instead of the service from the config — to look at the tool without a service. The report is marked `fake target` |
@@ -811,7 +813,9 @@ The range is what these runs showed, not a bound on the next one: more runs can 
 
 The series stops at the first run that is not complete, with that run's exit code and no ranges; a stop between runs is exit 3. A missed `pass:` limit does not stop it, and the exit code is then 4.
 
-With `-repeat` above 1 there is no live screen, only progress lines. Not with `-output json`, `-json-file`, `-histograms-file` or `app.histograms_file`, `-dry-run`, the metrics export, `load.breakpoint`, `app.mode: real` or input from stdin: exit code 1 before any call.
+With `-repeat` above 1 there is no live screen, only progress lines. Not with `-json-file`, `-histograms-file` or `app.histograms_file`, `-dry-run`, the metrics export, `load.breakpoint`, `app.mode: real` or input from stdin: exit code 1 before any call.
+
+For scripts, use `leettest -c leettest.yaml -repeat 5 -output json`. Stdout is one JSON object with `schema_version: 1`, `mode: "repeat"`, `leettest_version`, `requested_runs`, `completed_runs`, `outcome` and `run_exit_codes` (one entry per run that produced a report). On exit 0 or 4, `spread` lists the recorded methods in first-appearance order, with the same method keys as an ordinary JSON run. Each row has `p99_ns` (integer nanoseconds) and `sent_per_second` (number), each an object with `min` and `max`. Unavailable ranges are `null`; `p99_unavailable` or `sent_per_second_unavailable` then names the first missing measurement using `run` (1-based) and `reason` (`too_few_observations`, `lower_bound`, `no_method`, `no_measured_window`, `nonfinite`). Available ranges have a null reason object. On exit 2 or 3, the object records completed runs and exit codes but `spread` is null; on exit 1 no report is produced. These are observed ranges, not bounds on the next run. No per-run reports or history are stored; progress is on stderr. With `-repeat 1` the JSON is the ordinary run report.
 
 ## Prometheus metrics
 
@@ -911,25 +915,27 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
 
 ## The offline check: `leettest check` (not released)
 
-`leettest check -c scenario.yaml` (not released) answers one question: does this config build a valid load from the files on this disk. It
-reads the config, compiles `app.proto` or loads `app.protoset`, resolves every call, every step of every scenario and every part of every flow
-against that local schema, checks every record of every dataset and every template — and contacts nothing: no DNS lookup, no connection, no
-server reflection, no request, no metrics port, no report file. What `-dry-run` proves by reaching the service, `check` never claims: it says
-nothing about connectivity, credentials or the deployed schema, and it refuses a config without `app.proto` or `app.protoset` instead of falling
-back to reflection. Use it in CI where no target exists, or before a dry run, when the machine running the check cannot even see the service.
+`leettest check -c scenario.yaml` (not released) validates the config and local datasets without contacting the
+target, opening a metrics port or writing a report. A config that normally uses server reflection can be checked
+without a local schema: the load settings, dataset syntax and record counts are checked, but methods and request
+fields are not. Supply `app.proto` or `app.protoset` to check call, step and flow methods and validate payloads
+against the schema. An invalid local schema is an error. Neither mode checks connectivity or credentials.
 
 ```console
 $ leettest check -c examples/proto.yaml
 config OK: only local inputs were checked
+
+$ leettest check -c examples/leettest.yaml
+config OK: no local schema; methods and request fields were not checked
 ```
 
 - **Flags.** Exactly one `-c`. Any other flag — `-dry-run`, `-output`, `-json-file` and friends alike — and a second positional argument are
   refused with exit 1; `check -h` prints the usage and exits 0. A missing file, an unreadable config, an unknown key and a bad rate fail the
   same way as at the start of a run.
-- **Exit code.** `0` with the single line above on stdout. `1` when anything is wrong: stdout stays empty and stderr names the offending
+- **Exit code.** `0` with one line on stdout describing the check. `1` when anything is wrong: stdout stays empty and stderr names the offending
   option, config path, method or dataset file and line — for example `check: load.calls[1].method wallet.Wallet/Ping: method not found`, or a
   bad last row of a dataset as `users.jsonl:3`. Payloads, metadata values and secrets are never echoed.
-- **What is checked statically.** Everything a run measures before it builds the engine: the schema files exist and parse, each method exists
+- **With a local schema.** In addition to the basic config checks, the schema files exist and parse, each method exists
   and is unary (a streaming method is refused), inline bodies, templates and field bindings decode against the schema, every dataset record
   fits — all rows, so a broken last line fails the file — and the export and histogram settings are validated as settings only: an occupied
   `export.prometheus.listen` or a taken `-histograms-file` path is not noticed here because nothing listens and no file is opened.
@@ -1225,6 +1231,11 @@ The others are plain counters.
 | `methods[].failure_codes[].count` | int | How many |
 | `methods[].failure_codes[].from_target` | bool | `true` — the refusal came from the target: the status over the network or REFUSED_STREAM; `false` — the client set the code |
 | `methods[].error_samples` | map | The masked examples by failure category (`request_error`, `overload`, `failure`, …), at most 3 per category, in the order they were accepted. `{}` without `-error-samples` and on a row with no examples. Each item: `status` — the code name as in `failure_codes`, `null` when there is none or it is not a gRPC code; `message` — `quota exceeded`, `invalid argument` or `[masked]` (not released) |
+| `methods[].slowest_calls` | []object | Absent without `-slowest-calls`, `[]` when no call qualifies. Up to 10 per row, decreasing exact latency; ties by earlier send time, then ID. Examples of completed calls, not percentiles; no bodies or secret headers are retained (not released) |
+| `methods[].slowest_calls[].sent_at` | string | RFC 3339, UTC, with up to 9 fractional-second digits (subject to clock resolution): when the generator transport took the body to send, not when it arrived at the service (not released) |
+| `methods[].slowest_calls[].latency_ns` | int | Exact observed client-side duration of a completed call from its scheduled tick, in nanoseconds, not rounded to histogram buckets and not time spent inside the service (not released) |
+| `methods[].slowest_calls[].category` | string | Canonical completed-call category name, as in the other counters (not released) |
+| `methods[].slowest_calls[].request_id` | string | Sender-generated ID: 32 lowercase hexadecimal characters, exactly the value sent as `x-request-id` (not released) |
 | `methods[].silent_from_s` | int? | The second from which the target answered none of the calls sent; `null` — there is no silence |
 | `methods[].silent_sent_rps` | int? | How many calls went out in the second before it (the first one, if the silence began at the start) |
 | `methods[].silent_planned_rps_low`, `methods[].silent_planned_rps_high` | int? | The planned rate of the stages in the same second; `null` also when no stage was running in it |
@@ -1341,6 +1352,18 @@ and there are no ordinary-run fields at the top level. Each run lies in `breakpo
 
 ## Markdown summary: `leettest summary` (not released)
 
+### Include method names
+
+To include the RPC names in a summary for the service developers:
+
+```sh
+leettest summary -method-names report.json
+```
+
+Use this flag only if everyone who can read the summary may see those names. A missing or invalid name appears as a dash; thresholds still refer to the numbered rows.
+
+### Without method names (default)
+
 `leettest summary report.json` reads one `-json-file` report and prints a Markdown summary of it to
 stdout — for a CI job's own page, where the build log is hard to read. The file is the only argument;
 anything else is exit code `1`, and the file is not read.
@@ -1358,7 +1381,7 @@ reaches the page beyond the numbers. A reason code the summary does not know is 
 ## Comparing reports: `leettest compare`
 
 `leettest compare [flags] before.json after.json` reads two `-json-file` reports of one kind — two searches or two runs — and prints what changed.
-The flags go before the files.
+Flags can go before, between, or after the files. Use `--` before a filename that starts with a dash.
 
 | Flag | What it does |
 |---|---|

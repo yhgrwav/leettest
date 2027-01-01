@@ -20,8 +20,12 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/yhgrwav/leettest/internal/reportinput"
 )
 
 // Render turns one local schema_version 1 JSON report into a deterministic
@@ -31,9 +35,16 @@ import (
 // output — never method names, targets, paths, notes or error payloads from
 // the report. Errors carry no input content.
 func Render(raw []byte) ([]byte, error) {
-	if err := strictDecode(raw); err != nil {
-		return nil, err
-	}
+	return renderMarkdown(raw, false)
+}
+
+// RenderWithMethodNames adds validated RPC names to the Methods table. Use it
+// only when the summary's readers may see the service and method names.
+func RenderWithMethodNames(raw []byte) ([]byte, error) {
+	return renderMarkdown(raw, true)
+}
+
+func renderMarkdown(raw []byte, methodNames bool) ([]byte, error) {
 	var probe struct {
 		SchemaVersion *int            `json:"schema_version"`
 		Mode          string          `json:"mode"`
@@ -42,8 +53,8 @@ func Render(raw []byte) ([]byte, error) {
 			Outcome json.RawMessage `json:"outcome"`
 		} `json:"breakpoint"`
 	}
-	if err := json.Unmarshal(raw, &probe); err != nil {
-		return nil, errors.New("the report is not valid JSON")
+	if err := reportinput.Decode(raw, reportinput.Summary, &probe); err != nil {
+		return nil, err
 	}
 	if probe.SchemaVersion == nil || *probe.SchemaVersion != 1 {
 		return nil, errors.New("unsupported report schema version")
@@ -72,13 +83,19 @@ func Render(raw []byte) ([]byte, error) {
 	if probe.Mode == "breakpoint" {
 		schema = breakpointSchema
 	}
-	if err := validateTypes(raw, schema); err != nil {
+	fields, err := checkedFields(raw, schema)
+	if err != nil {
 		return nil, err
 	}
 	buf.WriteString("# LeetTest summary\n\nmode: " + probe.Mode + "\n")
 	switch probe.Mode {
 	case "run":
-		if err := renderRun(raw, outcome, &buf); err != nil {
+		var names markdownMethods
+		if methodNames {
+			names = namedMethods(fields)
+		}
+		_, thresholdsPresent := fields["thresholds"]
+		if err := renderRun(raw, outcome, &buf, names, thresholdsPresent); err != nil {
 			return nil, err
 		}
 	case "breakpoint":
@@ -87,36 +104,6 @@ func Render(raw []byte) ([]byte, error) {
 		}
 	}
 	return buf.Bytes(), nil
-}
-
-// strictDecode requires exactly one top-level JSON object and refuses trailing
-// data. A field whose value has the wrong shape is not this function's call:
-// encoding/json skips it, and validateTypes rejects it with its own message.
-func strictDecode(raw []byte) error {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	tok, err := dec.Token()
-	if err != nil {
-		return errors.New("the report is not valid JSON")
-	}
-	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		return errors.New("the report is not valid JSON")
-	}
-	var skip json.RawMessage
-	for dec.More() {
-		if _, err := dec.Token(); err != nil {
-			return errors.New("the report is not valid JSON")
-		}
-		if err := dec.Decode(&skip); err != nil {
-			return errors.New("the report is not valid JSON")
-		}
-	}
-	if _, err := dec.Token(); err != nil {
-		return errors.New("the report is not valid JSON")
-	}
-	if dec.More() {
-		return errors.New("trailing data after the report")
-	}
-	return nil
 }
 
 // mdKind is the set of JSON kinds the type walk names.
@@ -141,12 +128,7 @@ type mdField struct {
 }
 
 func accepts(kinds []mdKind, k mdKind) bool {
-	for _, want := range kinds {
-		if want == k {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(kinds, k)
 }
 
 // runSchema lists the keys Render reads out of a mode "run" report. Null is
@@ -221,20 +203,20 @@ func kindOf(v any) mdKind {
 	return objKind
 }
 
-// validateTypes walks every key Render consumes and refuses one whose value has
+// checkedFields walks every key Render consumes and refuses one whose value has
 // a kind the summary cannot read faithfully: encoding/json leaves such a field
 // at its zero value, so a string "1000" or a fractional count would silently
 // render as a real measurement. The walk keeps no copy of the input, so nothing
 // here can leak into output or into an error message.
-func validateTypes(raw []byte, top map[string]mdField) error {
+func checkedFields(raw []byte, top map[string]mdField) (map[string]any, error) {
 	var tree map[string]any
 	if err := json.Unmarshal(raw, &tree); err != nil {
-		return errors.New("the report is malformed")
+		return nil, errors.New("the report is malformed")
 	}
 	if err := checkFields(tree, top); err != nil {
-		return err
+		return nil, err
 	}
-	return checkQuantiles(tree)
+	return tree, checkQuantiles(tree)
 }
 
 func checkFields(obj map[string]any, schema map[string]mdField) error {
@@ -388,7 +370,7 @@ func labelOrUnrecognized(code string, known map[string]string) string {
 	return "unrecognized"
 }
 
-func renderRun(raw []byte, outcome string, buf *bytes.Buffer) error {
+func renderRun(raw []byte, outcome string, buf *bytes.Buffer, names markdownMethods, thresholdsPresent bool) error {
 	if !runOutcomes[outcome] {
 		return errors.New("unknown run outcome")
 	}
@@ -419,8 +401,12 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer) error {
 	}
 
 	buf.WriteString("\n## Methods\n\n")
-	buf.WriteString("| # | sent/s | sent | failed | aborted | not_sent | p99 (us) |\n")
-	buf.WriteString("| --- | --- | --- | --- | --- | --- | --- |\n")
+	column, separator := "", ""
+	if names != nil {
+		column, separator = " | method", " | ---"
+	}
+	buf.WriteString("| #" + column + " | sent/s | sent | failed | aborted | not_sent | p99 (us) |\n")
+	buf.WriteString("| ---" + separator + " | --- | --- | --- | --- | --- | --- |\n")
 	rowOf := make(map[string]int, len(r.Methods))
 	for i, m := range r.Methods {
 		rowOf[m.Method] = i + 1
@@ -431,13 +417,17 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer) error {
 				p99 = "≥" + p99
 			}
 		}
-		fmt.Fprintf(buf, "| %d | %s | %d | %d | %d | %d | %s |\n",
-			i+1, floatCell(m.RPS), m.Sent, m.Failed, m.Aborted, m.NotSent, p99)
+		fmt.Fprintf(buf, "| %d", i+1)
+		if names != nil {
+			fmt.Fprintf(buf, " | %s", names.label(i))
+		}
+		fmt.Fprintf(buf, " | %s | %d | %d | %d | %d | %s |\n",
+			floatCell(m.RPS), m.Sent, m.Failed, m.Aborted, m.NotSent, p99)
 	}
 
 	buf.WriteString("\n## Thresholds\n\n")
 	if r.Thresholds == nil {
-		if hasKey(raw, "thresholds") {
+		if thresholdsPresent {
 			buf.WriteString("no limits configured\n")
 		} else {
 			buf.WriteString("unavailable\n")
@@ -458,6 +448,46 @@ func renderRun(raw []byte, outcome string, buf *bytes.Buffer) error {
 		fmt.Fprintf(buf, "| %s | %s | %s | %s |\n", row, th.Key, th.Verdict, reason)
 	}
 	return nil
+}
+
+// A code span containing only a protobuf RPC path cannot turn into a link,
+// table delimiter, or terminal control. Never guess a path from a row label.
+var markdownRPCPath = regexp.MustCompile(`^/?[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*/[A-Za-z_][A-Za-z_0-9]*$`)
+
+// A nil slice disables the column. An empty non-nil slice enables it with
+// no printable labels. Reuse the validated object, whose keys are exact:
+// encoding/json struct fields would also match differently cased input.
+type markdownMethods []any
+
+func namedMethods(fields map[string]any) markdownMethods {
+	for field := range fields {
+		if field != "methods" && strings.EqualFold(field, "methods") {
+			// The numeric renderer can read this alias. We cannot safely
+			// associate those rows with names from the exact array.
+			return markdownMethods{}
+		}
+	}
+	rows, ok := fields["methods"].([]any)
+	if !ok {
+		return markdownMethods{}
+	}
+	return rows
+}
+
+func (rows markdownMethods) label(i int) string {
+	if i >= len(rows) {
+		return "-"
+	}
+	row, _ := rows[i].(map[string]any)
+	value, ok := row["grpc_method"]
+	if !ok {
+		value = row["method"] // A legacy report may have only a plain row key.
+	}
+	name, _ := value.(string)
+	if len(name) > 512 || !markdownRPCPath.MatchString(name) {
+		return "-"
+	}
+	return "`" + name + "`"
 }
 
 type mdBreakpointBlock struct {
@@ -578,32 +608,4 @@ func scheduleLabel(s *mdSchedule) string {
 		labels[i] = labelOrUnrecognized(c, scheduleReasonLabels)
 	}
 	return "not exact (" + strings.Join(labels, ", ") + ")"
-}
-
-// hasKey reports whether the top-level JSON object carries the key at all,
-// distinguishing an explicit null from an absent field.
-func hasKey(raw []byte, key string) bool {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	tok, err := dec.Token()
-	if err != nil {
-		return false
-	}
-	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		return false
-	}
-	for dec.More() {
-		k, err := dec.Token()
-		if err != nil {
-			return false
-		}
-		name, _ := k.(string)
-		var skip json.RawMessage
-		if err := dec.Decode(&skip); err != nil {
-			return false
-		}
-		if name == key {
-			return true
-		}
-	}
-	return false
 }

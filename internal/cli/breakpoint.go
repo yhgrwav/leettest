@@ -407,6 +407,7 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 		}
 	}
 	fmt.Fprintln(w)
+	reportf(w, "  %s\n\n", run.Language.onsetLine(run))
 
 	printPassport(w, run.Passport)
 	printSearchSchedule(w, run.Passport, res.Steps)
@@ -440,6 +441,7 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 		printRampBlocksIn(w, run.Runs[i], run.Language.rateUnit(scenario))
 	}
 	printSearchErrorSamples(w, run)
+	printSearchSlowestCalls(w, run)
 
 	if notes := reportLang(w).searchNotes(res, run.Closes); len(notes) > 0 {
 		fmt.Fprintln(w, "\n"+run.Language.text("notes:"))

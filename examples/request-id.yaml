@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../config.schema.json
+# Request IDs (not released): opt in to a generated x-request-id per logical unary RPC.
+# Try against the local reference stand: make stand, then leettest -c examples/request-id.yaml.
+# On your own service, configure logging of the header to correlate individual calls.
+# Do not configure x-request-id in app.metadata while request_id is true.
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+  request_id: true
+
+load:
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      data:
+        wallet_id: wallet-42
+      rps: 1
+      duration: 3s
+      timeout: 1s

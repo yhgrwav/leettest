@@ -44,6 +44,7 @@ deadline, and the in-flight cap was hit at 1.2s. The generator lacked CPU, or th
 does not honor deadlines; the target is not what filled the cap. At the hit 21 slots
 were being held past their own deadline; 1 call was refused by the cap and
 never sent.
+Retry on an idle generator. If the cap is hit again, check that the sender returns when its deadline expires.
 
 incomplete: the run stopped before its planned end, and ran 10.0s of the planned 12.0s.
 The numbers are honest but cover only the part that ran; do not compare them with a
