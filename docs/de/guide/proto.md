@@ -92,8 +92,10 @@ ruft nichts auf und schreibt keine Konfiguration; es gibt genau eine Schema-Quel
 
 Methodenliste aus Dateien (lexikalische Reihenfolge, RPC-Art bei jeder Methode):
 
+Die folgenden Beispiele verwenden Dateien aus dem Repository. Führen Sie die Befehle im Stammverzeichnis aus.
+
 ```sh
-leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto
+leettest inspect -proto test/stand/proto/wallet/v1/wallet.proto -import-path test/stand/proto
 ```
 
 ```text
@@ -104,7 +106,7 @@ wallet.v1.WalletService/Transfer wallet.v1.TransferRequest -> wallet.v1.Transfer
 Dieselbe Liste aus einem Deskriptor-Set oder per Reflection von einem laufenden Dienst:
 
 ```sh
-leettest inspect -protoset wallet.protoset
+leettest inspect -protoset examples/wallet.protoset
 leettest inspect -target localhost:50051
 ```
 
@@ -112,8 +114,10 @@ Eine Methode mit Signatur und Typdefinitionen (Felder nach Nummer, Maps als `map
 Enums in Deklarationsreihenfolge; jeder Typ einmal, Zyklen als Verweise, `google.protobuf.Any` wird
 nicht aufgelöst):
 
+Die folgenden Beispiele verwenden Dateien aus dem Repository. Führen Sie die Befehle im Stammverzeichnis aus.
+
 ```sh
-leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
+leettest inspect -proto test/stand/proto/wallet/v1/wallet.proto -import-path test/stand/proto \
   -method wallet.v1.WalletService/GetBalance
 ```
 
