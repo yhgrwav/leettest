@@ -531,3 +531,38 @@ func TestToHTML_SearchStepBadLatency(t *testing.T) {
 		t.Fatalf("malformed latency: error %v, output bytes %d", err, out.Len())
 	}
 }
+
+// Ground: contract — the offline page preserves measured counts, method row
+// identities and the origin of gRPC codes without showing raw error data.
+func TestToHTML_MethodFailureEvidence(t *testing.T) {
+	const raw = `{"schema_version":1,"mode":"run","leettest_version":"v","started_at":"t","outcome":"complete",
+"invalid_reasons":[],"sent":100,"failed":33,"aborted":1,"not_sent":2,"methods":[{"method":"/shop.Svc/Get (call 2)",
+"sent":100,"failed":33,"request_error":{"count":2},"overload":{"count":3},"failure":{"count":4},
+"bad_response":{"count":5},"client_error":6,"timed_out":7,"unreachable":1,"cut_off":2,"unclassified":3,
+"failure_codes":[{"code":"UNAVAILABLE","count":11,"from_target":true},{"code":"UNAVAILABLE","count":12,"from_target":false},
+{"code":"secret detail","count":13}],"error_samples":{"unreachable":[{"text":"private detail"}]}}]}`
+	out := convert(t, writeHTMLFixture(t, t.TempDir(), "codes.json", []byte(raw)))
+	wantIn(t, out, ">shop.Svc/Get (call 2)</td>", "Failed calls by category", "Failed calls by gRPC code")
+	for _, pair := range []string{
+		"request error</td><td>2", "overload</td><td>3", "failure</td><td>4", "bad response</td><td>5",
+		"client error</td><td>6", "timed out</td><td>7", "unreachable</td><td>1", "cut off</td><td>2",
+		"unclassified</td><td>3", "UNAVAILABLE</td><td>target</td><td>11",
+		"UNAVAILABLE</td><td>client</td><td>12", "unrecognized status</td><td>unavailable</td><td>13",
+	} {
+		wantIn(t, out, "<td>"+pair+"</td>")
+	}
+	wantOut(t, out, "secret detail", "private detail", ">/shop.Svc/Get")
+	legacy := strings.Replace(raw, `"overload":{"count":3}`, `"overload":null`, 1)
+	wantOut(t, convert(t, writeHTMLFixture(t, t.TempDir(), "old.json", []byte(legacy))), "<td>overload</td>")
+	for _, mutation := range []string{
+		strings.Replace(raw, `"count":2`, `"count":-2`, 1),
+		strings.Replace(raw, `"from_target":true`, `"from_target":"secret detail"`, 1),
+		strings.Replace(raw, `"client_error":6`, `"client_error":"secret detail"`, 1),
+	} {
+		var buf bytes.Buffer
+		err := report.ToHTML(&buf, writeHTMLFixture(t, t.TempDir(), "bad.json", []byte(mutation)))
+		if err == nil || buf.Len() != 0 || strings.Contains(err.Error(), "secret detail") {
+			t.Fatalf("malformed breakdown: error %v, output bytes %d", err, buf.Len())
+		}
+	}
+}

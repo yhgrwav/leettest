@@ -36,6 +36,7 @@ type kind int
 const (
 	kindString kind = iota
 	kindInt
+	kindCount
 	kindNumber
 	kindBool
 	kindObject
@@ -58,6 +59,10 @@ func (s shape) check(v any, at string) (field, problem string) {
 	case kindInt:
 		if n, ok := v.(json.Number); !ok || strings.ContainsAny(n.String(), ".eE") {
 			return at, "must be an integer"
+		}
+	case kindCount:
+		if n, ok := v.(json.Number); !ok || strings.ContainsAny(n.String(), "-.eE") {
+			return at, "must be a nonnegative integer"
 		}
 	case kindNumber:
 		if _, ok := v.(json.Number); !ok {
@@ -138,6 +143,18 @@ func object(strs, ints, bools string, nested map[string]shape, required ...strin
 	return shape{kind: kindObject, fields: fields, required: required}
 }
 
+func failureShape(fields map[string]shape) map[string]shape {
+	n := shape{kind: kindCount}
+	for _, key := range answerFailureKeys {
+		fields[key] = object("", "", "", map[string]shape{"count": n})
+	}
+	for _, key := range otherFailureKeys {
+		fields[key] = n
+	}
+	fields["failure_codes"] = arrayOf(object("code", "", "from_target", map[string]shape{"count": n}, "code", "count"))
+	return fields
+}
+
 func arrayOf(elem shape) shape { return shape{kind: kindArray, elem: &elem} }
 
 var (
@@ -151,10 +168,10 @@ var (
 	thresholdShape = object("method key verdict reason limit_percent", "limit_us bad total limit_rps held_rps", "",
 		map[string]shape{"value": quantileShape}, "key", "verdict")
 	methodShape = object("method invalid_reason", "sent failed aborted not_sent observations censored", "",
-		map[string]shape{
+		failureShape(map[string]shape{
 			"latency": latencyShape,
 			"warmup":  object("", "calls censored", "", map[string]shape{"p50": quantileShape, "p99": quantileShape}),
-		}, "method", "sent", "failed")
+		}), "method", "sent", "failed")
 	scenarioShape = object("name", "iterations", "", map[string]shape{
 		"categories": object("", strings.Join(categories, " "), "", nil),
 		"latency":    latencyShape,

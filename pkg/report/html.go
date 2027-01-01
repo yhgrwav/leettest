@@ -338,6 +338,9 @@ func list(m map[string]any, key string) string {
 	parts := make([]string, 0, len(items))
 	for _, item := range items {
 		if s, ok := item.(string); ok {
+			if key == "windows_omitted" {
+				s = methodLabel(s)
+			}
 			parts = append(parts, s)
 		}
 	}
@@ -516,6 +519,8 @@ func renderRunHTML(doc map[string]any) string {
 		b.WriteString(section)
 	}
 
+	b.WriteString(failureEvidence(arr(doc, "methods")))
+
 	if section := scenarios(arr(doc, "scenarios")); section != "" {
 		b.WriteString(section)
 	}
@@ -579,7 +584,7 @@ func unchecked(rows []any) string {
 
 	for _, item := range rows {
 		row, _ := item.(map[string]any)
-		b.WriteString("<tr><td>" + esc(dash(row, "method")) + "</td><td>" + esc(dash(row, "reason")) + "</td></tr>\n")
+		b.WriteString("<tr><td>" + esc(methodLabel(dash(row, "method"))) + "</td><td>" + esc(dash(row, "reason")) + "</td></tr>\n")
 	}
 
 	b.WriteString("</tbody></table>\n")
@@ -623,7 +628,7 @@ func thresholds(list []any) string {
 			verdictCell += `<span class="note"> — undecidable on this run</span>`
 		}
 
-		b.WriteString("<tr><td>" + esc(dash(row, "method")) + "</td><td>" + esc(str(row, "key")) + "</td><td>" +
+		b.WriteString("<tr><td>" + esc(methodLabel(dash(row, "method"))) + "</td><td>" + esc(str(row, "key")) + "</td><td>" +
 			verdictCell + "</td><td>" + esc(value) +
 			"</td><td>" + esc(limit) + "</td><td>" + esc(dash(row, "reason")) + "</td></tr>\n")
 	}
@@ -670,7 +675,7 @@ func stopEvidence(stop map[string]any) string {
 	var b strings.Builder
 
 	b.WriteString("<h2>Stop evidence</h2>\n<div class=\"dl\">\n")
-	b.WriteString(stat("Method", dash(stop, "method")))
+	b.WriteString(stat("Method", methodLabel(dash(stop, "method"))))
 	b.WriteString(stat("Failed", count(stop, "failed")))
 	b.WriteString(stat("Total", count(stop, "total")))
 	b.WriteString(stat("Limit", count(stop, "limit")))
@@ -708,7 +713,7 @@ func methods(rows []any) string {
 
 		latency := obj(row, "latency")
 
-		b.WriteString("<tr><td>" + esc(str(row, "method")) + "</td><td>")
+		b.WriteString("<tr><td>" + esc(methodLabel(str(row, "method"))) + "</td><td>")
 
 		if reason := str(row, "invalid_reason"); reason != "" {
 			b.WriteString(badge("unknown", "not measured: "+reason))
@@ -806,7 +811,7 @@ func renderBreakpointHTML(doc map[string]any) string {
 	b.WriteString(origin(doc))
 
 	if method := str(doc, "method"); method != "" {
-		b.WriteString("<p>Method <strong>" + esc(method) + "</strong></p>\n")
+		b.WriteString("<p>Method <strong>" + esc(methodLabel(method)) + "</strong></p>\n")
 	}
 
 	if scenario := str(bp, "scenario"); scenario != "" {
@@ -995,5 +1000,5 @@ func brokeStep(row map[string]any) string {
 		return "-"
 	}
 
-	return count(step, "step") + " " + dash(step, "method")
+	return count(step, "step") + " " + methodLabel(dash(step, "method"))
 }
