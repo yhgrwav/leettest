@@ -167,6 +167,7 @@ func checkTree(raw []byte) error {
 	walkDocs(file, &v)
 	for _, doc := range file.Docs {
 		v.visitRecoveryLoad(doc.Body)
+		v.visitFlowOffsets(doc.Body)
 	}
 	v.refuseBesideStages()
 
@@ -462,6 +463,24 @@ func (v *treeVisitor) unwrap(value ast.Node) (ast.Node, bool) {
 			value = target
 		default:
 			return value, true
+		}
+	}
+}
+
+// visitFlowOffsets keeps nulls and numeric values from silently turning into a zero delay,
+// including offsets inherited through a YAML merge or a parts sequence alias.
+func (v *treeVisitor) visitFlowOffsets(root ast.Node) {
+	for _, load := range v.recoveryMappingFields(root, "load") {
+		for _, flows := range v.recoveryMappingFields(load.Value, "flows") {
+			for _, parts := range v.recoveryMappingFields(flows.Value, "parts") {
+				for _, field := range v.recoveryMappingFields(parts.Value, "start_after") {
+					value, resolved := v.recoveryValue(field.Value, "str")
+					text, valid := value.(*ast.StringNode)
+					if !resolved || !valid || text.Value == "" {
+						v.errs = append(v.errs, fmt.Errorf("line %d: %w: flow part start_after must be a duration string (for example 250ms)", field.Key.GetToken().Position.Line, ErrFlow))
+					}
+				}
+			}
 		}
 	}
 }

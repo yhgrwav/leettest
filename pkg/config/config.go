@@ -861,7 +861,11 @@ func (l Load) Validate() error {
 		if err := checked.Validate(); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", call.where(i), err))
 		}
-		if call.Duration > 0 && l.Warmup >= call.Duration {
+		warmup := l.Warmup
+		if call.Flow != nil && call.Flow.StartAfter > 0 {
+			warmup = max(0, warmup) - call.Flow.StartAfter
+		}
+		if call.Duration > 0 && warmup >= call.Duration {
 			errs = append(errs, fmt.Errorf("%s: %w: warmup %s, duration %s",
 				call.where(i), ErrWarmupCoversTheCall, l.Warmup, call.Duration))
 		}

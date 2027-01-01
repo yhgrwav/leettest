@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -70,6 +71,7 @@ type Part struct {
 	Method     string                       `yaml:"method"`
 	RPS        Rate                         `yaml:"rps"`
 	Duration   time.Duration                `yaml:"duration"`
+	StartAfter time.Duration                `yaml:"start_after,omitempty"`
 	RawTimeout *time.Duration               `yaml:"timeout"`
 	Templates  *bool                        `yaml:"templates"`
 	Data       any                          `yaml:"data"`
@@ -82,6 +84,7 @@ type Part struct {
 // resolved, and run as any call does.
 type FlowRef struct {
 	Flow, Part int
+	StartAfter time.Duration
 	Put        map[string]map[string]string
 	Take       map[string]string
 }
@@ -125,7 +128,7 @@ func (l *Load) expandFlows() {
 			call := Call{
 				Method: part.Method, RPS: part.RPS, Duration: part.Duration,
 				RawTimeout: part.RawTimeout, Templates: part.Templates, Data: part.Data,
-				Flow: &FlowRef{Flow: fi, Part: pi, Put: part.Put, Take: part.Take},
+				Flow: &FlowRef{Flow: fi, Part: pi, StartAfter: part.StartAfter, Put: part.Put, Take: part.Take},
 			}
 			call.ResolveTimeout()
 			l.Calls = append(l.Calls, call)
@@ -172,7 +175,11 @@ func (l Load) validateFlows() []error {
 		worst += bytes
 
 		for pi, part := range flow.Parts {
-			errs = append(errs, flow.validatePart(fmt.Sprintf("%s.parts[%d]", at, pi), part)...)
+			where := fmt.Sprintf("%s.parts[%d]", at, pi)
+			if !part.startFits(l.Ramp) {
+				errs = append(errs, fmt.Errorf("%w: %s.start_after must be nonnegative and fit with ramp and duration", ErrFlow, where))
+			}
+			errs = append(errs, flow.validatePart(where, part)...)
 		}
 	}
 
@@ -182,6 +189,16 @@ func (l Load) validateFlows() []error {
 	}
 
 	return errs
+}
+
+// startFits avoids wrapping when adding the active duration and the common ramp to an offset.
+func (p Part) startFits(ramp time.Duration) bool {
+	if p.StartAfter <= 0 {
+		return p.StartAfter == 0
+	}
+	left := math.MaxInt64 - p.StartAfter
+	duration := max(p.Duration, 0)
+	return duration <= left && ramp <= left-duration
 }
 
 func validFlowName(name string) bool {

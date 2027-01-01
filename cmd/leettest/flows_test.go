@@ -345,3 +345,42 @@ func TestRun_AFlowErrorNamesPutAndTake(t *testing.T) {
 		})
 	}
 }
+
+// Ground: contract — offline check and the ordinary CLI report agree on a small delayed plan.
+// The fake sender does not test pool extraction or deliver traffic to a target.
+func TestFlowStartAfterCLI(t *testing.T) {
+	for _, tc := range []struct {
+		offset              string
+		plannedUS, offsetNS int64
+	}{
+		{"0s", 1000, 0}, {"20.000001ms", 21000, 20000001},
+	} {
+		path := flowConfig(t, "127.0.0.1:1", "    - name: wallets\n      parts:\n        - {method: a.B/Call, rps: 1, duration: 1ms, start_after: "+tc.offset+"}\n")
+		if got := checkCLI(t.Context(), t, 10*time.Second, "check", "-c", path); got.err != nil {
+			t.Fatalf("check: %v %s", got.err, got.stderr)
+		}
+		got := runCLI(t.Context(), t, 10*time.Second, "-fake", "-output", "json", "-c", path)
+		if got.err != nil && !errors.Is(got.err, ErrInvalidRun) {
+			t.Fatalf("fake: %v %s", got.err, got.stderr)
+		}
+		var out struct {
+			Planned int64 `json:"planned_us"`
+			Methods []struct {
+				Start    *int64 `json:"start_after_ns"`
+				Duration int64  `json:"planned_duration_us"`
+				Rate     int    `json:"planned_rps_low"`
+				Sent     int    `json:"sent"`
+			} `json:"methods"`
+		}
+		if err := json.Unmarshal([]byte(got.stdout), &out); err != nil {
+			t.Fatal(err)
+		}
+		if out.Planned != tc.plannedUS || len(out.Methods) != 1 {
+			t.Fatalf("plan %d methods %v", out.Planned, out.Methods)
+		}
+		m := out.Methods[0]
+		if (tc.offsetNS == 0) != (m.Start == nil) || (m.Start != nil && *m.Start != tc.offsetNS) || m.Duration != 1000 || m.Rate != 1 || m.Sent != 1 {
+			t.Fatalf("offset %s: %+v", tc.offset, m)
+		}
+	}
+}

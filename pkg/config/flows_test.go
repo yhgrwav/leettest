@@ -217,3 +217,44 @@ func TestTemplates_ExtractInACallWithoutAScenarioIsRefused(t *testing.T) {
 		t.Fatalf("error = %v, want ErrTemplatesUnknown that names {{extract.id}}", err)
 	}
 }
+
+// Ground: boundary — warmup covers run time, not the delayed part's own clock.
+func TestFlowStartAfterWarmupBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		delay   string
+		wantErr bool
+	}{
+		{"0s", true}, {"999999999ns", true}, {"1s", true}, {"1000000001ns", false}, {"3s", false},
+	} {
+		raw := strings.Replace(flowsYAML(validFlow), "  flows:", "  warmup: 2s\n  flows:", 1)
+		raw = strings.Replace(raw, "rps: 30\n          duration: 5s", "rps: 30\n          duration: 1s\n          start_after: "+tc.delay, 1)
+		_, err := config.Parse([]byte(raw))
+		if tc.wantErr != errors.Is(err, config.ErrWarmupCoversTheCall) || (!tc.wantErr && err != nil) {
+			t.Errorf("delay %s: %v", tc.delay, err)
+		}
+	}
+}
+
+// Ground: contract — null, numeric and malformed offsets must not silently start a part immediately.
+func TestFlowStartAfterInvalid(t *testing.T) {
+	for _, value := range []string{"-1ns", "1", "null", "~", "''", "false", "[1s]", "nope", "2562047h47m16.854775807s"} {
+		raw := strings.Replace(flowsYAML(validFlow), "rps: 30", "rps: 30\n          start_after: "+value, 1)
+		if _, err := config.Parse([]byte(raw)); err == nil {
+			t.Errorf("accepted start_after: %s", value)
+		}
+	}
+}
+
+// Ground: contract — a merged null is not an implicit request to start early.
+func TestFlowStartAfterAlias(t *testing.T) {
+	raw := "app: {target: {ip: localhost, port: 1}}\nload:\n  flows:\n  - name: f\n    parts:\n    - method: a.B/C\n      rps: 1\n      duration: 1s\n      data: &defaults {start_after: VALUE}\n      <<: *defaults\n"
+	for _, tc := range []struct {
+		value string
+		valid bool
+	}{{"null", false}, {"!!int 4", false}, {"250ms", true}} {
+		_, err := config.Parse([]byte(strings.Replace(raw, "VALUE", tc.value, 1)))
+		if (err == nil) != tc.valid {
+			t.Errorf("%s: %v", tc.value, err)
+		}
+	}
+}

@@ -412,6 +412,7 @@ type jsonMethod struct {
 	PlannedRPSLow     int      `json:"planned_rps_low"`
 	PlannedRPSHigh    int      `json:"planned_rps_high"`
 	PlannedDurationUS int64    `json:"planned_duration_us"`
+	StartAfterNS      int64    `json:"start_after_ns,omitempty"`
 	// RequestBytes is null without compression.
 	RequestBytes *jsonRequestBytes `json:"request_bytes"`
 	// ResponseBytes is the mean reply body of the measured successes, after
@@ -856,8 +857,8 @@ func jsonMethodOf(m *engine.MethodReport, warmup time.Duration) jsonMethod {
 		NotSentConnection: m.NotSentConnection,
 		WarmupSent:        m.WarmupSent, WarmupFailed: m.WarmupFailed, WarmupNotSent: m.WarmupNotSent,
 		TimeoutUS: micros(m.Timeout), PlannedRPSLow: m.RPSLow, PlannedRPSHigh: m.RPSHigh,
-		PlannedDurationUS: micros(m.PlannedDuration),
-		ResponseBytes:     m.ResponseBytes, Warmup: warmupJSON(m.Warmup),
+		PlannedDurationUS: micros(m.PlannedDuration), StartAfterNS: int64(m.StartAfter),
+		ResponseBytes: m.ResponseBytes, Warmup: warmupJSON(m.Warmup),
 		Latency: jsonLatency{
 			Min: quantile(m.Min), P50: quantile(m.P50), P90: quantile(m.P90),
 			P95: quantile(m.P95), P99: quantile(m.P99), P999: quantile(m.P999), Max: quantile(m.Max),

@@ -104,7 +104,10 @@ func (s *Scheduler) validate() error {
 	}
 
 	for i, stage := range s.Call.Stages {
-		// A ramp may start or end at 0; a stage idle at both ends has no tick.
+		if i == 0 && s.Call.startAfter > 0 && len(s.Call.Stages) > 1 && stage == (Stage{Duration: s.Call.startAfter}) {
+			continue
+		}
+		// A ramp may start or end at 0; other idle stages are invalid.
 		if stage.StartRPS < 0 || stage.TargetRPS < 0 || max(stage.StartRPS, stage.TargetRPS) < 1 {
 			return fmt.Errorf("stage %d: %w: %d to %d", i, ErrStageRPS, stage.StartRPS, stage.TargetRPS)
 		}

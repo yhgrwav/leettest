@@ -22,6 +22,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"os"
 	"os/exec"
@@ -569,9 +570,18 @@ func planOf(cfg *config.MasterConfig) (peak int64, total time.Duration, err erro
 			}
 		}
 		peak += rate * int64(1+len(c.Steps))
+		if c.Flow != nil && c.Flow.StartAfter > 0 {
+			if dur > math.MaxInt64-c.Flow.StartAfter {
+				return 0, 0, errors.New("flow duration plus start_after overflows")
+			}
+			dur += c.Flow.StartAfter
+		}
 		longest = max(longest, dur)
 	}
 
+	if cfg.Load.Ramp > math.MaxInt64-longest || cfg.Load.Warmup > math.MaxInt64-longest-cfg.Load.Ramp {
+		return 0, 0, errors.New("total plan duration overflows")
+	}
 	return peak, cfg.Load.Ramp + cfg.Load.Warmup + longest, nil
 }
 

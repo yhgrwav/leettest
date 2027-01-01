@@ -105,6 +105,7 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.flows[].parts[].method` | Die Methode des Teils, der volle Name; Pflicht. Wird vor der Last geprüft wie die Methode eines Aufrufs (nicht veröffentlicht) |
 | `load.flows[].parts[].rps` | Die Rate des Teils, Aufrufe pro Sekunde, wie `load.calls[].rps` (nicht veröffentlicht) |
 | `load.flows[].parts[].duration` | Wie lange der Teil läuft, wie `load.calls[].duration` (nicht veröffentlicht) |
+| `load.flows[].parts[].start_after` | Verzögerung ab Beginn des Laufs (z. B. `250ms`, Standard `0s`). Sie verschiebt diesen Teil samt Anlauf, ohne seine Dauer zu verkürzen. Vor dem Start gibt es keine Ticks. Das Aufwärmen zählt weiter ab Laufbeginn. Erhöht die Verzögerung den vorab reservierten Speicher für die sekundengenauen Zähler aller Methoden um mehr als 64 MiB, wird die Konfiguration abgelehnt. |
 | `load.flows[].parts[].timeout` | Wie lange auf die Antwort gewartet wird, wie `load.calls[].timeout` (nicht veröffentlicht) |
 | `load.flows[].parts[].templates` | `true` schaltet die Platzhalter in `data` ein; Pflicht für einen Teil mit `take` (nicht veröffentlicht) |
 | `load.flows[].parts[].data` | Der Request-Body des Teils, geschrieben wie `load.calls[].data`; ein Teil mit `take` liest darin `{{take.<Alias>.<Feld>}}` (nicht veröffentlicht) |
@@ -883,8 +884,7 @@ erfolgreichen Antwort einen Eintrag hinzu, ein Teil mit `take` liest Einträge d
   Pool-Zeile des Berichts (`ticks skipped (no record)`) und im JSON-Feld `empty` gezählt. Bekam ein Pool nie einen Eintrag
   oder fand ein Teil bei keinem Tick genug Einträge und sendete nichts, ist der Lauf ungültig (Exit-Code 2, `flow_starved` in
   `invalid_reasons`).
-- **Noch nicht unterstützt:** ein verzögerter Start eines Teils (`start_after`; ein Teil mit `take` beginnt vor der ersten Antwort
-  mit übersprungenen Ticks); die Bruchpunkt-Suche mit Flows (`load.breakpoint` zusammen mit `flows` ist ein Fehler).
+- **Nicht unterstützt:** Grenzlastsuche mit Flows (`load.breakpoint` zusammen mit `flows` ist ein Fehler).
 - `-dry-run` prüft Methoden und Bodies der Teile gegen das Schema und sendet keinen davon. `-fake` führt Flows ohne Pools aus.
 - **Geheimnisse.** Werte aus Antworten stehen weder im Bericht noch in den Logs noch im JSON; der Bericht hat nur Zähler.
 
@@ -1389,6 +1389,7 @@ Die übrigen sind einfache Zähler.
 | `methods[].timeout_us` | int | Das Timeout der Methode |
 | `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | Niedrigste und höchste geplante Rate des gemessenen Teils des Plans, nach dem ausgeschlossenen Fenster: Ein Aufruf mit Anlauf gibt sein `rps` zweimal |
 | `methods[].planned_duration_us` | int | Wie lange die Methode gehen sollte, wie konfiguriert, der Anlauf eingeschlossen. `0` bei der Methode eines Szenario-Schritts (und `0` in `planned_rps_low`/`planned_rps_high`): sie hat keinen eigenen Plan, die Schritte stehen in `scenarios[].steps[].method` |
+| `methods[].start_after_ns` | int | Verzögerung dieses Teils vor seiner ersten Phase in Nanosekunden; fehlt beim sofortigen Start. |
 | `methods[].profile` | object? | Stufen des Aufrufs dieser Zeile (nicht veröffentlicht); `null` ohne `load.calls[].stages` |
 | `methods[].profile.call_index` | int | Nummer des Aufrufs in der Konfiguration, ab 1 (nicht veröffentlicht) |
 | `methods[].profile.stages` | []object | Ein Objekt je Stufe, der Reihe nach (nicht veröffentlicht) |

@@ -239,6 +239,9 @@ func printMethodRow(w io.Writer, m *engine.MethodReport, compression string, ram
 		displayMethod(m.Method), m.Sent, m.Failed, m.RPS,
 		formatQuantile(m.P50), formatQuantile(m.P90), formatQuantile(m.P95), formatQuantile(m.P99))
 
+	if m.StartAfter > 0 {
+		reportf(w, "  start_after: %s\n", m.StartAfter)
+	}
 	if m.PlannedDuration > 0 {
 		rate := strconv.Itoa(m.RPSLow)
 		if m.RPSHigh != m.RPSLow {

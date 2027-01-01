@@ -295,6 +295,8 @@ type MethodReport struct {
 	// PlannedDuration is the method's own planned length: its stages summed,
 	// not the longest of the run's calls.
 	PlannedDuration time.Duration
+	// StartAfter is the idle offset before this method's first active stage.
+	StartAfter time.Duration
 	// RequestBytes is the mean request body of the measured calls that went
 	// out, before and after compression; nil when none did.
 	RequestBytes *RequestBytes
