@@ -3,7 +3,7 @@
 [English](reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at 43242c28bbcf87ea33fbd5fcd47d96c246bffc1a, 2027-01-02. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at 95e99329d38ceaa0c1f3e1284c11b47701198df2, 2027-01-02. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report —
@@ -1109,7 +1109,7 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `generator_cpu.share` | float | CPU time divided by the wall-clock time and by `available_cores`, rounded to 2 digits, over the planned seconds after the warm-up. It can be more than 1: time in system calls runs outside P |
 | `generator_cpu.busy_seconds` | int | How many of these seconds have `share` of 0.90 or more (the rounded value is compared). `0` if there are fewer than a second in total |
 | `generator_cpu.first_busy_s` | int? | The first such second from the start of the run, the warm-up counted; `null` if there are none |
-| `generator_cpu.seconds` | [](float?) | The share of each second from the start of the run, the warm-up and the timeout tail included: as many entries as the longest `methods[].seconds`. `null` — no measurement covers the second; also the last second if it is shorter than half a second, which is counted together with the previous one |
+| `generator_cpu.seconds` | `[](float?)` | The share of each second from the start of the run, the warm-up and the timeout tail included: as many entries as the longest `methods[].seconds`. `null` — no measurement covers the second; also the last second if it is shorter than half a second, which is counted together with the previous one |
 | `traffic` | object? | The message bodies per second of the sending window; `null` without a window |
 | `traffic.sent_bits_per_second`, `traffic.received_bits_per_second` | float | Bits per second without scaling: the request bodies of the measured calls that went to the target, by size on the wire; the reply bodies of successful calls, by size before decompression. Without HTTP/2 frames, headers and TLS |
 | `methods` | []object | The methods, see below |
