@@ -28,7 +28,7 @@ import (
 const dnsLabel = `[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?`
 
 var (
-	authoritySyntax = regexp.MustCompile(`^(?:\[([0-9A-Fa-f:.]+)\]|([A-Za-z0-9.-]+))(?::([0-9]+))?$`)
+	authoritySyntax = regexp.MustCompile(`^(?:\[([0-9A-Fa-f:.]+)\]|([A-Za-z0-9.-]+))(?::(\d+))?$`)
 	dnsSyntax       = regexp.MustCompile(`^` + dnsLabel + `(?:\.` + dnsLabel + `)*$`)
 	ipv4OnlySyntax  = regexp.MustCompile(`^[0-9.]+$`)
 )

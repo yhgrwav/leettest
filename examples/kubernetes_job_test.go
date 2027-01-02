@@ -77,7 +77,7 @@ func TestKubernetesJob(t *testing.T) {
 	// Recreate exactly the files projected into the Pod, not the whole checkout.
 	dir := t.TempDir()
 	for _, name := range recipeField[[]string](t, k, "$.configMapGenerator[0].files") {
-		if err := os.WriteFile(filepath.Join(dir, filepath.Base(name)), readRecipe(t, name), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, filepath.Base(name)), readRecipe(t, name), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
