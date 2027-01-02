@@ -2,9 +2,9 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/en/report.md](../en/report.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/report.md](../ru/report.md) 核对（提交 `52d4efc`）。
 
-如何阅读报告、限值、退出码、JSON、断点搜索和运行对比。每个字段和标志见[参考](../en/reference.md)（英文）。
+如何阅读报告、限值、退出码、JSON、断点搜索和运行对比。每个字段和标志见[参考](reference.md)。
 
 ## 如何阅读报告
 
@@ -99,7 +99,7 @@ leettest -c load.yaml -label env=staging -label commit=abc123
 
 键——拉丁字母、数字和 `_.-`，最多 64 个字符；值——最长 256 字节的字符串，在 YAML 中数字请加引号
 （`build: "1.10"`）。违反——启动前退出码 `1`。在 JSON 中护照是 `passport` 字段，数据集的 `file` 旁有
-`sha256`；所有字段见[参考](../en/reference.md#json-fields)（英文）。
+`sha256`；所有字段见[参考](reference.md#json-字段)。
 
 ## 运行何时无效
 
@@ -155,7 +155,7 @@ Thresholds: passed
 键：`p50`、`p90`、`p95`、`p99`、`p999` 和 `errors`；延迟限值要求旁边有 `errors`，而 `errors: 100%` 会取消
 对失败的检查——那时延迟也就没有意义了。断点搜索的限值是 `breakpoint.pass.held_rps`。被突破的限值给出
 退出码 `4`，无法判定的限值（观测太少、生成器延误、由无响应请求构成的尾部）给出退出码 `2`。所有键、结论和
-原因见[参考](../en/reference.md#pass-limits)（英文）；包含全部键的示例——
+原因见[参考](reference.md#pass-限值)；包含全部键的示例——
 [`examples/pass.yaml`](../../examples/pass.yaml)。
 
 ## 退出码
@@ -173,7 +173,7 @@ Thresholds: passed
 | `130` | Ctrl+C 之后不带报告的紧急退出 |
 | `143` | SIGTERM 之后不带报告的紧急退出 |
 
-停止如何工作——见[参考](../en/reference.md#stopping)（英文）。
+停止如何工作——见[参考](reference.md#停止)。
 
 ## 供脚本和 CI 使用的 JSON
 
@@ -382,7 +382,7 @@ leettest compare -max-p99-rise 20% -output json before.json after.json
 
 没有显示所有字段：这项检查中为空的字段（`base_capacity` 和其他 `null`）以及对报告的描述（`base`、`new`）
 都被省略了。对象中没有上升的百分比——脚本从 `us` 计算它。每个字段在
-[参考中的 “Compare JSON”](../en/reference.md#compare-json)（英文）中有说明。
+[参考手册的“对比 JSON”一节](reference.md#对比-json)中有说明。
 
 ## 保存并合并直方图
 
@@ -424,6 +424,6 @@ leettest -report-html run.json > run.html
 
 ## 接下来
 
-[参考](../en/reference.md)（英文）——配置的每个字段和标志。[Prometheus 指标](../en/reference.md#prometheus-metrics)
-（英文）——运行在负载进行期间提供 `/metrics`；默认不设置地址，而 15 秒的 `linger` 会推迟退出：请阅读该节的
-警告。[路线图](../en/roadmap.md)（英文）。缺少功能——[提一个 issue](https://github.com/yhgrwav/leettest/issues/new/choose)。
+[参考](reference.md)——配置的每个字段和标志。[Prometheus 指标](reference.md#prometheus-指标)
+——运行在负载进行期间提供 `/metrics`；默认不设置地址，而 15 秒的 `linger` 会推迟退出：请阅读该节的
+警告。[路线图](roadmap.md)。缺少功能——[提一个 issue](https://github.com/yhgrwav/leettest/issues/new/choose)。

@@ -3,10 +3,10 @@
 [English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
 [← 首页](README.md)
 
-> 译自 [docs/en/reference.md](../en/reference.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/reference.md](../ru/reference.md) 核对（提交 `52d4efc`）。
 
 每个配置字段、每个命令行参数，以及工具在启动前检查什么。如何阅读报告见
-[阅读报告](../en/report.md#reading-the-report)（英文）。
+[阅读报告](report.md#如何阅读报告)。
 
 ## 配置
 
@@ -630,7 +630,7 @@ load:
 `errors` 占比按到达该步骤的调用计算：更早失败的迭代落在场景块里，而不是步骤的占比里。没有任何调用到达
 的步骤无从判定：`unknown`、`nothing_sent`，退出码 `2`。针对整次迭代的限值暂不支持。
 
-崩溃点搜索可以带一个场景（`load.breakpoint` 配上场景的调用，见[搜索](../en/report.md#breaking-point-search)）；
+崩溃点搜索可以带一个场景（`load.breakpoint` 配上场景的调用，见[搜索](report.md#断点搜索)）；
 此时 `breakpoint.p99_limit` 以及调用或其步骤下的 `pass` 都会被拒绝，搜索的限值是 `breakpoint.pass.held_rps`。
 实时屏幕和 Prometheus 指标不显示场景，只能在报告中看到。
 
@@ -868,7 +868,7 @@ SIGTERM（`docker stop`、Kubernetes、被取消的 CI 任务）会立即截断�
 - 精确的调用调度只在 Linux 上提供。在 CPU 配额低于两个核的容器里，偶尔会出现最长为配额周期
   （通常 100 ms）的启动延迟；报告会显示出来。
 - 在 L4 负载均衡器后面只有一个后端承受负载：一条连接——一个后端。见
-  [阅读报告](../en/report.md#reading-the-report)（英文）。
+  [阅读报告](report.md#如何阅读报告)。
 - 在 Windows 上时钟步长约 0.5 ms，针对快速服务的运行会被判为无效（`clock_step`，退出码 2）。
 - 如果生成器自己的延迟决定了 p99 尾部，运行无效（`generator_late`，退出码 2）：报告会列出
   相关方法、p99 尾部的计数（`tail: N generator / N stream / N connection calls`）、生成器撞上的上限（`generator_limit`：`gomaxprocs`、`cpu_quota`、`cpu`、`schedule` 或
@@ -920,7 +920,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 ## JSON 字段
 
 契约的规则——结构版本、单位、用 `null` 而不是 `0`、未知字段——见
-[供脚本使用的 JSON 一节](../en/report.md#json-for-scripts-and-ci)（英文）。这里列出 `schema_version` 1 的每个字段。带 `?` 的类型
+[供脚本使用的 JSON 一节](report.md#供脚本和-ci-使用的-json)。这里列出 `schema_version` 1 的每个字段。带 `?` 的类型
 可能为 `null`。预热计数不包含在任何其他计数中；`sent` 及其所有组成部分只包括被测量的调用。第一列是
 字段的完整路径。
 
@@ -930,7 +930,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 |---|---|---|
 | `<percentile>.us` | int | 数值，整数微秒 |
 | `<percentile>.ns` | int | 直方图的数值，整数纳秒，文本报告按三位有效数字打印；`us` 是同一数值截断到微秒；`pass:` 按同一直方图桶中的最小值判定，最多比 `ns` 低 0.1 %（见 [Pass 限值](#pass-限值)），`leettest compare` 按 `ns` 判定；`fail` 旁边的 `us` 可能等于 `limit_us` |
-| `<percentile>.lower_bound` | bool | `true`——下界，而不是数值（[阅读报告](../en/report.md#reading-the-report)） |
+| `<percentile>.lower_bound` | bool | `true`——下界，而不是数值（[阅读报告](report.md#如何阅读报告)） |
 
 ### 运行
 
@@ -1027,7 +1027,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `connections.closed_idle_peer` | int? | 上面没有调用、被对端或网络关闭的连接；`null` 表示发送器不计数 |
 | `connections.closed_busy` | int? | 上面还有调用时被关闭的连接；`null` 表示发送器不计数 |
 | `connections.peer_idle_min_us` | int? | 对端关闭连接前，连接上没有调用的最短空闲时间，以整微秒计；在出现这样的关闭前为 `null` |
-| `client_waits` | object | 在客户端侧等待超过阈值的调用，按原因（[阅读报告](../en/report.md#reading-the-report)） |
+| `client_waits` | object | 在客户端侧等待超过阈值的调用，按原因（[阅读报告](report.md#如何阅读报告)） |
 | `client_waits.generator_calls`、`client_waits.stream_calls`、`client_waits.connection_calls` | int | 所有此类调用，无论是否发出。一个已发出的调用可能同时计入多个原因 |
 | `client_waits.generator_tail_calls`、`client_waits.stream_tail_calls`、`client_waits.connection_tail_calls` | int | 只统计 p99 尾部和未发出的调用：由它们决定 `tail_wait_cause` |
 | `generator_cpu` | object? | 运行占用了 LeetTest 自身可用 CPU 的多少，按秒给出；无法读取进程的 CPU 时间时为 `null`。有繁忙的秒时，报告会打印一行 |
@@ -1070,7 +1070,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 ### 方法：`methods[]`
 
 `<category>` 指在 JSON 中带有应答时间对象的四个类别之一：`request_error`、`overload`、`failure`、
-`bad_response`（[类别](../en/report.md#reading-the-report)）。其余类别只是计数。
+`bad_response`（[类别](report.md#如何阅读报告)）。其余类别只是计数。
 
 | 字段 | 类型 | 含义 |
 |---|---|---|
@@ -1191,7 +1191,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 |---|---|---|
 | `scenarios[].name` | string | `load.calls[].scenario` 中的名称，原样 |
 | `scenarios[].iterations` | int | 有多少次迭代结束；不是调用数 |
-| `scenarios[].categories` | object | 每次迭代在 11 个类别之一中的结果（[类别](../en/report.md#reading-the-report)，英文）；所有键始终存在，总和等于 `iterations` |
+| `scenarios[].categories` | object | 每次迭代在 11 个类别之一中的结果（[类别](report.md#如何阅读报告)）；所有键始终存在，总和等于 `iterations` |
 | `scenarios[].categories.success`、`scenarios[].categories.request_error`、`scenarios[].categories.overload`、`scenarios[].categories.failure`、`scenarios[].categories.timed_out`、`scenarios[].categories.cut_off`、`scenarios[].categories.unreachable`、`scenarios[].categories.client_error`、`scenarios[].categories.bad_response`、`scenarios[].categories.aborted`、`scenarios[].categories.unclassified` | int | 以该结果结束的迭代数 |
 | `scenarios[].latency` | object | 迭代的延迟：从计划的节拍到最后一步结束 |
 | `scenarios[].latency.p50`、`scenarios[].latency.p99` | percentile? | 基于 `observations` 的百分位；`lower_bound` 同 `methods[].latency`：被超时或停止中断的迭代，至少持续了这么久。后续步骤没有发出的迭代，是到该步骤放弃那一刻为止的下界；没有发出的第一个步骤不计时。目标早早发来的 `DEADLINE_EXCEEDED` 是它自己的应答，按已测量计，同 `methods[].latency`。观测少于 100 时 `p99` 为 `null` |
@@ -1208,7 +1208,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 ### 崩溃点搜索：`mode: "breakpoint"`
 
 搜索输出的是另一种对象：`schema_version`、`leettest_version`、`target`、`started_at` 与上面的运行相同，
-普通运行的其他字段不在顶层。每次运行连同它自己的完整报告都在 `breakpoint.runs` 中（[搜索](../en/report.md#breaking-point-search)）。
+普通运行的其他字段不在顶层。每次运行连同它自己的完整报告都在 `breakpoint.runs` 中（[搜索](report.md#断点搜索)）。
 
 | 字段 | 类型 | 含义 |
 |---|---|---|
