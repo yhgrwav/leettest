@@ -15,7 +15,9 @@ package ghzimport
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -85,5 +87,118 @@ func TestConvertRejectUnsafe(t *testing.T) {
 		if len(got) != 0 || err == nil || !strings.Contains(err.Error(), tc.label) {
 			t.Errorf("wanted %s, got %d bytes, %v", tc.label, len(got), err)
 		}
+	}
+}
+
+// Ground: contract - ghz trims schema/TLS path values before resolving them;
+// it does not accept a file with a different proto extension.
+func TestConvertGHZPathSemantics(t *testing.T) {
+	base := []string{"--", "--call", "test.Service/Query", "-r", "1", "-z", "10s", "127.0.0.1:50051"}
+	for _, bad := range []string{"bad.txt", "bad.PROTO", "test.proto.txt"} {
+		if out, err := Convert(append(append([]string{}, base...), "--proto", bad)); len(out) != 0 || err == nil || !strings.Contains(err.Error(), "proto") {
+			t.Errorf("invalid proto extension passed: %d bytes, %v", len(out), err)
+		}
+	}
+	out, err := Convert(append(append([]string{}, base...), "--proto", " folder/my file.proto ", "--cacert", " cert file.pem ", "--cert", " client.pem ", "--key", " client.key ", "-i", " inc one,inc two "))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Parse(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.App.Proto.Files[0] != filepath.Join(wd, "folder", "my file.proto") ||
+		cfg.App.CA != filepath.Join(wd, "cert file.pem") ||
+		cfg.App.Cert != filepath.Join(wd, "client.pem") ||
+		cfg.App.Key != filepath.Join(wd, "client.key") ||
+		!slices.Equal(cfg.App.Proto.ImportPaths, []string{filepath.Join(wd, "folder"), wd, filepath.Join(wd, "inc one"), filepath.Join(wd, "inc two")}) {
+		t.Fatalf("path semantics changed: %+v", cfg.App)
+	}
+}
+
+// Ground: boundary - compact syntactic inputs can still expand into thousands
+// of YAML AST nodes or absolute path resolutions; refuse before encoding.
+func TestConvertStructuralBudget(t *testing.T) {
+	base := []string{"--", "--call", "test.Service/Query", "-r", "1", "-z", "10s", "127.0.0.1:50051"}
+	cases := [][]string{
+		{"-d", `{"values":[` + strings.Repeat("0,", 5000) + "0]}"},
+		{"--proto", "p.proto", "-i", strings.Repeat("same,", 5000) + "same"},
+	}
+	for i, extra := range cases {
+		out, err := Convert(append(append([]string{}, base...), extra...))
+		if len(out) != 0 || err == nil || !strings.Contains(err.Error(), "budget") {
+			t.Errorf("case %d: wanted bounded input rejection; got %d bytes %v", i, len(out), err)
+		}
+	}
+}
+
+// Ground: contract - only the explicitly selected regular local file may be
+// opened. A symlink in the input path must not be followed.
+func TestConvertSourceSymlinks(t *testing.T) {
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual := filepath.Join(tmp, "actual")
+	if err = os.Mkdir(actual, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(actual, "input.json")
+	if err = os.WriteFile(path, []byte(`{"host":"127.0.0.1:50051","call":"test.Service/Query","rps":1,"duration":"1s"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = Convert([]string{"--config", path}); err != nil {
+		t.Fatalf("regular input rejected: %v", err)
+	}
+	link := filepath.Join(tmp, "linked")
+	if err = os.Symlink(actual, link); err != nil {
+		t.Skipf("symlinks unavailable on this machine: %v", err)
+	}
+	for _, path := range []string{filepath.Join(link, "input.json"), filepath.Join(tmp, "linked.json")} {
+		if filepath.Base(path) == "linked.json" {
+			if err = os.Symlink(filepath.Join(actual, "input.json"), path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, err := Convert([]string{"--config", path})
+		if len(out) != 0 || err == nil || !strings.Contains(err.Error(), "config") || strings.Contains(err.Error(), tmp) {
+			t.Errorf("symlink accepted or diagnostic leaked path: %d bytes %v", len(out), err)
+		}
+	}
+}
+
+// Ground: boundary - path expansion work is capped even when all written
+// paths collapse to one duplicate after absolute resolution.
+func TestExpandedPathBudget(t *testing.T) {
+	items := make([]any, 1024)
+	for i := range items {
+		items[i] = strings.Repeat("x", 4096)
+	}
+	v := map[string]any{"proto": "p.proto", "import-paths": items}
+	var a app
+	if err := readSchema(&a, v); err == nil || !strings.Contains(err.Error(), "expanded path budget") {
+		t.Fatalf("expanded path budget not enforced: %v", err)
+	}
+}
+
+// Ground: contract - do not silently clean away a component preceding "..";
+// a symlink ancestor could make the path denote a different file.
+func TestConvertSourceParentComponent(t *testing.T) {
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(tmp, "input.json")
+	if err = os.WriteFile(path, []byte(`{"host":"127.0.0.1:50051","call":"test.Service/Query","rps":1,"duration":"1s"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	written := tmp + string(filepath.Separator) + "not-present" + string(filepath.Separator) + ".." + string(filepath.Separator) + "input.json"
+	out, err := Convert([]string{"--config", written})
+	if len(out) != 0 || err == nil || !strings.Contains(err.Error(), "parent path component") {
+		t.Fatalf("ambiguous path accepted: %d bytes %v", len(out), err)
 	}
 }

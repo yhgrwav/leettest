@@ -15,10 +15,11 @@
 
 package ghzimport
 
-import "os"
+import (
+	"errors"
+	"os"
+)
 
-func openRegular(path string) (*os.File, error) {
-	return os.Open(path)
+func openRegular(_ string) (*os.File, error) {
+	return nil, errors.New("local file import is unavailable on this platform; use tokenized arguments")
 }
-
-func checkSourcePath(_ string) error { return nil }

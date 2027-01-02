@@ -27,6 +27,9 @@ import (
 
 const maxInput = 1 << 20
 const maxDepth = 64
+const maxNodes = 4096
+const maxPathBudget = 4 * maxInput
+const maxEncoded = 4 * maxInput
 
 // A setting is recognized, but only the representable subset is accepted.
 // Unknown strings supplied by callers never become diagnostic labels.
@@ -156,6 +159,10 @@ func parseArgs(args []string) (map[string]any, error) {
 		case "rps":
 			out[key] = json.Number(value)
 		case "import-paths":
+			value = strings.TrimSpace(value)
+			if strings.Count(value, ",") >= maxNodes {
+				return nil, settingError(key, "path count exceeds structural budget")
+			}
 			paths := strings.Split(value, ",")
 			items := make([]any, len(paths))
 			for i, path := range paths {
@@ -165,7 +172,7 @@ func parseArgs(args []string) (map[string]any, error) {
 		case "data":
 			body, err := decodeObject([]byte(value), false)
 			if err != nil {
-				return nil, settingError(key, "requires one static JSON object")
+				return nil, err
 			}
 			out[key] = body
 		default:
@@ -188,7 +195,8 @@ func decodeObject(raw []byte, configFile bool) (map[string]any, error) {
 
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
-	value, err := readValue(d, 1, label, configFile)
+	remaining := maxNodes
+	value, err := readValue(d, 1, label, configFile, &remaining)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +210,11 @@ func decodeObject(raw []byte, configFile bool) (map[string]any, error) {
 	return out, nil
 }
 
-func readValue(d *json.Decoder, depth int, label string, top bool) (any, error) {
+func readValue(d *json.Decoder, depth int, label string, top bool, remaining *int) (any, error) {
+	if *remaining <= 0 {
+		return nil, settingError(label, "JSON structural budget exceeded")
+	}
+	*remaining--
 	tok, err := d.Token()
 	if err != nil {
 		return nil, settingError(label, "invalid JSON")
@@ -212,11 +224,11 @@ func readValue(d *json.Decoder, depth int, label string, top bool) (any, error) 
 	}
 	switch tok {
 	case json.Delim('{'):
-		return readObject(d, depth, label, top)
+		return readObject(d, depth, label, top, remaining)
 	case json.Delim('['):
 		var out []any
 		for d.More() {
-			v, err := readValue(d, depth+1, label, false)
+			v, err := readValue(d, depth+1, label, false, remaining)
 			if err != nil {
 				return nil, err
 			}
@@ -237,9 +249,13 @@ func readValue(d *json.Decoder, depth int, label string, top bool) (any, error) 
 	}
 }
 
-func readObject(d *json.Decoder, depth int, label string, top bool) (map[string]any, error) {
+func readObject(d *json.Decoder, depth int, label string, top bool, remaining *int) (map[string]any, error) {
 	out := make(map[string]any)
 	for d.More() {
+		if *remaining <= 0 {
+			return nil, settingError(label, "JSON structural budget exceeded")
+		}
+		*remaining--
 		tok, err := d.Token()
 		key, ok := tok.(string)
 		if err != nil || !ok {
@@ -255,7 +271,7 @@ func readObject(d *json.Decoder, depth int, label string, top bool) (map[string]
 		if _, exists := out[key]; exists {
 			return nil, settingError(childLabel, "duplicate JSON key")
 		}
-		v, err := readValue(d, depth+1, childLabel, false)
+		v, err := readValue(d, depth+1, childLabel, false, remaining)
 		if err != nil {
 			return nil, err
 		}

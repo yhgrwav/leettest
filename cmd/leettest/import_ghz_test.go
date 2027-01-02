@@ -36,6 +36,14 @@ func importResult(args ...string) (output, diagnostic string, status int) {
 	return out.String(), diagnostics.String(), exitCode(err)
 }
 
+func canonicalTempDir(t *testing.T) string {
+	t.Helper()
+	p, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
 func ghzArgs(extra ...string) []string {
 	return append([]string{"--", "ghz", "--call", "test.Wallet/Get", "-r", "10", "-z=5s", "localhost:50051"}, extra...)
 }
@@ -76,7 +84,7 @@ func TestImportGHZArgv(t *testing.T) {
 // Ground: contract - explicitly named JSON only; paths resolve relative to the
 // invocation cwd, not the config file. The referenced files need not exist.
 func TestImportGHZFile(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "sample.json")
+	p := filepath.Join(canonicalTempDir(t), "sample.json")
 	if err := os.WriteFile(p, []byte(`{"host":"127.0.0.1:42","call":"test.Wallet/Get","rps":12,"duration":"1s","proto":"never-present/msg.proto","import-paths":["inc1","inc2","inc1"],"cacert":"nonexistent-ca","cert":"nonexistent-cert","key":"nonexistent-key","cname":"server.test","duration-stop":"wait","data":{"x":"01"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +177,7 @@ func TestImportGHZJSONReject(t *testing.T) {
 		{"config", strings.Repeat("x", 1<<20+1)},
 	}
 	for i, tc := range cases {
-		p := filepath.Join(t.TempDir(), "test.json")
+		p := filepath.Join(canonicalTempDir(t), "test.json")
 		if err := os.WriteFile(p, []byte(tc.raw), 0o600); err != nil {
 			t.Fatal(err)
 		}

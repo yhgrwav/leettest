@@ -16,7 +16,6 @@ package ghzimport
 import (
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -78,6 +77,16 @@ func readConfig(path string) ([]byte, error) {
 	if strings.EqualFold(filepath.Ext(path), ".toml") {
 		return nil, errors.New("import-ghz: TOML is unsupported; supply JSON or separate ghz arguments")
 	}
+	if path != strings.TrimSpace(path) {
+		return nil, settingError("config", "ambiguous surrounding whitespace")
+	}
+	// A lexical clean would erase a symlink ancestor in "link/../file".
+	// Refuse that ambiguous path instead of selecting a different file.
+	for part := range strings.SplitSeq(strings.ReplaceAll(path, "\\", "/"), "/") {
+		if part == ".." {
+			return nil, settingError("config", "ambiguous parent path component")
+		}
+	}
 	abs, err := localPath(path, "config")
 	if err != nil {
 		return nil, err
@@ -86,25 +95,17 @@ func readConfig(path string) ([]byte, error) {
 		return nil, settingError("config", "supply a local JSON file (not TOML)")
 	}
 
-	if err = checkSourcePath(abs); err != nil {
-		return nil, settingError("config", "cannot read a regular local JSON file")
-	}
-	info, err := os.Lstat(abs)
-	if err != nil || !info.Mode().IsRegular() {
-		return nil, settingError("config", "cannot read a regular local JSON file")
-	}
-	if info.Size() > maxInput {
-		return nil, settingError("config", "file exceeds 1 MiB")
-	}
-
 	f, err := openRegular(abs)
 	if err != nil {
 		return nil, settingError("config", "cannot open regular JSON file")
 	}
 	defer f.Close()
 	actual, err := f.Stat()
-	if err != nil || !actual.Mode().IsRegular() || !os.SameFile(info, actual) {
+	if err != nil || !actual.Mode().IsRegular() {
 		return nil, settingError("config", "file changed or is not regular")
+	}
+	if actual.Size() > maxInput {
+		return nil, settingError("config", "file exceeds 1 MiB")
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, maxInput+1))
 	if err != nil || len(raw) > maxInput {

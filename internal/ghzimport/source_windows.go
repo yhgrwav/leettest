@@ -19,55 +19,53 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-// Reject remote/mapped drives and reparse-point ancestors before opening
-// the selected source. Referenced paths are still only handled lexically.
-func checkSourcePath(path string) error {
+// Reject remote/mapped drives. Open the relative name from a directory handle
+// with OBJ_DONT_REPARSE, so no filesystem reparse point is followed in the
+// remainder of the path. This does not certify physical storage locality.
+func openRegular(path string) (*os.File, error) {
 	root := filepath.VolumeName(path) + string(filepath.Separator)
 	p, err := windows.UTF16PtrFromString(root)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	switch windows.GetDriveType(p) {
 	case windows.DRIVE_FIXED, windows.DRIVE_REMOVABLE, windows.DRIVE_RAMDISK, windows.DRIVE_CDROM:
 	default:
-		return errors.New("source must be on a local drive")
+		return nil, errors.New("source must be on a local drive")
 	}
-	relative, err := filepath.Rel(root, filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	if relative != "." {
-		current := root
-		for component := range strings.SplitSeq(relative, string(filepath.Separator)) {
-			current = filepath.Join(current, component)
-			p, err := windows.UTF16PtrFromString(current)
-			if err != nil {
-				return err
-			}
-			attributes, err := windows.GetFileAttributes(p)
-			if err != nil {
-				return err
-			}
-			if attributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-				return errors.New("source has a reparse-point ancestor")
-			}
-		}
-	}
-	return nil
-}
-
-func openRegular(path string) (*os.File, error) {
-	p, err := windows.UTF16PtrFromString(path)
+	dir, err := windows.CreateFile(p, windows.FILE_GENERIC_READ,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 	if err != nil {
 		return nil, err
 	}
-	handle, err := windows.CreateFile(p, windows.GENERIC_READ, windows.FILE_SHARE_READ,
-		nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	defer func() { _ = windows.CloseHandle(dir) }()
+	relative, err := filepath.Rel(root, path)
+	if err != nil {
+		return nil, err
+	}
+	name, err := windows.NewNTUnicodeString(relative)
+	if err != nil {
+		return nil, err
+	}
+	attrs := windows.OBJECT_ATTRIBUTES{
+		RootDirectory: dir,
+		ObjectName:    name,
+		Attributes:    windows.OBJ_CASE_INSENSITIVE | windows.OBJ_DONT_REPARSE,
+	}
+	attrs.Length = uint32(unsafe.Sizeof(attrs))
+	var (
+		handle windows.Handle
+		status windows.IO_STATUS_BLOCK
+	)
+	err = windows.NtCreateFile(&handle, windows.FILE_GENERIC_READ, &attrs, &status, nil, 0,
+		windows.FILE_SHARE_READ, windows.FILE_OPEN,
+		windows.FILE_NON_DIRECTORY_FILE|windows.FILE_SYNCHRONOUS_IO_NONALERT|windows.FILE_OPEN_REPARSE_POINT, 0, 0)
 	if err != nil {
 		return nil, err
 	}

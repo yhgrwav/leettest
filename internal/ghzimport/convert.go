@@ -38,9 +38,10 @@ const Usage = `Usage:
   leettest import-ghz --config file.json
 
 Converts a fixed-rate unary plan without running a command, reading referenced files or contacting a target.
-Only local JSON files and tokenized arguments are supported; TOML, count plans, explicit concurrency,
-streaming, metadata, unsafe TLS, templated or file-backed request bodies and unrelated options are refused.
-Review the YAML on stdout before using it.
+Only caller-selected local JSON files and tokenized arguments are supported. TOML, count plans, explicit concurrency,
+streaming options, metadata, unsafe TLS, templated or file-backed request bodies and unrelated options are refused.
+Schema and TLS files are not opened; verify that the method is unary and review the YAML before running.
+Use a file on local storage: mounts and physical filesystem locality are not certified.
 `
 
 var methodName = regexp.MustCompile(`^(?:[A-Za-z_][A-Za-z0-9_]*\.)+[A-Za-z_][A-Za-z0-9_]*/[A-Za-z_][A-Za-z0-9_]*$`)
@@ -195,7 +196,7 @@ func readTLS(a *app, v map[string]any) error {
 		if !a.TLS {
 			return settingError(f.key, "requires TLS")
 		}
-		*f.dst, err = localPath(s, f.key)
+		*f.dst, err = localPath(strings.TrimSpace(s), f.key)
 		if err != nil {
 			return err
 		}
@@ -231,9 +232,14 @@ func readSchema(a *app, v map[string]any) error {
 	if err != nil {
 		return err
 	}
+	p = strings.TrimSpace(p)
 	ps, err := getString(v, "protoset", "")
 	if err != nil {
 		return err
+	}
+	ps = strings.TrimSpace(ps)
+	if p != "" && filepath.Ext(p) != ".proto" {
+		return settingError("proto", "requires a .proto file")
 	}
 	if p != "" && ps != "" {
 		return settingError("proto/protoset", "choose one schema source")
@@ -270,11 +276,24 @@ func readSchema(a *app, v map[string]any) error {
 		if !ok {
 			return settingError("import-paths", "requires an array of local strings")
 		}
+		if len(items) > maxNodes {
+			return settingError("import-paths", "path count exceeds structural budget")
+		}
+		remaining := maxPathBudget
 		for _, raw := range items {
 			s, ok := raw.(string)
 			if !ok {
 				return settingError("import-paths", "requires local path strings")
 			}
+			if s != strings.TrimSpace(s) {
+				return settingError("import-paths", "ambiguous whitespace around a path")
+			}
+			// Bound total absolute-path resolution work, including repeated paths,
+			// before allocating the expanded path. Reserve the cwd even if absolute.
+			if len(s) > remaining || len(cwd)+1 > remaining-len(s) {
+				return settingError("import-paths", "expanded path budget exceeded")
+			}
+			remaining -= len(s) + len(cwd) + 1
 			abs, err := localPath(s, "import-paths")
 			if err != nil {
 				return err
@@ -375,9 +394,15 @@ func encode(m plan) (out []byte, err error) {
 	if err != nil {
 		return nil, settingError("data", "cannot represent the plan as JSON")
 	}
+	if len(raw) > maxEncoded {
+		return nil, settingError("config", "encoded plan exceeds size budget")
+	}
 	out, err = yaml.JSONToYAML(raw)
 	if err != nil {
 		return nil, settingError("data", "cannot represent the plan as YAML")
+	}
+	if len(out) > maxEncoded {
+		return nil, settingError("config", "encoded YAML exceeds size budget")
 	}
 	got, err := config.Parse(out)
 	if err != nil {
