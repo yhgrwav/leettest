@@ -905,8 +905,8 @@ $ leettest check -c examples/leettest.yaml
 config OK: no local schema; methods and request fields were not checked
 ```
 
-- **Flags.** Exactly one `-c`. Any other flag — `-dry-run`, `-output`, `-json-file` and friends alike — and a second positional argument are
-  refused with exit 1; `check -h` prints the usage and exits 0. A missing file, an unreadable config, an unknown key and a bad rate fail the
+- **Flags.** Use `-c` exactly once. Other run flags such as `-dry-run`, `-output` and `-json-file` are rejected,
+  as is any positional argument (exit 1). `check -h` prints the usage and exits 0. A missing file, an unreadable config, an unknown key and a bad rate fail the
   same way as at the start of a run.
 - **Exit code.** `0` with one line on stdout describing the check. `1` when anything is wrong: stdout stays empty and stderr names the offending
   option, config path, method or dataset file and line — for example `check: load.calls[1].method wallet.Wallet/Ping: method not found`, or a
