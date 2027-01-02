@@ -261,14 +261,14 @@ keine Ablehnung durch das Ziel.
 | Code | Status kam über die Leitung | Code vom Client gesetzt, Anfrage ging raus | Code vom Client gesetzt, Anfrage ging nicht raus |
 |---|---|---|---|
 | `INVALID_ARGUMENT`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `UNAUTHENTICATED`, `FAILED_PRECONDITION`, `OUT_OF_RANGE`, `UNIMPLEMENTED` | `request error` | `cut off` | `client error` |
-| `RESOURCE_EXHAUSTED` | `overload`; „larger than max" von grpc-go ist ein `request error` | `cut off`; eine Antwort über unserem Limit ist eine `bad response` | `client error` |
+| `RESOURCE_EXHAUSTED` | `overload`; erkannte Ablehnung einer zu großen Anfrage: `request error` | `cut off`; eine Antwort über unserem Limit ist eine `bad response` | `client error` |
 | `UNAVAILABLE` | `overload` | `cut off`; ein vom Ziel vor der Verarbeitung abgelehnter Stream ist `overload` | `unreachable`; dasselbe |
 | `CANCELLED`, `UNKNOWN`, `INTERNAL`, `DATA_LOSS`, `ABORTED` | `failure`; ein OK ohne Antwort, wie grpc-go es sieht, ist eine `bad response` | `cut off`; eine Antwort, die sich nicht entpacken ließ, ist eine `bad response` | `client error` |
 | `DEADLINE_EXCEEDED` | Timeout | Timeout | Timeout, nicht gesendet |
 
-Eine zu große Anfrage wird am Fehlertext von grpc-go erkannt. Ein Ziel mit anderer Implementierung
-(Envoy, Java) formuliert es anders, und seine Ablehnung landet bei `overload` statt bei
-`request error`.
+Meldet das Ziel eine zu große Anfrage mit dem bekannten Fehlertext von grpc-go oder grpc-java,
+zählt sie als `request error`. Andere Meldungen mit `RESOURCE_EXHAUSTED` zählen als `overload`.
+Auch eine Anwendung oder ein Proxy kann denselben Text senden.
 
 `UNAVAILABLE` bei einem abgelehnten Stream ist die Übersetzung von grpc-go für das RST_STREAM
 REFUSED_STREAM des Ziels: Den Code hat der Client gesetzt, die Ablehnung kam aber vom Ziel, deshalb

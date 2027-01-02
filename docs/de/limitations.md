@@ -66,9 +66,10 @@ Dienst handeln und was LeetTest noch nicht kann.
   Liste und die Methode. Er nennt keinen Engpass des Ziels, unterscheidet nicht die CPU des Ziels
   von seiner Datenbank und urteilt nicht über das, was der Client nicht sehen kann.
 - **Fehlerkategorien.** Der Status kann von einem Proxy vor dem Ziel kommen, nicht vom Ziel: nginx
-  ohne lebendes Backend antwortet `UNAVAILABLE`, und der Client unterscheidet das nicht. Eine zu
-  große Anfrage wird am Fehlertext von grpc-go erkannt; ein Ziel auf anderer Implementierung (Envoy,
-  Java) schreibt ihn anders, und die Ablehnung landet in `overload` statt in `request error`.
+  ohne erreichbares Backend antwortet mit `UNAVAILABLE`, und der Client kann das nicht unterscheiden.
+  Meldet das Ziel eine zu große Anfrage mit dem bekannten Wortlaut von grpc-go oder grpc-java,
+  zählt sie als `request error`; andere Meldungen mit `RESOURCE_EXHAUSTED` zählen als `overload`.
+  Der Wortlaut beweist nicht, wer die Meldung gesendet hat.
 - **Kleine Stichprobe.** Bei weniger als 100 Beobachtungen ist p99 das Maximum. Das Urteil über den
   Generator weiß das, doch `leettest compare` und die `pass`-Grenze auf p99 beurteilen ein solches
   p99 ohne Vorbehalt.
