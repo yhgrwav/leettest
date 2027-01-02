@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/report.md](../ru/report.md) at 8f3bbf4, 2026-12-20. If they differ, the
+> Translated from [docs/ru/report.md](../ru/report.md) at f1b90764f65fdd780f460c4916ec80ab0cb2f2b6, 2027-01-02. If they differ, the
 > Russian one is right.
 
 How to read the report, the limits, the exit codes, the JSON, the breaking-point search and the

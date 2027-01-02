@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/limitations.md](../ru/limitations.md) at 8a7b48b, 2026-12-20. If they
+> Translated from [docs/ru/limitations.md](../ru/limitations.md) at f1b90764f65fdd780f460c4916ec80ab0cb2f2b6, 2027-01-02. If they
 > differ, the Russian one is right.
 
 LeetTest sees only the client side: its own machine (the generator) and the replies. It does not
