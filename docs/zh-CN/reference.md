@@ -3,7 +3,7 @@
 [English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
 [← 首页](README.md)
 
-> 译自 [docs/en/reference.md](../en/reference.md)，对应 7d84916，2027-01-02。如有出入，以英文版为准。
+> 译自 [docs/en/reference.md](../en/reference.md)，对应 9fff945，2027-01-02。如有出入，以英文版为准。
 
 每个配置字段、每个命令行参数，以及工具在启动前检查什么。如何阅读报告见
 [阅读报告](../en/report.md#reading-the-report)（英文）。
@@ -726,6 +726,10 @@ load:
 报告为每个流程打印一个块：`pool wallets: 40 put, 76 taken, 0 replaced, 2 ticks skipped (no record), most held 40 of 100`。
 
 ## 命令行参数
+
+（未发布。）`leettest -h` 列出命令和运行参数。`leettest help compare` 显示指定命令的帮助而不执行命令。`leettest version` 与 `leettest -version` 等效。如果无法识别的命令只有一个拼写相近的候选命令，仅提示建议，不自动执行。
+
+未知配置键的建议只来自对应固定字段对象中已知的字段，不针对请求数据中的任意键提供此类建议。配置大于 1 MiB 时，严格 YAML 解码器拒绝未知键后不会额外生成建议，但仍会照常进行校验。本地模式中的方法或已经通过 reflection 解析的服务中的方法拼写错误时，可能获得方法名建议，不会额外向服务器发起请求。如果本地模式或已解析服务包含超过 4096 个方法，则不提供方法名建议。超过 128 字节的名称不会用于建议。
 
 | 参数 | 作用 |
 |---|---|

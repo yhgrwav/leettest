@@ -3,7 +3,7 @@
 [English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](reference.md) · [简体中文](../zh-CN/reference.md)
 [← Startseite](README.md)
 
-> Übersetzt aus [docs/en/reference.md](../en/reference.md) bei 7d84916, 2027-01-02. Bei Abweichungen gilt die englische Fassung.
+> Übersetzt aus [docs/en/reference.md](../en/reference.md) bei 9fff945, 2027-01-02. Bei Abweichungen gilt die englische Fassung.
 
 Jedes Konfigurationsfeld, jedes Flag und was das Werkzeug vor dem Start prüft. Wie man den Bericht
 liest, steht unter [Den Bericht lesen](../en/report.md#reading-the-report) (englisch).
@@ -862,6 +862,10 @@ erfolgreichen Antwort einen Eintrag hinzu, ein Teil mit `take` liest Einträge d
 Der Bericht druckt einen Block pro Flow: `pool wallets: 40 put, 76 taken, 0 replaced, 2 ticks skipped (no record), most held 40 of 100`.
 
 ## Flags
+
+(Nicht veröffentlicht.) `leettest -h` listet Befehle und Laufoptionen auf. `leettest help compare` zeigt die Hilfe zu einem Befehl, ohne ihn auszuführen. `leettest version` entspricht `leettest -version`. Bei einem unbekannten Befehl mit eindeutig ähnlichem Namen erscheint ein Vorschlag; der Befehl wird nicht automatisch ausgeführt.
+
+Vorschläge für unbekannte Konfigurationsschlüssel stammen ausschließlich aus den bekannten Feldern des betreffenden Objekts mit festgelegten Feldern; für beliebige Schlüssel in den Anfragedaten gibt es keine solchen Vorschläge. Bei Konfigurationen über 1 MiB entfällt der zusätzliche Hinweis auf unbekannte Schlüssel des strikten YAML-Decoders, die Validierung bleibt unverändert. Bei einem Schreibfehler im Methodennamen eines lokalen Schemas oder eines bereits per Reflection aufgelösten Dienstes kann ohne zusätzliche Serveranfragen ein bekannter Methodenname vorgeschlagen werden. Methodenvorschläge entfallen, wenn das lokale Schema oder der aufgelöste Dienst mehr als 4096 Methoden enthält. Namen mit mehr als 128 Bytes werden nicht für Vorschläge verwendet.
 
 | Flag | Was es tut |
 |---|---|
