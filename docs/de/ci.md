@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/en/ci.md](../en/ci.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/ci.md](../ru/ci.md) abgeglichen (Stand: `2706a953641ae6c4f1ca5f94207eaf4f7d82caa9`). Bei Abweichungen gilt die englische Fassung.
 
 Diese Seite zeigt, wie man bei jeder Änderung an einem Dienst einen Lasttest startet und den Build
 scheitern lässt, wenn der Dienst die gesetzten Grenzen nicht mehr hält. Das Beispiel ist ein
@@ -17,7 +17,7 @@ GitHub-Actions-Workflow; jedes CI, das Shell-Befehle ausführt, tut dieselben vi
 
 `load.yaml` im Repository des Dienstes. Die Grenzen in `pass` machen den Exit-Code zum Urteil:
 Ohne sie gibt ein Lauf, der bis zum Ende kommt, `0` zurück, egal wie der Dienst antwortet
-([`pass`-Grenzen](../en/report.md#pass-limits-a-run-as-a-check), englisch). `app.target` ist der
+([`pass`-Grenzen](report.md#grenzen-ein-lauf-als-prüfung)). `app.target` ist der
 Dienst, den der Job gestartet hat; in dieser Datei ist es der Referenzstand aus unserem
 Repository, das Ziel unseres eigenen CI.
 
@@ -170,7 +170,7 @@ gelockerte Grenze hilft nicht. Die Codes ändern sich innerhalb von 1.x nicht:
 
 Der Text des Berichts ist für Menschen, JSON und Exit-Code sind für Skripte. Ein Skript darf sich
 auf die Felder und Werte der Seite [was gleich bleibt](stability.md) verlassen; alle Felder stehen
-in der [Referenz](../en/reference.md#json-fields) (englisch). Einige Felder, die ein Build
+in der [Referenz](reference.md#json-felder). Einige Felder, die ein Build
 gewöhnlich liest:
 
 | Feld | Was darin steht |
@@ -188,8 +188,7 @@ nicht ab.
 Die Last geht vom Runner aus, deshalb steckt alles zwischen Runner und Dienst in der Latenz, und
 ein Runner, dem Prozessor fehlt, hält den Zeitplan nicht: Dann sagt der Bericht `generator_late`
 und der Exit-Code ist `2`. Starten Sie den Job neben dem Dienst, im selben Netz oder im selben Job,
-und halten Sie die Rate innerhalb dessen, was der Runner sendet. Mehr — [wo man startet](../en/reference.md#where-to-run)
-(englisch) und [was die Zahlen nicht abdecken](limitations.md).
+und halten Sie die Rate innerhalb dessen, was der Runner sendet. Mehr — [wo man startet](reference.md#wo-man-es-ausführt) und [was die Zahlen nicht abdecken](limitations.md).
 
 ## Das Beispiel wird geprüft
 
