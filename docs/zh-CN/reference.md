@@ -3,7 +3,7 @@
 [English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
 [← 首页](README.md)
 
-> 已与俄文原文 [docs/ru/reference.md](../ru/reference.md) 核对（提交 `52d4efc`）。
+> 已与俄文原文 [docs/ru/reference.md](../ru/reference.md) 核对（提交 `8637e06`）。
 
 每个配置字段、每个命令行参数，以及工具在启动前检查什么。如何阅读报告见
 [阅读报告](report.md#如何阅读报告)。
@@ -474,7 +474,7 @@ app:
 - **值是文本：** 字符串原样，整数用十进制，bool 为 `true`/`false`，enum 用值的名称（schema 中没有的
   数字用十进制），`float` 和 `double` 用能读回同一个数的最少位数。
 - **它填到哪里。** 字符串字段接受夹在其他文本和占位符之间的 `{{extract.<name>}}`。数字字段只接受整个的
-  `"{{extract.<name>}}"`，并且只来自总能放得下的整数：同符号且不更宽（`uint32` 放进 `int64`；`int64`
+  `"{{extract.<name>}}"`，且只接受能完整容纳其取值范围的整数来源：目标字段必须覆盖源整数类型的整个范围（`uint32` 放进 `int64`；`int64`
   放进 `int32`、`uint64` 放进 `int64`、有符号放进无符号以及任何 float 都不行）。这样值永远不会被
   截断或回绕，可能出现这种情况的组合在压测前就被拒绝。bool、enum、float 或 bytes 字段和以前一样不接受
   占位符。
@@ -858,7 +858,7 @@ config OK: only local inputs were checked
 SIGTERM（`docker stop`、Kubernetes、被取消的 CI 任务）会立即截断在途请求并输出报告，跳过温和
 停止：编排器会在几秒后杀死进程，报告必须来得及输出。如果截断已在进行中，SIGTERM 不会打断它。
 
-停止的运行在报告中标记为未完成（退出码 3）：数字是诚实的，但涵盖的内容少于计划。
+有效的运行如果在完成计划之前被停止，报告将其标记为未完成（退出码 `3`），只涵盖已执行的部分。如果运行同时被判定为无效，则优先返回 `2`。
 
 ## 在哪里运行
 
