@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 已与俄文原文 [docs/ru/guide/connection.md](../../ru/guide/connection.md) 核对（提交 `5ed9a12`）。
+> 已与俄文原文 [docs/ru/guide/connection.md](../../ru/guide/connection.md) 核对（提交 `52d4efc`）。
 
 服务地址、加密、带令牌的请求头和方法的 schema。这些都在启动前检查：检查失败时退出码为 1，不会发送压测请求；检查 schema 时仍可能通过 gRPC reflection 访问服务。
 
@@ -48,7 +48,7 @@ leettest -c leettest.yaml
 
 - 变量未设置或为空——启动前报错并给出变量名。否则会发出空的 `Bearer `，你会得到 100% 的失败。
 - 替换只在 `metadata` 中生效。无需在 `leettest` 的命令行参数中写入令牌。不要在 `export` 命令中直接输入真实令牌，shell 可能会将命令写入历史记录。
-- 请求头的值在任何地方都不会打印：报告、进度和错误里都没有。
+- 常规报告不显示请求头的值。在 `-dry-run` 的 `metadata:` 行中，普通请求头按 YAML 原样显示：`${PAYMENTS_TOKEN}` 仍是引用，但直接写进配置的真实令牌会暴露。以 `-bin` 结尾的请求头会被遮盖。
 - 要字面写出 `${`，把美元符号写两遍：`$${`。
 - 请求头名称会转为小写。以下属于配置错误：带 `grpc-` 的键、形如 `:path` 的伪请求头、
   `content-type`、`te`、`connection`、`keep-alive`、`proxy-connection`、`transfer-encoding`、`upgrade`，

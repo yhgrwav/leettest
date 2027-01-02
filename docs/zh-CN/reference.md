@@ -204,8 +204,7 @@ app:
 **机密。** `${NAME}` 由环境变量填充，也可以出现在值的内部：`Bearer ${TOKEN}`。变量未设置或设置为
 空都是启动前的错误，并会指出变量名。否则 `Bearer ` 会不带 token 发出，运行会显示 100% 的失败并
 归咎于目标。要原样写出 `${`，把美元符号写两次：`$${`。单个 `$` 保持原样。替换只在 `app.metadata`
-中生效：在 `data`、`target` 和其他字段中，`${NAME}` 按原样发出。无需在 `leettest` 的命令行参数中写入令牌。不要在 shell 命令中直接输入真实令牌，shell 可能会将它保存在历史记录中。工具不会在任何地方输出请求头的值：报告中、运行期间、错误
-信息中都不会。
+中生效：在 `data`、`target` 和其他字段中，`${NAME}` 按原样发出。无需在 `leettest` 的命令行参数中写入令牌。不要在 shell 命令中直接输入真实令牌，shell 可能会将它保存在历史记录中。常规报告不显示请求头的值。在 `-dry-run` 的 `metadata:` 行中，普通请求头按 YAML 原样显示：环境变量引用仍是引用，但直接写进 YAML 的机密值会暴露。以 `-bin` 结尾的请求头会被遮盖。
 
 **来自文件的 token。** `${file:PATH}` 会被替换为文件的内容，也可以出现在值的内部：
 `Bearer ${file:token.txt}`。PATH 是到第一个 `}` 为止的全部内容，按原样书写，不含 `${NAME}`，也不含
@@ -1144,7 +1143,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].dataset.seed` | int? | 随机顺序的 seed，0 到 9007199254740991；文件顺序为 `null` |
 | `methods[].dataset.reuse` | bool | `false`——该调用每条记录最多发送一次（`dataset_reuse: false`）；否则为 `true` |
 | `methods[].templates` | object? | 该调用的模板（`templates: true`）；`null`——没有。是对象，不是列表。 |
-| `methods[].templates.placeholders` | []string | `data` 使用的生成器名称，按字母排序：`int`、`now`、`seq`、`str`、`uuid`。`seq+N` 记为 `seq`，各类 `now` 记为 `now`；不列出 extract 名称。 |
+| `methods[].templates.placeholders` | []string | 该调用的 `data` 和其模板步骤使用的生成器名称，去重并按字母排序：`int`、`now`、`seq`、`str`、`uuid`。`seq+N` 记为 `seq`，各类 `now` 记为 `now`；不列出 extract 名称。 |
 | `methods[].templates.last_seq` | int | 该调用在进程内交给发送方的请求数，爬坡和预热计入在内：即最后一个的序号。搜索中统计整个搜索。 |
 | `methods[].seconds` | []object | 按秒的时间线，见下文 |
 | `methods[].windows` | []object | 运行的测量部分，最多分为 60 个窗口，见下文；运行没有窗口时为 `[]`（崩溃点搜索的一步、没有测到任何内容，或该方法不在计划速度最快的八个之内——见 `windows_omitted`）。 |
