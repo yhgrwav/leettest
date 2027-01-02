@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/grafana.md](../../en/guide/grafana.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/grafana.md](../../ru/guide/grafana.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 Während eines Laufs kann LeetTest Metriken im Prometheus-Format liefern: Prometheus holt sie ab,
 Grafana zeichnet sie. Die Adresse setzt der Schlüssel `export.prometheus.listen` oder das Flag
@@ -52,7 +52,7 @@ Die wichtigsten Serien:
 | `leettest_not_sent_total` | Anfragen, die den Generator nicht verließen, nach Ursache |
 
 Labels aus `labels:` und `-label` kommen zu jeder Serie hinzu. Alle Serien stehen in der
-[Referenz](../../en/reference.md#prometheus-metrics) (englisch).
+[Referenz](../reference.md#prometheus-metriken).
 
 ## Gut zu wissen
 
@@ -76,7 +76,7 @@ histogram_quantile(0.99, sum by (le, method) (rate(leettest_latency_seconds_buck
 
 ## Häufige Fehler
 
-- **`export.prometheus` ohne Adresse.** Weder `listen` noch `-metrics-listen` ist ein
+- **`export.prometheus` ohne Adresse.** Fehlen sowohl `listen` als auch `-metrics-listen`, ist das ein
   Konfigurationsfehler.
 - **Das Standard-`linger` in CI.** Jeder Lauf wartet 15 s länger; setzen Sie `linger: 0`.
 - **Ein Scrape-Intervall länger als `linger`.** Die Endwerte können verloren gehen. `linger` sollte
@@ -87,7 +87,7 @@ histogram_quantile(0.99, sum by (le, method) (rate(leettest_latency_seconds_buck
 
 ## Weiter
 
-- [Referenz, Prometheus-Metriken](../../en/reference.md#prometheus-metrics) (englisch) — alle Serien
+- [Referenz, Prometheus-Metriken](../reference.md#prometheus-metriken) — alle Serien
   und Regeln.
 - Ein Beispiel: [`examples/export.yaml`](../../../examples/export.yaml).
 - [Grenzen](thresholds.md) — das Urteil des Laufs für CI.

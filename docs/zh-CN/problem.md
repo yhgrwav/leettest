@@ -2,7 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/en/problem.md](../en/problem.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/problem.md](../ru/problem.md) 核对（提交 `f0cea0f`）。
 
 压测回答一个问题：**服务在多大负载下开始扛不住，瓶颈在哪里。** 拿着这个答案去找开发者。
 

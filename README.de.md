@@ -72,9 +72,9 @@ Die Entwicklung können Sie mit einer [Spende](docs/support.md) unterstützen.
 - Der Inhalt der Antworten wird nicht mit erwarteten Werten verglichen. Status, Größe und Dekodierungsfehler werden bewertet. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
 - Die Last kommt von einem einzelnen Rechner. Bei einer Messung hielt der Generator 35.550 RPS auf einem Kern und 108.400 RPS auf 12 Kernen. [Messung](docs/de/limitations.md#wie-viele-rps-die-kerne-des-generators-halten)
 - Exakte Zeitplanung gibt es nur unter Linux. Unter Windows kann ein Lauf gegen einen schnellen Dienst ungültig sein. [Details](docs/de/limitations.md#wo-die-zahlen-nicht-mehr-vom-dienst-handeln)
-- Bei einer Zieladresse ohne Schema und zwei oder mehr Verbindungen wird DNS einmal beim Start aufgelöst. Später durch Autoscaling hinzugefügte Pods erhalten keine Last. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
+- Bei einem DNS-Namen ohne Schema und mindestens zwei Verbindungen werden die Adressen standardmäßig beim Start ermittelt. Mit `app.dns_refresh_interval` wird der Name während des Laufs erneut aufgelöst. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
 - Der Bericht sieht nur die Client-Seite und kann nicht ermitteln, welche Ressource des Dienstes zum Engpass wurde. [Details](docs/de/limitations.md#wo-die-zahlen-nicht-mehr-vom-dienst-handeln)
-- Keepalive-Pings, binäre `-bin`-Header und passwortgeschützte private Schlüssel werden nicht unterstützt. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
+- Keepalive-Pings lassen sich mit `app.keepalive` aktivieren. Werte binärer `-bin`-Header werden in Base64 angegeben. Passwortgeschützte private Schlüssel werden nicht unterstützt. [Details](docs/de/limitations.md#was-es-noch-nicht-kann)
 
 ## Installation
 

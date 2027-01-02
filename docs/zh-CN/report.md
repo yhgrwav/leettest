@@ -2,9 +2,9 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/en/report.md](../en/report.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/report.md](../ru/report.md) 核对（提交 `52d4efc`）。
 
-如何阅读报告、限值、退出码、JSON、断点搜索和运行对比。每个字段和标志见[参考](../en/reference.md)（英文）。
+如何阅读报告、限值、退出码、JSON、断点搜索和运行对比。每个字段和标志见[参考](reference.md)。
 
 ## 如何阅读报告
 
@@ -16,9 +16,7 @@
 - 方法表格下是 `over time` 块：运行中被测量的部分，从预热结束起，最多 12 行；JSON 中最多 60 个窗口。
   请求归入其计划时刻所在的行，无论它何时结束。每行包含：`sent/s`、失败占比、p50 和 p99（两位有效数字），
   因此该行的 p50 可能与表格的 p50 在最后一位上不同。`no calls` 一行表示该窗口内没有发出任何请求。
-  如果速率低于每窗口一个请求，这是计划所致，并非故障：请与该方法的 `plan:` 核对。使用 `ramp` 时，最初
-  几行就是爬升：那里 `sent/s` 低是计划内的，不是故障；请找出速率还没到达平台期，p99 或失败占比就先上升
-  的那一行。
+  如果速率低于每窗口一个请求，这是计划所致，并非故障：请与该方法的 `plan:` 核对。爬升阶段独立显示在 `over time` 之前。
 - 使用 `ramp` 时，报告里每个方法还有 `ramp by second` 块：被排除窗口的各个秒，每一秒给出
   计划速率、已发出的、计划在这一秒的请求，以及其中失败的占比。只有整秒，最多 20 行。失败占比是下界：
   运行结束时仍在途中的请求不算失败。断点搜索会为它的第一级显示这个块。
@@ -89,7 +87,7 @@ machine: linux/amd64, 8 CPU, GOMAXPROCS 8, quota 4, go1.27.1; config sha256:3f9a
 labels: commit=abc123, env=staging
 ```
 
-- `quota`——容器（cgroup）的 CPU 限额，按设定值；没有限额就没有这一行。
+- `quota`——容器（cgroup）的 CPU 限额，按设定值；没有限额时，`machine:` 行只省略 `quota`，其余机器信息仍会显示。
 - 哈希——配置文件按磁盘上的原样计算的 SHA-256，`sha256sum load.yaml` 也会显示它；文本中是前 12 位，
   JSON 中是全部。对文件的任何修改，哪怕是注释，都会改变哈希。哈希在代入 `${ENV}` 之前计算：
   `metadata` 中的密钥请通过 `${ENV}` 写，不要把值写在文件里。
@@ -101,7 +99,7 @@ leettest -c load.yaml -label env=staging -label commit=abc123
 
 键——拉丁字母、数字和 `_.-`，最多 64 个字符；值——最长 256 字节的字符串，在 YAML 中数字请加引号
 （`build: "1.10"`）。违反——启动前退出码 `1`。在 JSON 中护照是 `passport` 字段，数据集的 `file` 旁有
-`sha256`；所有字段见[参考](../en/reference.md#json-fields)（英文）。
+`sha256`；所有字段见[参考](reference.md#json-字段)。
 
 ## 运行何时无效
 
@@ -111,7 +109,7 @@ leettest -c load.yaml -label env=staging -label commit=abc123
   生成器的处理器不够用。
 - **一个方法所有被测量的请求都是 `request error`、`client error` 或 `bad response`。** 备注会指出方法、
   原因以及该怎么办。
-- **主机时钟比任一方法的 p50 的四分之一更粗**，或步长在运行中增长到 1 微秒及以上（`clock_step`）。请从
+- **主机时钟比任一方法的 p50 的四分之一更粗**，或者结束时步长至少为 1 微秒，且比起始测量值增大了至少 25%（`clock_step`）。请从
   Linux 测量。
 - **生成器的延误决定了 p99 尾部**（`generator_late`）：延迟包含了这台机器的延误，并没有测量目标。给生成器
   更多 CPU，降低频率，或把它分摊到多台机器上。方法从 100 个观测起才参与判定。报告会指出这些方法。
@@ -120,7 +118,7 @@ leettest -c load.yaml -label env=staging -label commit=abc123
 
 ## 限值：把运行变成检查
 
-没有 `pass` 时，跑到结尾的运行会返回 `0`，无论目标怎样响应。要让运行自己说出“撑得住 / 撑不住”，请在调用
+没有 `pass` 时，有效且完成计划的运行会返回 `0`，无论目标怎样响应。要让运行自己说出“撑得住 / 撑不住”，请在调用
 下设置限值：
 
 ```yaml
@@ -157,14 +155,13 @@ Thresholds: passed
 键：`p50`、`p90`、`p95`、`p99`、`p999` 和 `errors`；延迟限值要求旁边有 `errors`，而 `errors: 100%` 会取消
 对失败的检查——那时延迟也就没有意义了。断点搜索的限值是 `breakpoint.pass.held_rps`。被突破的限值给出
 退出码 `4`，无法判定的限值（观测太少、生成器延误、由无响应请求构成的尾部）给出退出码 `2`。所有键、结论和
-原因见[参考](../en/reference.md#pass-limits)（英文）；包含全部键的示例——
+原因见[参考](reference.md#pass-限值)；包含全部键的示例——
 [`examples/pass.yaml`](../../examples/pass.yaml)。
 
 ## 退出码
 
-没有 `pass` 时，跑到结尾的运行会返回 `0`，无论目标怎样响应：**`0` 不代表“服务健康”**。有 `pass` 时，`0`
-表示每个限值都已检查并满足。退出码有等级：无效运行（`2`）比不完整运行（`3`）更重要；打印了报告的停止
-总是 `3`；完成的运行突破了限值是 `4`，限值不会把无效或被停止的运行变成 `4`。
+没有 `pass` 时，有效且完成计划的运行会返回 `0`，无论目标怎样响应：**`0` 不代表“服务健康”**。有 `pass` 时，`0`
+表示每个限值都已检查并满足。退出码有等级：无效运行（`2`）比不完整运行（`3`）更重要；提前中止且生成了报告的运行，只有运行有效时才返回 `3`；完成的运行突破了限值是 `4`，限值不会把无效或被停止的运行变成 `4`。
 
 | 代码 | 发生了什么 |
 |---|---|
@@ -176,7 +173,7 @@ Thresholds: passed
 | `130` | Ctrl+C 之后不带报告的紧急退出 |
 | `143` | SIGTERM 之后不带报告的紧急退出 |
 
-停止如何工作——见[参考](../en/reference.md#stopping)（英文）。
+停止如何工作——见[参考](reference.md#停止)。
 
 ## 供脚本和 CI 使用的 JSON
 
@@ -204,7 +201,7 @@ stdout 中一切按 `-output` 的设置（默认文本），`report.json` 中是
   扩充；
 - 使用方必须跳过未知字段，并在遇到未知的枚举值时不崩溃地处理它。
 
-单位在字段名中：`_us`——整数微秒，`_s`——整数秒；频率 `rps` 是唯一的小数。运行没有给出的值是 `null`，
+单位在字段名中：`_us`——整数微秒，`_s`——整数秒；频率 `rps` 和平均请求体大小等字段可以是小数，各字段类型见[参考手册](reference.md#json-字段)。运行没有给出的值是 `null`，
 而不是 `0`。百分位数是一个对象 `{"us": 1234, "ns": 1234567, "lower_bound": false}`：`ns`——直方图的值，
 单位为整数纳秒，`us`——同一个值，截断到微秒；`pass:` 按同一直方图桶的下限值判定（比 `ns` 低不超过
 0.1%），`leettest compare` 按 `ns` 判定；在写入该字段之前生成的报告中，取 `us` × 1000。当
@@ -224,8 +221,7 @@ stdout 中一切按 `-output` 的设置（默认文本），`report.json` 中是
 ——同一秒各阶段的计划速率。没有沉默时全部为 `null`；如果那一秒已经没有阶段，计划速率也是 `null`。
 `planned_rps_low` 和 `_high`——整个计划的速率。
 
-文本报告只以 ASCII 打印。ASCII 以外的字符——在方法名中、在目标的错误文本中——以 `\uXXXX` 打印（超出
-U+FFFF 的用代理对，与 JSON 相同）。JSON 中的 `notes` 带有同样转义后的文本。
+英文文本报告使用 ASCII。其他语言的报告使用 UTF-8，并转义不安全的控制字符。无论报告使用哪种语言，JSON 中 `notes` 的文本都会转义为 ASCII。
 
 ### 断点搜索
 
@@ -386,7 +382,7 @@ leettest compare -max-p99-rise 20% -output json before.json after.json
 
 没有显示所有字段：这项检查中为空的字段（`base_capacity` 和其他 `null`）以及对报告的描述（`base`、`new`）
 都被省略了。对象中没有上升的百分比——脚本从 `us` 计算它。每个字段在
-[参考中的 “Compare JSON”](../en/reference.md#compare-json)（英文）中有说明。
+[参考手册的“对比 JSON”一节](reference.md#对比-json)中有说明。
 
 ## 保存并合并直方图
 
@@ -428,6 +424,6 @@ leettest -report-html run.json > run.html
 
 ## 接下来
 
-[参考](../en/reference.md)（英文）——配置的每个字段和标志。[Prometheus 指标](../en/reference.md#prometheus-metrics)
-（英文）——运行在负载进行期间提供 `/metrics`；默认不设置地址，而 15 秒的 `linger` 会推迟退出：请阅读该节的
-警告。[路线图](../en/roadmap.md)（英文）。缺少功能——[提一个 issue](https://github.com/yhgrwav/leettest/issues/new/choose)。
+[参考](reference.md)——配置的每个字段和标志。[Prometheus 指标](reference.md#prometheus-指标)
+——运行在负载进行期间提供 `/metrics`；默认不设置地址，而 15 秒的 `linger` 会推迟退出：请阅读该节的
+警告。[路线图](roadmap.md)。缺少功能——[提一个 issue](https://github.com/yhgrwav/leettest/issues/new/choose)。

@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/data.md](../../en/guide/data.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/data.md](../../ru/guide/data.md) abgeglichen (Stand: `1b104bf04376be0ebdfbc87c31566ceb807908f4`). Bei Abweichungen gilt die englische Fassung.
 
 Standardmäßig gehen alle Anfragen einer Methode mit einem Body `data` raus. Hat die Methode einen
 Idempotenzschlüssel, legt nur die erste Anfrage einen Datensatz an, und Sie messen die
@@ -65,12 +65,12 @@ load:
 ```
 
 Zwei gemeinsam gestartete Generatoren schicken beide die Bestellnummern 1, 2, 3. Geben Sie jedem einen eigenen
-Versatz, um sie zu trennen: `"{{seq+1000000}}"` in der zweiten Konfiguration. Weitere Platzhalter stehen in der
+Versatz, um sie zu trennen: `"{{seq+1000000}}"` in der zweiten Konfiguration, wenn der erste Generator höchstens eine Million Nummern verwendet. Weitere Platzhalter stehen in der
 [Referenz](../reference.md#eine-anfrage-die-sich-ändert-templates).
 
 `data` ist gewöhnliches YAML in Form der Nachricht: Enums beim Namen, `bytes` als base64-String. Das
 Schema holt LeetTest per Reflection vom Dienst, ohne Reflection [aus `.proto`](proto.md). Alle Regeln
-stehen in der [Referenz](../../en/reference.md#request-body) (englisch).
+stehen in der [Referenz](../reference.md#anfrage-body).
 
 ## Was im Bericht erscheint
 
@@ -88,7 +88,7 @@ stehen in der [Referenz](../../en/reference.md#request-body) (englisch).
 
 - **Ein Platzhalter ohne Anführungszeichen.** YAML liest `{{` als Beginn eines Mappings. Schreiben
   Sie `"{{seq}}"`.
-- **`{{uuid}}` in einem Zahlenfeld.** In eine Zahl passt nur `"{{seq}}"`, eine uuid ist ein Fehler.
+- **`{{uuid}}` in einem Zahlenfeld.** Für eine UUID ist ein Zeichenkettenfeld nötig. In einem Ganzzahlfeld sind zum Beispiel `"{{seq}}"` oder `"{{int:1:500}}"` möglich, sofern der Wertebereich in das Feld passt.
 - **`data` und `dataset` zusammen.** Ein Konfigurationsfehler: ein Body oder eine Datei, nicht beides.
 - **Für den Lauf reichen die Zeilen nicht, bei `dataset_reuse: false`.** Fehler vor dem Start, mit
   beiden Zahlen.
@@ -99,8 +99,8 @@ stehen in der [Referenz](../../en/reference.md#request-body) (englisch).
 
 ## Weiter
 
-- [Referenz: Anfrage-Body](../../en/reference.md#request-body) (englisch),
-  [Templates](../../en/reference.md#a-request-that-changes-templates) (englisch),
-  [dataset](../../en/reference.md#a-different-request-each-call-a-dataset) (englisch) — alle Regeln.
+- [Referenz: Anfrage-Body](../reference.md#anfrage-body),
+  [Templates](../reference.md#eine-anfrage-die-sich-ändert-templates),
+  [dataset](../reference.md#bei-jedem-aufruf-eine-andere-anfrage-dataset) — alle Regeln.
 - [Last](load.md) — Methoden, Tempo, Dauer.
 - Eine Beispieldatei: [`examples/wallets.jsonl`](../../../examples/wallets.jsonl).

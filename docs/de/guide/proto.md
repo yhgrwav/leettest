@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/proto.md](../../en/guide/proto.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/proto.md](../../ru/guide/proto.md) abgeglichen (Stand: `e6024d843c7e6e5c7d2bdf27f4469b2b344bb9cf`). Bei Abweichungen gilt die englische Fassung.
 
 Standardmäßig holt LeetTest das Schema per gRPC Server Reflection vom Dienst. Ist Reflection aus,
 startet eine Methode mit `data` nicht. Dann können Sie das Schema als Datei geben: `app.proto`
@@ -86,9 +86,7 @@ load:
 
 ## Schema prüfen: `leettest inspect`
 
-Bevor Sie eine Konfiguration schreiben, lässt sich das Schema mit `leettest inspect` prüfen. Der Befehl
-ruft nichts auf und schreibt keine Konfiguration; es gibt genau eine Schema-Quelle — `-proto`,
-`-protoset` oder `-target`.
+Bevor Sie eine Konfiguration schreiben, lässt sich das Schema mit `leettest inspect` prüfen. Der Befehl ruft keine Anwendungsmethoden auf und schreibt keine Konfiguration. `-proto` und `-protoset` lesen lokale Dateien; `-target` fragt das Schema per gRPC-Reflection beim Server ab. Wählen Sie eine Quelle.
 
 Methodenliste aus Dateien (lexikalische Reihenfolge, RPC-Art bei jeder Methode):
 
@@ -127,4 +125,4 @@ Details — [Referenz](../reference.md#schema-prüfen-leettest-inspect).
 - Beispiele an einem Testdienst ohne Reflection:
   [`examples/proto.yaml`](../../../examples/proto.yaml),
   [`examples/protoset.yaml`](../../../examples/protoset.yaml).
-- [Referenz](../../en/reference.md#config) (englisch) — die Schlüssel `app.proto` und `app.protoset`.
+- [Referenz](../reference.md#konfiguration) — die Schlüssel `app.proto` und `app.protoset`.

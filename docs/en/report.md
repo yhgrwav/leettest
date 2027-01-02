@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/report.md](../ru/report.md) at 8f3bbf4, 2026-12-20. If they differ, the
+> Translated from [docs/ru/report.md](../ru/report.md) at 52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7, 2027-01-02. If they differ, the
 > Russian one is right.
 
 How to read the report, the limits, the exit codes, the JSON, the breaking-point search and the
@@ -23,9 +23,7 @@ At the end — a report for each method: sent, failures, `sent/s`, p50/p90/p95/p
   its planned moment, however it ended. A row shows `sent/s`, the failure share, p50 and p99 to two
   significant digits, so a row's p50 may differ from the table's p50 in the last digit. A `no calls`
   row means no call went out in that window. If the rate is below one call per window, that is the
-  plan's design, not a failure: check it against the method's `plan:`. With `ramp` the first rows are
-  the ramp-up itself: a low `sent/s` there is the plan, not a failure; look for the row where p99 or
-  the failure share rises before the rate reaches its plateau.
+  plan's design, not a failure: check it against the method's `plan:`. The ramp is shown separately before `over time`.
 - With `ramp` the report has one more block for each method, `ramp by second`: the seconds of the
   excluded window, in each — the planned rate, the calls sent, the calls planned for it, and the share
   of them that failed. Whole seconds only, no more than 20 rows. The failure share is a lower bound:
@@ -143,8 +141,8 @@ The report is there, but the numbers are not about the load on the target (code 
   hung target does not reach it; hitting it means the generator ran short of CPU.
 - **all measured calls of a method are `request error`, `client error` or `bad response`.** The note
   names the method, the cause and what to do.
-- **the host clock is coarser than a quarter of some method's p50**, or the step grew to 1 µs or more
-  during the run (`clock_step`). Measure from Linux.
+- **the host clock is coarser than a quarter of some method's p50**, or the final step was at least 1 µs and at least 25% larger
+  than the initial reading (`clock_step`). Measure from Linux.
 - **the generator's lag decided the p99 tail** (`generator_late`): the latencies include the lag of this
   machine and do not measure the target. Give the generator more CPU, lower the rate, or split it over
   several machines. A method is judged from 100 observations. The report names the methods.
@@ -154,7 +152,7 @@ The report is there, but the numbers are not about the load on the target (code 
 
 ## Pass limits: a run as a check
 
-Without `pass` a run that reached the end returns `0` however the target answered. To make the run
+Without `pass` a valid run that completes its plan returns `0` however the target answered. To make the run
 itself say "holds / does not hold", set limits under a call:
 
 ```yaml
@@ -198,10 +196,10 @@ an example with all the keys is [`examples/pass.yaml`](../../examples/pass.yaml)
 
 ## Exit codes
 
-Without `pass` a run that reached the end returns `0` however the target answered: **`0` does not mean
+Without `pass` a valid run that completes its plan returns `0` however the target answered: **`0` does not mean
 "the service is healthy"**. With `pass`, `0` means every limit was checked and held. The codes are
-ranked: an invalid run (`2`) outranks an incomplete one (`3`); a stop that printed a report is always
-`3`; a finished run that missed a limit is `4`, and limits never turn an invalid or stopped run into `4`.
+ranked: an invalid run (`2`) outranks an incomplete one (`3`); an early stop that produced a report returns
+`3` if the run is valid; a finished run that missed a limit is `4`, and limits never turn an invalid or stopped run into `4`.
 
 | Code | What happened |
 |---|---|
@@ -245,8 +243,8 @@ screen is not — parse the JSON, not the screen. The rules:
   grow without a version change;
 - a consumer must skip unknown fields and handle an unknown enumeration value without failing.
 
-The unit is in the field name: `_us` — whole microseconds, `_s` — whole seconds; the rate `rps` is the
-only fractional number. A value the run did not produce is `null`, not `0`. A percentile is an object
+The unit is in the field name: `_us` — whole microseconds, `_s` — whole seconds; the rate `rps` and, for example, the mean request body size
+can be fractional. A value the run did not produce is `null`, not `0`. A percentile is an object
 `{"us": 1234, "ns": 1234567, "lower_bound": false}`: `ns` is the histogram value in whole nanoseconds,
 `us` is the same value cut to microseconds; `pass:` judges by the lower end of the same histogram bucket
 (no more than 0.1% below `ns`), `leettest compare` judges by `ns`; in a report written before this field
@@ -270,9 +268,7 @@ sent to it; `methods[].silent_sent_rps` — how many calls went out in the secon
 Without silence all of them are `null`; the planned rate is `null` also when no stage was running in
 that second anymore. `planned_rps_low` and `_high` are the rate of the whole plan.
 
-The text report is printed in ASCII only. Non-ASCII characters from outside — in a method name, in an
-error text from the target — are printed as `\uXXXX` (beyond U+FFFF as a surrogate pair, as in JSON).
-The `notes` in the JSON carry the same escaped text.
+The English text report uses ASCII. Localized reports use UTF-8 and escape unsafe control characters. JSON `notes` text is escaped to ASCII regardless of the report language.
 
 ### Breaking-point search
 

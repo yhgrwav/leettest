@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/en/guide/ci.md](../../en/guide/ci.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/guide/ci.md](../../ru/guide/ci.md) 核对（提交 `f0cea0f`）。
 
 在 CI 中，退出码决定构建的结果，JSON 供脚本读取。有 `pass` 限值时，运行只有在所有限值都达标时才返回 `0`。GitHub Actions 的现成 workflow 见 [CI 中的 LeetTest](../ci.md)，这里是退出码和 JSON。
 
@@ -55,8 +55,8 @@ stdout 中是文本报告，`report.json` 中是同一份报告的 JSON。已有
 - 单位写在字段名里：`_us` 为微秒，`_s` 为秒，均为整数。没有值时是 `null`，不是 `0`。
 - 文本报告可能变化，脚本只能依赖 JSON。
 
-每个字段见[参考](../../en/reference.md#json-fields)（英文）；契约规则见
-[报告](../../en/report.md#json-for-scripts-and-ci)（英文）。
+每个字段见[参考](../reference.md#json-字段)；契约规则见
+[报告](../report.md#供脚本和-ci-使用的-json)。
 
 ## 常见错误
 
@@ -69,6 +69,6 @@ stdout 中是文本报告，`report.json` 中是同一份报告的 JSON。已有
 ## 接下来
 
 - [CI 中的 LeetTest](../ci.md)——完整的 GitHub Actions workflow，每个 PR 都会检查。
-- [报告，退出码](../../en/report.md#exit-codes)（英文）和
-  [JSON](../../en/report.md#json-for-scripts-and-ci)（英文）。
+- [报告，退出码](../report.md#退出码)和
+  [JSON](../report.md#供脚本和-ci-使用的-json)。
 - [限值](thresholds.md)——`pass` 限值。

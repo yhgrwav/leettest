@@ -15,16 +15,22 @@ docker buildx build --platform linux/amd64 -t leettest:local \
 ```sh
 curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/examples/stand.yaml
 mkdir -p out
-docker run --rm -v "$PWD/stand.yaml:/work/load.yaml:ro" -v "$PWD/out:/work/out" \
-  leettest:local -c load.yaml -fake -plain -json-file out/report.json
+(set -C; docker run --rm -v "$PWD/stand.yaml:/work/load.yaml:ro" \
+  leettest:local -c load.yaml -fake -plain -output json > out/report.json)
 ```
 
 `-fake` нагружает встроенную заглушку. Без него нагрузка пойдёт на `app.target`. До сервиса
 на хосте можно достучаться через `--add-host=host.docker.internal:host-gateway`, до другого
 контейнера — через `--network container:<имя>`.
 
-Отчёт идёт в stdout, ход прогона — в stderr. `out/report.json` появится на хосте и будет
-принадлежать вам, а не root.
+Здесь оболочка на хосте пишет JSON из stdout в новый файл `out/report.json`, а ход прогона
+остаётся в stderr. `set -C` не даёт перезаписать существующий отчёт. Если прогон не стартовал,
+файл может оказаться пустым: проверьте код выхода.
+
+Если вместо этого монтируете каталог в `/work/out` для `-json-file`, процесс с UID:GID `10001:10001`
+должен иметь право записи в смонтированный каталог. Одного `mkdir -p out` недостаточно. Права и
+владелец файла на хосте зависят от того, как Docker сопоставляет пользователей. Если каталог
+недоступен, используйте перенаправление выше: менять владельца или открывать запись всем не нужно.
 
 ## Про образ
 
@@ -48,7 +54,8 @@ docker rm -f lt-stand
 
 ## compose
 
-`examples/docker-compose.yml` поднимает стенд, даёт короткую нагрузку и кладёт отчёт в `./out`:
+`examples/docker-compose.yml` поднимает стенд, даёт короткую нагрузку и пишет отчёт через bind mount в `examples/out` на хосте.
+Заранее подготовьте отдельный доступный для записи каталог `examples/out` (см. выше):
 
 ```sh
 docker compose -f examples/docker-compose.yml up --build

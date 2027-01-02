@@ -2,10 +2,10 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/connection.md](../../en/guide/connection.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/connection.md](../../ru/guide/connection.md) abgeglichen (Stand: `52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7`). Bei Abweichungen gilt die englische Fassung.
 
 Adresse des Dienstes, Verschlüsselung, Header mit Token und das Schema der Methoden. All das wird vor
-dem Start geprüft: Bei einem Fehler ist der Exit-Code 1, und es wird nichts gesendet.
+dem Start geprüft: Bei einem Fehler ist der Exit-Code 1; es werden keine Lastanfragen gesendet. Zur Schemaprüfung kann LeetTest den Dienst per gRPC-Reflection kontaktieren.
 
 ## Die minimale Konfiguration
 
@@ -38,23 +38,22 @@ load:
   enthält.
 - `metadata` — Header jeder Anfrage: `authorization`, `x-api-key` und andere.
 
-Jedes Feld steht in der [Referenz](../../en/reference.md#config) (englisch).
+Jedes Feld steht in der [Referenz](../reference.md#konfiguration).
 
 ## Token und Geheimnisse
 
 `${NAME}` wird aus einer Umgebungsvariablen eingesetzt, auch innerhalb eines Wertes: `Bearer ${TOKEN}`.
 
 ```sh
-export PAYMENTS_TOKEN=token-wert
-export PAYMENTS_KEY=schluessel-wert
+# PAYMENTS_TOKEN und PAYMENTS_KEY sind bereits gesetzt, etwa über den Secret Store der CI.
 leettest -c leettest.yaml
 ```
 
 - Ist die Variable nicht gesetzt oder leer, kommt vor dem Start ein Fehler mit ihrem Namen. Sonst
   ginge ein leeres `Bearer ` raus, und Sie bekämen 100 % Fehlschläge.
-- Die Ersetzung funktioniert nur in `metadata`. Ein Flag für Header gibt es nicht, also landet das
-  Token weder in `ps` noch in der Shell-Historie.
-- Header-Werte werden nirgends gedruckt: nicht im Bericht, nicht im Fortschritt, nicht in Fehlern.
+- Die Ersetzung funktioniert nur in `metadata`. Ein Flag für Header gibt es nicht. LeetTest erwartet das
+  Token nicht als Kommandozeilenargument. Echte Tokens nicht in einen interaktiven `export`-Befehl schreiben: Die Shell kann ihn im Verlauf speichern.
+- Der normale Bericht enthält keine Header-Werte. Bei `-dry-run` zeigt die Zeile `metadata:` gewöhnliche Header so, wie sie im YAML stehen: `${PAYMENTS_TOKEN}` bleibt ein Verweis, aber ein direkt eingetragenes Token ist sichtbar. Werte von `-bin`-Headern werden maskiert.
 - Um `${` wörtlich zu schreiben, verdoppeln Sie das Dollarzeichen: `$${`.
 - Die Namen der Header werden in Kleinbuchstaben umgesetzt. Ein Konfigurationsfehler sind: ein
   Schlüssel mit `grpc-`, Pseudo-Header wie `:path`, `content-type`, `te`,
@@ -74,7 +73,7 @@ leettest -c leettest.yaml
   ebenfalls nicht, im Bericht steht dann „target requires credentials; app.metadata is not set“.
 - Eine Verbindung landet auf einem Server. Hinter einem L4-Balancer brauchen Sie
   [mehrere Verbindungen](connections.md), mehr in der
-  [Referenz](../../en/reference.md#access-to-the-service) (englisch).
+  [Referenz](../reference.md#zugang-zum-dienst).
 
 ## Das Schema der Methoden: Reflection oder .proto
 

@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/en/guide/first-run.md](../../en/guide/first-run.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) 核对（提交 `111338f`）。
 
 安装 LeetTest，写好两个方法的负载配置，运行并读懂报告。不需要你自己的服务：随附有一个测试服务。如果你
 通过 AI 智能体工作，把 [docs/agent.md](../../agent.md) 交给它，它会自己完成这些步骤。
@@ -13,7 +13,7 @@
 一切都会计入延迟。例如，Docker Desktop 的端口转发会明显增加延迟（[测量](../../measurements.md)）。
 
 在 Windows 上可以试用，但不要用来测量：那里的时钟步长约为 0.5 毫秒，对快速服务的运行可能以无效结束
-（`clock_step`，退出码 2）。详见[参考](../../en/reference.md#where-to-run)（英文）。
+（`clock_step`，退出码 2）。详见[参考](../reference.md#在哪里运行)。
 
 ## 安装
 
@@ -23,7 +23,7 @@
 curl -fsSL https://raw.githubusercontent.com/yhgrwav/leettest/main/install.sh | sh
 ```
 
-脚本会下载最新版本，校验校验值，并把 `leettest` 放到 `~/.local/bin`。要换目录，在 `sh` 前加
+脚本会下载最新版本，核对校验和，并把 `leettest` 放到 `~/.local/bin`。要换目录，在 `sh` 前加
 `LEETTEST_INSTALL_DIR=~/bin`。
 
 **Windows：**从[发布页面](https://github.com/yhgrwav/leettest/releases/latest)下载 `.zip`，把
@@ -62,7 +62,7 @@ export PATH="$PATH:${LEETTEST_INSTALL_DIR:-$HOME/.local/bin}"
 
 ### 验证签名
 
-`install.sh` 校验校验值，但不校验签名。v0.7.0 之后的发布有 `checksums.txt` 的签名和 SBOM。从
+`install.sh` 核对校验和，但不校验签名。v0.7.0 之后的发布有 `checksums.txt` 的签名和 SBOM。从
 [发布页面](https://github.com/yhgrwav/leettest/releases/latest)把压缩包、`checksums.txt` 和
 `checksums.txt.sigstore.json` 下载到同一个文件夹，在其中执行（[cosign](https://docs.sigstore.dev/cosign/installation/)）：
 
@@ -114,8 +114,8 @@ leettest -c leettest.yaml -dry-run
 leettest -c leettest.yaml
 ```
 
-启动前 LeetTest 会检查方法和请求体。如果有问题，退出码 1，不会向服务发出任何请求。关于访问的详情见
-[连接](connection.md#报告里会出现什么)。
+启动前 LeetTest 会检查方法和请求体。如果有问题，退出码 1，不会向服务发出压测请求，但检查 schema 时可能通过 gRPC reflection 访问服务。关于访问的详情见
+[连接](connection.md#需要知道的)。
 
 终端里会出现实时画面：RPS、未响应的请求、错误和按秒的百分位数，每个方法一个标签页，`?` 是帮助。第一次
 `q`（或 Ctrl+C）不再发出新请求，第二次中断已发出的请求，报告仍会有。第三次不出报告直接退出。没有终端时
@@ -138,9 +138,9 @@ leettest -c leettest.yaml
 - 错误按类别划分（`overload`、`failure`、`timed out` 等）。报告下方的 gRPC 状态码分成两行：“sent by the
   target”——状态由服务或代理发来，“set by the client”——没有响应，状态由 LeetTest 设定。
 - 退出码 `0` 表示“计划已执行完”，而不是“服务健康”。要得到结论，请设置
-  [限值](../../en/report.md#pass-limits-a-run-as-a-check)（英文）。
+  [限值](../report.md#限值把运行变成检查)。
 
-详见[如何阅读报告](../../en/report.md#reading-the-report)（英文）。
+详见[如何阅读报告](../report.md#如何阅读报告)。
 
 报告的语言在终端菜单中选择，或用 `--lang`：
 
@@ -200,8 +200,7 @@ load:
 ```
 
 - `name`——运行在报告标题和 JSON 中的名称。
-- `metadata`——请求头。`${LEETTEST_TOKEN}` 取自环境，所以令牌既不在配置、shell 历史中，也不在报告中。变量
-  未设置时，启动前报错。
+- `metadata`——请求头。`${LEETTEST_TOKEN}` 取自环境，无需把令牌写进配置，报告也不会显示它。请勿在命令行中输入真实令牌，shell 可能会记录命令。未设置该变量时，运行不会启动。
 - `max_response_size`——超过上限的响应算作 `bad response`。
 - `timeout`——等待响应多久，默认 2 秒。
 - `data`——请求体，用 YAML。
@@ -322,5 +321,5 @@ bin/leettest -c examples/leettest.yaml -fake -fake-delay 30ms -fake-jitter 10ms
 
 - [连接](connection.md)——TLS、请求头、令牌。
 - [负载](load.md)——方法、速率、爬升、请求体。
-- [参考](../../en/reference.md)（英文）——每个字段和标志。
+- [参考](../reference.md)——每个字段和标志。
 - [常见陷阱](../pitfalls.md)——什么会破坏测量。

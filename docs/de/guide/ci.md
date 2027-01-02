@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/ci.md](../../en/guide/ci.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/ci.md](../../ru/guide/ci.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 In CI entscheidet der Exit-Code über den Build, und Skripte lesen das JSON. Mit `pass`-Grenzen gibt
 ein Lauf nur dann `0` zurück, wenn alle Grenzen gehalten wurden. Ein fertiger Workflow für GitHub
@@ -66,8 +66,8 @@ Lauf kein `4`. In 1.x ändern sich die Codes nicht, siehe
   Wert ist `null`, nicht `0`.
 - Der Textbericht kann sich ändern, für Skripte ist nur das JSON da.
 
-Jedes Feld steht in der [Referenz](../../en/reference.md#json-fields) (englisch); die Regeln des
-Vertrags stehen im [Bericht](../../en/report.md#json-for-scripts-and-ci) (englisch).
+Jedes Feld steht in der [Referenz](../reference.md#json-felder); die Regeln des
+Vertrags stehen im [Bericht](../report.md#json-für-skripte-und-ci).
 
 ## Häufige Fehler
 
@@ -85,6 +85,6 @@ Vertrags stehen im [Bericht](../../en/report.md#json-for-scripts-and-ci) (englis
 ## Weiter
 
 - [LeetTest in CI](../ci.md) — der ganze GitHub-Actions-Workflow, auf jedem PR geprüft.
-- [Bericht, Exit-Codes](../../en/report.md#exit-codes) (englisch) und
-  [JSON](../../en/report.md#json-for-scripts-and-ci) (englisch).
+- [Bericht, Exit-Codes](../report.md#exit-codes) und
+  [JSON](../report.md#json-für-skripte-und-ci).
 - [Grenzen](thresholds.md) — die `pass`-Grenzen.

@@ -2,7 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/en/roadmap.md](../en/roadmap.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/roadmap.md](../ru/roadmap.md) abgeglichen (Stand: `0e2e4b5d6da06520c04ffb5cfe9df9150b58bec7`). Bei Abweichungen gilt die englische Fassung.
 
 Fehlt Ihnen etwas? [Eröffnen Sie ein Issue](https://github.com/yhgrwav/leettest/issues/new/choose) und
 beschreiben Sie die Aufgabe. Fragen gehören in die [Discussions](https://github.com/yhgrwav/leettest/discussions).

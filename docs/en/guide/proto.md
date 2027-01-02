@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/proto.md](../../ru/guide/proto.md) at f0cea0f, 2026-12-20.
+> Translated from [docs/ru/guide/proto.md](../../ru/guide/proto.md) at e6024d843c7e6e5c7d2bdf27f4469b2b344bb9cf, 2027-01-02.
 > If they differ, the Russian one is right.
 
 By default LeetTest takes the schema from the service via gRPC server reflection. If reflection is
@@ -87,8 +87,7 @@ load:
 
 ## Inspecting a schema: `leettest inspect`
 
-Before writing a config, you can inspect the schema with `leettest inspect`. It calls nothing and
-writes no config; the schema source is exactly one — `-proto`, `-protoset` or `-target`.
+Before writing a config, you can inspect the schema with `leettest inspect`. It makes no application calls and writes no config. `-proto` and `-protoset` read local files; `-target` contacts the server’s gRPC reflection service. Choose one source.
 
 The method listing from files (lexical order, RPC kind on each line):
 
