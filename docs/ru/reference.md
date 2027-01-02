@@ -1088,7 +1088,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `tail_wait_cause` | string? | Ожидание на стороне клиента, которое задало хвост: `generator`, `stream`, `connection`; `null` — вердикта нет |
 | `generator_limit` | string? | В какой собственный предел упёрся генератор, в прогоне `generator_late`: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — прогон не `generator_late` |
 | `clock_step_ns` | int | Шаг часов хоста, нс: каждая задержка и ожидание ± он |
-| `stop_reason` | string? | `error_spike`, если прогон остановил `load.stop_on_errors`; иначе `null`. |
+| `stop_reason` | string? | `error_spike`, если прогон остановил `load.stop_on_errors`; `seq_overflow`, если `{{seq}}` не поместился в поле; иначе `null`. |
 | `stop` | object? | Где и на каких числах `load.stop_on_errors` остановил прогон; `null`, если не останавливал. |
 | `stop.method` | string | Метод, чья доля упавших вызовов превысила предел, записан ровно как в `methods[].method`, с ведущим `/`. |
 | `stop.failed` | int | Его упавшие вызовы за последние 5 секунд. |
