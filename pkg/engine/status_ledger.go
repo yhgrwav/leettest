@@ -60,11 +60,17 @@ func checkStatusOptions(opts Options) error {
 		if i < 0 || i >= len(opts.Calls) {
 			return fmt.Errorf("expected_statuses: unknown call index %d", i)
 		}
-		if c := opts.Calls[i]; c.Scenario != "" || len(c.Next) > 0 || c.Gate != nil {
+		c := &opts.Calls[i]
+		// A plain expect call also has a Put callback, but marks its reply
+		// check. A producer-only flow does not necessarily have a Gate.
+		if c.Scenario != "" || len(c.Next) > 0 || c.Gate != nil || (c.Put != nil && !c.CheckedReplies[0]) {
 			return fmt.Errorf("call %d: expected_statuses requires a plain unary call", i)
 		}
 		if err := CheckExpectedStatuses(list); err != nil {
 			return fmt.Errorf("call %d: %w", i, err)
+		}
+		if c.CheckedReplies[0] && !slices.Contains(list, "OK") {
+			return fmt.Errorf("call %d: expected_statuses with expect requires OK", i)
 		}
 	}
 	return nil

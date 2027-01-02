@@ -48,6 +48,41 @@ func TestExpectedStatusesKeepSuccessLatencySeparate(t *testing.T) {
 	}
 }
 
+// Ground: contract - direct library calls follow the same restrictions as YAML.
+func TestExpectedStatusesOptionCompatibility(t *testing.T) {
+	put := func([]byte) error { return nil }
+	for _, tc := range []struct {
+		name    string
+		checked bool
+		put     func([]byte) error
+		codes   []string
+		bad     bool
+	}{
+		{"expect without OK", true, put, []string{"NOT_FOUND"}, true},
+		{"checked marker without OK", true, nil, []string{"NOT_FOUND"}, true},
+		{"producer-only flow", false, put, []string{"OK"}, true},
+		{"expect with OK", true, put, []string{"OK", "NOT_FOUND"}, false},
+		{"plain refusal", false, nil, []string{"NOT_FOUND"}, false},
+		{"legacy producer", false, put, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := Options{
+				Calls:  []Call{{Method: "a.B/C", Timeout: time.Second, Stages: []Stage{{StartRPS: 1, TargetRPS: 1, Duration: time.Second}}, Put: tc.put, KeepResponse: tc.put != nil, CheckedReplies: map[int]bool{0: tc.checked}}},
+				Sender: FakeSender{}, MaxInFlight: 16,
+			}
+			if tc.codes != nil {
+				opts.ExpectedStatuses = map[int][]string{0: tc.codes}
+			}
+			if err := CheckOptions(opts); (err != nil) != tc.bad {
+				t.Errorf("CheckOptions: got %v, want invalid=%v", err, tc.bad)
+			}
+			if _, err := New(opts); (err != nil) != tc.bad {
+				t.Errorf("New: got %v, want invalid=%v", err, tc.bad)
+			}
+		})
+	}
+}
+
 // Ground: contract - configured rows have independent outcomes even for the same method.
 func TestExpectedStatusesOverlay(t *testing.T) {
 	start := time.Unix(100, 0)
