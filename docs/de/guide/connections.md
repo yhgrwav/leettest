@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Mit [docs/ru/guide/connections.md](../../ru/guide/connections.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/connections.md](../../ru/guide/connections.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
 
 Standardmäßig öffnet LeetTest eine Verbindung, und sie landet auf einem Server. Hinter einem
 L4-Balancer (Kubernetes ClusterIP, NLB) oder wenn DNS mehrere Adressen liefert, wird nur dieser
@@ -30,9 +30,7 @@ load:
 leettest -c leettest.yaml
 ```
 
-`connections` liegt zwischen 1 und 256, Standard 1. Die Anfragen gehen der Reihe nach über die
-Verbindungen. Ohne `app.dns_refresh_interval` wird ein DNS-Name einmal vor dem Start aufgelöst, und die Verbindungen verteilen sich der
-Reihe nach auf die Adressen: drei Verbindungen auf zwei Adressen ergeben zwei und eine.
+`connections` liegt zwischen 1 und 256, Standard 1. Die Anfragen werden reihum auf die Verbindungen verteilt. Bei zwei oder mehr Verbindungen und einem Zielnamen in der Form `host:port` ohne Schema löst LeetTest den Namen vor dem Start auf und verteilt die Verbindungen reihum auf die Adressen: drei Verbindungen auf zwei Adressen ergeben zwei und eine. Standardmäßig bleiben die Adressen fest; mit `app.dns_refresh_interval` können sie während des Laufs aktualisiert werden. Bei einer einzigen Verbindung übernimmt grpc-go die Namensauflösung.
 
 Ein L7-Balancer (Envoy, ein gRPC-Ingress) braucht das nicht: Er verteilt Anfragen, nicht Verbindungen.
 

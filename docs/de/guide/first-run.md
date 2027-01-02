@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Mit [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
 
 Wir installieren LeetTest, beschreiben Last auf zwei Methoden, starten und lesen den Bericht. Ein
 eigener Dienst ist nicht nötig, ein Testdienst gehört zu LeetTest. Wenn Sie mit einem KI-Agenten
@@ -215,9 +215,7 @@ load:
 ```
 
 - `name` — der Name des Laufs im Kopf des Berichts und im JSON.
-- `metadata` — Header der Anfragen. `${LEETTEST_TOKEN}` kommt aus der Umgebung, das Token steht also
-  weder in der Konfiguration noch in der Shell-Historie noch im Bericht. Eine nicht gesetzte Variable
-  ist ein Fehler vor dem Start.
+- `metadata` — Header der Anfragen. `${LEETTEST_TOKEN}` kommt aus der Umgebung. Es muss nicht in der Konfiguration stehen und erscheint nicht im Bericht. Geben Sie echte Tokens nicht auf der Kommandozeile ein: Die Shell kann sie im Verlauf speichern. Fehlt die Variable, startet der Lauf nicht.
 - `max_response_size` — eine Antwort über dem Limit gilt als `bad response`.
 - `timeout` — wie lange auf eine Antwort gewartet wird, Standard 2 s.
 - `data` — der Body der Anfrage in YAML.

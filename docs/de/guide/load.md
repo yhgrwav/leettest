@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Mit [docs/ru/guide/load.md](../../ru/guide/load.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/load.md](../../ru/guide/load.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
 
 Welche Methoden mit welchem Tempo wie lange belastet werden. Das Tempo wird in Anfragen pro Sekunde
 angegeben. Anfragen gehen nach Plan raus und warten nicht auf frühere Antworten; die Latenz zählt ab
@@ -65,17 +65,14 @@ mit `{{uuid}}` und `{{seq}}`, siehe [Referenz](../reference.md#anfrage-body).
 - `sent/s` — gesendete Anfragen, geteilt durch die Sendezeit. Hängt der Dienst am Ende, sinkt die
   Zahl nicht.
 - Gingen weniger Anfragen raus als in `plan:`, sagt eine Zeile `not sent`, wie viele und warum.
-- Der Block `over time` zeigt Tempo, Fehleranteil, p50 und p99 je Zeitfenster. Mit `ramp` sind die
-  ersten Zeilen der Anlauf, ein niedriges `sent/s` ist dort normal. Suchen Sie das Fenster, in dem
-  p99 oder Fehler steigen, bevor das Tempo das Plateau erreicht.
+- Der Block `over time` zeigt Tempo, Fehleranteil, p50 und p99 je Zeitfenster. Die Anlaufphase erscheint in einem eigenen Block vor `over time`. Dort können Sie das geplante Tempo und den Fehleranteil je Zeitfenster vergleichen.
 - Hing der Dienst, nennt eine Zeile unter der Tabelle die Sekunde, nach der keine Antworten mehr kamen.
 
 Wie man jeden Teil liest — [Den Bericht lesen](../report.md#den-bericht-lesen).
 
 ## Vor dem Start
 
-Die Konfiguration wird vor der ersten Anfrage geprüft. Ein unbekanntes Feld, ein falscher Wert, eine
-Methode, die der Dienst nicht hat, ein Fehler im Body — Exit-Code 1, es wird keine Last erzeugt.
+Konfiguration und Methoden werden vor der ersten Lastanfrage geprüft. Ein unbekanntes Feld, ein ungültiger Wert, eine fehlende Methode oder ein fehlerhafter Anfrage-Body führen zu Exit-Code 1. Bei der Schemaprüfung kann LeetTest den Dienst per gRPC-Reflection kontaktieren.
 
 Geprüft wird auch die Obergrenze der Anfragen ohne Antwort (in-flight). Ein hängender Dienst sammelt
 `rps × timeout` davon an, und die Summe über die Methoden muss in `-max-in-flight` passen (Standard

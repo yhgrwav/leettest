@@ -2,9 +2,9 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Mit [docs/ru/guide/thresholds.md](../../ru/guide/thresholds.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/thresholds.md](../../ru/guide/thresholds.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
 
-Wie man aus einem Lauf eine Prüfung macht, etwa für CI. Ohne `pass` gibt ein beendeter Lauf `0`
+Wie man aus einem Lauf eine Prüfung macht, etwa für CI. Ohne `pass` gibt ein gültiger, planmäßig abgeschlossener Lauf `0`
 zurück, egal wie der Dienst antwortete. Mit `pass` unter einem Aufruf prüft der Lauf jede Grenze und
 fällt ein Urteil.
 

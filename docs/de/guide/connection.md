@@ -2,10 +2,10 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Mit [docs/ru/guide/connection.md](../../ru/guide/connection.md) abgeglichen (Stand: `2706a953641ae6c4f1ca5f94207eaf4f7d82caa9`). Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/connection.md](../../ru/guide/connection.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
 
 Adresse des Dienstes, Verschlüsselung, Header mit Token und das Schema der Methoden. All das wird vor
-dem Start geprüft: Bei einem Fehler ist der Exit-Code 1; es werden keine Lastanfragen gesendet.
+dem Start geprüft: Bei einem Fehler ist der Exit-Code 1; es werden keine Lastanfragen gesendet. Zur Schemaprüfung kann LeetTest den Dienst per gRPC-Reflection kontaktieren.
 
 ## Die minimale Konfiguration
 
@@ -45,8 +45,7 @@ Jedes Feld steht in der [Referenz](../reference.md#konfiguration).
 `${NAME}` wird aus einer Umgebungsvariablen eingesetzt, auch innerhalb eines Wertes: `Bearer ${TOKEN}`.
 
 ```sh
-export PAYMENTS_TOKEN=token-wert
-export PAYMENTS_KEY=schluessel-wert
+# PAYMENTS_TOKEN und PAYMENTS_KEY sind bereits gesetzt, etwa über den Secret Store der CI.
 leettest -c leettest.yaml
 ```
 

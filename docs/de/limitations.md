@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Mit [docs/ru/limitations.md](../ru/limitations.md) abgeglichen (Stand: `f1b90764f65fdd780f460c4916ec80ab0cb2f2b6`). Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/limitations.md](../ru/limitations.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
 
 LeetTest sieht nur die Clientseite: seine eigene Maschine (den Generator) und die Antworten. Die
 Ressourcen des Dienstes kennt und errät es nicht. Hier steht, wann die Zahlen des Berichts nicht vom
@@ -27,8 +27,7 @@ Dienst handeln und was LeetTest noch nicht kann.
   einem Container mit einer CPU-Quota unter zwei Kernen sind seltene Startverspätungen bis zur
   Länge der Quota-Periode (meist 100 ms) möglich; der Bericht zeigt sie. Unter Windows tickt die
   Uhr in Schritten von etwa 0,5 ms, und ein Lauf gegen einen schnellen Dienst wird für ungültig
-  erklärt (`clock_step`, Exit-Code 2): Die Uhr ist gröber als ein Viertel des p50, oder der Schritt
-  ist im Lauf auf 1 µs oder mehr gewachsen. Messen Sie von Linux aus, neben dem Ziel.
+  erklärt (`clock_step`, Exit-Code 2): Die Uhr ist gröber als ein Viertel des p50, oder der nach dem Lauf gemessene Uhrenschritt beträgt mindestens 1 µs und ist gegenüber der Anfangsmessung um mindestens 25 % gestiegen. Messen Sie von Linux aus, neben dem Ziel.
 - **Eine Verbindung, die ohne RST zurückgesetzt wird.** Ein NAT oder eine Firewall kann eine
   leerlaufende Verbindung still vergessen: Der Client erfährt es erst beim nächsten Aufruf, und der
   sieht aus wie `timed_out`, nicht wie ein Schließen. Die Abhilfe ist
