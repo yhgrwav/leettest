@@ -76,10 +76,10 @@ func ParseSkipList(makefile []byte) ([]string, error) {
 }
 
 // TimingRow is one test of the timing job: the repeats that ended in a pass
-// or a fail, the fails among them, the skips.
+// or a fail, the fails among them, and skip events for the parent and its subtests.
 type TimingRow struct {
-	Name               string
-	Runs, Fails, Skips int
+	Name                             string
+	Runs, Fails, Skips, SubtestSkips int
 }
 
 // TimingReport is the timing job's table and why it is red.
@@ -94,9 +94,9 @@ func (r TimingReport) Green() bool { return len(r.Red) == 0 }
 // Table is the report as a markdown table followed by the reasons.
 func (r TimingReport) Table() string {
 	var b strings.Builder
-	b.WriteString("| test | runs | fails | skips |\n|---|---|---|---|\n")
+	b.WriteString("| test | runs | fails | skips | subtest skips |\n|---|---|---|---|---|\n")
 	for _, row := range r.Rows {
-		fmt.Fprintf(&b, "| %s | %d | %d | %d |\n", row.Name, row.Runs, row.Fails, row.Skips)
+		fmt.Fprintf(&b, "| %s | %d | %d | %d | %d |\n", row.Name, row.Runs, row.Fails, row.Skips, row.SubtestSkips)
 	}
 	if r.Green() {
 		fmt.Fprintf(&b, "\nGreen: every test ran %d times with at most %d fails.\n", TimingRepeats, TimingMaxFails)
@@ -115,8 +115,8 @@ type goEvent struct {
 
 // Timing judges the output of `go test -json` (events) and the exit code of
 // that go test for the tests in names. It is red when a test did not run
-// exactly TimingRepeats times, ran any skipped, failed in more than
-// TimingMaxFails repeats, when the run hit a panic, a timeout or a build
+// exactly TimingRepeats times, it or a subtest skipped, or it failed in more
+// than TimingMaxFails repeats; when the run hit a panic, a timeout or a build
 // failure, or when go test failed and no listed test failed to explain it.
 // Lines that are not JSON are read as plain text, not skipped.
 func Timing(names []string, events []byte, exit int) TimingReport {
@@ -151,6 +151,15 @@ func Timing(names []string, events []byte, exit int) TimingReport {
 		}
 		i, listed := index[ev.Test]
 		if !listed {
+			// A skipped subtest does not make its parent skip: Go still
+			// reports a parent pass. Do not count child passes or fails as
+			// additional repeats; the parent event already covers them.
+			if ev.Action == "skip" {
+				parent, _, child := strings.Cut(ev.Test, "/")
+				if idx, tracked := index[parent]; child && tracked {
+					rows[idx].SubtestSkips++
+				}
+			}
 			continue
 		}
 		switch ev.Action {
@@ -167,6 +176,9 @@ func Timing(names []string, events []byte, exit int) TimingReport {
 	r := TimingReport{Rows: rows}
 	anyFailed := false
 	for _, row := range rows {
+		if row.SubtestSkips != 0 {
+			r.Red = append(r.Red, fmt.Sprintf("%s: %d subtest skips; those checks did not run", row.Name, row.SubtestSkips))
+		}
 		anyFailed = anyFailed || row.Fails > 0
 		if row.Skips > 0 {
 			r.Red = append(r.Red, fmt.Sprintf("%s skipped %d repeats: nothing was checked", row.Name, row.Skips))

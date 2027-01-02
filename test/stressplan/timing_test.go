@@ -346,3 +346,32 @@ func TestTiming_TheTableNamesEveryTestAndEveryReason(t *testing.T) {
 		t.Error("a skip and 19 runs made no red reason")
 	}
 }
+
+// Go emits a parent pass after a skipped subtest. TestRun_NoLagNoWarning
+// has such a case when the runner cannot keep the schedule.
+func TestTiming_SkippedSubtestCannotHideBehindParentPass(t *testing.T) {
+	const parent = "TestRun_NoLagNoWarning"
+	const child = parent + "/the_engine_at_50_rps"
+	for _, skips := range []int{1, TimingRepeats} {
+		events := goEvents("p", child, TimingRepeats-skips, 0, skips) +
+			goEvents("p", parent, TimingRepeats, 0, 0)
+		report := Timing([]string{parent}, []byte(events), 0)
+		requireRed(t, report, fmt.Sprintf("%s: %d subtest skips", parent, skips))
+		want := TimingRow{Name: parent, Runs: TimingRepeats, SubtestSkips: skips}
+		if report.Rows[0] != want {
+			t.Errorf("row = %+v, want %+v", report.Rows[0], want)
+		}
+	}
+}
+
+func TestTiming_OnlySkipsUnderAnExactListedParentAreJudged(t *testing.T) {
+	base := goEvents("p", "TestA", TimingRepeats, 0, 0)
+	ignored := goEvents("p", "TestAB/unrelated", 0, 0, 1)
+	passes := goEvents("p", "TestA/one/two", TimingRepeats, 0, 0)
+	names := []string{"TestA"}
+	if r := Timing(names, []byte(base+ignored+passes), 0); !r.Green() {
+		t.Fatalf("unrelated skip or passing subtest counted: %s", r.Table())
+	}
+	nested := goEvents("p", "TestA/one/two", 0, 0, 1)
+	requireRed(t, Timing(names, []byte(base+nested), 0), "TestA: 1 subtest skips")
+}
