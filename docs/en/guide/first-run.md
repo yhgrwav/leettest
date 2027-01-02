@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) at f0cea0f, 2026-12-20.
+> Translated from [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) at 111338fb6191d15b3e5faedc75ac08e6dae85abd, 2027-01-02.
 > If they differ, the Russian one is right.
 
 We will install LeetTest, describe the load on two methods, run it and read the report. You do not
@@ -119,8 +119,8 @@ Run:
 leettest -c leettest.yaml
 ```
 
-Before the start LeetTest checks the methods and the request bodies. If something is wrong, the exit
-code is 1 and nothing is sent to the service. More about access — in [connection](connection.md#good-to-know).
+Before the start LeetTest checks the methods and the request bodies. If the check fails, the exit
+code is 1 and no load requests are sent, but the schema check can contact the service via gRPC reflection. More about access — in [connection](connection.md#good-to-know).
 
 In a terminal you get a live screen: RPS, requests without an answer, errors and percentiles by
 second, a tab for each method, `?` — help. The first `q` (or Ctrl+C) stops sending new requests, the
@@ -214,9 +214,8 @@ load:
 ```
 
 - `name` — the run's name in the report header and in the JSON.
-- `metadata` — request headers. `${LEETTEST_TOKEN}` is taken from the environment, so the token is in
-  neither the config, nor the shell history, nor the report. If the variable is not set, there is an
-  error before the start.
+- `metadata` — request headers. `${LEETTEST_TOKEN}` comes from the environment: the config need not contain the token, and the report omits it.
+  Do not type a real token into a shell command: the shell may save it in its history. An unset variable prevents the run from starting.
 - `max_response_size` — a reply larger than the limit counts as `bad response`.
 - `timeout` — how long to wait for an answer, 2 s by default.
 - `data` — the request body in YAML.
