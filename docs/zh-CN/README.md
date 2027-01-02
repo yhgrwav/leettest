@@ -19,9 +19,50 @@
 
 ---
 
-> 译自当时的[俄文版](https://github.com/yhgrwav/leettest/blob/be211bea65b985a755cc0a82cdff4d8947dad6fb/README.md)，对应 be211be，2026-12-16。现以[英文版](../../README.md)为准。
-> 另附中文文档目录，俄文原文中没有。
-> **可能滞后：** 中文版在每次发布前同步。
+> 下面的中文索引与 [docs/ru/README.md](../ru/README.md) 核对（提交 `3a6c4ff`）。完整产品介绍见[中文主页](../../README.zh-CN.md)。
+
+LeetTest 显示服务从多大负载起开始撑不住，以及此时延迟和错误如何变化。报告将计划负载与实际发出的负载并列，另外显示客户端等待，以便区分服务耗时和生成器延误。后续计划见[路线图](roadmap.md)。
+
+## 中文文档索引
+
+| 问题 | 指南 |
+|---|---|
+| 如何安装 LeetTest？ | [安装](guide/first-run.md#安装) |
+| 每个配置字段和命令行参数分别是什么意思？ | [参考手册](reference.md) |
+| LeetTest 回答哪些问题？ | [阅读](questions.md) |
+| 它不做什么，数字在哪里不再成立？ | [阅读](limitations.md) |
+| 1.x 版本内不会改变什么？ | [阅读](stability.md) |
+| 如何在 CI 中运行 LeetTest，并在限值未达标时让构建失败？ | [阅读](ci.md) |
+| 如何在 GitLab CI 中运行它？ | [阅读](ci-gitlab.md) |
+| 如何在 Docker 中运行 LeetTest 和参考台架？ | [阅读](docker.md) |
+| LeetTest 解决什么问题？ | [阅读](problem.md) |
+| 与 ghz、k6 和 JMeter 有何区别？ | [阅读](why.md) |
+| 它解决了压测中的哪些问题？ | [阅读](pitfalls.md) |
+| 如何阅读报告、退出码和 JSON，如何对比两次运行？ | [报告](report.md) |
+| 什么是调用串联，为什么重要？ | [阅读](chaining.md) |
+| 会有付费版本吗？ | [阅读](commercial.md) |
+| 在哪里提问或反馈？ | [阅读](feedback.md) |
+| 接下来会有什么？ | [阅读](roadmap.md) |
+| 如何完成第一次运行？ | [第一次运行](guide/first-run.md) |
+| 如何不手写配置就得到配置文件？ | [init 向导](guide/init.md) |
+| 如何设置地址、TLS、请求头和令牌？ | [连接](guide/connection.md) |
+| 如何设置方法、负载和时长？ | [负载](guide/load.md) |
+| 服务在多大负载下开始扛不住？ | [断点搜索](guide/search.md) |
+| 如何让每个请求都不同：文件、模板？ | [请求中的数据](guide/data.md) |
+| 如何给负载均衡器后的所有服务器施压？ | [多条连接](guide/connections.md) |
+| 服务不提供 reflection 怎么办？ | [从 `.proto` 获取 schema](guide/proto.md) |
+| 如何比较改动前后的运行？ | [比较运行](guide/compare.md) |
+| 如何实时查看运行？ | [Grafana](guide/grafana.md) |
+| 如何把运行变成带结论的检查？ | [限值](guide/thresholds.md) |
+| 报告何时拒绝给出数字，为什么？ | [无效运行](guide/invalid.md) |
+| 如何在 CI 中读懂退出码和 JSON？ | [CI](guide/ci.md) |
+
+## 附录：原中文首页的操作示例
+
+以下是原中文首页的说明和示例，不属于上述俄文索引的翻译。报告字段以[中文报告指南](report.md)和[参考手册](reference.md)为准。
+
+> 译自当时的[俄文版](https://github.com/yhgrwav/leettest/blob/be211bea65b985a755cc0a82cdff4d8947dad6fb/README.md)，对应 be211be，2026-12-16。
+> 原页面的段落链接及命令示例保留在本附录中。
 
 LeetTest 是用于 gRPC 服务负载测试的命令行工具。
 
@@ -204,8 +245,7 @@ load:
   行；JSON 中最多 60 个窗口。调用归入其计划时刻所在的行，无论它何时结束。每行显示 `sent/s`、失败
   比例，以及两位有效数字的 p50 和 p99，因此某行的 p50 可能与表格的 p50 在最后一位上不同。`no calls`
   行表示该窗口内没有发出任何调用。如果速率低于每个窗口一次调用，这是计划本身，不是故障：请对照该
-  方法的 `plan:`。使用 `ramp` 时，前几行就是爬坡阶段：那里 `sent/s` 低是计划，不是故障；请寻找在
-  速率达到平台之前 p99 或失败比例就开始上升的那一行。
+  方法的 `plan:`。爬坡阶段由 `ramp by second` 单独显示在 `over time` 之前，不属于后面的测量窗口。
 - 运行头部的 `traffic:` 行显示消息体每秒移动了多少比特：发送和接收。这是下界：不含
   HTTP/2 帧、头部和 TLS；接收按解压前的大小计。方法下的 `response: N B per call` 是成功调用的
   平均响应大小；有预热时，`warm-up: N calls, p50, p99` 是预热自己的数字，与运行分开。
@@ -298,7 +338,7 @@ leettest -c load.yaml -label env=staging -label commit=abc123
   说明压测机 CPU 不足。
 - **某个方法所有被测量的调用都是 `request error`、`client error` 或 `bad response`。** 提示会
   指出方法、原因和应对办法。
-- **主机时钟比某个方法 p50 的四分之一还粗**，或运行期间步长增长到 1 µs 及以上（`clock_step`）。
+- **主机时钟比某个方法 p50 的四分之一还粗**，或者结束时步长至少为 1 µs，且比起始测量值增大了至少 25%（`clock_step`）。
   请从 Linux 上测量。
 - **压测机的延迟决定了 p99 尾部**（`generator_late`）：延迟中包含了这台机器自己的延迟，
   测的不是目标。给压测机更多 CPU、降低速率，或把速率分摊到多台机器上。按方法判定，至少 100 个
@@ -308,7 +348,7 @@ leettest -c load.yaml -label env=staging -label commit=abc123
 
 ## 限值：把运行当作检查
 
-没有 `pass` 时，运行到结束就返回 `0`，无论目标如何应答。要让运行自己说出“扛得住 / 扛不住”，在
+没有 `pass` 时，有效且完成计划的运行返回 `0`，无论目标如何应答。要让运行自己说出“扛得住 / 扛不住”，在
 调用下设置限值：
 
 ```yaml
@@ -350,9 +390,8 @@ Thresholds: passed
 
 ## 退出码
 
-没有 `pass` 时，运行到结束就返回 `0`，无论目标如何应答：**`0` 并不表示“服务健康”**。有 `pass`
-时，`0` 表示每个限值都已检查并且达标。退出码有优先级：无效运行（`2`）高于未完成运行（`3`）；输出了
-报告的停止总是 `3`；已结束但未达标的运行是 `4`，限值不会把无效或被停止的运行变成 `4`。
+没有 `pass` 时，有效且完成计划的运行返回 `0`，无论目标如何应答：**`0` 并不表示“服务健康”**。有 `pass`
+时，`0` 表示每个限值都已检查并且达标。退出码有优先级：无效运行（`2`）高于未完成运行（`3`）；提前中止且生成了报告的运行只有在有效时才返回 `3`；已结束但未达标的运行是 `4`，限值不会把无效或被停止的运行变成 `4`。
 
 | 代码 | 发生了什么 |
 |---|---|
@@ -392,7 +431,7 @@ stdout 按 `-output` 的设定输出（默认文本），`report.json` 中是 `-
 - 枚举的取值（`outcome`、`unchecked[].reason`、`failure_codes` 中的代码）可以增加而不改变版本；
 - 使用方必须跳过未知字段，并在遇到未知枚举值时不出错。
 
-单位写在字段名里：`_us` 是整数微秒，`_s` 是整数秒；速率 `rps` 是唯一的小数。运行未产生的值是
+单位写在字段名里：`_us` 是整数微秒，`_s` 是整数秒；速率 `rps` 和平均请求体大小等字段可以是小数，各字段类型见[参考手册](reference.md#json-字段)。运行未产生的值是
 `null`，不是 `0`。百分位是一个对象 `{"us": 1234, "ns": 1234567, "lower_bound": false}`：`ns` 是直方图的数值，
 整数纳秒，`us` 是同一数值截断到微秒；`pass:` 按同一直方图桶的最低值判定（至多比 `ns` 低 0.1%），
 `leettest compare` 按 `ns` 判定；对于在这个字段出现之前写下的报告则取 `us` × 1000。`lower_bound: true` 时它是下界，而不是数值。延迟是直方图在 3 位有效数字下的取值（误差不超过 0.1%），计数是精确的。
@@ -584,35 +623,7 @@ leettest compare -max-p99-rise 20% -output json before.json after.json
 Prometheus 把它和服务自身的指标放在一起抓取。没有默认地址，`15s` 的 `linger` 会拖延退出：请阅读该
 节中的警告。
 
-| 问题 | |
-|---|---|
-| LeetTest 回答哪些问题？ | [阅读](questions.md) |
-| 它不做什么，数字在哪里不再成立？ | [阅读](limitations.md) |
-| 1.x 版本内不会改变什么？ | [阅读](stability.md) |
-| 如何在 CI 中运行 LeetTest，并在限值未达标时让构建失败？ | [阅读](ci.md) |
-| 如何在 GitLab CI 中运行它？ | [阅读](ci-gitlab.md) |
-| 如何在 Docker 中运行 LeetTest 和参考台架？ | [阅读](docker.md) |
-| LeetTest 解决什么问题？ | [阅读](problem.md) |
-| 为什么选这个工具？ | [阅读](why.md) |
-| 它解决了压测中的哪些问题？ | [阅读](pitfalls.md) |
-| 如何阅读报告、退出码和 JSON，如何对比两次运行？ | [报告](report.md) |
-| 什么是调用串联，为什么重要？ | [阅读](chaining.md) |
-| 会有付费版本吗？ | [阅读](commercial.md) |
-| 在哪里提问或反馈？ | [阅读](feedback.md) |
-| 接下来会有什么？ | [阅读](roadmap.md) |
-| 如何完成第一次运行？ | [第一次运行](guide/first-run.md) |
-| 如何不手写配置就得到配置文件？ | [init 向导](guide/init.md) |
-| 如何设置地址、TLS、请求头和令牌？ | [连接](guide/connection.md) |
-| 如何设置方法、负载和时长？ | [负载](guide/load.md) |
-| 服务在多大负载下开始扛不住？ | [断点搜索](guide/search.md) |
-| 如何让每个请求都不同：文件、模板？ | [请求中的数据](guide/data.md) |
-| 如何给负载均衡器后的所有服务器施压？ | [多条连接](guide/connections.md) |
-| 服务不提供 reflection 怎么办？ | [从 `.proto` 获取 schema](guide/proto.md) |
-| 如何比较改动前后的运行？ | [比较运行](guide/compare.md) |
-| 如何实时查看运行？ | [Grafana](guide/grafana.md) |
-| 如何把运行变成带结论的检查？ | [限值](guide/thresholds.md) |
-| 报告何时拒绝给出数字，为什么？ | [无效运行](guide/invalid.md) |
-| 如何在 CI 中读懂退出码和 JSON？ | [CI](guide/ci.md) |
+[返回本页文档索引](#中文文档索引)。
 
 **[在同一测试台上与 ghz 对比 →](compare-ghz.md)**——表格和复现命令。
 
@@ -631,4 +642,4 @@ Prometheus 把它和服务自身的指标放在一起抓取。没有默认地址
 
 Apache 2.0 + Commons Clause 1.0——见 [LICENSE](../../LICENSE)。
 
-企业可以免费在内部使用 CLI 和核心库，包括在 CI 中测试商业产品。 [LeetTest 使用条款](commercial.md).
+企业可以免费在内部使用 CLI 和核心库，包括在 CI 中使用，也可以用来测试商业产品。 [LeetTest 使用条款](commercial.md).

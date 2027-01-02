@@ -1,6 +1,6 @@
 # 在 Docker 容器中运行 LeetTest
 
-> 译自 [docs/en/docker.md](../en/docker.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/docker.md](../ru/docker.md) 核对（提交 `5ed9a12`）。
 
 [← 返回文档](README.md)
 
@@ -17,14 +17,16 @@ docker buildx build --platform linux/amd64 -t leettest:local \
 ```sh
 curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/examples/stand.yaml
 mkdir -p out
-docker run --rm -v "$PWD/stand.yaml:/work/load.yaml:ro" -v "$PWD/out:/work/out" \
-  leettest:local -c load.yaml -fake -plain -json-file out/report.json
+(set -C; docker run --rm -v "$PWD/stand.yaml:/work/load.yaml:ro" \
+  leettest:local -c load.yaml -fake -plain -output json > out/report.json)
 ```
 
-`-fake` 加载内置的假目标。去掉它，负载会打向 `app.target`。主机上的服务可通过
+`-fake` 将负载发往内置的模拟目标。去掉它，负载会打向 `app.target`。主机上的服务可通过
 `--add-host=host.docker.internal:host-gateway` 访问，另一个容器可通过 `--network container:<名称>` 访问。
 
-报告输出到 stdout，进度输出到 stderr。`out/report.json` 会出现在主机上，属于你，而不是 root。
+主机上的 shell 把 stdout 中的 JSON 写入新文件 `out/report.json`，进度仍输出到 stderr。`set -C` 防止覆盖已有报告；如果运行未能启动，文件可能为空，请检查退出码。
+
+如果改用 `-json-file` 并把目录挂载到 `/work/out`，容器中的 `10001:10001`（UID:GID）必须能写入该目录，仅执行 `mkdir -p out` 不一定够。主机上的权限和所有者取决于 Docker 的用户映射。如果目录不可写，使用上面的主机端重定向即可，无需更改所有者或允许所有人写入。
 
 ## 关于镜像
 
@@ -46,7 +48,7 @@ docker rm -f lt-stand
 
 ## compose
 
-`examples/docker-compose.yml` 启动台架，施加一段简短负载，并把报告写入 `./out`：
+`examples/docker-compose.yml` 启动台架，施加一段简短负载，并通过绑定挂载把报告写入主机上的 `examples/out`。请先准备好这个专用目录，并确保容器用户可以写入（见上文）：
 
 ```sh
 docker compose -f examples/docker-compose.yml up --build

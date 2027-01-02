@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/en/guide/compare.md](../../en/guide/compare.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/guide/compare.md](../../ru/guide/compare.md) 核对（提交 `f0cea0f`）。
 
 如何看出改动服务之后有什么变化。记录改动前后的两份报告：两次运行或两次[断点搜索](search.md)。`leettest compare` 显示差异，给出限值时还会作出结论。比较不需要配置，它读取两份 JSON 报告。
 
@@ -24,7 +24,7 @@ stdout 中是普通报告，文件中是同一份报告的 JSON。比较：
 leettest compare -max-p99-rise 20% before.json after.json
 ```
 
-每个共同的方法一行：“之前”和“之后”的 p99 与失败占比、增长和结论。示例来自[报告](../../en/report.md#compare-two-runs)（英文），在测试服务上：
+每个共同的方法一行：“之前”和“之后”的 p99 与失败占比、增长和结论。示例来自[报告](../report.md#对比两次运行)，在测试服务上：
 
 ```text
 grpc.health.v1.Health/Check: p99 21.2ms -> 31.3ms, rise 47.3%, limit 20%: FAIL
@@ -56,7 +56,7 @@ p99 上升了 47.3%，限值 20%，所以退出码是 `4`。限值：
 
 ## 接下来
 
-- [报告：比较两次运行](../../en/report.md#compare-two-runs)（英文）和
-  [两次搜索](../../en/report.md#compare-two-searches)（英文）——测试服务上的完整示例。
-- [参考，对比 JSON](../../en/reference.md#compare-json)（英文）——每个字段。
+- [报告：比较两次运行](../report.md#对比两次运行)和
+  [两次搜索](../report.md#对比两次搜索)——测试服务上的完整示例。
+- [参考，对比 JSON](../reference.md#对比-json)——每个字段。
 - [断点搜索](search.md)——如何得到服务的容量。

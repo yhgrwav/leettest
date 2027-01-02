@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/en/guide/proto.md](../../en/guide/proto.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/guide/proto.md](../../ru/guide/proto.md) 核对（提交 `e6024d8`）。
 
 默认 LeetTest 通过 gRPC server reflection 从服务获取 schema。如果 reflection 关闭，带 `data` 的方法无法
 启动。这时可以用文件提供 schema：`app.proto`（`.proto` 文件）或 `app.protoset`（用 `protoc` 生成的描述符集）。
@@ -111,7 +111,7 @@ leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
 ```
 
 退出码：`0` — 结果完整，`1` — 出错，stdout 为空，诊断在 stderr。详见
-[参考手册](../reference.md#查看-schema-leettest-inspect)。
+[参考手册](../reference.md#查看-schemaleettest-inspect)。
 
 ## 接下来
 
@@ -119,4 +119,4 @@ leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
 - 在没有 reflection 的测试服务上的示例：
   [`examples/proto.yaml`](../../../examples/proto.yaml)、
   [`examples/protoset.yaml`](../../../examples/protoset.yaml)。
-- [参考](../../en/reference.md#config)（英文）——键 `app.proto` 和 `app.protoset`。
+- [参考](../reference.md#配置)——键 `app.proto` 和 `app.protoset`。

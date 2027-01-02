@@ -2,7 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/en/feedback.md](../en/feedback.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/feedback.md](../ru/feedback.md) 核对（提交 `f0cea0f`）。
 
 现在反馈比代码更有价值：接口定型之前，不好的决定很容易改。
 
@@ -12,7 +12,7 @@
 
 - **缺陷**——你运行了什么、预期是什么、实际发生了什么；
 - **缺少的能力**——描述你的任务，而不只是方案；
-- **文档不清楚或错误提示有误**——这同样是缺陷；
+- **文档不清楚或有误**——这同样是缺陷；
 - **疑问**——如果文档里没有答案，文档就需要补充。
 
 通过 AI 智能体工作时遇到的问题，有[专门的表单](https://github.com/yhgrwav/leettest/issues/new?template=agent_feedback.yml)。

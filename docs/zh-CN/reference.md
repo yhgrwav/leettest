@@ -3,10 +3,10 @@
 [English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
 [← 首页](README.md)
 
-> 译自 [docs/en/reference.md](../en/reference.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/reference.md](../ru/reference.md) 核对（提交 `8637e06`）。
 
 每个配置字段、每个命令行参数，以及工具在启动前检查什么。如何阅读报告见
-[阅读报告](../en/report.md#reading-the-report)（英文）。
+[阅读报告](report.md#如何阅读报告)。
 
 ## 配置
 
@@ -71,9 +71,9 @@ load:
 | `load.calls[].timeout` | 等待应答的时长。省略时为 `2s`。零不会关闭超时，而是错误。短于一小时：`59m59s` 被接受，`1h` 是错误，因为直方图不存一小时及以上的延迟 |
 | `load.calls[].data` | 请求体，见[下文](#请求体)。省略时为空消息 |
 | `load.calls[].dataset` | 用请求体文件代替 `data`，见[下文](#每次调用不同的请求dataset)。不能与 `data` 同时使用 |
-| `load.calls[].dataset_order` | `file`（省略时）或 `random`：文件中请求的顺序；为每个请求抽取一条记录的顺序见下文。需要 `dataset` |
-| `load.calls[].dataset_weights` | 0 到 9007199254740991 的整数列表，按文件顺序每条记录一个数字——如 `[3, 0, 1]`。第 `i` 条记录发出的次数是权重为 1 的记录之 `weight[i]` 倍；`0` 让该记录不被使用。总和须在 1 到 9007199254740991 之间。需要 `dataset_order: weighted` |
-| `load.calls[].dataset_seed` | 0 到 9007199254740991 的整数，固定随机顺序。需要 `dataset_order: random`。省略时自行选取并在报告中输出 |
+| `load.calls[].dataset_order` | `file`（默认）、`random`、`weighted` 或 `zipf`：选择文件记录的方式，见下文。需要 `dataset` |
+| `load.calls[].dataset_weights` | 0 到 9007199254740991 的整数列表，按文件顺序每条记录一个数字——如 `[3, 0, 1]`。每次抽中第 `i` 条记录的概率等于 `weight[i]` 除以权重总和；`0` 让该记录不被使用。总和须在 1 到 9007199254740991 之间。需要 `dataset_order: weighted` |
+| `load.calls[].dataset_seed` | 0 到 9007199254740991 的整数，固定 `dataset_order` 为 `random`、`weighted` 或 `zipf` 时的选择序列。省略时自行选取并在报告中输出 |
 | `load.calls[].dataset_reuse` | `true`（省略时）或 `false`：为 `false` 时，整个进程中没有任何一条记录会发出两次。需要 `dataset` |
 | `load.calls[].templates` | `true` 或 `false`（省略时为 `false`；写了键却没有值是错误）：在 `data` 中启用占位符 `{{uuid}}` 和 `{{seq}}`，见[下文](#会变化的请求模板)。至少需要一个占位符——在它自己的 `data` 中，或在带 `templates: true` 的步骤的 `data` 中；不能与 `dataset` 同用。 |
 | `load.calls[].scenario` | 场景名称：调用本身成为第 1 步，后面跟着 `steps`。需要 `steps`，反之亦然。名称不能为空，报告中原样打印；不能与某个方法同名。见[下文](#场景调用之后的步骤) |
@@ -204,9 +204,7 @@ app:
 **机密。** `${NAME}` 由环境变量填充，也可以出现在值的内部：`Bearer ${TOKEN}`。变量未设置或设置为
 空都是启动前的错误，并会指出变量名。否则 `Bearer ` 会不带 token 发出，运行会显示 100% 的失败并
 归咎于目标。要原样写出 `${`，把美元符号写两次：`$${`。单个 `$` 保持原样。替换只在 `app.metadata`
-中生效：在 `data`、`target` 和其他字段中，`${NAME}` 按原样发出。请求头没有对应的命令行参数，因此
-token 不会出现在 `ps` 或 shell 历史中。工具不会在任何地方输出请求头的值：报告中、运行期间、错误
-信息中都不会。
+中生效：在 `data`、`target` 和其他字段中，`${NAME}` 按原样发出。无需在 `leettest` 的命令行参数中写入令牌。不要在 shell 命令中直接输入真实令牌，shell 可能会将它保存在历史记录中。常规报告不显示请求头的值。在 `-dry-run` 的 `metadata:` 行中，普通请求头按 YAML 原样显示：环境变量引用仍是引用，但直接写进 YAML 的机密值会暴露。以 `-bin` 结尾的请求头会被遮盖。
 
 **来自文件的 token。** `${file:PATH}` 会被替换为文件的内容，也可以出现在值的内部：
 `Bearer ${file:token.txt}`。PATH 是到第一个 `}` 为止的全部内容，按原样书写，不含 `${NAME}`，也不含
@@ -268,8 +266,7 @@ app:
 
 **连接。** 默认压测机对一个地址保持一条连接。如果 DNS 返回多个地址，或目标位于 L4 负载均衡器
 之后，只有一个后端承受负载，报告不会显示这一点。`app.connections: N` 打开 N 条连接。
-DNS 解析为 M 个地址的名字在启动前解析一次，第 i 条连接使用第 i mod M 个地址：三条连接对两个
-地址是两条加一条。不为目标提供服务的地址（`localhost` 解析到 `::1`，而服务只监听 `127.0.0.1`）会
+当 N ≥ 2，且目标为不含 scheme 的 `host:port` 主机名时，LeetTest 在启动前解析名称。若得到 M 个地址，第 i 条连接使用第 i mod M 个地址；三条连接对应两个地址时，分别分得两条和一条。默认沿用这些地址；设置 `app.dns_refresh_interval` 可在运行期间更新。只有一条连接时，名称由 grpc-go 解析。不为目标提供服务的地址（`localhost` 解析到 `::1`，而服务只监听 `127.0.0.1`）会
 中止启动并在错误中点名：请改用它的 IP。报告中的块按连接给出地址、调用数、失败比例和 p99，名字
 背后的宕机或缓慢的后端不会被平均掉。调用不会重试。
 服务下发的 service config 会被忽略：其中的重试和负载均衡策略不会生效。应用这些策略的生产客户端
@@ -331,7 +328,7 @@ app:
           since: "2026-01-01T00:00:00Z"       # google.protobuf.Timestamp
 ```
 
-`data` 是按消息结构书写的普通 YAML。工具通过 server reflection 从服务获取结构；不需要 `.proto`。
+`data` 是按消息结构书写的普通 YAML。默认通过 gRPC reflection 从服务获取 schema，也可用 `app.proto` 或 `app.protoset` 指定本地 schema。
 请求体在启动前构建一次，其中的任何错误——未知字段、类型错误、不存在的方法——都会立即暴露，并给出
 方法名和字段名，早于第一个请求。没有 `data` 时发出空消息，这样的方法不需要 reflection。
 
@@ -351,11 +348,7 @@ app:
 - **`bytes` 用 base64 字符串表示。** `signature: abcd` 不是 `abcd` 这四个字节，而是另外三个
   字节：`abcd` 本身就是合法的 base64，不会报错。四个字节 `abcd` 应写作 `signature: YWJjZA==`。
 
-**方法检查。** 启动前会对照服务检查配置中的每个方法：名称拼写错误或服务没有的方法是第一个请求
-之前的错误，而不是一次所有调用都以 `Unimplemented` 失败的运行。如果服务关闭了 reflection，带
-`data` 的方法无法启动——错误会明确说明。不带 `data` 的方法没有 reflection 也能运行：没有东西可以
-用来检查它，并会有警告说明——运行前在 stderr 输出，并在报告中再写一行。警告会说明为什么无法检查：
-reflection 已关闭、拒绝了请求，或根本没有应答。
+**方法检查。** 施压前，LeetTest 在选定的 schema 中查找方法。如果 schema 可用但方法不存在，会在第一个压测请求发出前报错。查阅本地 schema 不能证明服务器实际实现了这个方法。没有本地 schema 时，带 `data` 的调用需要可用的 reflection。对于请求体为空的简单调用，reflection 不可用时可能只产生警告：方法未经检查。原因会在运行前写入 stderr，并列入报告。
 
 ## 会变化的请求：模板
 
@@ -381,10 +374,10 @@ reflection 已关闭、拒绝了请求，或根本没有应答。
 | 占位符 | 请求得到什么 | 用在哪里 |
 |---|---|---|
 | `{{seq+1000000}}` | `seq` 加偏移量（1 到 2^62）：应选择合适的偏移量，使各生成器在整次运行中使用的编号范围互不重叠 | 同 `{{seq}}` |
-| `{{int:1:100}}` | 1 到 100 的随机整数，两端都包含；数值范围 -2^63 到 2^63-1 | 字符串，或能容纳整个范围的数字字段 |
+| `{{int:1:100}}` | 1 到 100 的随机整数，两端都包含；数值范围 -2^63 到 2^63-1 | 字符串，或能容纳整个范围的整数字段 |
 | `{{str:16}}` | 16 个随机字符 `a-z`、`A-Z`、`0-9`；长度 1 到 1024 | 字符串 |
 | `{{now}}` | 请求的 UTC 时间，`2026-01-31T12:00:00Z` | 字符串 |
-| `{{now:unix}}`、`{{now:unixms}}` | 自 1970 年起的整秒或整毫秒 | 字符串，或 64 位数字字段 |
+| `{{now:unix}}`、`{{now:unixms}}` | 自 1970 年起的整秒或整毫秒 | 字符串，或 64 位整数字段 |
 
 随机值不是保密的：不要把它们当作密钥或密码。在 32 位字段中，偏移量会占用它的空间：`int32` 里的 `{{seq+1000}}` 最多容纳 2147483647 − 1000 个请求，偏移量与字段一样大则是错误。
 
@@ -481,7 +474,7 @@ reflection 已关闭、拒绝了请求，或根本没有应答。
 - **值是文本：** 字符串原样，整数用十进制，bool 为 `true`/`false`，enum 用值的名称（schema 中没有的
   数字用十进制），`float` 和 `double` 用能读回同一个数的最少位数。
 - **它填到哪里。** 字符串字段接受夹在其他文本和占位符之间的 `{{extract.<name>}}`。数字字段只接受整个的
-  `"{{extract.<name>}}"`，并且只来自总能放得下的整数：同符号且不更宽（`uint32` 放进 `int64`；`int64`
+  `"{{extract.<name>}}"`，且只接受能完整容纳其取值范围的整数来源：目标字段必须覆盖源整数类型的整个范围（`uint32` 放进 `int64`；`int64`
   放进 `int32`、`uint64` 放进 `int64`、有符号放进无符号以及任何 float 都不行）。这样值永远不会被
   截断或回绕，可能出现这种情况的组合在压测前就被拒绝。bool、enum、float 或 bytes 字段和以前一样不接受
   占位符。
@@ -498,8 +491,7 @@ reflection 已关闭、拒绝了请求，或根本没有应答。
   如果某个方法的每次调用都这样应答，运行无效，报告会说明 extract 什么也没找到。
 - **代价。** 带 extract 的步骤保存它的应答并在 worker 中解析；没有 `extract` 的调用不付出任何代价。
   解析和构建下一个请求体计入该步骤的启动延迟，与任何模板一样。
-- `methods[].templates.placeholders` 仍然是 `seq` 和 `uuid`：extract 的名称不会被列出，而仅为它们才成为
-  模板的调用会显示空列表。
+- `methods[].templates.placeholders` 列出使用的生成器名称，不包括 extract 名称；如果调用只使用 extract 占位符，这个列表为空。
 
 ### 步骤中的 dataset
 
@@ -544,7 +536,7 @@ reflection 已关闭、拒绝了请求，或根本没有应答。
 
 `dataset` 是请求体文件，每行一个 JSON，形式与 `data` 相同。相对路径从配置文件所在目录算起。第一个
 请求用第一行，第二个请求用第二行，用完最后一行后从头再来。空行会被跳过。启动前会读取文件，并把
-每一行对照方法的消息进行检查——按 `data` 的规则并通过 reflection；错误会指出行号，如
+每一行对照方法的消息进行检查——按 `data` 的规则，使用 `app.proto`、`app.protoset` 或通过 gRPC reflection 获取的 schema；错误会指出行号，如
 `wallets.jsonl:3`，但绝不会打印那一行的内容。没有任何请求的文件是错误。
 
 报告在方法那一行下面说明文件用了多少：
@@ -569,8 +561,7 @@ seed 在启动时选取，每个调用各有一个。
 很多次，另一条一次也不发。两者都要求 `dataset_reuse` 省略或为 `true`：为 `false` 时每条记录最多给出一次，这与抽取
 相矛盾。步骤中暂不支持其中任何一种。
 
-`dataset_weights` 是 `weighted` 的权重列表，按文件顺序每条记录一个整数。一条记录发出的次数等于它的权重除以所有
-权重之和：三条记录配 `[3, 0, 1]`，第一条占 4 个请求中的 3 个，第二条永不发出，第三条占 4 个中的 1 个。全部相同的
+`dataset_weights` 是 `weighted` 的权重列表，按文件顺序每条记录一个整数。每次抽中某条记录的概率等于其权重除以权重总和。例如，三条记录的权重为 `[3, 0, 1]` 时，每次选中的概率分别是 3/4、0 和 1/4，并不保证每四个请求恰好按此比例分配。全部相同的
 权重给出均匀的、抽后放回的顺序——与 `random` 不同，后者每遍文件把每条记录恰好发出一次。
 
 `zipf` 不需要权重：rank 1 就是文件的第一行，记录的份额随 rank 递减（指数固定为 1）。三条记录的份额是 6/11、3/11
@@ -584,8 +575,7 @@ seed 在启动时选取，每个调用各有一个。
 它不说明文件中有多少内容发了出去，也不代表目标收到了什么；JSON 中的 `methods[].dataset.used` 和 `used_max`
 按记录逐条计数。此时 JSON 中的 `methods[].dataset.order` 为 `weighted` 或 `zipf`，`seed` 为抽取所用的 seed。
 
-权重不是整数、列表长度与文件记录数不符、全为 0 的列表、没有 `dataset_order: weighted` 却写了权重，或者写了模式
-却没有权重，都会在发送前终止运行，并指出调用的方法与出错的索引——绝不引用记录的内容。
+权重不是整数、列表长度与记录数不符、权重全为 0、不使用 `weighted` 却指定权重，或使用 `weighted` 却没有权重，都会在发送前报错。`zipf` 不需要权重。单个权重有误时会指出其索引；长度不符或缺少权重时不会给出索引。错误信息不会打印记录内容。
 
 ## 负载曲线：阶段
 
@@ -640,12 +630,12 @@ load:
 `errors` 占比按到达该步骤的调用计算：更早失败的迭代落在场景块里，而不是步骤的占比里。没有任何调用到达
 的步骤无从判定：`unknown`、`nothing_sent`，退出码 `2`。针对整次迭代的限值暂不支持。
 
-崩溃点搜索可以带一个场景（`load.breakpoint` 配上场景的调用，见[搜索](../en/report.md#breaking-point-search)）；
+崩溃点搜索可以带一个场景（`load.breakpoint` 配上场景的调用，见[搜索](report.md#断点搜索)）；
 此时 `breakpoint.p99_limit` 以及调用或其步骤下的 `pass` 都会被拒绝，搜索的限值是 `breakpoint.pass.held_rps`。
 实时屏幕和 Prometheus 指标不显示场景，只能在报告中看到。
 
 在运行中出现不止一次的方法（在多个步骤中，或在一个步骤和一个普通调用中）会得到键为
-`<方法> (<场景>, 步骤 <n>)` 的行，`n` 从 1 起，头部是第 1 步。普通调用也可能重复：第一个保持为裸方法，
+`<方法> (<场景>, step <n>)` 的行，`n` 从 1 起，头部是第 1 步。普通调用也可能重复：第一个保持为裸方法，
 后续获得键 `<方法> (call <k>)`，`k` 从 1 起计数该方法的所有普通调用。交换两个普通调用会改变哪一个是裸的：
 与旧运行的比较会以不同方式配对行。该键位于方法表、场景块、`methods[].method`、
 `scenarios[].steps[].method`、`stop.method` 以及 Prometheus 指标的 `method` 标签中；gRPC 方法的路径在
@@ -859,7 +849,7 @@ config OK: only local inputs were checked
 
 全屏界面中按 `q`，没有全屏界面时按 Ctrl+C：
 
-- 第一次——不再发出新请求，在途请求一直等到各自超时，并照常计入报告；
+- 第一次——不再发出新请求，在途请求仍可正常完成，最多等到各自超时，结果照常计入报告；
 - 第二次——在途请求被截断，单独计数（`aborted`）：这不是服务的失败，而是时间的下界；输出报告；
 - 第三次——立即退出，不输出报告。
 
@@ -868,7 +858,7 @@ config OK: only local inputs were checked
 SIGTERM（`docker stop`、Kubernetes、被取消的 CI 任务）会立即截断在途请求并输出报告，跳过温和
 停止：编排器会在几秒后杀死进程，报告必须来得及输出。如果截断已在进行中，SIGTERM 不会打断它。
 
-停止的运行在报告中标记为未完成（退出码 3）：数字是诚实的，但涵盖的内容少于计划。
+有效的运行如果在完成计划之前被停止，报告将其标记为未完成（退出码 `3`），只涵盖已执行的部分。如果运行同时被判定为无效，则优先返回 `2`。
 
 ## 在哪里运行
 
@@ -878,7 +868,7 @@ SIGTERM（`docker stop`、Kubernetes、被取消的 CI 任务）会立即截断�
 - 精确的调用调度只在 Linux 上提供。在 CPU 配额低于两个核的容器里，偶尔会出现最长为配额周期
   （通常 100 ms）的启动延迟；报告会显示出来。
 - 在 L4 负载均衡器后面只有一个后端承受负载：一条连接——一个后端。见
-  [阅读报告](../en/report.md#reading-the-report)（英文）。
+  [阅读报告](report.md#如何阅读报告)。
 - 在 Windows 上时钟步长约 0.5 ms，针对快速服务的运行会被判为无效（`clock_step`，退出码 2）。
 - 如果生成器自己的延迟决定了 p99 尾部，运行无效（`generator_late`，退出码 2）：报告会列出
   相关方法、p99 尾部的计数（`tail: N generator / N stream / N connection calls`）、生成器撞上的上限（`generator_limit`：`gomaxprocs`、`cpu_quota`、`cpu`、`schedule` 或
@@ -920,7 +910,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 
 - 原因按此顺序列出，只列成立的：主机不能睡到微秒精度（`no microsecond sleep on <os>`）、时钟步长不小于 1 µs、`GOMAXPROCS` 小于 2。没有护照时主机写作 `this host`。
 - 只有 Linux 有微秒级 sleep。在 macOS 和 Windows 上第一个原因始终成立；macOS 上这是由代码得出的（该 sleep 只为 Linux 构建），不是测量结果。
-- 这里的 `clock_step` 与 `invalid_reasons` 中的 `clock_step` 不是同一条规则。这里指步长不小于 1 µs，不会使运行无效：步长 0.5 ms、p50 为 25 ms 的 Windows 运行，`invalid_reasons: []`，而 `not_exact_reasons: ["no_precise_sleep", "clock_step"]`。在 `invalid_reasons` 中指步长超过某个方法 p50 的四分之一，或运行期间步长增长了四分之一及以上；p50 为 1 ms 时，该名称同时出现在两个列表中。
+- 这里的 `clock_step` 与 `invalid_reasons` 中的 `clock_step` 不是同一条规则。这里指步长不小于 1 µs，不会使运行无效：步长 0.5 ms、p50 为 25 ms 的 Windows 运行，`invalid_reasons: []`，而 `not_exact_reasons: ["no_precise_sleep", "clock_step"]`。在 `invalid_reasons` 中指步长超过某个方法 p50 的四分之一，或结束时步长至少为 1 µs，且比起始测量值增大了至少 25%；p50 为 1 ms 时，该名称同时出现在两个列表中。
 - 调用的延迟从计划时刻起算，所以晚启动已包含在内。不含客户端等待的 p99 会扣掉全部启动延迟，因此不包含它。
 - 最后一句是本次运行自己的启动延迟，数字与启动延迟说明中的相同；没有启动延迟时没有这一句。
 - 精确的计划不打印任何内容。
@@ -930,7 +920,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 ## JSON 字段
 
 契约的规则——结构版本、单位、用 `null` 而不是 `0`、未知字段——见
-[供脚本使用的 JSON 一节](../en/report.md#json-for-scripts-and-ci)（英文）。这里列出 `schema_version` 1 的每个字段。带 `?` 的类型
+[供脚本使用的 JSON 一节](report.md#供脚本和-ci-使用的-json)。这里列出 `schema_version` 1 的每个字段。带 `?` 的类型
 可能为 `null`。预热计数不包含在任何其他计数中；`sent` 及其所有组成部分只包括被测量的调用。第一列是
 字段的完整路径。
 
@@ -940,7 +930,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 |---|---|---|
 | `<percentile>.us` | int | 数值，整数微秒 |
 | `<percentile>.ns` | int | 直方图的数值，整数纳秒，文本报告按三位有效数字打印；`us` 是同一数值截断到微秒；`pass:` 按同一直方图桶中的最小值判定，最多比 `ns` 低 0.1 %（见 [Pass 限值](#pass-限值)），`leettest compare` 按 `ns` 判定；`fail` 旁边的 `us` 可能等于 `limit_us` |
-| `<percentile>.lower_bound` | bool | `true`——下界，而不是数值（[阅读报告](../en/report.md#reading-the-report)） |
+| `<percentile>.lower_bound` | bool | `true`——下界，而不是数值（[阅读报告](report.md#如何阅读报告)） |
 
 ### 运行
 
@@ -957,7 +947,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `tail_wait_cause` | string? | 决定尾部的客户端侧等待：`generator`、`stream`、`connection`；`null`——没有结论 |
 | `generator_limit` | string? | 在 `generator_late` 运行中，生成器撞上了自身的哪个上限：`gomaxprocs`、`cpu_quota`、`cpu`、`schedule`、`unknown`；`null`——该运行不是 `generator_late` |
 | `clock_step_ns` | int | 主机时钟步长，纳秒：每个延迟和等待都有 ± 这个值的误差 |
-| `stop_reason` | string? | 由 `load.stop_on_errors` 停止运行时为 `error_spike`；否则为 `null`。 |
+| `stop_reason` | string? | 由 `load.stop_on_errors` 停止时为 `error_spike`；`{{seq}}` 超出字段范围时为 `seq_overflow`；否则为 `null`。 |
 | `stop` | object? | `load.stop_on_errors` 在何处、依据哪些数字停止了运行；没有停止则为 `null`。 |
 | `stop.method` | string | 失败调用占比超过限值的方法，写法与 `methods[].method` 完全相同，包括开头的 `/`。 |
 | `stop.failed` | int | 它在最近 5 秒内的失败调用数。 |
@@ -1037,7 +1027,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `connections.closed_idle_peer` | int? | 上面没有调用、被对端或网络关闭的连接；`null` 表示发送器不计数 |
 | `connections.closed_busy` | int? | 上面还有调用时被关闭的连接；`null` 表示发送器不计数 |
 | `connections.peer_idle_min_us` | int? | 对端关闭连接前，连接上没有调用的最短空闲时间，以整微秒计；在出现这样的关闭前为 `null` |
-| `client_waits` | object | 在客户端侧等待超过阈值的调用，按原因（[阅读报告](../en/report.md#reading-the-report)） |
+| `client_waits` | object | 在客户端侧等待超过阈值的调用，按原因（[阅读报告](report.md#如何阅读报告)） |
 | `client_waits.generator_calls`、`client_waits.stream_calls`、`client_waits.connection_calls` | int | 所有此类调用，无论是否发出。一个已发出的调用可能同时计入多个原因 |
 | `client_waits.generator_tail_calls`、`client_waits.stream_tail_calls`、`client_waits.connection_tail_calls` | int | 只统计 p99 尾部和未发出的调用：由它们决定 `tail_wait_cause` |
 | `generator_cpu` | object? | 运行占用了 LeetTest 自身可用 CPU 的多少，按秒给出；无法读取进程的 CPU 时间时为 `null`。有繁忙的秒时，报告会打印一行 |
@@ -1080,11 +1070,11 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 ### 方法：`methods[]`
 
 `<category>` 指在 JSON 中带有应答时间对象的四个类别之一：`request_error`、`overload`、`failure`、
-`bad_response`（[类别](../en/report.md#reading-the-report)）。其余类别只是计数。
+`bad_response`（[类别](report.md#如何阅读报告)）。其余类别只是计数。
 
 | 字段 | 类型 | 含义 |
 |---|---|---|
-| `methods[].method` | string | 行的键。在运行中只出现一次的方法写作方法全名；在运行中重复出现的方法写作 `<方法> (<场景>, 步骤 <n>)`，`n` 从 1 起。方法的第一个普通调用写作裸方法，后续调用写作 `<方法> (call <k>)`，`k` 从 1 起计数该方法的普通调用 |
+| `methods[].method` | string | 行的键。在运行中只出现一次的方法写作方法全名；在运行中重复出现的方法写作 `<方法> (<场景>, step <n>)`，`n` 从 1 起。方法的第一个普通调用写作裸方法，后续调用写作 `<方法> (call <k>)`，`k` 从 1 起计数该方法的普通调用 |
 | `methods[].grpc_method` | string | 该行调用的 gRPC 方法全名。方法未重复时与 `methods[].method` 相同 |
 | `methods[].scenario` | string? | 该行所属的场景；普通调用为 `null` |
 | `methods[].step` | int? | 场景中的步骤号，从 1 起；普通调用为 `null` |
@@ -1149,11 +1139,11 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].dataset.records` | int | 文件中的请求数 |
 | `methods[].dataset.used` | int | 其中至少发出过一次的数量 |
 | `methods[].dataset.used_max` | int | 被用得最多的那条发出了几次；在搜索中——从第一步算到本次运行结束 |
-| `methods[].dataset.order` | string | `file` 或 `random`：请求发出的顺序 |
+| `methods[].dataset.order` | string | `file`、`random`、`weighted` 或 `zipf`：调用选择文件记录的方式 |
 | `methods[].dataset.seed` | int? | 随机顺序的 seed，0 到 9007199254740991；文件顺序为 `null` |
 | `methods[].dataset.reuse` | bool | `false`——该调用每条记录最多发送一次（`dataset_reuse: false`）；否则为 `true` |
 | `methods[].templates` | object? | 该调用的模板（`templates: true`）；`null`——没有。是对象，不是列表。 |
-| `methods[].templates.placeholders` | []string | `data` 用到的占位符，已排序：`seq`、`uuid`。 |
+| `methods[].templates.placeholders` | []string | 该调用的 `data` 和其模板步骤使用的生成器名称，去重并按字母排序：`int`、`now`、`seq`、`str`、`uuid`。`seq+N` 记为 `seq`，各类 `now` 记为 `now`；不列出 extract 名称。 |
 | `methods[].templates.last_seq` | int | 该调用在进程内交给发送方的请求数，爬坡和预热计入在内：即最后一个的序号。搜索中统计整个搜索。 |
 | `methods[].seconds` | []object | 按秒的时间线，见下文 |
 | `methods[].windows` | []object | 运行的测量部分，最多分为 60 个窗口，见下文；运行没有窗口时为 `[]`（崩溃点搜索的一步、没有测到任何内容，或该方法不在计划速度最快的八个之内——见 `windows_omitted`）。 |
@@ -1201,7 +1191,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 |---|---|---|
 | `scenarios[].name` | string | `load.calls[].scenario` 中的名称，原样 |
 | `scenarios[].iterations` | int | 有多少次迭代结束；不是调用数 |
-| `scenarios[].categories` | object | 每次迭代在 11 个类别之一中的结果（[类别](../en/report.md#reading-the-report)，英文）；所有键始终存在，总和等于 `iterations` |
+| `scenarios[].categories` | object | 每次迭代在 11 个类别之一中的结果（[类别](report.md#如何阅读报告)）；所有键始终存在，总和等于 `iterations` |
 | `scenarios[].categories.success`、`scenarios[].categories.request_error`、`scenarios[].categories.overload`、`scenarios[].categories.failure`、`scenarios[].categories.timed_out`、`scenarios[].categories.cut_off`、`scenarios[].categories.unreachable`、`scenarios[].categories.client_error`、`scenarios[].categories.bad_response`、`scenarios[].categories.aborted`、`scenarios[].categories.unclassified` | int | 以该结果结束的迭代数 |
 | `scenarios[].latency` | object | 迭代的延迟：从计划的节拍到最后一步结束 |
 | `scenarios[].latency.p50`、`scenarios[].latency.p99` | percentile? | 基于 `observations` 的百分位；`lower_bound` 同 `methods[].latency`：被超时或停止中断的迭代，至少持续了这么久。后续步骤没有发出的迭代，是到该步骤放弃那一刻为止的下界；没有发出的第一个步骤不计时。目标早早发来的 `DEADLINE_EXCEEDED` 是它自己的应答，按已测量计，同 `methods[].latency`。观测少于 100 时 `p99` 为 `null` |
@@ -1218,7 +1208,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 ### 崩溃点搜索：`mode: "breakpoint"`
 
 搜索输出的是另一种对象：`schema_version`、`leettest_version`、`target`、`started_at` 与上面的运行相同，
-普通运行的其他字段不在顶层。每次运行连同它自己的完整报告都在 `breakpoint.runs` 中（[搜索](../en/report.md#breaking-point-search)）。
+普通运行的其他字段不在顶层。每次运行连同它自己的完整报告都在 `breakpoint.runs` 中（[搜索](report.md#断点搜索)）。
 
 | 字段 | 类型 | 含义 |
 |---|---|---|
@@ -1229,7 +1219,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `breakpoint.broke_rps` | int? | 目标崩溃或运行上限使搜索停下的最低速率；`null` — 未崩溃 |
 | `breakpoint.errors_limit` | string | 搜索使用的错误上限，百分数：默认 `"1%"`。某一级超过它即崩溃；`100%` — 错误不会使某一级崩溃 |
 | `breakpoint.why` | string? | 结束搜索的那次运行的原因，来自封闭列表：`errors`、`p99_limit`、`p99_vs_base`、`connection`、`no_recovery`、`generator`、`in_flight_cap`、`stream_limit`、`stream_wait`、`client_errors`、`clock_step`、`request_errors`；`null` — 没有原因。`client_errors`：上限只被客户端一侧的错误突破，目标自己的错误在上限之内；结果为 `run_limit` |
-| `breakpoint.stop_reason` | string? | 谁结束了搜索：`dataset_exhausted`（`dataset_reuse: false` 的文件用完了）、`seq_overflow`（`{{seq}}` 放不进字段；仅在比最近一次发布更新的构建中）、`requested`（用户停止）；`null`——搜索自行结束 |
+| `breakpoint.stop_reason` | string? | 谁结束了搜索：`dataset_exhausted`（`dataset_reuse: false` 的文件用完了）、`seq_overflow`（`{{seq}}` 放不进字段）、`requested`（用户停止）；`null`——搜索自行结束 |
 | `breakpoint.scenario` | string? | 被搜索的场景名称；`null` — 搜索针对单个调用 |
 | `breakpoint.rate_unit` | string | 搜索的速率所计的单位：`iterations` — 场景每秒迭代数，`calls` — 每秒调用数 |
 | `breakpoint.broke_step` | object? | 结束搜索的那次运行中最先崩溃的步骤；`null` — 调用，或未指明步骤。`why` 给出整个搜索的原因，`broke_step` 给出最先撞上自己的拐点或错误的步骤，因此两者可能点名不同的步骤：`why: "errors"` 且 `broke_step.step: 1` 时，第 1 步可能是因拐点崩溃（p99 涨了 3.4 倍，没有错误），而 7% 的错误在第 3 步 |

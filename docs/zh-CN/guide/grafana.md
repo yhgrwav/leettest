@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/en/guide/grafana.md](../../en/guide/grafana.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/guide/grafana.md](../../ru/guide/grafana.md) 核对（提交 `f0cea0f`）。
 
 运行期间 LeetTest 可以提供 Prometheus 格式的指标：Prometheus 抓取，Grafana 绘图。地址由键
 `export.prometheus.listen` 或标志 `-metrics-listen` 设置。
@@ -50,7 +50,7 @@ curl http://127.0.0.1:9464/metrics
 | `leettest_not_sent_total` | 没有离开压测机的请求，按原因 |
 
 `labels:` 和 `-label` 的标签会加到每个序列上。所有序列见
-[参考](../../en/reference.md#prometheus-metrics)（英文）。
+[参考](../reference.md#prometheus-指标)。
 
 ## 需要知道的
 
@@ -80,6 +80,6 @@ histogram_quantile(0.99, sum by (le, method) (rate(leettest_latency_seconds_buck
 
 ## 接下来
 
-- [参考，Prometheus 指标](../../en/reference.md#prometheus-metrics)（英文）——所有序列和规则。
+- [参考，Prometheus 指标](../reference.md#prometheus-指标)——所有序列和规则。
 - 示例：[`examples/export.yaml`](../../../examples/export.yaml)。
 - [限值](thresholds.md)——供 CI 使用的运行结论。
