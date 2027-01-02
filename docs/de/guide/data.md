@@ -88,7 +88,7 @@ stehen in der [Referenz](../../en/reference.md#request-body) (englisch).
 
 - **Ein Platzhalter ohne Anführungszeichen.** YAML liest `{{` als Beginn eines Mappings. Schreiben
   Sie `"{{seq}}"`.
-- **`{{uuid}}` in einem Zahlenfeld.** In eine Zahl passt nur `"{{seq}}"`, eine uuid ist ein Fehler.
+- **`{{uuid}}` in einem Zahlenfeld.** Für eine UUID ist ein Zeichenkettenfeld nötig. In einem Ganzzahlfeld sind zum Beispiel `"{{seq}}"` oder `"{{int:1:500}}"` möglich, sofern der Wertebereich in das Feld passt.
 - **`data` und `dataset` zusammen.** Ein Konfigurationsfehler: ein Body oder eine Datei, nicht beides.
 - **Für den Lauf reichen die Zeilen nicht, bei `dataset_reuse: false`.** Fehler vor dem Start, mit
   beiden Zahlen.

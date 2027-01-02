@@ -118,8 +118,7 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
 
 - **Nur Unary-Aufrufe.** Methoden mit Streaming werden beim Laden abgelehnt.
 - ~~**Verkettung von Aufrufen.** Ein Feld aus der Antwort einer Methode lässt sich nicht in die
-  Anfrage einer anderen einsetzen.~~ Das geht, innerhalb eines Szenarios und einer Iteration: siehe [Verkettung von Aufrufen](chaining.md). Einen gemeinsamen Pool von Werten
-  für Aufrufe mit verschiedenem Tempo gibt es nicht.
+  Anfrage einer anderen einsetzen.~~ Das geht, innerhalb eines Szenarios und einer Iteration: siehe [Verkettung von Aufrufen](chaining.md). Teile desselben Flows unter `load.flows` können bei unterschiedlichen `rps` Datensätze austauschen: Ein Teil schreibt mit `put` in einen Pool, ein anderer liest mit `take` daraus. Siehe das [Beispiel](../../examples/flows.yaml).
 - **Token-Erneuerung** in einem langen Lauf: `app.metadata_refresh` liest Header-Dateien `${file:PATH}`
   im konfigurierten Intervall erneut. Das Abrufen eines Tokens von einem OAuth/IdP-Endpunkt wird
   noch nicht unterstützt, siehe [Plan](roadmap.md).

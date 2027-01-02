@@ -88,7 +88,7 @@ are in the [reference](../reference.md#request-body).
 ## Common mistakes
 
 - **A placeholder without quotes.** YAML reads `{{` as the start of a mapping. Write `"{{seq}}"`.
-- **`{{uuid}}` in a numeric field.** Only `"{{seq}}"` fits a number; a uuid is an error.
+- **`{{uuid}}` in a numeric field.** Use a string field for a UUID. An integer field can take, for example, `"{{seq}}"` or `"{{int:1:500}}"` if the range fits.
 - **`data` and `dataset` together.** A config error: a body or a file, not both.
 - **Not enough lines for the run with `dataset_reuse: false`.** An error before the start, with both
   numbers.

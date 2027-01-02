@@ -113,7 +113,7 @@ Run, command, and raw numbers — [measurements](../measurements.md#throughput-b
 - **Unary calls only.** Streaming methods are rejected at load.
 - ~~**Call chaining.** A field from one method's reply cannot go into another's request.~~ It can,
   inside a scenario, one iteration at a time: see [call chaining](chaining.md).
-  A pool of values shared by calls at different rates is not there.
+  Parts of the same flow in `load.flows` can exchange records at different `rps`: one part writes to a pool with `put`, another reads from it with `take`. See the [example](../../examples/flows.yaml).
 - **Token refresh** during a long run: `app.metadata_refresh` re-reads `${file:PATH}` header
   files at the configured interval. Fetching a token from an OAuth/IdP endpoint is not supported yet,
   see the [roadmap](roadmap.md).
