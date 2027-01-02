@@ -1,6 +1,6 @@
 # 在 Docker 容器中运行 LeetTest
 
-> 译自 [docs/en/docker.md](../en/docker.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/docker.md](../ru/docker.md) 核对（提交 `8f3bbf4`）。
 
 [← 返回文档](README.md)
 
@@ -21,7 +21,7 @@ docker run --rm -v "$PWD/stand.yaml:/work/load.yaml:ro" -v "$PWD/out:/work/out" 
   leettest:local -c load.yaml -fake -plain -json-file out/report.json
 ```
 
-`-fake` 加载内置的假目标。去掉它，负载会打向 `app.target`。主机上的服务可通过
+`-fake` 将负载发往内置的模拟目标。去掉它，负载会打向 `app.target`。主机上的服务可通过
 `--add-host=host.docker.internal:host-gateway` 访问，另一个容器可通过 `--network container:<名称>` 访问。
 
 报告输出到 stdout，进度输出到 stderr。`out/report.json` 会出现在主机上，属于你，而不是 root。

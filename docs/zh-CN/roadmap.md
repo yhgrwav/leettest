@@ -2,7 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/en/roadmap.md](../en/roadmap.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/roadmap.md](../ru/roadmap.md) 核对（提交 `0e2e4b5`）。
 
 缺少某项功能？[提交 issue](https://github.com/yhgrwav/leettest/issues/new/choose)，描述你要解决的问题。疑问请发到 [Discussions](https://github.com/yhgrwav/leettest/discussions)。顺序取决于用户的需求，没有日期。
 
