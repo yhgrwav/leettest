@@ -89,6 +89,39 @@ type Call struct {
 	// CheckedReplies marks report rows with reply checks even if none failed.
 	// Index 0 is the call's own reply; 1 is its first following step.
 	CheckedReplies map[int]bool
+	// startAfter marks the leading idle stage of a delayed flow part.
+	startAfter time.Duration
+}
+
+// DelayStart prefixes a flow part's schedule with a tick-free interval. The
+// active stages, deadlines and number of requests do not change. Set the
+// delay after building the stages and before constructing a dispatcher or engine.
+func (c *Call) DelayStart(delay time.Duration) error {
+	if delay < 0 {
+		return errors.New("start_after must be nonnegative")
+	}
+	if c.startAfter != 0 {
+		return errors.New("start_after already set")
+	}
+	if delay == 0 {
+		return nil
+	}
+	if len(c.Stages) == 0 {
+		return ErrNoStages
+	}
+	if c.Profile || c.Scenario != "" || len(c.Next) > 0 {
+		return errors.New("start_after is only available for flow parts")
+	}
+	duration, _, err := stagePlanBounds(c.Stages)
+	if err != nil {
+		return err
+	}
+	if delay > math.MaxInt64-duration {
+		return errors.New("start_after plus stages exceeds time.Duration")
+	}
+	c.Stages = append([]Stage{{Duration: delay}}, c.Stages...)
+	c.startAfter = delay
+	return nil
 }
 
 // extractOf is the function that takes the values out of the reply of step k of
@@ -727,7 +760,8 @@ func (e *Engine) Report() Report {
 				m.Scenario, m.Step = call.Scenario, 1
 			}
 			m.Timeout = call.Timeout
-			m.PlannedDuration = 0
+			m.StartAfter = call.startAfter
+			m.PlannedDuration = -call.startAfter
 			for _, stage := range call.Stages {
 				m.PlannedDuration += stage.Duration
 			}
@@ -737,7 +771,7 @@ func (e *Engine) Report() Report {
 			if call.Template != nil {
 				m.Templates = e.templatesReport(call)
 			}
-			m.RPSLow, m.RPSHigh = ratesOver(call.Stages, e.opts.Warmup, math.MaxInt64)
+			m.RPSLow, m.RPSHigh = ratesOver(call.Stages, max(e.opts.Warmup, call.startAfter), math.MaxInt64)
 			if m.SilentFrom != nil {
 				m.SilentPlannedLow, m.SilentPlannedHigh = ratesInWindow(call.Stages, *m.SilentFrom)
 			}

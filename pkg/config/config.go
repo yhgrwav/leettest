@@ -74,8 +74,9 @@ var (
 	// ErrChoiceWithoutReuse is weighted or zipf with dataset_reuse: false: both
 	// draw with replacement, so a record can go out twice by design.
 	ErrChoiceWithoutReuse = errors.New("dataset_order: weighted and zipf need dataset_reuse left out or true")
-	// ErrStepChoice is dataset_order: weighted or zipf on a step of a scenario,
-	// which the first version does not take.
+	// ErrStepChoice was returned for weighted or zipf on a scenario step.
+	//
+	// Deprecated: scenario steps now support both orders.
 	ErrStepChoice = fmt.Errorf("%w: dataset_order: weighted and zipf are not supported in a step yet", ErrScenario)
 	// ErrDuplicateAnchor is a YAML anchor name defined twice in the config.
 	ErrDuplicateAnchor = errors.New("anchor is already defined")
@@ -602,9 +603,11 @@ type Call struct {
 	// RawDataset is the field as written; nil means it was left out. Dataset is
 	// the path as written, kept for what prints it. Records are the file's
 	// requests, read by LoadFile; Parse reads no file and leaves them empty.
-	RawDataset *string         `yaml:"dataset"`
-	Dataset    string          `yaml:"-"`
-	Records    []DatasetRecord `yaml:"-"`
+	RawDataset    *string         `yaml:"dataset"`
+	DatasetFormat *string         `yaml:"dataset_format,omitempty"`
+	CSVHeader     *CSVHeader      `yaml:"-"`
+	Dataset       string          `yaml:"-"`
+	Records       []DatasetRecord `yaml:"-"`
 	// DatasetSHA256 is the sha256 of the dataset file, hex, as it is on disk.
 	DatasetSHA256 string `yaml:"-"`
 	// DatasetOrder is file, random, weighted or zipf; DatasetSeed the seed of an
@@ -629,8 +632,10 @@ type Call struct {
 	Timeout    time.Duration  `yaml:"-"`
 	// RawPass is pass as written, nil when left out. Pass is it resolved: the
 	// limits the run is judged by, empty when RawPass is nil.
-	RawPass *Pass            `yaml:"pass"`
-	Pass    threshold.Limits `yaml:"-"`
+	RawPass          *Pass            `yaml:"pass"`
+	Pass             threshold.Limits `yaml:"-"`
+	RawIterationPass *IterationPass   `yaml:"iteration_pass,omitempty"`
+	IterationPass    threshold.Limits `yaml:"-"`
 	// RawScenario and RawSteps are scenario and steps as written, nil when left
 	// out. Scenario names the iteration this call starts and Steps are the calls
 	// after it, resolved; empty and nil for a plain call.
@@ -679,12 +684,15 @@ type Step struct {
 	// are the step's dataset, as the call's: the path as written, kept for what
 	// prints it, the file's requests read by LoadFile, the file's sha256, and the
 	// order and seed of the rows. Nil when left out.
-	RawDataset    *string         `yaml:"dataset"`
-	Dataset       string          `yaml:"-"`
-	Records       []DatasetRecord `yaml:"-"`
-	DatasetSHA256 string          `yaml:"-"`
-	DatasetOrder  *string         `yaml:"dataset_order"`
-	DatasetSeed   *int64          `yaml:"dataset_seed"`
+	RawDataset     *string         `yaml:"dataset"`
+	DatasetFormat  *string         `yaml:"dataset_format,omitempty"`
+	CSVHeader      *CSVHeader      `yaml:"-"`
+	Dataset        string          `yaml:"-"`
+	Records        []DatasetRecord `yaml:"-"`
+	DatasetSHA256  string          `yaml:"-"`
+	DatasetOrder   *string         `yaml:"dataset_order"`
+	DatasetSeed    *int64          `yaml:"dataset_seed"`
+	DatasetWeights *[]int64        `yaml:"dataset_weights,omitempty"`
 	// RawPass and Pass are the step's pass, as the call's: the limits of the
 	// step's own row, checked against the step's timeout.
 	RawPass *Pass            `yaml:"pass"`
@@ -694,6 +702,9 @@ type Step struct {
 // Pass is a call's pass: section as written, key to value, so that a wrong key
 // or a wrong kind of value is refused with the key named. resolvePass reads it.
 type Pass map[string]any
+
+// IterationPass holds the optional whole-iteration limits as written.
+type IterationPass map[string]any
 
 // BreakpointPass is breakpoint.pass as written.
 type BreakpointPass map[string]any
@@ -857,7 +868,11 @@ func (l Load) Validate() error {
 		if err := checked.Validate(); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", call.where(i), err))
 		}
-		if call.Duration > 0 && l.Warmup >= call.Duration {
+		warmup := l.Warmup
+		if call.Flow != nil && call.Flow.StartAfter > 0 {
+			warmup = max(0, warmup) - call.Flow.StartAfter
+		}
+		if call.Duration > 0 && warmup >= call.Duration {
 			errs = append(errs, fmt.Errorf("%s: %w: warmup %s, duration %s",
 				call.where(i), ErrWarmupCoversTheCall, l.Warmup, call.Duration))
 		}
@@ -995,8 +1010,9 @@ func (c Call) Validate() error {
 	if c.RawDataset != nil && c.Data != nil {
 		errs = append(errs, ErrDataAndDataset)
 	}
+	errs = append(errs, checkDatasetFormat(c.DatasetFormat, c.RawDataset))
 	errs = append(errs, c.validateDatasetOrder()...)
-	errs = append(errs, c.validateDatasetWeights())
+	errs = append(errs, validateDatasetWeights(c.DatasetOrder, c.DatasetWeights, c.RawDataset))
 	errs = append(errs, c.validateTemplates()...)
 
 	return errors.Join(errs...)
@@ -1006,7 +1022,7 @@ func (c Call) Validate() error {
 // values, that they stand with a dataset, that the seed stands with an order
 // that draws, and that an order drawing from a file keeps its records reusable.
 func (c Call) validateDatasetOrder() []error {
-	errs := checkDatasetOrder(c.DatasetOrder, c.DatasetSeed, c.RawDataset != nil, false)
+	errs := checkDatasetOrder(c.DatasetOrder, c.DatasetSeed, c.RawDataset != nil)
 	if c.DatasetReuse != nil && c.RawDataset == nil {
 		errs = append(errs, ErrReuseWithoutDataset)
 	}
@@ -1021,14 +1037,14 @@ func (c Call) validateDatasetOrder() []error {
 // validateDatasetWeights checks what dataset_weights says on its own: that it
 // stands with a dataset and dataset_order: weighted, and its values. That there
 // is one weight per record is checked once the file is read (checkWeightCount).
-func (c Call) validateDatasetWeights() error {
-	weighted := c.DatasetOrder != nil && *c.DatasetOrder == DatasetOrderWeighted
+func validateDatasetWeights(order *string, weights *[]int64, file *string) error {
+	weighted := order != nil && *order == DatasetOrderWeighted
 	switch {
-	case c.DatasetWeights == nil && weighted && c.RawDataset != nil:
+	case weights == nil && weighted && file != nil:
 		return ErrWeightedNeedsWeights
-	case c.DatasetWeights == nil:
+	case weights == nil:
 		return nil
-	case c.RawDataset == nil:
+	case file == nil:
 		return fmt.Errorf("dataset_weights: %w", ErrOrderWithoutDataset)
 	case !weighted:
 		return ErrWeightsWithoutWeighted
@@ -1036,7 +1052,7 @@ func (c Call) validateDatasetWeights() error {
 
 	var sum int64
 
-	for k, w := range *c.DatasetWeights {
+	for k, w := range *weights {
 		if w < 0 || w > MaxDatasetSeed {
 			return fmt.Errorf("dataset_weights[%d] = %d: %w", k, w, ErrDatasetWeights)
 		}
@@ -1053,19 +1069,19 @@ func (c Call) validateDatasetWeights() error {
 }
 
 // checkWeightCount is that dataset_weights has one weight per record read.
-func (c Call) checkWeightCount() error {
-	if c.DatasetWeights == nil || len(*c.DatasetWeights) == len(c.Records) {
+func checkWeightCount(weights *[]int64, records int) error {
+	if weights == nil || len(*weights) == records {
 		return nil
 	}
 
 	return fmt.Errorf("dataset_weights has %d weights for %d records: %w",
-		len(*c.DatasetWeights), len(c.Records), ErrDatasetWeights)
+		len(*weights), records, ErrDatasetWeights)
 }
 
 // checkDatasetOrder is the rule of dataset_order and dataset_seed for a call and
 // for a step: the values, and that they stand with a dataset and, for the seed,
-// with an order that draws at random. A step never takes weighted or zipf.
-func checkDatasetOrder(order *string, seed *int64, hasDataset, inStep bool) []error {
+// with an order that draws at random.
+func checkDatasetOrder(order *string, seed *int64, hasDataset bool) []error {
 	var errs []error
 
 	draws := false
@@ -1073,13 +1089,8 @@ func checkDatasetOrder(order *string, seed *int64, hasDataset, inStep bool) []er
 	if order != nil {
 		switch *order {
 		case DatasetOrderFile:
-		case DatasetOrderRandom:
+		case DatasetOrderRandom, DatasetOrderWeighted, DatasetOrderZipf:
 			draws = true
-		case DatasetOrderWeighted, DatasetOrderZipf:
-			draws = true
-			if inStep {
-				errs = append(errs, ErrStepChoice)
-			}
 		default:
 			errs = append(errs, fmt.Errorf("%w: %q", ErrDatasetOrder, *order))
 		}
@@ -1115,7 +1126,13 @@ func (s Step) validateStepDataset(step string) []error {
 		errs = append(errs, fmt.Errorf("%s: %w: templates: true with a dataset; the records of a file are not templated",
 			step, ErrTemplatesWithDataset))
 	}
-	for _, err := range checkDatasetOrder(s.DatasetOrder, s.DatasetSeed, s.RawDataset != nil, true) {
+	if err := checkDatasetFormat(s.DatasetFormat, s.RawDataset); err != nil {
+		errs = append(errs, fmt.Errorf("%s: %w", step, err))
+	}
+	if err := validateDatasetWeights(s.DatasetOrder, s.DatasetWeights, s.RawDataset); err != nil {
+		errs = append(errs, fmt.Errorf("%s: %w", step, err))
+	}
+	for _, err := range checkDatasetOrder(s.DatasetOrder, s.DatasetSeed, s.RawDataset != nil) {
 		errs = append(errs, fmt.Errorf("%s: %w", step, err))
 	}
 

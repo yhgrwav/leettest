@@ -299,6 +299,18 @@ func lowestEquivalent(v int64, figures int) int64 {
 	return v >> shift << shift
 }
 
+// ExactBucketFloor recovers the lower edge from an exact, serialized run
+// histogram percentile. Exact percentiles report the upper bucket edge.
+// Censored observations may use a threshold instead and must not use this.
+func ExactBucketFloor(upper time.Duration) (time.Duration, bool) {
+	n := int64(upper)
+	// HDR allocates full power-of-two bucket ranges through its configured max.
+	if n < 0 || n >= (int64(1)<<bits.Len64(uint64(highestTrackableNanos))) || highestEquivalent(n, significantFigures) != n {
+		return 0, false
+	}
+	return time.Duration(lowestEquivalent(n, significantFigures)), true
+}
+
 // highestEquivalent is the largest value stored in v's bucket.
 func highestEquivalent(v int64, figures int) int64 {
 	return lowestEquivalent(v, figures) + 1<<bucketShift(v, figures) - 1

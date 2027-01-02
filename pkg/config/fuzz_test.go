@@ -278,7 +278,7 @@ func FuzzReadDataset(f *testing.F) {
 			t.Fatalf("write: %v", err)
 		}
 
-		records, sum, err := readDataset(path, "d.jsonl")
+		records, _, sum, err := readDataset(path, "d.jsonl", nil)
 		if err != nil {
 			if records != nil || sum != "" {
 				t.Fatalf("an error and a result together: %v", err)

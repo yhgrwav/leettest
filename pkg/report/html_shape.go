@@ -165,7 +165,7 @@ var (
 		"p99": quantileShape, "p999": quantileShape, "max": quantileShape,
 	})
 	brokeStepShape = object("method", "step", "", nil)
-	thresholdShape = object("method key verdict reason limit_percent", "limit_us bad total limit_rps held_rps", "",
+	thresholdShape = object("method scenario key verdict reason limit_percent", "limit_us bad total limit_rps held_rps", "",
 		map[string]shape{"value": quantileShape}, "key", "verdict")
 	methodShape = object("method invalid_reason", "sent failed aborted not_sent observations censored", "",
 		failureShape(map[string]shape{

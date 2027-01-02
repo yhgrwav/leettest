@@ -108,7 +108,7 @@
         "stop_on_errors": {"$ref": "#/$defs/Percent", "description": "Positive error share at which to stop; 100% disables it.", "not": {"pattern": "^0{1,3}(\\.0{1,3})?%$"}}
       },
       "anyOf": [{"required": ["calls"], "properties": {"calls": {"minItems": 1}}}, {"required": ["flows"], "properties": {"flows": {"minItems": 1}}}],
-      "allOf": [{"if": {"required": ["breakpoint"]}, "then": {"required": ["calls"], "properties": {"calls": {"minItems": 1, "maxItems": 1}}, "not": {"required": ["stop_on_errors"]}}}, {"if": {"not": {"required": ["breakpoint"]}}, "then": {"properties": {"calls": {"items": {"anyOf": [{"required": ["stages"]}, {"required": ["rps", "duration"], "properties": {"rps": {"$ref": "#/$defs/PositiveRate"}}}]}}}}}, {"if": {"required": ["recovery"]}, "then": {"required": ["calls"], "properties": {"ramp": {"$ref": "#/$defs/ZeroDuration"}, "warmup": {"$ref": "#/$defs/ZeroDuration"}, "calls": {"minItems": 1, "contains": {"required": ["stages"]}, "items": {"not": {"anyOf": [{"required": ["scenario"]}, {"required": ["steps"]}]}}}}, "not": {"anyOf": [{"required": ["breakpoint"]}, {"required": ["flows"]}]}}}]
+      "allOf": [{"if": {"required": ["breakpoint"]}, "then": {"required": ["calls"], "properties": {"calls": {"minItems": 1, "maxItems": 1, "items": {"not": {"required": ["iteration_pass"]}}}}, "not": {"required": ["stop_on_errors"]}}}, {"if": {"not": {"required": ["breakpoint"]}}, "then": {"properties": {"calls": {"items": {"anyOf": [{"required": ["stages"]}, {"required": ["rps", "duration"], "properties": {"rps": {"$ref": "#/$defs/PositiveRate"}}}]}}}}}, {"if": {"required": ["recovery"]}, "then": {"required": ["calls"], "properties": {"ramp": {"$ref": "#/$defs/ZeroDuration"}, "warmup": {"$ref": "#/$defs/ZeroDuration"}, "calls": {"minItems": 1, "contains": {"required": ["stages"]}, "items": {"not": {"anyOf": [{"required": ["scenario"]}, {"required": ["steps"]}]}}}}, "not": {"anyOf": [{"required": ["breakpoint"]}, {"required": ["flows"]}]}}}]
     },
     "Recovery": {
       "type": "object",
@@ -146,7 +146,8 @@
         "rps": {"$ref": "#/$defs/Rate", "description": "Target requests (or scenario iterations) per second."},
         "duration": {"$ref": "#/$defs/Duration", "description": "Duration at target load."},
         "data": {"description": "Request body in protobuf JSON form. Its fields and shape depend on the method schema; null sends an empty message."},
-        "dataset": {"type": "string", "description": "JSON Lines file with request bodies, relative to the config.", "minLength": 1},
+        "dataset": {"type": "string", "description": "File with request bodies (JSON Lines by default), relative to the config.", "minLength": 1},
+        "dataset_format": {"type": "string", "enum": ["jsonl", "csv"], "default": "jsonl", "description": "Dataset file format; defaults to jsonl regardless of file name."},
         "dataset_order": {"type": "string", "description": "Order or distribution used to read the dataset.", "enum": ["file", "random", "weighted", "zipf"]},
         "dataset_seed": {"type": "integer", "description": "Optional deterministic seed for random selection.", "minimum": 0, "maximum": 9007199254740991},
         "dataset_weights": {"type": "array", "description": "One nonnegative integer weight per dataset row.", "items": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "minItems": 1},
@@ -155,12 +156,13 @@
         "extract": {"type": "object", "description": "Map from extracted value names to paths in a reply.", "additionalProperties": {"type": "string", "minLength": 1}},
         "expect": {"$ref": "#/$defs/Expect", "description": "Optional checks of fields in a unary reply. All checks must pass."},
         "timeout": {"$ref": "#/$defs/Duration", "description": "Per-RPC timeout; omitted uses 2s."},
-        "pass": {"$ref": "#/$defs/Pass", "description": "Limits used to judge this call or scenario."},
+        "pass": {"$ref": "#/$defs/Pass", "description": "Limits used to judge this RPC row."},
+        "iteration_pass": {"$ref": "#/$defs/IterationPass", "description": "Limits used to judge the entire named scenario iteration."},
         "scenario": {"type": "string", "description": "Unique name for an iteration with steps.", "minLength": 1},
         "steps": {"type": "array", "description": "Later sequential calls in a scenario.", "items": {"$ref": "#/$defs/Step"}, "minItems": 1},
         "stages": {"type": "array", "description": "Load profile replacing rps and duration; rates are calls or scenario iterations per second. Warmup must be shorter than the total stage duration; leave rps and duration out.", "items": {"$ref": "#/$defs/LoadStage"}, "minItems": 1, "maxItems": 100}
       },
-      "dependentRequired": {"scenario": ["steps"], "steps": ["scenario"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset"], "dataset_reuse": ["dataset"]},
+      "dependentRequired": {"scenario": ["steps"], "steps": ["scenario"], "iteration_pass": ["scenario", "steps"], "dataset_format": ["dataset"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset"], "dataset_reuse": ["dataset"]},      "allOf": [{"$ref": "#/$defs/WeightedDatasetOrder"}],
       "not": {"anyOf": [{"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}, {"required": ["stages", "rps"]}, {"required": ["stages", "duration"]}]}
     },
     "LoadStage": {
@@ -184,12 +186,15 @@
         "templates": {"type": "boolean", "description": "Expand placeholders in this step when enabled on the scenario."},
         "extract": {"type": "object", "description": "Extract reply fields for later steps.", "additionalProperties": {"type": "string", "minLength": 1}},
         "expect": {"$ref": "#/$defs/Expect", "description": "Optional checks of fields in this unary step reply. All checks must pass."},
-        "dataset": {"type": "string", "description": "JSON Lines file with request bodies for this step.", "minLength": 1},
-        "dataset_order": {"type": "string", "description": "File or random order; other distributions are not supported in steps.", "enum": ["file", "random"]},
+        "dataset": {"type": "string", "description": "File with request bodies (JSON Lines by default) for this step.", "minLength": 1},
+        "dataset_format": {"type": "string", "enum": ["jsonl", "csv"], "default": "jsonl", "description": "Dataset file format; defaults to jsonl regardless of file name."},
+        "dataset_order": {"type": "string", "description": "Order or distribution used to assign a record to each iteration.", "enum": ["file", "random", "weighted", "zipf"]},
+        "dataset_weights": {"type": "array", "description": "One nonnegative integer weight per step dataset record.", "items": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "minItems": 1},
         "dataset_seed": {"type": "integer", "description": "Optional random-order seed.", "minimum": 0, "maximum": 9007199254740991},
         "pass": {"$ref": "#/$defs/Pass", "description": "Limits used to judge this step."}
       },
-      "dependentRequired": {"dataset_order": ["dataset"], "dataset_seed": ["dataset"]},
+      "dependentRequired": {"dataset_format": ["dataset"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset", "dataset_order"]},
+      "allOf": [{"$ref": "#/$defs/WeightedDatasetOrder"}],
       "not": {"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}
     },
     "Expect": {
@@ -205,6 +210,12 @@
         ]
       }
     },
+    "WeightedDatasetOrder": {
+      "allOf": [
+        {"if": {"required": ["dataset_order"], "properties": {"dataset_order": {"const": "weighted"}}}, "then": {"required": ["dataset_weights"]}},
+        {"if": {"required": ["dataset_weights"]}, "then": {"required": ["dataset_order"], "properties": {"dataset_order": {"const": "weighted"}}}}
+      ]
+    },
     "Pass": {
       "type": "object",
       "additionalProperties": false,
@@ -216,6 +227,16 @@
         "p99": {"$ref": "#/$defs/Duration", "description": "99th-percentile latency limit."},
         "p999": {"$ref": "#/$defs/Duration", "description": "99.9th-percentile latency limit."},
         "errors": {"$ref": "#/$defs/Percent", "description": "Maximum error share; required next to any latency limit."}
+      }
+    },
+    "IterationPass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["errors"],
+      "properties": {
+        "p50": {"$ref": "#/$defs/Duration", "description": "Median iteration latency limit."},
+        "p99": {"$ref": "#/$defs/Duration", "description": "99th-percentile iteration latency limit."},
+        "errors": {"$ref": "#/$defs/Percent", "description": "Maximum failed iteration share."}
       }
     },
     "BreakpointPass": {
@@ -267,6 +288,7 @@
         "method": {"type": "string", "description": "RPC name as package.Service/Method.", "minLength": 1, "pattern": "^.+\\..+/[^/]+$"},
         "rps": {"$ref": "#/$defs/PositiveRate", "description": "Target calls per second of this part."},
         "duration": {"$ref": "#/$defs/Duration", "description": "Length of this part at its target rate."},
+        "start_after": {"$ref": "#/$defs/Duration", "pattern": "^[^-]", "description": "Delay from run start before this part starts its ramp or fixed rate. Omitted or 0s starts immediately."},
         "timeout": {"$ref": "#/$defs/Duration", "description": "Per-RPC timeout for this part."},
         "templates": {"type": "boolean", "description": "Expand placeholders when building the request body."},
         "data": {"description": "Request body in protobuf JSON form. Its fields and shape depend on the method schema; null sends an empty message."},

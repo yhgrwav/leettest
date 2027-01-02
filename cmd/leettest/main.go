@@ -185,7 +185,7 @@ func exitCode(err error) int {
 	switch {
 	case err == nil, errors.Is(err, flag.ErrHelp):
 		return 0
-	case errors.Is(err, ErrInvalidRun), errors.Is(err, ErrCompareUndecided):
+	case errors.Is(err, ErrInvalidRun), errors.Is(err, ErrCompareUndecided), errors.Is(err, errConnectionObservationUnknown):
 		return 2
 	case errors.Is(err, ErrIncomplete):
 		return 3
@@ -213,25 +213,10 @@ func abortCode(sig os.Signal) int {
 // Before the run starts either cancels the connection; during the run they go
 // to the three-stage stopper.
 func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdout, stderr io.Writer) error {
-	if len(args) > 0 && args[0] == "compare" {
-		return runCompare(args[1:], stdout, stderr)
-	}
-	if len(args) > 0 && args[0] == "init" {
-		return runInit(ctx, stops, aborts, args[1:], os.Stdin, stdout, stderr)
-	}
-	if len(args) > 0 && args[0] == "mcp" {
-		return runMCP(ctx, stops, aborts, args[1:], os.Stdin, stdout, stderr)
-	}
-	if len(args) > 0 && args[0] == "summary" {
-		return runSummary(args[1:], stdout, stderr)
-	}
-	if len(args) > 0 && args[0] == "inspect" {
-		return runInspect(ctx, stops, aborts, args[1:], stdout, stderr)
-	}
-	// The offline check answers before the signal handlers and the run's flags:
-	// it is not a run, and no flag of one reaches it.
-	if len(args) > 0 && args[0] == "check" {
-		return cli.RunCheck(args[1:], stdout, stderr)
+	if len(args) > 0 {
+		if cmd, ok := findCommand(args[0]); ok {
+			return cmd.exec(commandContext{ctx: ctx, stops: stops, aborts: aborts, stdout: stdout, stderr: stderr}, args[1:])
+		}
 	}
 
 	ctx, abort := context.WithCancel(ctx)
@@ -625,6 +610,7 @@ type runFlags struct {
 func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlags, bool, error) {
 	flags := flag.NewFlagSet("leettest", flag.ContinueOnError)
 	flags.SetOutput(stderr)
+	flags.Usage = func() { printRootUsage(flags) }
 
 	var (
 		configPath     = flags.String("c", "", "path to the config file")
@@ -661,7 +647,11 @@ func parseFlags(args []string, terminal bool, stdout, stderr io.Writer) (runFlag
 		return runFlags{}, false, err
 	}
 	if flags.NArg() > 0 {
-		return runFlags{}, false, fmt.Errorf("unexpected argument %q: flags come first and every flag after a bare word is ignored, so nothing was run", flags.Arg(0))
+		hint := ""
+		if len(args) > 0 && args[0] == flags.Arg(0) && !strings.HasPrefix(args[0], "-") {
+			hint = commandHint(args[0])
+		}
+		return runFlags{}, false, fmt.Errorf("unexpected argument %q: flags come first and every flag after a bare word is ignored, so nothing was run%s", flags.Arg(0), hint)
 	}
 
 	// A conversion is settled before anything reads a config or names a target.
@@ -891,8 +881,10 @@ func connectAndCheckMethods(ctx context.Context, stderr io.Writer, sender *grpcs
 	for i := range cfg.Load.Calls {
 		call := &cfg.Load.Calls[i]
 		call.Records = nil
+		call.CSVHeader = nil
 		for k := range call.Steps {
 			call.Steps[k].Records = nil
+			call.Steps[k].CSVHeader = nil
 		}
 	}
 
@@ -1101,9 +1093,7 @@ func buildReport(p reportParts) cli.RunReport {
 	}
 	// The limits are checked against the run as it ended, the clock step
 	// included: it can make the run invalid.
-	if limits := methodLimits(p.cfg, p.calls); len(limits) > 0 {
-		run.Thresholds = threshold.Evaluate(report, runState(run), limits)
-	}
+	run.Thresholds = configuredThresholds(p.cfg, p.calls, report, runState(run))
 
 	return run
 }
@@ -1442,6 +1432,22 @@ func limitsResult(results []threshold.Result) error {
 	}
 
 	return nil
+}
+
+// configuredThresholds preserves the RPC row order and appends the opt-in
+// whole-iteration limits in scenario order.
+func configuredThresholds(cfg *config.MasterConfig, calls []engine.Call, report engine.Report, state threshold.State) []threshold.Result {
+	var results []threshold.Result
+	if limits := methodLimits(cfg, calls); len(limits) > 0 {
+		results = threshold.Evaluate(report, state, limits)
+	}
+	for i := range cfg.Load.Calls {
+		call := &cfg.Load.Calls[i]
+		if call.RawIterationPass != nil {
+			results = append(results, threshold.EvaluateIteration(report, state, call.Scenario, call.IterationPass)...)
+		}
+	}
+	return results
 }
 
 // methodLimits are the limits the config set, by the key of the row the report

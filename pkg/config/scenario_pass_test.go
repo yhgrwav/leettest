@@ -226,7 +226,7 @@ func TestScenarioPass_StepKeyTextListsPass(t *testing.T) {
 	}
 
 	want := "load.calls[0].steps[0].bogus is not a step key: a step has method, timeout, data, templates, extract, expect, " +
-		"dataset, dataset_order, dataset_seed and pass"
+		"dataset, dataset_format, dataset_order, dataset_seed, dataset_weights and pass"
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error = %q, want it to contain %q", err, want)
 	}

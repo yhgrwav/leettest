@@ -77,12 +77,16 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].timeout` | Wie lange auf eine Antwort gewartet wird. Weggelassen — `2s`. Null schaltet es nicht ab, es ist ein Fehler. Unter einer Stunde: `59m59s` wird angenommen, `1h` ist ein Fehler, weil das Histogramm keine Latenz ab einer Stunde speichert |
 | `load.calls[].data` | Der Anfrage-Body, siehe [unten](#anfrage-body). Weggelassen — eine leere Nachricht |
 | `load.calls[].dataset` | Eine Datei mit Anfrage-Bodies statt `data`, siehe [unten](#bei-jedem-aufruf-eine-andere-anfrage-dataset). Zusammen mit `data` nicht erlaubt |
+| `load.calls[].dataset_format` | Dateiformat: `jsonl` (Standard) oder `csv`. Benötigt `dataset`; die Dateiendung bestimmt das Format nicht. (nicht veröffentlicht) |
 | `load.calls[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Anfragen aus der Datei; die Reihenfolgen, die pro Anfrage einen Datensatz ziehen, stehen weiter unten. Braucht `dataset` |
 | `load.calls[].dataset_weights` | Eine Liste ganzer Zahlen von 0 bis 9007199254740991, eine pro Datensatz der Datei in ihrer Reihenfolge — wie `[3, 0, 1]`. Datensatz `i` geht `weight[i]`-mal so oft raus wie einer mit Gewicht 1; `0` lässt ihn ungenutzt. Die Summe liegt zwischen 1 und 9007199254740991. Braucht `dataset_order: weighted`; nicht veröffentlicht |
-| `load.calls[].dataset_seed` | Eine ganze Zahl von 0 bis 9007199254740991, legt eine zufällige Reihenfolge fest. Braucht `dataset_order: random`. Weggelassen — wird selbst gewählt und im Bericht ausgegeben |
+| `load.calls[].dataset_seed` | Eine ganze Zahl von 0 bis 9007199254740991, legt eine zufällige Reihenfolge fest. Braucht `dataset_order`: `random`, `weighted` oder `zipf`. Weggelassen — wird selbst gewählt und im Bericht ausgegeben |
 | `load.calls[].dataset_reuse` | `true` (weggelassen) oder `false`: bei `false` geht kein Datensatz im ganzen Prozess zweimal raus. Braucht `dataset` |
 | `load.calls[].templates` | `true` oder `false` (weggelassen — `false`; ein Schlüssel ohne Wert ist ein Fehler): schaltet die Platzhalter `{{uuid}}` und `{{seq}}` in `data` ein, siehe [unten](#eine-anfrage-die-sich-ändert-templates). Braucht mindestens einen Platzhalter — in ihrem `data` oder im `data` eines Schritts mit `templates: true`; nicht zusammen mit `dataset`. |
 | `load.calls[].scenario` | Der Name eines Szenarios: der Aufruf selbst wird Schritt 1, danach kommen die `steps`. Braucht `steps` und umgekehrt. Der Name ist nicht leer, der Bericht gibt ihn unverändert aus; er darf nicht mit einer Methode übereinstimmen. Siehe [unten](#szenario-schritte-nach-dem-aufruf) |
+| `load.calls[].iteration_pass` | Optionale Grenzwerte für eine ganze Szenario-Iteration, vom geplanten Start bis zum Ende des letzten erreichten Schritts. Nur mit `scenario`, nicht bei der Grenzlastsuche. (nicht veröffentlicht) |
+| `load.calls[].iteration_pass.p50`, `load.calls[].iteration_pass.p99` | Maximalwert des jeweiligen Latenzperzentils der gesamten Iteration: eine positive Dauer in ganzen Mikrosekunden unter 1h. (nicht veröffentlicht) |
+| `load.calls[].iteration_pass.errors` | Bei Iterationsgrenzwerten erforderlich; maximaler Anteil fehlgeschlagener gemessener Iterationen in Prozent. Ohne Aufwärmphase. (nicht veröffentlicht) |
 | `load.calls[].steps` | Eine nicht leere Liste von Schritten nach dem Aufruf. Jeder Schlüssel eines Schritts außer den unten aufgeführten wird noch nicht unterstützt — ein Fehler |
 | `load.calls[].expect` | Prüfungen für Felder der unären Antwort dieses Aufrufs; alle müssen bestehen. (noch nicht veröffentlicht) |
 | `load.calls[].extract` | Ein Wörterbuch `name: pfad`: Werte aus der Antwort dieses Aufrufs, die die Schritte danach als `{{extract.<name>}}` lesen, siehe [unten](#extract-ein-wert-aus-einer-früheren-antwort). Nur bei einem Aufruf mit `steps`; der Name ist `[A-Za-z_][A-Za-z0-9_]*`, im Szenario eindeutig und von irgendeinem folgenden Schritt gelesen. Nicht null und nicht leer |
@@ -91,8 +95,10 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].steps[].data` | Der Anfrage-Body des Schritts, geschrieben wie `load.calls[].data` (siehe [unten](#anfrage-body)) und vor der Last gegen die eigene Methode des Schritts geprüft; ein falsches Feld ist ein Konfigurationsfehler, wie beim Aufruf. Weggelassen — eine leere Nachricht. `{{…}}` darin ist nur Text bei `templates: false` oder bei einem Aufruf ohne `templates: true`; siehe die nächste Zeile. Braucht Reflection oder `app.proto` / `app.protoset`, wie `data` des Aufrufs |
 | `load.calls[].steps[].templates` | `true` oder `false` (ein Schlüssel ohne Wert und alles außer `true`/`false` ist ein Fehler): `true` schaltet `{{uuid}}` und `{{seq}}` im `data` des Schritts ein, siehe [unten](#templates-im-schritt). Braucht `templates: true` am Aufruf und einen eigenen Platzhalter im `data` des Schritts. Weggelassen: der Body ist gewöhnlich, und Klammern im `data` eines Aufrufs mit `templates: true` sind ein Fehler: schreiben Sie `templates: true` am Schritt oder `templates: false`, damit die Klammern als Text rausgehen |
 | `load.calls[].steps[].dataset` | Eine Datei mit Anfrage-Bodies für den Schritt statt seines `data`, siehe [unten](#dataset-im-schritt). Wird gelesen und geprüft wie beim Aufruf, gegen die eigene Methode des Schritts. Zusammen mit `data` des Schritts und mit `templates: true` nicht erlaubt |
-| `load.calls[].steps[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Datensätze des Schritts. Braucht `dataset` des Schritts |
-| `load.calls[].steps[].dataset_seed` | Seed der zufälligen Reihenfolge, eine ganze Zahl von 0 bis 9007199254740991, wie `load.calls[].dataset_seed`. Braucht `dataset_order: random` am Schritt |
+| `load.calls[].steps[].dataset_format` | Dateiformat: `jsonl` (Standard) oder `csv`. Benötigt `dataset`; die Dateiendung bestimmt das Format nicht. (nicht veröffentlicht) |
+| `load.calls[].steps[].dataset_order` | Reihenfolge oder Verteilung zur Auswahl der Datensätze, siehe Dataset im Schritt. Braucht dataset des Schritts. |
+| `load.calls[].steps[].dataset_weights` | Liste der Gewichte nach denselben Regeln wie beim Aufruf. Nur für einen Schritt mit `dataset_order: weighted`; nicht veröffentlicht |
+| `load.calls[].steps[].dataset_seed` | Seed der zufälligen Auswahl (0 bis 9007199254740991), wie beim Aufruf. |
 | `load.calls[].steps[].expect` | Dieselben Prüfungen für die Antwort dieses Schritts. (noch nicht veröffentlicht) |
 | `load.calls[].steps[].extract` | Wie `load.calls[].extract`, für die Antwort des Schritts selbst: Der nächste Schritt liest die Namen als `{{extract.<name>}}`, siehe [unten](#extract-ein-wert-aus-einer-früheren-antwort). Ein Name wird im Szenario einmal vergeben: vom Aufruf oder von einem Schritt |
 | `load.calls[].steps[].pass` | Die Grenzen der eigenen Zeile des Schritts, mit den Schlüsseln von `load.calls[].pass` (siehe [unten](#grenzen-pass)); das `pass` des Aufrufs selbst beurteilt den ersten Schritt und wird nicht vererbt. Eine Latenzgrenze liegt unter dem Timeout des Schritts, `p999` nimmt `rps` und `duration` des Aufrufs |
@@ -103,6 +109,7 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.flows[].parts[].method` | Die Methode des Teils, der volle Name; Pflicht. Wird vor der Last geprüft wie die Methode eines Aufrufs (nicht veröffentlicht) |
 | `load.flows[].parts[].rps` | Die Rate des Teils, Aufrufe pro Sekunde, wie `load.calls[].rps` (nicht veröffentlicht) |
 | `load.flows[].parts[].duration` | Wie lange der Teil läuft, wie `load.calls[].duration` (nicht veröffentlicht) |
+| `load.flows[].parts[].start_after` | Verzögerung ab Beginn des Laufs (z. B. `250ms`, Standard `0s`). Sie verschiebt diesen Teil samt Anlauf, ohne seine Dauer zu verkürzen. Vor dem Start gibt es keine Ticks. Das Aufwärmen zählt weiter ab Laufbeginn. Erhöht die Verzögerung den vorab reservierten Speicher für die sekundengenauen Zähler aller Methoden um mehr als 64 MiB, wird die Konfiguration abgelehnt. (nicht veröffentlicht) |
 | `load.flows[].parts[].timeout` | Wie lange auf die Antwort gewartet wird, wie `load.calls[].timeout` (nicht veröffentlicht) |
 | `load.flows[].parts[].templates` | `true` schaltet die Platzhalter in `data` ein; Pflicht für einen Teil mit `take` (nicht veröffentlicht) |
 | `load.flows[].parts[].data` | Der Request-Body des Teils, geschrieben wie `load.calls[].data`; ein Teil mit `take` liest darin `{{take.<Alias>.<Feld>}}` (nicht veröffentlicht) |
@@ -632,7 +639,7 @@ Ein Schritt nimmt seinen Body aus einer Datei, wie der Aufruf.
           dataset_seed: 42
 ```
 
-- **Dieselben Dateiregeln wie beim Aufruf:** ein JSON je Zeile, ein relativer Pfad gilt ab dem
+- **Dieselben Dateiregeln wie beim Aufruf:** standardmäßig ein JSON je Zeile, ein relativer Pfad gilt ab dem
   Verzeichnis der Konfigurationsdatei, jede Zeile wird vor der Last gegen die eigene Methode des
   Schritts geprüft; ein Fehler nennt `load.calls[i].steps[k].dataset: transfers.jsonl:3` und gibt die
   Zeile nicht aus.
@@ -645,10 +652,26 @@ Ein Schritt nimmt seinen Body aus einer Datei, wie der Aufruf.
   als Text rausgehen.
 - **`dataset_reuse: false` im Schritt wird noch nicht unterstützt**, ebenso wenig wie `rps` und
   `duration`.
-- **Im Bericht** trägt die Methodenzeile des Schritts die Zeile zum dataset und `methods[].dataset`.
-  `used` zählt die Iterationen, die mit dem Schritt rausgingen, nicht die erreichten Schritte.
+- **Im Bericht** enthält die Methodenzeile des Schritts dataset und `methods[].dataset`. Im JSON zählt `used` verschiedene zugeordnete Datensätze, `used_max` die meisten Zuordnungen eines Datensatzes. Das ist nicht die Zahl erreichter Schritte.
+
+Weighted und Zipf in einem Schritt (nicht veröffentlicht) folgen den Regeln für Aufrufe unten: Jede ausgegebene Iteration zieht einen Datensatz mit Zurücklegen, auch wenn sie den Schritt nicht erreicht. Jeder Schritt hat seinen eigenen Seed und seine eigene Ziehfolge. Für diese Ordnungen zählt die Textausgabe Iterationen mit zugeordnetem Datensatz; im JSON zählt `used` verschiedene zugeordnete Datensätze, `used_max` die größte Zahl von Zuordnungen zu einem Datensatz. Beides zählt nicht die gesendeten Anfragen des Schritts.
 
 ## Bei jedem Aufruf eine andere Anfrage: dataset
+
+Das CSV-Format wird am Aufruf oder Schritt angegeben, zu dem die Datei gehört:
+
+```yaml
+      dataset: wallets.csv
+      dataset_format: csv
+```
+
+```csv
+wallet_id,currency
+w-1,USD
+w-2,EUR
+```
+
+Der erste CSV-Datensatz enthält die Namen der obersten Protobuf-Felder (Proto- oder JSON-Schreibweise). Ein Spaltenname muss eindeutig ein Feld bezeichnen. Jeder weitere Datensatz ergibt eine Anfrage. Felder mit Komma, Anführungszeichen oder Zeilenumbruch in Anführungszeichen setzen; innere Anführungszeichen verdoppeln. Das Schema bestimmt den Typ: `001` bleibt in einem Zeichenkettenfeld Text, ganze Dezimalzahlen werden nicht gerundet, boolesche Werte sind `true` oder `false`, Enums werden per Namen und Bytes als Base64 angegeben. Für verschachtelte Felder, Listen, Maps und Anfragetypen mit spezieller Protobuf-JSON-Darstellung (z. B. Wrapper, Timestamp oder Any) JSONL verwenden. Ein Fehler nennt die physische Anfangszeile des Datensatzes oder der Kopfzeile. Die Dateiendung ändert den Standard JSONL nicht.
 
 ```yaml
     - method: wallet.v1.WalletService/GetBalance
@@ -662,7 +685,7 @@ Ein Schritt nimmt seinen Body aus einer Datei, wie der Aufruf.
 {"wallet_id": "w-2", "currency": "EUR"}
 ```
 
-`dataset` ist eine Datei mit Anfrage-Bodies, ein JSON je Zeile, in derselben Form wie bei `data`. Ein
+`dataset` ist eine Datei mit Anfrage-Bodies, standardmäßig ein JSON je Zeile, in derselben Form wie bei `data`. Ein
 relativer Pfad gilt ab dem Verzeichnis der Konfigurationsdatei. Die erste Anfrage geht mit der ersten
 Zeile raus, die zweite mit der zweiten, nach der letzten Zeile fängt es von vorn an. Leere Zeilen
 werden übersprungen. Die Datei wird gelesen, und jede Zeile wird vor dem Start gegen die Nachricht
@@ -697,7 +720,7 @@ ein Anhalten lässt Datensätze ungesendet.
 `dataset_order: weighted` und `dataset_order: zipf` ziehen für jede Anfrage einen Datensatz, statt die Datei
 durchzugehen: Einer kann vielfach rausgehen, ein anderer nie. Beide brauchen ein weggelassenes oder auf `true`
 gelassenes `dataset_reuse`: Bei `false` geht jeder Datensatz höchstens einmal raus, was dem Ziehen widerspricht.
-Im Schritt ist keiner von beiden unterstützt.
+Für einen Szenario-Schritt wird der Datensatz pro Iteration statt pro gesendeter Anfrage gezogen.
 
 `dataset_weights` ist die Gewichtsliste für `weighted`, eine ganze Zahl pro Datensatz, in der Reihenfolge der
 Datei. Ein Datensatz geht so oft raus, wie sein Anteil an der Summe aller Gewichte sagt: `[3, 0, 1]` über drei
@@ -792,7 +815,7 @@ nächste Aufruf; die `method` einer Grenze im Bericht und im JSON ist der Schlü
 beurteilt hat (siehe unten). Der `errors`-Anteil eines Schritts wird über die Aufrufe gezählt, die den
 Schritt erreicht haben: Iterationen, die früher scheiterten, liegen im Szenarioblock, nicht im Anteil
 des Schritts. Ein Schritt, den kein Aufruf erreicht hat, hat nichts zu beurteilen: `unknown`,
-`nothing_sent`, Exit-Code `2`. Eine Grenze auf die ganze Iteration wird noch nicht unterstützt.
+`nothing_sent`, Exit-Code `2`. Grenzen für den ganzen Durchlauf stehen unter `iteration_pass` neben `scenario`, nicht unter `steps`. Zulässig sind `p50`, `p99` und das obligatorische `errors`. Die Latenz wird aus der gemessenen Verteilung der Durchläufe gelesen (Tick bis Ende des letzten Schritts), nicht aus der Summe der Schrittperzentile. Grenzen sind positive ganze Mikrosekunden unter 1h. Jeder gemessene Durchlauf zählt einmal, auch bei einem Schrittfehler oder Verbindungsverlust; die Aufwärmphase zählt nicht. Clientfehler belegen keine Zielverletzung; Abbrüche oder nicht eindeutig zuordenbare Generator-/Streamverluste lassen die Grenzen unentschieden. Die Grenzen ganzer Durchläufe folgen auf die RPC-Zeilen. Bei einer Bruchpunktsuche sind sie nicht zulässig.
 
 Die Suche nach dem Bruchpunkt kann ein Szenario nehmen (`load.breakpoint` mit dem Aufruf des
 Szenarios, siehe [die Suche](../en/report.md#breaking-point-search)); dann werden
@@ -866,14 +889,39 @@ erfolgreichen Antwort einen Eintrag hinzu, ein Teil mit `take` liest Einträge d
   Pool-Zeile des Berichts (`ticks skipped (no record)`) und im JSON-Feld `empty` gezählt. Bekam ein Pool nie einen Eintrag
   oder fand ein Teil bei keinem Tick genug Einträge und sendete nichts, ist der Lauf ungültig (Exit-Code 2, `flow_starved` in
   `invalid_reasons`).
-- **Noch nicht unterstützt:** ein verzögerter Start eines Teils (`start_after`; ein Teil mit `take` beginnt vor der ersten Antwort
-  mit übersprungenen Ticks); die Bruchpunkt-Suche mit Flows (`load.breakpoint` zusammen mit `flows` ist ein Fehler).
+- **Nicht unterstützt:** Grenzlastsuche mit Flows (`load.breakpoint` zusammen mit `flows` ist ein Fehler).
 - `-dry-run` prüft Methoden und Bodies der Teile gegen das Schema und sendet keinen davon. `-fake` führt Flows ohne Pools aus.
 - **Geheimnisse.** Werte aus Antworten stehen weder im Bericht noch in den Logs noch im JSON; der Bericht hat nur Zähler.
 
 Der Bericht druckt einen Block pro Flow: `pool wallets: 40 put, 76 taken, 0 replaced, 2 ticks skipped (no record), most held 40 of 100`.
 
 ## Flags
+
+`leettest -h` listet Befehle und Laufoptionen auf. `leettest help compare` zeigt die Hilfe zu einem Befehl, ohne ihn auszuführen. `leettest version` entspricht `leettest -version`. Bei einem ähnlichen unbekannten Befehl erscheint ein Vorschlag, aber keine automatische Ausführung.
+
+Ein Vorschlag für einen falsch geschriebenen Konfigurationsschlüssel kommt nur aus einem bekannten geschlossenen Konfigurationsobjekt. Bei einem Schreibfehler einer Methode im lokalen Schema oder einem bereits per Reflection aufgelösten Dienst kann ein bekannter Methodenname vorgeschlagen werden. Dafür gibt es keine zusätzlichen Erkennungsanfragen.
+
+Aktivieren Sie die Shell-Vervollständigung für die aktuelle Terminalsitzung (das Skript liest keine Konfiguration und sendet keine RPCs):
+
+Bash:
+
+```bash
+source <(leettest completion bash)
+```
+
+Zsh:
+
+```zsh
+autoload -Uz compinit
+compinit
+source <(leettest completion zsh)
+```
+
+Fish:
+
+```fish
+leettest completion fish | source
+```
 
 | Flag | Was es tut |
 |---|---|
@@ -1343,7 +1391,8 @@ unten den Typ „percentile?" hat.
 | `unchecked[].reason` | string | `reflection_off` oder `reflection_failed` |
 | `unchecked[].error` | string | Text für Menschen, ändert sich mit grpc-go |
 | `thresholds` | []object? | Urteile über die `pass`-Grenzen, ein Objekt je Grenze, alle mit denselben Schlüsseln; die, die nicht zu einer Grenze gehören, sind `null`. `null` — keine Grenzen gesetzt (keine leere Liste, die sich als „alles bestanden“ läse). Eine Suche schreibt es auf oberster Ebene |
-| `thresholds[].method` | string? | Der Schlüssel der Zeile, die die Grenze beurteilt hat, mit führendem Schrägstrich, derselbe wie `methods[].method` dieser Zeile (`/pkg.Svc/Get (checkout, step 2)` für eine wiederholte Methode eines Szenarios); `null` — die Grenze einer Suche |
+| `thresholds[].method` | string? | Der Schlüssel der Zeile, die die Grenze beurteilt hat, mit führendem Schrägstrich, derselbe wie `methods[].method` dieser Zeile (`/pkg.Svc/Get (checkout, step 2)` für eine wiederholte Methode eines Szenarios); `null` — die Grenze einer Suche oder eines ganzen Durchlaufs |
+| `thresholds[].scenario` | string? | Szenarioname, nur bei einer Grenze für den ganzen Durchlauf. (nicht veröffentlicht) |
 | `thresholds[].key` | string | `p50`, `p90`, `p95`, `p99`, `p999`, `errors`, `held_rps` |
 | `thresholds[].verdict` | string | `pass`, `fail`, `unknown` |
 | `thresholds[].reason` | string? | Warum `unknown`, aus der Liste: `incomplete`, `invalid`, `few_observations`, `run_limit`, `generator`, `stream`, `client_errors`, `nothing_sent`, `censored`; `null` bei `pass` und `fail` |
@@ -1372,6 +1421,7 @@ Die übrigen sind einfache Zähler.
 | `methods[].timeout_us` | int | Das Timeout der Methode |
 | `methods[].planned_rps_low`, `methods[].planned_rps_high` | int | Niedrigste und höchste geplante Rate des gemessenen Teils des Plans, nach dem ausgeschlossenen Fenster: Ein Aufruf mit Anlauf gibt sein `rps` zweimal |
 | `methods[].planned_duration_us` | int | Wie lange die Methode gehen sollte, wie konfiguriert, der Anlauf eingeschlossen. `0` bei der Methode eines Szenario-Schritts (und `0` in `planned_rps_low`/`planned_rps_high`): sie hat keinen eigenen Plan, die Schritte stehen in `scenarios[].steps[].method` |
+| `methods[].start_after_ns` | int | Verzögerung dieses Teils vor seiner ersten Phase in Nanosekunden; fehlt beim sofortigen Start. (nicht veröffentlicht) |
 | `methods[].profile` | object? | Stufen des Aufrufs dieser Zeile (nicht veröffentlicht); `null` ohne `load.calls[].stages` |
 | `methods[].profile.call_index` | int | Nummer des Aufrufs in der Konfiguration, ab 1 (nicht veröffentlicht) |
 | `methods[].profile.stages` | []object | Ein Objekt je Stufe, der Reihe nach (nicht veröffentlicht) |
@@ -1431,14 +1481,14 @@ Die übrigen sind einfache Zähler.
 | `methods[].silent_sent_rps` | int? | In der Sekunde davor gesendete Aufrufe (in der ersten, wenn das Schweigen dort beginnt) |
 | `methods[].silent_planned_rps_low`, `methods[].silent_planned_rps_high` | int? | Die geplante Rate der Stufen in dieser Sekunde; `null` auch, wenn darin keine Stufe lief |
 | `methods[].last_answer_at_us` | int? | Wann der letzte Aufruf rausging, den das Ziel beantwortet hat; `null` — es hat nie geantwortet |
-| `methods[].dataset` | object? | Die Anfragedatei des Aufrufs oder des Szenario-Schritts, der diese Methode sendet; `null` — es gibt keine. Bei einem Schritt zählen `used` und `used_max` die Iterationen, die mit ihm rausgingen, nicht die, die ihn erreicht haben (`scenarios[].steps[].reached`) |
+| `methods[].dataset` | object? | Anfragedatei des Aufrufs oder Szenarioschritts; null, falls keine vorhanden. Für Schritte zählt die Abdeckung Zuordnungen zu ausgegebenen Iterationen, nicht erreichte Schritte. |
 | `methods[].dataset.file` | string | Der Pfad, wie ihn die Konfiguration schreibt |
 | `methods[].dataset.sha256` | string | SHA-256 der Datei, wie sie auf der Platte liegt, eine Byte-Order-Mark eingeschlossen, 64 Hexziffern |
 | `methods[].dataset.records` | int | Anfragen in der Datei |
-| `methods[].dataset.used` | int | Wie viele davon mindestens einmal rausgingen |
-| `methods[].dataset.used_max` | int | Wie oft die am häufigsten genutzte rausging; in einer Suche — vom ersten Schritt bis zum Ende dieses Laufs |
-| `methods[].dataset.order` | string | `file` oder `random`: in welcher Reihenfolge die Anfragen rausgingen |
-| `methods[].dataset.seed` | int? | Seed einer zufälligen Reihenfolge, 0 bis 9007199254740991; `null` bei der Reihenfolge der Datei |
+| `methods[].dataset.used` | int | Anzahl verschiedener mindestens einmal zugeordneter Datensätze. |
+| `methods[].dataset.used_max` | int | Maximale Zahl der Zuordnungen eines Datensatzes; bei einer Suche vom ersten Suchschritt bis zum Ende dieses Laufs. |
+| `methods[].dataset.order` | string | Reihenfolge oder Auswahlverteilung der Datensätze. |
+| `methods[].dataset.seed` | int? | Seed einer zufälligen Auswahl, 0 bis 9007199254740991; null bei Dateireihenfolge. |
 | `methods[].dataset.reuse` | bool | `false` — der Aufruf sendet jeden Datensatz höchstens einmal (`dataset_reuse: false`); sonst `true` |
 | `methods[].templates` | object? | Die Templates des Aufrufs (`templates: true`); `null` — er hat keine. Ein Objekt, keine Liste. |
 | `methods[].templates.placeholders` | []string | Die Platzhalter, die `data` benutzt, sortiert: `seq`, `uuid`. |
@@ -1699,6 +1749,24 @@ passt:
 - `broke_at_first` — die Suche brach auf der ersten Stufe, ein Rückgang ist nicht zu sehen;
 - `lower_bound` — die Suche endete vor dem Bruch, die Kapazität ist eine Untergrenze.
 
+## Verbindungszahlen vergleichen: `leettest compare-connections` (nicht veröffentlicht)
+
+Vergleichen Sie gespeicherte, getrennte Läufe desselben Experiments:
+
+```sh
+leettest compare-connections -min-p99-improvement 5% -output json one.yaml one.json two.yaml two.json four.yaml four.json
+```
+
+Flags stehen zuerst. Jedes Paar besteht aus der ursprünglichen Konfiguration und ihrem eigenen gespeicherten `-json-file`-Bericht. Die explizite Schwelle liegt über 0% und unter 100% und hat höchstens drei Nachkommastellen. Standardausgabe ist Text. Der Befehl arbeitet offline: Er kontaktiert kein Ziel, startet keinen Lasttest, liest keine referenzierten Datendateien und ändert den normalen `leettest compare` nicht.
+
+Die Konfigurationsbytes müssen zu `passport.config_sha256` des jeweiligen Berichts passen; die geparsten Konfigurationen müssen bis auf `app.connections` übereinstimmen. Die erste Version unterstützt genau eine Unary-Methode mit konstanter Rate und Reflection (Ramp und Warm-up sind erlaubt), ohne Profile, Szenarien, Flows, Suche, Recovery, Datensätze, Templates, DNS- oder Metadaten-Refresh, externe Deskriptor-/Zertifikatsdateien oder Metadaten-Ersetzungen. Konfigurationen dürfen höchstens 1 MiB und Berichte höchstens 64 MiB groß sein. Verschiedene Verbindungszahlen und getrennte Läufe sind erforderlich; konfigurierte und geöffnete Verbindungen müssen übereinstimmen, ohne Reconnects. Ziel, Version, Maschinenmerkmale des Passes und In-flight-Limit müssen gleich sein. Es zählen nur vollständige, gültige Läufe mit exaktem Zeitplan, allen erfolgreich gesendeten geplanten Takten und genügend exakten, nicht zensierten p99-Beobachtungen. Die gespeicherten Laufintervalle dürfen sich nicht überschneiden, auch unter Berücksichtigung der möglichen 999 ns Abschneidung in duration_us. Die Dauer muss den letzten geplanten Takt abdecken und genügend gemessene Takte müssen die Untergrenzen der p50- und p99-Histogramm-Buckets vor dem möglichen Laufende erreichen können, nach der exakten Ramp-/Warm-up-Grenze. Das ist eine notwendige Rangbedingung, keine Rekonstruktion einzelner Latenzen. Der gespeicherte p50 muss konsistent sein und der Uhrschritt der üblichen Viertel-p50-Grenze entsprechen. Fehlende, mehrdeutige, nicht unterstützte oder ungültige Daten machen die gesamte Beobachtung unbekannt; sie werden nicht stillschweigend entfernt.
+
+Die Punkte werden nach Verbindungszahl sortiert. Die Verbesserung von a nach b ist (p99(a) − p99(b)) / p99(a); Erreichen der Schwelle zählt als Verbesserung. Ein Plateau wird nur beobachtet, wenn die p99-Werte einer Zahl und mindestens zweier höherer getesteter Zahlen paarweise in beide Richtungen strikt innerhalb der Schwelle liegen. Eine erhebliche Verschlechterung ist kein Plateau. Die Entscheidung verwendet ganze Nanosekunden und exakte Brüche, die angezeigten Prozentwerte werden auf drei Dezimalstellen gerundet. Zwei verwendbare Zahlen reichen zum Paarvergleich, nicht zum Plateau.
+
+JSON gibt ein Objekt aus: `schema_version: 1`, `mode: compare_connections`, `outcome` (`observed_plateau`, `no_plateau_observed` oder `unknown`), `min_p99_improvement`, nullable `plateau_connections`, `points` (Eingabepaar, Verbindungen, p99 in ns, Beobachtungen, Grund bei nicht verwendbarem Punkt), benachbarte `pairs` (von, bis, p99-Verbesserung in Prozent, Beobachtung), Grund bei Unklarheit und Hinweis. Exit 0: Beobachtung entschieden, auch ohne beobachtetes Plateau; Exit 2: unbekannt; Exit 1: Bedien- oder Schreibfehler.
+
+Dies ist nur eine Beobachtung auf Client-Seite bei getesteter Last und Verbindungszahl. Load Balancer oder DNS können verschiedene Verbindungen auf unterschiedliche Backends leiten. Wiederholen Sie das Experiment zur Prüfung von Schwankungen; ein Plateau beweist weder einen Serverengpass oder Kapazitätsgrenze noch eine optimale Verbindungszahl.
+
 ## Schema prüfen: `leettest inspect` (nicht veröffentlicht)
 
 `leettest inspect [Flags]` liest ein Schema und druckt seine Methoden oder eine Methode mit ihren Typen.
@@ -1744,3 +1812,35 @@ Aufrufe und explizite Stufen werden ab eins gezählt. Direkt vor und nach der Sp
 Alle konfigurierten Methoden, nicht nur der beobachtete Aufruf, müssen anhand lokaler `.proto`-Dateien, eines Protosets oder der Serverreflexion als unär erkannt werden. Bei einer nicht aufgelösten Methode oder einer Streaming-Methode wird der Lauf abgelehnt, statt nur zu warnen. Ohne lokales Schema bleibt `check` eine partielle Offline-Prüfung.
 
 Konfiguration offline prüfen: `leettest check -c examples/recovery.yaml`. Starten Sie Ihren eigenen lokalen Referenzstand, dann `leettest -c examples/recovery.yaml -output json`. Das Beispiel hält 200 Anfragen/s, steigt auf 500 und kehrt zu 200 zurück; es ändert nicht die Serverlatenz. Die Referenz kann ohne Verlangsamung bleiben. Keine dieser Raten für ein nicht genehmigtes Ziel verwenden.
+
+### Zwei Anfragegrößen bei derselben Rate (noch nicht veröffentlicht)
+
+Führen Sie zwei getrennte Läufe aus, statt in einem Dataset verschiedene Größen zu mischen. Die folgenden Befehle senden aus dem Wurzelverzeichnis des Repositorys bei laufendem lokalem Referenzstand in jedem Lauf 100 Anfragen pro Sekunde. Die Methode `Transfer` liefert stets dieselbe Antwort: Eine größere Anfrage vergrößert die Antwort also nicht gleichzeitig.
+
+```sh
+dir=$(mktemp -d)
+cp examples/wallet.protoset "$dir/"
+cat > "$dir/small.yaml" <<'YAML'
+app:
+  target: {ip: 127.0.0.1, port: 50051}
+  tls: false
+  protoset: wallet.protoset
+load:
+  calls:
+    - method: wallet.v1.WalletService/Transfer
+      rps: 100
+      duration: 10s
+      timeout: 1s
+      data: {from: aaa}
+YAML
+sed 's/from: aaa/from: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/' "$dir/small.yaml" > "$dir/large.yaml"
+leettest -plain -c "$dir/small.yaml" -json-file "$dir/small.json" &&
+  leettest -plain -c "$dir/large.yaml" -json-file "$dir/large.json" &&
+  leettest compare-payloads "$dir/small.yaml" "$dir/small.json" "$dir/large.yaml" "$dir/large.json"
+```
+
+Nur der letzte LeetTest-Befehl arbeitet offline. Er gibt die Größe des **konfigurierten unkomprimierten Protobuf-Anfragekörpers** (hier 5 B und 34 B), den gemessenen exakten p99 und die Anzahl fehlgeschlagener und gesendeter Aufrufe aus. Dateinamen, Zugangsdaten und Feldwerte werden nicht ausgegeben. Ein Latenzunterschied ist eine Beobachtung, kein Beweis dafür, dass die Anfragegröße ihn verursacht hat.
+
+Bewahren Sie beide ursprünglichen YAML-Dateien, beide JSON-Berichte und das unveränderte lokale Protoset auf. Jeder Bericht muss zum SHA-256 seiner eigenen YAML-Datei passen; die Berichte belegen nicht, welches Protoset zum Zeitpunkt des Laufs verwendet wurde. Bei gzip muss außerdem die beobachtete mittlere unkomprimierte Anfragegröße mit der jeweils konfigurierten Größe übereinstimmen. Ohne gzip wird die Größe rekonstruiert, nicht auf der Leitung gemessen.
+
+Der Befehl unterstützt einen unären Aufruf mit konstanter Rate und genau einem nicht wiederholten Feld der obersten Ebene vom Typ `string` oder `bytes` (eindeutiger Proto-Feldname). Well-known-Eingabenachrichten aus `google.protobuf.*` werden nicht unterstützt. Verwenden Sie vollständige Berichte im aktuellen JSON-Format von LeetTest; abweichend geschriebene JSON-Schlüssel, fehlende Pflichtfelder und widersprüchliche Zähler werden abgelehnt. Zulässig sind nur die oben gezeigten Schlüssel und optional `app.compression: gzip`; TLS und Timeout können weggelassen werden. Bis auf den Feldwert müssen die Konfigurationen übereinstimmen. Das Protoset muss als reguläre Datei mit der Endung `.protoset` neben seiner Konfiguration liegen. Größenlimits: 1 MiB je Konfiguration, 8 MiB je Protoset und 32 MiB je Bericht. Fehlende Präzision, unterschiedliche aufgezeichnete Einstellungen oder Maschinenpässe, unvollständige Aufrufzahlen, ungültige oder überlappende Läufe, ein nicht exakter Zeitplan und zu wenige Messwerte führen zu einem Fehler statt zu einem Vergleich. Ein exakter Zeitplan erfordert derzeit Linux; gleiche Pässe belegen nicht, dass die physischen Hosts oder die Bedingungen am Ziel identisch waren. Das gewöhnliche `leettest compare` lehnt weiterhin unterschiedliche Konfigurations-Hashes ab.

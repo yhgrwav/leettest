@@ -36,6 +36,7 @@ load:
         - method: wallet.v1.WalletService/Transfer
           rps: 20
           duration: 1m
+          start_after: 250ms # gives the producer time to fill the pool (not a guarantee)
           templates: true
           # alias: pool; two aliases of one pool get different records.
           take:

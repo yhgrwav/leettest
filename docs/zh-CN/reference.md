@@ -77,12 +77,16 @@ load:
 | `load.calls[].timeout` | 等待应答的时长。省略时为 `2s`。零不会关闭超时，而是错误。短于一小时：`59m59s` 被接受，`1h` 是错误，因为直方图不存一小时及以上的延迟 |
 | `load.calls[].data` | 请求体，见[下文](#请求体)。省略时为空消息 |
 | `load.calls[].dataset` | 用请求体文件代替 `data`，见[下文](#每次调用不同的请求dataset)。不能与 `data` 同时使用 |
+| `load.calls[].dataset_format` | 文件格式：`jsonl`（默认）或 `csv`。需要 `dataset`，文件扩展名不决定格式。 (未发布) |
 | `load.calls[].dataset_order` | `file`（省略时）或 `random`：文件中请求的顺序；为每个请求抽取一条记录的顺序见下文。需要 `dataset` |
 | `load.calls[].dataset_weights` | 0 到 9007199254740991 的整数列表，按文件顺序每条记录一个数字——如 `[3, 0, 1]`。第 `i` 条记录发出的次数是权重为 1 的记录之 `weight[i]` 倍；`0` 让该记录不被使用。总和须在 1 到 9007199254740991 之间。需要 `dataset_order: weighted`；未发布 |
-| `load.calls[].dataset_seed` | 0 到 9007199254740991 的整数，固定随机顺序。需要 `dataset_order: random`。省略时自行选取并在报告中输出 |
+| `load.calls[].dataset_seed` | 0 到 9007199254740991 的整数，固定随机顺序。需要 `dataset_order` 为 `random`、`weighted` 或 `zipf`。省略时自行选取并在报告中输出 |
 | `load.calls[].dataset_reuse` | `true`（省略时）或 `false`：为 `false` 时，整个进程中没有任何一条记录会发出两次。需要 `dataset` |
 | `load.calls[].templates` | `true` 或 `false`（省略时为 `false`；写了键却没有值是错误）：在 `data` 中启用占位符 `{{uuid}}` 和 `{{seq}}`，见[下文](#会变化的请求模板)。至少需要一个占位符——在它自己的 `data` 中，或在带 `templates: true` 的步骤的 `data` 中；不能与 `dataset` 同用。 |
 | `load.calls[].scenario` | 场景名称：调用本身成为第 1 步，后面跟着 `steps`。需要 `steps`，反之亦然。名称不能为空，报告中原样打印；不能与某个方法同名。见[下文](#场景调用之后的步骤) |
+| `load.calls[].iteration_pass` | 可选的场景整次迭代限值，从计划开始到最后一个已执行步骤结束。仅与 `scenario` 一起使用，不支持断点搜索。 (未发布) |
+| `load.calls[].iteration_pass.p50`、`load.calls[].iteration_pass.p99` | 对应整次迭代延迟百分位的上限：小于 1h 的正整数微秒值。 (未发布) |
+| `load.calls[].iteration_pass.errors` | 设置迭代限值时必填；测得的失败迭代所占比例上限，用百分比表示。不含预热。 (未发布) |
 | `load.calls[].steps` | 调用之后的非空步骤列表。步骤的任何键，除下列键外，暂不支持——是错误 |
 | `load.calls[].expect` | 检查此调用的一元响应字段；所有规则都必须通过。 (尚未发布) |
 | `load.calls[].extract` | 字典 `名称: 路径`：取自这个调用应答的值，其后的步骤把它们读作 `{{extract.<name>}}`，见[下文](#extract较早应答中的值)。只用于带 `steps` 的调用；名称为 `[A-Za-z_][A-Za-z0-9_]*`，在场景内唯一，并被后面的某个步骤读取。不能是 null，也不能为空 |
@@ -91,8 +95,10 @@ load:
 | `load.calls[].steps[].data` | 步骤的请求体，写法同 `load.calls[].data`（见[下文](#请求体)），并在压测前按步骤自己的方法检查；字段有误是配置错误，与调用相同。省略时为空消息。其中的 `{{…}}` 仅在 `templates: false` 或调用没有 `templates: true` 时是文本；见下一行。需要 reflection，或 `app.proto` / `app.protoset`，与调用的 `data` 相同 |
 | `load.calls[].steps[].templates` | `true` 或 `false`（键没有值，以及除 `true`/`false` 之外的任何值，都是错误）：`true` 在步骤的 `data` 中启用 `{{uuid}}` 和 `{{seq}}`，见[下文](#步骤中的模板)。需要调用有 `templates: true`，且步骤的 `data` 中有自己的占位符。省略时：请求体是普通的，而带 `templates: true` 的调用的 `data` 中的花括号是错误：在步骤上写 `templates: true`，或写 `templates: false` 让花括号按文本发出 |
 | `load.calls[].steps[].dataset` | 用请求体文件代替步骤的 `data`，见[下文](#步骤中的-dataset)。读取和检查方式与调用相同，按步骤自己的方法。不能与步骤的 `data` 以及 `templates: true` 同用 |
-| `load.calls[].steps[].dataset_order` | `file`（省略时）或 `random`：步骤中记录的顺序。需要步骤的 `dataset` |
-| `load.calls[].steps[].dataset_seed` | 随机顺序的 seed，0 到 9007199254740991 的整数，同 `load.calls[].dataset_seed`。需要步骤上有 `dataset_order: random` |
+| `load.calls[].steps[].dataset_format` | 文件格式：`jsonl`（默认）或 `csv`。需要 `dataset`，文件扩展名不决定格式。 (未发布) |
+| `load.calls[].steps[].dataset_order` | 步骤记录的顺序或选择分布，见步骤中的 dataset。需要步骤的 dataset。 |
+| `load.calls[].steps[].dataset_weights` | 权重列表，规则与调用相同。仅用于带 `dataset_order: weighted` 的步骤；未发布 |
+| `load.calls[].steps[].dataset_seed` | 随机选择的种子（0 到 9007199254740991），规则与调用相同。 |
 | `load.calls[].steps[].expect` | 同样的规则，检查当前步骤自己的响应。 (尚未发布) |
 | `load.calls[].steps[].extract` | 同 `load.calls[].extract`，针对步骤自己的应答：下一个步骤把这些名称读作 `{{extract.<name>}}`，见[下文](#extract较早应答中的值)。一个名称在场景内只取一次：由调用或某一个步骤取 |
 | `load.calls[].steps[].pass` | 步骤自己那一行的限值，键同 `load.calls[].pass`（见[下文](#pass-限值)）；调用自己的 `pass` 评判第一个步骤，不会传给其他步骤。延迟限值须低于该步骤的超时，`p999` 取调用的 `rps` 和 `duration` |
@@ -103,6 +109,7 @@ load:
 | `load.flows[].parts[].method` | 该部分的方法，全名；必填。在加压前检查，与调用的方法相同 (未发布) |
 | `load.flows[].parts[].rps` | 该部分的速率，每秒调用数，同 `load.calls[].rps` (未发布) |
 | `load.flows[].parts[].duration` | 该部分运行多久，同 `load.calls[].duration` (未发布) |
+| `load.flows[].parts[].start_after` | 从运行开始计算的延迟（如 `250ms`，默认为 `0s`）。整个部分及其爬升阶段一起后移，持续时间不变。开始之前不会调度请求。预热仍从整个运行开始计时。 若延迟使所有方法的逐秒计数器需要额外预分配超过 64 MiB，则拒绝该配置。 (未发布) |
 | `load.flows[].parts[].timeout` | 等待响应多久，同 `load.calls[].timeout` (未发布) |
 | `load.flows[].parts[].templates` | `true` 打开 `data` 中的占位符；带 `take` 的部分必填 (未发布) |
 | `load.flows[].parts[].data` | 该部分的请求体，写法同 `load.calls[].data`；带 `take` 的部分在其中读取 `{{take.<别名>.<字段>}}` (未发布) |
@@ -543,7 +550,7 @@ leettest check -c examples/expect.yaml
           dataset_seed: 42
 ```
 
-- **文件规则与调用相同：** 每行一个 JSON，相对路径从配置文件所在目录算起，每一行在压测前按步骤自己的
+- **文件规则与调用相同：** 默认每行一个 JSON，相对路径从配置文件所在目录算起，每一行在压测前按步骤自己的
   方法检查；错误会指出 `load.calls[i].steps[k].dataset: transfers.jsonl:3`，并且不打印该行内容。
 - **步骤在文件中有自己的位置**，与调用的位置分开。它每发出一次迭代前进一次，而不是每到达一个步骤
   前进一次：第 5 次迭代取第五条记录，即使第 4 次迭代在到达该步骤之前就失败了。
@@ -551,10 +558,26 @@ leettest check -c examples/expect.yaml
   `templates: true` 的调用上，含 `{{` 的记录是错误，附行号；在步骤上写 `templates: false`，让花括号
   按文本发出。
 - **步骤中的 `dataset_reuse: false` 暂不支持**，`rps` 和 `duration` 也一样。
-- **在报告中**，步骤的方法行带有 dataset 的那一行和 `methods[].dataset`。`used` 统计随步骤一起发出的
-  迭代数，而不是到达的步骤数。
+- **在报告中**，步骤的方法行包含 dataset 和 `methods[].dataset`。JSON 中 `used` 统计分配过的不同记录数，`used_max` 统计单条记录被分配的最多次数；两者都不是到达步骤的次数。
+
+步骤的 weighted 和 zipf（未发布）遵循下文调用的规则：每次发出的迭代进行一次有放回抽取，即使该迭代未到达该步骤。每个步骤都有自己的种子和抽取顺序。对于这两种顺序，文本报告统计分配了记录的迭代；JSON 中的 `used` 为被分配的不同记录数，`used_max` 为同一记录被分配的最大次数。它们不代表步骤实际发出的请求。
 
 ## 每次调用不同的请求：dataset
+
+在使用 CSV 文件的调用或步骤上指定格式：
+
+```yaml
+      dataset: wallets.csv
+      dataset_format: csv
+```
+
+```csv
+wallet_id,currency
+w-1,USD
+w-2,EUR
+```
+
+首条记录是表头，使用顶层 protobuf 字段名或其 JSON 名称。每个列名必须唯一对应一个字段。此后每条记录对应一个请求。含逗号、双引号或换行的字段要用双引号包裹，字段内的双引号写两次。类型由模式决定：字符串字段中的 `001` 保持不变；十进制整数不会被舍入；布尔值写 `true` 或 `false`；枚举用名称，字节字段用 base64。嵌套字段、列表、映射，以及具有特殊 protobuf JSON 表示的请求类型（如包装类型、Timestamp 或 Any）请用 JSONL。报错显示问题记录或表头起始处的物理行号。文件扩展名不会改变默认的 JSONL 格式。
 
 ```yaml
     - method: wallet.v1.WalletService/GetBalance
@@ -568,7 +591,7 @@ leettest check -c examples/expect.yaml
 {"wallet_id": "w-2", "currency": "EUR"}
 ```
 
-`dataset` 是请求体文件，每行一个 JSON，形式与 `data` 相同。相对路径从配置文件所在目录算起。第一个
+`dataset` 是请求体文件，默认每行一个 JSON，形式与 `data` 相同。相对路径从配置文件所在目录算起。第一个
 请求用第一行，第二个请求用第二行，用完最后一行后从头再来。空行会被跳过。启动前会读取文件，并把
 每一行对照方法的消息进行检查——按 `data` 的规则并通过 reflection；错误会指出行号，如
 `wallets.jsonl:3`，但绝不会打印那一行的内容。没有任何请求的文件是错误。
@@ -593,7 +616,7 @@ seed 在启动时选取，每个调用各有一个。
 
 `dataset_order: weighted` 和 `dataset_order: zipf` 为每个请求抽取一条记录，而不是逐行遍历文件：一条记录可能发出
 很多次，另一条一次也不发。两者都要求 `dataset_reuse` 省略或为 `true`：为 `false` 时每条记录最多给出一次，这与抽取
-相矛盾。步骤中暂不支持其中任何一种。
+相矛盾。对于场景步骤，每次迭代分配一条记录，而不是按实际发送的请求抽取。
 
 `dataset_weights` 是 `weighted` 的权重列表，按文件顺序每条记录一个整数。一条记录发出的次数等于它的权重除以所有
 权重之和：三条记录配 `[3, 0, 1]`，第一条占 4 个请求中的 3 个，第二条永不发出，第三条占 4 个中的 1 个。全部相同的
@@ -672,7 +695,7 @@ load:
 有两处替换：延迟限值低于步骤自己的 `timeout`，`p999` 取调用的 `rps` 和 `duration`。限值按配置顺序检查：
 头部、它的各步骤、下一个调用；报告与 JSON 中某个限值的 `method` 是它所判定的行的键（见下文）。步骤的
 `errors` 占比按到达该步骤的调用计算：更早失败的迭代落在场景块里，而不是步骤的占比里。没有任何调用到达
-的步骤无从判定：`unknown`、`nothing_sent`，退出码 `2`。针对整次迭代的限值暂不支持。
+的步骤无从判定：`unknown`、`nothing_sent`，退出码 `2`。在 `scenario` 旁边而非 `steps` 下添加 `iteration_pass` 来设置整次迭代限值。仅支持 `p50`、`p99` 和必填的 `errors`。延迟取自已测得的迭代分布（从调度到最后一步结束），而不是各步骤百分位的总和。延迟限值须为小于 1h 的正整数微秒值。每个测量迭代只计一次，包括任一步骤失败或连接丢失；不计预热。客户端错误不能证明目标未达标；迭代中止或生成器/流造成的原因不明确的丢失使限值无法判定。整个迭代的限值在 RPC 行的限值之后检查，断点搜索不支持此功能。
 
 崩溃点搜索可以带一个场景（`load.breakpoint` 配上场景的调用，见[搜索](../en/report.md#breaking-point-search)）；
 此时 `breakpoint.p99_limit` 以及调用或其步骤下的 `pass` 都会被拒绝，搜索的限值是 `breakpoint.pass.held_rps`。
@@ -730,14 +753,39 @@ load:
 - **空池。** 带 `take` 的部分，tick 发现记录不足时被跳过而不是等待，并计入报告的池行（`ticks skipped (no record)`）和 JSON
   字段 `empty`。如果池从未得到任何记录，或某个部分在每个 tick 都没有取到足够的记录、
   什么也没发送，本次运行无效（退出码 2，`invalid_reasons` 中为 `flow_starved`）。
-- **暂不支持：** 部分的延迟启动（`start_after`；带 `take` 的部分在第一个响应之前以被跳过的 tick 开始）；带流程的崩溃点搜索
-  （`load.breakpoint` 与 `flows` 同用是错误）。
+- **不支持：** 流程与拐点搜索不能同时使用（`load.breakpoint` 与 `flows` 同用会报错）。
 - `-dry-run` 按 schema 检查各部分的方法和请求体，但不发送。`-fake` 运行流程时没有池。
 - **机密。** 响应中的值不会打印到报告、日志或 JSON 中；报告里只有计数。
 
 报告为每个流程打印一个块：`pool wallets: 40 put, 76 taken, 0 replaced, 2 ticks skipped (no record), most held 40 of 100`。
 
 ## 命令行参数
+
+`leettest -h` 列出命令和运行参数。`leettest help compare` 显示指定命令的帮助而不执行命令。`leettest version` 与 `leettest -version` 等效。对于拼写相近但无法识别的命令，仅提示建议，不自动执行。
+
+拼写错误的配置键仅在已知封闭配置对象中获得建议。本地模式中的方法或已经通过 reflection 解析的服务中的方法拼写错误时，可能获得已知方法名称的建议。不会为了生成建议发起额外的发现请求。
+
+为当前终端会话启用 shell 补全（脚本不读取配置，也不发送 RPC）：
+
+Bash:
+
+```bash
+source <(leettest completion bash)
+```
+
+Zsh:
+
+```zsh
+autoload -Uz compinit
+compinit
+source <(leettest completion zsh)
+```
+
+Fish:
+
+```fish
+leettest completion fish | source
+```
 
 | 参数 | 作用 |
 |---|---|
@@ -1123,7 +1171,8 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `unchecked[].reason` | string | `reflection_off` 或 `reflection_failed` |
 | `unchecked[].error` | string | 给人看的文本，随 grpc-go 变化 |
 | `thresholds` | []object? | `pass` 限值的结论，每个限值一个对象，键都相同；不属于该限值的键为 `null`。`null`——没有设置限值（不是空列表，空列表会被读成“全部通过”）。搜索把它写在顶层 |
-| `thresholds[].method` | string? | 该限值所判定的行的键，带前导斜杠，与那一行的 `methods[].method` 相同（场景重复方法形如 `/pkg.Svc/Get (checkout, step 2)`）；`null`——搜索的限值 |
+| `thresholds[].method` | string? | 该限值所判定的行的键，带前导斜杠，与那一行的 `methods[].method` 相同（场景重复方法形如 `/pkg.Svc/Get (checkout, step 2)`）；`null`——搜索或整次迭代的限值 |
+| `thresholds[].scenario` | string? | 仅用于整次迭代限值的场景名称。 (未发布) |
 | `thresholds[].key` | string | `p50`、`p90`、`p95`、`p99`、`p999`、`errors`、`held_rps` |
 | `thresholds[].verdict` | string | `pass`、`fail`、`unknown` |
 | `thresholds[].reason` | string? | 为什么是 `unknown`，取自列表：`incomplete`、`invalid`、`few_observations`、`run_limit`、`generator`、`stream`、`client_errors`、`nothing_sent`、`censored`；`pass` 和 `fail` 时为 `null` |
@@ -1151,6 +1200,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].timeout_us` | int | 该方法的超时 |
 | `methods[].planned_rps_low`、`methods[].planned_rps_high` | int | 计划中被测量部分（被排除的窗口之后）最低和最高的计划速率：带爬升的调用会给出两次它的 `rps` |
 | `methods[].planned_duration_us` | int | 该方法计划运行多久，按配置，包括爬升。场景步骤的方法为 `0`（`planned_rps_low`/`planned_rps_high` 中也为 `0`）：它没有自己的计划，步骤列在 `scenarios[].steps[].method` 中 |
+| `methods[].start_after_ns` | int | 该流程部分在第一个阶段开始前的延迟，单位为纳秒。立即启动时不输出此字段。 (未发布) |
 | `methods[].profile` | object? | 该行调用的阶段（未发布）；没有 `load.calls[].stages` 时为 `null` |
 | `methods[].profile.call_index` | int | 调用在配置中的序号，从 1 起 （未发布） |
 | `methods[].profile.stages` | []object | 按顺序每个阶段一个对象 （未发布） |
@@ -1210,14 +1260,14 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].silent_sent_rps` | int? | 在那之前一秒发出的调用数（如果沉默从第一秒开始，则为第一秒） |
 | `methods[].silent_planned_rps_low`、`methods[].silent_planned_rps_high` | int? | 那一秒各阶段的计划速率；那一秒没有阶段在运行时也为 `null` |
 | `methods[].last_answer_at_us` | int? | 目标应答过的最后一个调用的发出时刻；`null`——从未应答 |
-| `methods[].dataset` | object? | 发出该方法的调用或场景步骤的请求文件；`null`——没有。对步骤而言，`used` 和 `used_max` 统计随它一起发出的迭代数，而不是到达它的迭代数（`scenarios[].steps[].reached`） |
+| `methods[].dataset` | object? | 调用或场景步骤的请求文件；没有时为 null。步骤的覆盖率统计分配给已发出迭代的记录，而非实际到达的步骤。 |
 | `methods[].dataset.file` | string | 配置里写的路径 |
 | `methods[].dataset.sha256` | string | 文件在磁盘上原样的 SHA-256（含字节序标记），64 位十六进制 |
 | `methods[].dataset.records` | int | 文件中的请求数 |
-| `methods[].dataset.used` | int | 其中至少发出过一次的数量 |
-| `methods[].dataset.used_max` | int | 被用得最多的那条发出了几次；在搜索中——从第一步算到本次运行结束 |
-| `methods[].dataset.order` | string | `file` 或 `random`：请求发出的顺序 |
-| `methods[].dataset.seed` | int? | 随机顺序的 seed，0 到 9007199254740991；文件顺序为 `null` |
+| `methods[].dataset.used` | int | 至少被分配一次的不同记录数。 |
+| `methods[].dataset.used_max` | int | 单条记录被分配的最大次数；搜索中从第一个搜索阶段至本次运行结束。 |
+| `methods[].dataset.order` | string | 记录的顺序或选择分布。 |
+| `methods[].dataset.seed` | int? | 随机选择的种子，0 到 9007199254740991；文件顺序时为 null。 |
 | `methods[].dataset.reuse` | bool | `false`——该调用每条记录最多发送一次（`dataset_reuse: false`）；否则为 `true` |
 | `methods[].templates` | object? | 该调用的模板（`templates: true`）；`null`——没有。是对象，不是列表。 |
 | `methods[].templates.placeholders` | []string | `data` 用到的占位符，已排序：`seq`、`uuid`。 |
@@ -1462,6 +1512,24 @@ p99 的增长按打印的 `ns` 计算和判定——即直方图桶的上沿，�
 - `broke_at_first` — 搜索在第一级就崩溃了，看不到下降；
 - `lower_bound` — 搜索在崩溃前就结束了，容量是下界。
 
+## 比较连接数：`leettest compare-connections`（未发布）
+
+比较同一实验的多次独立运行所保存的报告：
+
+```sh
+leettest compare-connections -min-p99-improvement 5% -output json one.yaml one.json two.yaml two.json four.yaml four.json
+```
+
+参数放在文件之前。每对文件依次为原始配置和自身保存的 `-json-file` 报告。必须显式指定大于 0%、小于 100% 的阈值，最多三位小数。默认输出文本。该命令完全离线：不连接目标、不发起负载、不读取配置引用的数据文件，也不改变普通的 `leettest compare`。
+
+各配置的原始字节必须与其报告中的 `passport.config_sha256` 对应；解析后的配置除 `app.connections` 外必须相同。首版只支持通过 reflection 解析、固定速率的单个 unary 方法（可有 ramp 和 warmup），不支持 profiles、scenarios、flows、搜索、recovery、数据集、模板、DNS 或元数据刷新、外部描述符/证书文件及元数据替换。配置文件最多 1 MiB，报告最多 64 MiB。连接数必须不同，运行必须独立，配置连接数与打开的连接数一致，且不存在重连。目标、版本、机器 passport 特征和 in-flight 上限相同。只接受完整、有效、调度精确的运行：计划中的请求全部成功发送，并有足够的未删失的精确 p99 观测。按报告中的开始时间，运行区间不得重叠（包括 duration_us 截断带来的最多 999 纳秒不确定性）。持续时间须覆盖最后一个计划节拍，精确的 ramp 和 warmup 截止时间之后，必须有足够的测量节拍能在运行可能结束前达到 p50 与 p99 直方图桶的下界。这是分位秩可达的必要条件，并非重建每次请求的延迟。保存的 p50 须一致，时钟步长不得超过现有规则的四分之一 p50。任何缺失、有歧义、不支持或无效的证据都使整个观察结果为未知，不会悄悄丢弃该点。
+
+按连接数对各点排序。从 a 到 b 的改善率为 (p99(a) − p99(b)) / p99(a)，达到阈值算作改善。只有一个连接数及至少两个更大的实测连接数的 p99 两两在两个方向上均严格小于阈值时，才报告观察到平台期。明显变差并非平台期。判断使用整数纳秒和精确分数，显示的百分比四舍五入为三位小数。两个可用连接数足以比较一对点，但不能确定平台期。
+
+JSON 输出一个对象：`schema_version: 1`、`mode: compare_connections`、`outcome`（`observed_plateau`、`no_plateau_observed` 或 `unknown`）、`min_p99_improvement`、可为 null 的 `plateau_connections`、`points`（输入对编号、连接数、纳秒 p99、观测数、不可用原因）、相邻 `pairs`（起始与终止连接数、p99 改善百分比、观察结果）、未知原因和注意事项。退出码 0 表示已作出平台期观察判断（也包括未观察到平台期），2 表示未知，1 表示用法或写入错误。
+
+这只是已测试负载和连接数下的客户端观察。负载均衡器或 DNS 可能把不同连接分配到不同后端。应重复运行以检查波动；平台期不能证明服务器瓶颈或容量上限，也不代表推荐的最佳连接数。
+
 ## 查看 schema：`leettest inspect`（未发布）
 
 `leettest inspect [参数]` 读取 schema 并打印它的方法，或一个方法及其类型。该命令不调用任何东西：既不调用
@@ -1503,3 +1571,35 @@ p99 的增长按打印的 `ns` 计算和判定——即直方图桶的上沿，�
 所有配置的方法（不仅是被观测的调用）均须通过本地 `.proto` 文件、protoset 或服务端反射确认为一元方法。方法无法解析或属于流式调用时，运行会被拒绝，而非仅给出警告。没有本地描述文件时，`check` 仍只进行部分离线检查。
 
 离线检查：`leettest check -c examples/recovery.yaml`。启动自己的本地参考服务，再运行 `leettest -c examples/recovery.yaml -output json`。示例从每秒 200 请求升到 500，再回到 200；不改变服务端延迟，也不保证服务减速。勿将这些速率用于未获授权的目标。
+
+### 相同速率下的两种请求大小（未发布）
+
+分别运行两次，而不是在同一个 dataset 中混用不同大小的请求。启动本地参考测试服务后，从仓库根目录执行以下命令，每次运行均发送每秒 100 个请求。测试服务的 `Transfer` 方法总是返回相同的响应，因此增大请求不会同时增大响应。
+
+```sh
+dir=$(mktemp -d)
+cp examples/wallet.protoset "$dir/"
+cat > "$dir/small.yaml" <<'YAML'
+app:
+  target: {ip: 127.0.0.1, port: 50051}
+  tls: false
+  protoset: wallet.protoset
+load:
+  calls:
+    - method: wallet.v1.WalletService/Transfer
+      rps: 100
+      duration: 10s
+      timeout: 1s
+      data: {from: aaa}
+YAML
+sed 's/from: aaa/from: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/' "$dir/small.yaml" > "$dir/large.yaml"
+leettest -plain -c "$dir/small.yaml" -json-file "$dir/small.json" &&
+  leettest -plain -c "$dir/large.yaml" -json-file "$dir/large.json" &&
+  leettest compare-payloads "$dir/small.yaml" "$dir/small.json" "$dir/large.yaml" "$dir/large.json"
+```
+
+只有最后一条 LeetTest 命令以离线方式运行。它输出各自的**配置所对应的未压缩 protobuf 请求体大小**（此处为 5 B 和 34 B）、实际测得的精确 p99，以及失败数和发送数。不输出文件名、凭据或请求体字段值。延迟差异是观测结果，并不能证明它是由请求大小造成的。
+
+保留两份原始 YAML 文件、两份 JSON 报告及未改动的本地 protoset。每份报告都必须与其对应 YAML 文件的 SHA-256 一致；报告本身并未证明运行当时使用的是哪份 protoset。使用 gzip 时，观测到的平均未压缩请求体大小还必须与各自配置计算出的大小一致。不使用 gzip 时，大小是根据配置和 schema 重建的，并非线上测量值。
+
+此命令支持以恒定速率运行一个一元调用，并且只给请求消息中一个顶层非 `repeated`、非 `map` 的 `string` 或 `bytes` 字段赋值（使用无歧义的 proto 字段名）。不支持 `google.protobuf.*` 的众所周知输入消息类型。使用当前 LeetTest JSON 格式的完整报告；不接受拼写或大小写不同的 JSON 键、缺少必需字段或相互矛盾的计数。仅支持上面的键及可选的 `app.compression: gzip`；TLS 和 timeout 可以省略。两个配置除了该字段的值之外必须相同。protoset 必须是配置文件旁的常规 `.protoset` 文件。大小限制：每份配置 1 MiB、每份 protoset 8 MiB、每份报告 32 MiB。缺少精度信息、记录的设置或机器“护照”不同、调用计数不完整、运行无效或时间区间重叠、调度不精确、样本量不足，这些情况都会报错，不给出比较结果。目前精确调度仅支持 Linux；护照一致并不能证明物理主机或目标服务的条件相同。普通的 `leettest compare` 仍会拒绝不同配置哈希的报告。

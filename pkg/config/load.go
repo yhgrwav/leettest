@@ -112,7 +112,7 @@ func decode(raw []byte, cfg *MasterConfig) (err error) {
 			err = locateRateError(raw, err)
 		}
 
-		return fmt.Errorf("%w: %w", ErrReadConfig, err)
+		return fmt.Errorf("%w: %w%s", ErrReadConfig, err, unknownKeyHint(raw, err))
 	}
 
 	return nil

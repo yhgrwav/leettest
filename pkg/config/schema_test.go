@@ -166,6 +166,12 @@ func checkEditorShape(t *testing.T, root, n *editorNode, typ reflect.Type, at st
 		n.types(t, at, "integer", "string")
 	case typ == editorDurationType:
 		n.types(t, at, "string")
+	case typ == reflect.TypeFor[IterationPass]():
+		keys := []string{"p50", "p99", "errors"}
+		n.closed(t, at, keys)
+		for _, key := range keys {
+			n.Properties[key].resolved(t, root, at+"."+key).types(t, at+"."+key, "string")
+		}
 	case typ == editorPassType:
 		keys := []string{string(threshold.Errors)}
 		for _, k := range latencyKeys {
@@ -314,8 +320,10 @@ func TestEditorSchema_MatchesConfigLimits(t *testing.T) {
 		}
 	}
 	checkEnum("App", "mode", ModeLocal, ModeReal)
+	checkEnum("Call", "dataset_format", "jsonl", "csv")
+	checkEnum("Step", "dataset_format", "jsonl", "csv")
 	checkEnum("Call", "dataset_order", DatasetOrderFile, DatasetOrderRandom, DatasetOrderWeighted, DatasetOrderZipf)
-	checkEnum("Step", "dataset_order", DatasetOrderFile, DatasetOrderRandom)
+	checkEnum("Step", "dataset_order", DatasetOrderFile, DatasetOrderRandom, DatasetOrderWeighted, DatasetOrderZipf)
 	checkMax("Call", "dataset_seed", MaxDatasetSeed)
 	checkMax("Step", "dataset_seed", MaxDatasetSeed)
 	checkMax("Pool", "max_records", MaxPoolRecords)

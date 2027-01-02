@@ -18,10 +18,12 @@ import (
 	"fmt"
 	"math"
 	"time"
+	"unsafe"
 )
 
 func checkPlanBounds(calls []Call) error {
-	var longestPlan, longestTimeout time.Duration
+	var longestPlan, longestActive, longestTimeout time.Duration
+	var rows uint64
 	remaining := uint64(math.MaxInt)
 
 	for i, call := range calls {
@@ -29,10 +31,15 @@ func checkPlanBounds(calls []Call) error {
 		if err != nil {
 			return fmt.Errorf("call %d: %w", i, err)
 		}
+		if call.startAfter > 0 && (len(call.Stages) < 2 || call.Stages[0] != (Stage{Duration: call.startAfter}) || call.Profile || call.Scenario != "" || len(call.Next) > 0) {
+			return fmt.Errorf("call %d: inconsistent delayed flow plan", i)
+		}
 		longestPlan = max(longestPlan, duration)
+		longestActive = max(longestActive, duration-call.startAfter)
 
 		// Workers can report a result for every step of every iteration.
 		steps := uint64(len(call.Next)) + 1
+		rows += steps
 		if ticks > remaining/steps {
 			return fmt.Errorf("call %d: planned result count exceeds %d", i, math.MaxInt)
 		}
@@ -55,7 +62,28 @@ func checkPlanBounds(calls []Call) error {
 		return fmt.Errorf("plan duration plus timeout and slack exceeds time.Duration")
 	}
 
+	if longestPlan > longestActive {
+		// Reserve rounds each total span down to seconds then adds one; apply
+		// exactly the same rounding, including the common drain and slack.
+		tail := longestTimeout + timelineSlack
+		extra := (longestPlan+tail)/time.Second - (longestActive+tail)/time.Second
+		if !delayReserveFits(rows, uint64(extra)) { //nolint:gosec // the delayed span cannot be shorter
+			return fmt.Errorf("start_after would add over 64 MiB of timeline storage: shorten the delay or use fewer methods")
+		}
+	}
 	return nil
+}
+
+// Bound only the backing storage the delay adds, not old plans or total process RSS.
+// Sizeof tracks the concrete preallocated counters on this architecture.
+func delayReserveFits(rows, seconds uint64) bool {
+	const budget = 64 << 20
+	if seconds == 0 {
+		return true
+	}
+	perSecond := uint64(budget) / seconds
+	lag := uint64(unsafe.Sizeof(lagSecond{}))
+	return perSecond >= lag && rows <= (perSecond-lag)/uint64(unsafe.Sizeof(second{}))
 }
 
 func stagePlanBounds(stages []Stage) (time.Duration, uint64, error) {

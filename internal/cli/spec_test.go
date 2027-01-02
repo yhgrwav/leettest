@@ -16,6 +16,7 @@ package cli_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -194,5 +195,80 @@ func TestRequestBody_Uint64AboveTwoToTheFiftyThreeIsExact(t *testing.T) {
 	}
 	if got.GetPositiveIntValue() != want {
 		t.Errorf("positive_int_value = %d, want exactly %d", got.GetPositiveIntValue(), want)
+	}
+}
+
+// Ground: contract — use the config and real dispatcher, compare planned timestamps (not wall-clock jitter).
+func TestFlowStartAfterSchedule(t *testing.T) {
+	raw := `app:
+  target: {ip: localhost, port: 50051}
+load:
+  flows:
+    - name: wallets
+      parts:
+        - {method: a.B/Immediate, rps: 100, duration: 1ms}
+        - {method: a.B/Delayed, rps: 100, duration: 20ms, start_after: DELAY}
+`
+	for _, delay := range []time.Duration{0, 7 * time.Millisecond} {
+		cfg, err := config.Parse([]byte(strings.ReplaceAll(raw, "DELAY", delay.String())))
+		if err != nil {
+			t.Fatalf("parse delay %v: %v", delay, err)
+		}
+		calls, err := cli.CallsFromConfig(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		asked := 0
+		calls[1].Gate = func() bool { asked++; return true }
+		reqs := make(chan engine.Request, 4)
+		if err := engine.NewDispatcher(calls).Run(t.Context(), reqs); err != nil {
+			t.Fatal(err)
+		}
+		close(reqs)
+		var zero time.Time
+		var moments []time.Time
+		for req := range reqs {
+			if req.Method == "/a.B/Immediate" {
+				zero = req.ScheduledAt
+			} else {
+				moments = append(moments, req.ScheduledAt)
+			}
+		}
+		if zero.IsZero() || asked != 2 || len(moments) != 2 || moments[0].Sub(zero) != delay || moments[1].Sub(zero) != delay+10*time.Millisecond {
+			t.Errorf("delay %s: zero=%v gate=%d ticks=%v", delay, zero, asked, moments)
+		}
+		if got := engine.ScheduledAfter(calls[1].Stages, delay+10*time.Millisecond); got != 1 {
+			t.Errorf("on boundary measured %d, want 1", got)
+		}
+	}
+}
+
+// Ground: boundary — the global warm-up ends at 1.5s, halfway through the delayed ramp.
+func TestFlowStartAfterRampAndWarmup(t *testing.T) {
+	raw := `app:
+  target: {ip: localhost, port: 1}
+load:
+  ramp: 1s
+  warmup: 500ms
+  flows:
+    - name: f
+      parts:
+        - {method: a.B/Delay, rps: 4, duration: 1s, start_after: 1s}
+`
+	cfg, err := config.Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, err := cli.CallsFromConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stages := calls[0].Stages
+	// Ramp places two ticks (at its start and after 0.5s); the hold places four.
+	if engine.PlannedRate(stages, 500*time.Millisecond) != 0 || engine.PlannedRate(stages, 1500*time.Millisecond) != 2 || engine.PlannedRate(stages, 2*time.Second) != 4 || engine.PlannedRate(stages, 3*time.Second) != 0 {
+		t.Errorf("wrong delayed ramp timeline %v", stages)
+	}
+	if got := engine.ScheduledAfter(stages, cli.ExcludedWindow(cfg)); got != 5 {
+		t.Errorf("measured %d; want one ramp tick and 4 hold ticks", got)
 	}
 }

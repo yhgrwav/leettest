@@ -624,7 +624,11 @@ func TestJSON_NoKeyCanBeDroppedFromTheOutput(t *testing.T) {
 			noRecovery := rt == reflect.TypeFor[JSONReport]() && f.Name == "Recovery" && tag == "recovery,omitzero"
 			scenarioProfile := rt == reflect.TypeFor[jsonScenario]() && f.Name == "Profile" && tag == "profile,omitzero"
 			profileCount := (rt == reflect.TypeFor[jsonStage]() || rt == reflect.TypeFor[jsonScenarioStage]()) && f.Name == "MeasuredPlanned" && tag == "measured_planned,omitzero"
-			if !stepPassport && !uncheckedRules && !unsampled && !noRecovery && !scenarioProfile && !profileCount && (strings.Contains(tag, "omitempty") || strings.Contains(tag, "omitzero")) {
+			// Delayed flow parts alone emit this additive field.
+			flowDelay := rt == reflect.TypeFor[jsonMethod]() && f.Name == "StartAfterNS" && tag == "start_after_ns,omitempty"
+			// Only whole-iteration limits identify a scenario.
+			scenarioLimit := rt == reflect.TypeFor[jsonThreshold]() && f.Name == "Scenario" && tag == "scenario,omitempty"
+			if !scenarioLimit && !flowDelay && !stepPassport && !uncheckedRules && !unsampled && !noRecovery && !scenarioProfile && !profileCount && (strings.Contains(tag, "omitempty") || strings.Contains(tag, "omitzero")) {
 				t.Errorf("%s.%s may be dropped: %q", rt, f.Name, tag)
 			}
 			check(f.Type)

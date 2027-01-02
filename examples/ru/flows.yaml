@@ -35,6 +35,7 @@ load:
         - method: wallet.v1.WalletService/Transfer
           rps: 20
           duration: 1m
+          start_after: 250ms # даёт время наполнить пул, но не гарантирует этого
           templates: true
           # псевдоним: пул; два псевдонима одного пула получают разные записи.
           take:

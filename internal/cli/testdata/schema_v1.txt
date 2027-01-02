@@ -139,6 +139,7 @@ methods[].timeout_us int
 methods[].planned_rps_low int
 methods[].planned_rps_high int
 methods[].planned_duration_us int
+methods[].start_after_ns int
 methods[].request_bytes object?
 methods[].request_bytes.raw float
 methods[].request_bytes.wire float
@@ -435,6 +436,7 @@ unchecked[].reason string
 unchecked[].error string
 thresholds []object?
 thresholds[].method string?
+thresholds[].scenario string?
 thresholds[].key string
 thresholds[].verdict string
 thresholds[].reason string?

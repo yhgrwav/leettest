@@ -18,6 +18,7 @@ import (
 	"math"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 // Ground: boundary — plans near integer limits cannot safely run end to end.
@@ -65,5 +66,26 @@ func TestScheduler_PlanTickCountOverflow(t *testing.T) {
 	scheduler := NewScheduler(Call{Method: "/a/b", Stages: []Stage{fast, slow}})
 	if err := scheduler.validate(); err == nil {
 		t.Fatal("scheduler accepted an overflowing tick count")
+	}
+}
+
+// Ground: boundary — the allocation check must reject one second over the bound without allocating it.
+func TestFlowStartAfterReserveBoundary(t *testing.T) {
+	const rows = 2
+	limit := time.Duration((64<<20)/(rows*unsafe.Sizeof(second{})+unsafe.Sizeof(lagSecond{}))) * time.Second
+	cases := []struct {
+		delay, other time.Duration
+		fails        bool
+	}{{limit, time.Second, false}, {limit + time.Second, time.Second, true}, {limit * 2, limit*2 + time.Second, false}}
+	for _, tc := range cases {
+		first := Call{Method: "a.B/One", Timeout: time.Second, Stages: []Stage{{StartRPS: 1, TargetRPS: 1, Duration: time.Second}}}
+		if err := first.DelayStart(tc.delay); err != nil {
+			t.Fatal(err)
+		}
+		second := Call{Method: "a.B/Two", Timeout: time.Second, Stages: []Stage{{StartRPS: 1, TargetRPS: 1, Duration: tc.other}}}
+		err := checkPlanBounds([]Call{first, second})
+		if (err != nil) != tc.fails {
+			t.Errorf("delay=%s other=%s: %v", tc.delay, tc.other, err)
+		}
 	}
 }

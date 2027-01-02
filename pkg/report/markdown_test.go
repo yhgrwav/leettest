@@ -682,3 +682,16 @@ func TestMarkdown_LastDuplicateWins(t *testing.T) {
 }
 
 var _ = json.Marshal // keep encoding/json for fixture helpers if needed
+
+// Ground: contract - a scenario threshold remains a separate row in the
+// saved report summary, without exposing its name.
+func TestIterationPass_MarkdownIdentity(t *testing.T) {
+	raw := strings.Replace(runFixture, `"method": "/pkg.Svc/Do (steps[2])", "key": "errors"`, `"method": null, "scenario": "private-scenario", "key": "errors"`, 1)
+	out, err := Render([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "| scenario 1 | errors | pass | - |") || strings.Contains(string(out), "private-scenario") {
+		t.Fatal(string(out))
+	}
+}

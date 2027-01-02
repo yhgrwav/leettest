@@ -22,6 +22,11 @@ load:
       data:
         wallet_id: "wallet-{{seq}}"
       scenario: pay-and-check
+      # Limits for the entire iteration, separate from the step limits (not released).
+      iteration_pass:
+        p50: 400ms
+        p99: 1s
+        errors: 5%
       steps:
         - method: wallet.v1.WalletService/Transfer
           timeout: 500ms

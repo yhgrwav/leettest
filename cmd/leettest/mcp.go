@@ -585,6 +585,12 @@ func planOf(cfg *config.MasterConfig) (peak int64, total time.Duration, err erro
 			return 0, 0, errors.New("the plan rate is out of range")
 		}
 		peak += rate * requests
+		if c.Flow != nil && c.Flow.StartAfter > 0 {
+			if dur > math.MaxInt64-c.Flow.StartAfter {
+				return 0, 0, errors.New("flow duration plus start_after overflows")
+			}
+			dur += c.Flow.StartAfter
+		}
 		longest = max(longest, dur)
 	}
 
@@ -618,7 +624,6 @@ func (t *mcpTools) gate(cfg *config.MasterConfig) error {
 	if total > t.limits.maxDuration {
 		return fmt.Errorf("the config takes %s from start to end; the person allowed %s", total, t.limits.maxDuration)
 	}
-
 	if total > math.MaxInt64-mcpRunGrace {
 		return errors.New("the plan is too long for the run timeout")
 	}

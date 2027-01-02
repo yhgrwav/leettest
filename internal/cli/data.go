@@ -100,18 +100,30 @@ func recordBody(opts protojson.UnmarshalOptions, desc protoreflect.MessageDescri
 // datasetBodies builds every record of call's dataset, in file order. The
 // first record that does not fit is the error, named by its line in the file.
 func datasetBodies(opts protojson.UnmarshalOptions, desc protoreflect.MessageDescriptor, call *config.Call) ([][]byte, error) {
-	bodies, bad := recordBodies(opts, desc, call.Records)
+	bodies, bad := recordBodies(opts, desc, call.Records, call.CSVHeader)
 	if bad > 0 {
-		return nil, fmt.Errorf("%w: %s: dataset %s:%d: does not fit %s",
-			ErrRequestData, call.Method, call.Dataset, bad, desc.FullName())
+		return nil, fmt.Errorf("%w: %s: dataset %s:%d: %s",
+			ErrRequestData, call.Method, call.Dataset, bad, datasetMismatch(desc, call.CSVHeader))
 	}
 
 	return bodies, nil
 }
 
+// datasetMismatch names the schema, never data from the file or a raw
+// protojson error (which can include values).
+func datasetMismatch(desc protoreflect.MessageDescriptor, header *config.CSVHeader) string {
+	if header != nil && csvSpecialJSON(desc) {
+		return fmt.Sprintf("CSV requires ordinary protobuf JSON object fields; %s uses a special JSON mapping: use JSONL", desc.FullName())
+	}
+	return "does not fit " + string(desc.FullName())
+}
+
 // recordBodies builds every record in file order. bad is the line of the first
 // record that does not fit, 0 when all do; bodies are then nil: all or none.
-func recordBodies(opts protojson.UnmarshalOptions, desc protoreflect.MessageDescriptor, records []config.DatasetRecord) (bodies [][]byte, bad int) {
+func recordBodies(opts protojson.UnmarshalOptions, desc protoreflect.MessageDescriptor, records []config.DatasetRecord, header *config.CSVHeader) (bodies [][]byte, bad int) {
+	if header != nil {
+		return csvBodies(opts, desc, header, records)
+	}
 	bodies = make([][]byte, len(records))
 
 	for i, record := range records {
@@ -221,10 +233,10 @@ func AttachMethods(
 			}
 			if step.Dataset != "" {
 				// The step's own method checks its own file: all or none, as the call's.
-				bodies, bad := recordBodies(stepMethod.UnmarshalOptions(), stepMethod.Input, step.Records)
+				bodies, bad := recordBodies(stepMethod.UnmarshalOptions(), stepMethod.Input, step.Records, step.CSVHeader)
 				if bad > 0 {
-					errs = append(errs, fmt.Errorf("%w: load.calls[%d].steps[%d].dataset: %s:%d: does not fit %s",
-						ErrRequestData, i, k, step.Dataset, bad, stepMethod.Input.FullName()))
+					errs = append(errs, fmt.Errorf("%w: load.calls[%d].steps[%d].dataset: %s:%d: %s",
+						ErrRequestData, i, k, step.Dataset, bad, datasetMismatch(stepMethod.Input, step.CSVHeader)))
 
 					continue
 				}
@@ -440,7 +452,7 @@ func methodError(method string, err error) error {
 	if errors.Is(err, descriptor.ErrMethodNotFound) {
 		named := descriptor.ErrMethodNotFound.Error() + ": " + method
 		message := err.Error()
-		if message == named || strings.HasPrefix(message, named+"; the files have ") {
+		if message == named || strings.HasPrefix(message, named+"; the files have ") || strings.HasPrefix(message, named+"; did you mean ") {
 			return err
 		}
 	}

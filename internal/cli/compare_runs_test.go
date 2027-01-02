@@ -1431,3 +1431,30 @@ func TestCompareRuns_ARiseIsTheDifferenceOfThePrintedP99s(t *testing.T) {
 		t.Fatalf("fixture: the floors' rise judges %v, want fail (the tops pass)", fv)
 	}
 }
+
+// Ground: contract - scenario is new display-only metadata of a threshold,
+// never a compare input. Invalid old/foreign values must not break reading
+// the same report; already-known fields keep their former type checks.
+func TestIterationPass_CompareIgnoresForeignThresholdScenario(t *testing.T) {
+	for _, mode := range []string{ModeRun, ModeBreakpoint} {
+		for _, value := range []string{`"checkout"`, `false`, `123`, `{"foreign":true}`, `[1]`, `null`} {
+			t.Run(mode+value, func(t *testing.T) {
+				raw := `{"schema_version":1,"mode":"` + mode + `","thresholds":[{"method":null,"scenario":` + value + `,"key":"errors","verdict":"pass"}]}`
+				path := filepath.Join(t.TempDir(), "report.json")
+				if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := ReadReport(path); err != nil {
+					t.Fatalf("display-only field: %v", err)
+				}
+				raw = strings.Replace(raw, `"verdict":"pass"`, `"verdict":{}`, 1)
+				if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := ReadReport(path); err == nil {
+					t.Fatal("mistyped existing verdict accepted")
+				}
+			})
+		}
+	}
+}
