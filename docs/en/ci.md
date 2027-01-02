@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/ci.md](../ru/ci.md) at 74843c4, 2026-12-20. If they differ, the Russian
+> Translated from [docs/ru/ci.md](../ru/ci.md) at 2706a953641ae6c4f1ca5f94207eaf4f7d82caa9, 2027-01-02. If they differ, the Russian
 > one is right.
 
 This page shows how to run a load test on every change to a service and fail the build when the

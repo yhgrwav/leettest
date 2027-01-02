@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/proto.md](../../ru/guide/proto.md) at f0cea0f, 2026-12-20.
+> Translated from [docs/ru/guide/proto.md](../../ru/guide/proto.md) at e6024d843c7e6e5c7d2bdf27f4469b2b344bb9cf, 2027-01-02.
 > If they differ, the Russian one is right.
 
 By default LeetTest takes the schema from the service via gRPC server reflection. If reflection is
