@@ -78,6 +78,62 @@ func TestSend_WentOutNoStatusIsCutOffNotUnreachable(t *testing.T) {
 	}
 }
 
+// Ground: contract — the same transport code can describe two different losses.
+// A worker must carry the distinction through to the report without dropping
+// a call with no wire timestamp or treating a connection loss as a reply.
+func TestRun_BrokenConnectionAccounting(t *testing.T) {
+	cases := []struct {
+		name       string
+		target     func(*testing.T) *Sender
+		cutOff     int
+		unanswered int
+	}{
+		{"dropped after DATA", func(t *testing.T) *Sender {
+			return rawTargetOnData(t, func(*http2.Framer, uint32) bool { return true })
+		}, 1, 0},
+		{"gone before send", vanishedTarget, 0, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := []engine.Call{{
+				Method: checkMethod, Timeout: time.Second,
+				Stages: []engine.Stage{{StartRPS: 1, TargetRPS: 1, Duration: time.Millisecond}},
+			}}
+			eng, err := engine.New(engine.Options{
+				Sender: tc.target(t), Calls: calls, MaxInFlight: engine.InFlightNeed(calls),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := eng.Run(bounded(t)); err != nil {
+				t.Fatal(err)
+			}
+
+			r := eng.Report()
+			if r.Scheduled != 1 || r.Sent != 1 || r.Failed != 1 || r.NotSent != 0 {
+				t.Errorf("scheduled/sent/failed/not sent = %d/%d/%d/%d, want 1/1/1/0",
+					r.Scheduled, r.Sent, r.Failed, r.NotSent)
+			}
+			if len(r.Methods) != 1 {
+				t.Fatalf("got %d method rows, want 1", len(r.Methods))
+			}
+			m := r.Methods[0]
+			if m.Sent != 1 || m.Failed != 1 || m.CutOff != tc.cutOff || m.Unanswered != tc.unanswered {
+				t.Errorf("sent/failed/cut off/unanswered = %d/%d/%d/%d, want 1/1/%d/%d",
+					m.Sent, m.Failed, m.CutOff, m.Unanswered, tc.cutOff, tc.unanswered)
+			}
+			want := engine.CodeCount{Code: codes.Unavailable.String(), Count: 1, FromTarget: false}
+			if len(m.FailureCodes) != 1 || m.FailureCodes[0] != want {
+				t.Errorf("failure codes = %+v, want [%+v]", m.FailureCodes, want)
+			}
+			if m.LastAnswerAt != nil || m.Latencies != 0 || m.Overload.Count+m.Failure.Count+m.Rejected.Count+m.BadResponse.Count != 0 {
+				t.Errorf("no reply: last answer = %v; latency counts (service/overload/failure/rejected/bad response) = %d/%d/%d/%d/%d",
+					m.LastAnswerAt, m.Latencies, m.Overload.Count, m.Failure.Count, m.Rejected.Count, m.BadResponse.Count)
+			}
+		})
+	}
+}
+
 // The outcome and the code's source never contradict each other, for every
 // code and every way a call can end. Unreachable and cut off mean no status came
 // back, so their code is never the target's; overload and server fault are
