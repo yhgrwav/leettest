@@ -1,5 +1,7 @@
 # CLI errors: before and after a run
 
+> Translated from [docs/ru/guide/errors.md](../../ru/guide/errors.md) at aa532cb.
+
 ## Before the run: the CLI rejected the config
 
 Run `leettest check -c leettest.yaml` before starting a load test. It reads local inputs and does not contact the target. Find the fragment from stderr below, fix the file, then repeat the same command.

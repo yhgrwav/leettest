@@ -696,6 +696,8 @@ die Warnungen in diesem Abschnitt.
 | Wie sehe ich einen Lauf in Echtzeit? | [Grafana](guide/grafana.md) |
 | Wie mache ich einen Lauf zu einer Prüfung mit Urteil? | [Grenzen](guide/thresholds.md) |
 | Wann verweigert der Bericht seine Zahlen, und warum? | [Ungültiger Lauf](guide/invalid.md) |
+| Die CLI lehnt die Konfiguration ab oder meldet eine ungültige Messung. Was kann ich tun? | [CLI-Fehlermeldungen](guide/errors.md) |
+| Wie verwende ich LeetTest über MCP? | [MCP-Anleitung](guide/mcp.md) |
 | Wie lese ich die Exit-Codes und das JSON in CI? | [CI](guide/ci.md) |
 
 **[Vergleich mit ghz auf einem Stand →](compare-ghz.md)** — Tabellen und der Befehl zum Nachstellen.
