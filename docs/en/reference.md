@@ -408,7 +408,7 @@ More placeholders, written exactly (no spaces; a malformed one, such as `{{int:5
 
 | Placeholder | What the request gets | Where |
 |---|---|---|
-| `{{seq+1000000}}` | `seq` plus the offset (1 to 2^62): generators with different offsets never repeat a number | as `{{seq}}` |
+| `{{seq+1000000}}` | `seq` plus the offset (1 to 2^62): choose offsets so the number ranges used during the run do not overlap | as `{{seq}}` |
 | `{{int:1:100}}` | a random whole number from 1 to 100, both ends included; a number from -2^63 to 2^63-1 | a string, or a number field the whole range fits |
 | `{{str:16}}` | 16 random characters `a-z`, `A-Z`, `0-9`; the length is 1 to 1024 | a string |
 | `{{now}}` | the time of the request in UTC, `2026-01-31T12:00:00Z` | a string |
@@ -422,7 +422,7 @@ Random values are not secret: do not use them as keys or passwords. In a 32-bit 
 - **A string** accepts placeholders anywhere in the text and at any depth (a nested message, `repeated`, a `map`
   value). Two `{{uuid}}` in one body are two different values; `{{seq}}` is the same number throughout the request.
   A string consisting only of `"{{seq}}"` in a string field is text.
-- **A number** accepts only a whole `"{{seq}}"`, `"{{seq+N}}"` or `"{{int:MIN:MAX}}"` in quotes (and `"{{now:unix}}"` in a 64-bit field); `int64` arrives exactly. `{{uuid}}`, `{{str:N}}` and text around a placeholder in a number are an error.
+- **Integer fields:** use the whole generated value in quotes: `"{{seq}}"`, `"{{seq+N}}"` or `"{{int:MIN:MAX}}"`. A 64-bit integer field can also use `"{{now:unix}}"` or `"{{now:unixms}}"`; `int64` arrives exactly. `{{uuid}}`, `{{str:N}}` and text around a placeholder in a number are an error.
 - **Anything else is an error**, with the method and the path `data.<field>`: `bool`, enum, `bytes`, `float`/`double`,
   a message field, well-known types (`google.protobuf.*`), a `map` key.
 - **`seq` starts from 1 in every run**, and in `-dry-run` (it sends request number 1). It counts the requests handed to

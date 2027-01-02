@@ -66,7 +66,7 @@ load:
 ```
 
 Two generators started together would both send order numbers 1, 2, 3. To keep them apart, give each its own
-offset: `"{{seq+1000000}}"` in the second config. More placeholders are in the
+offset: `"{{seq+1000000}}"` in the second config if the first generator uses at most a million numbers. More placeholders are in the
 [reference](../reference.md#a-request-that-changes-templates).
 
 `data` is plain YAML in the shape of the message: enums by name, `bytes` as a base64 string. LeetTest

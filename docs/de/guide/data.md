@@ -65,7 +65,7 @@ load:
 ```
 
 Zwei gemeinsam gestartete Generatoren schicken beide die Bestellnummern 1, 2, 3. Geben Sie jedem einen eigenen
-Versatz, um sie zu trennen: `"{{seq+1000000}}"` in der zweiten Konfiguration. Weitere Platzhalter stehen in der
+Versatz, um sie zu trennen: `"{{seq+1000000}}"` in der zweiten Konfiguration, wenn der erste Generator höchstens eine Million Nummern verwendet. Weitere Platzhalter stehen in der
 [Referenz](../reference.md#eine-anfrage-die-sich-ändert-templates).
 
 `data` ist gewöhnliches YAML in Form der Nachricht: Enums beim Namen, `bytes` als base64-String. Das

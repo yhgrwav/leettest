@@ -442,7 +442,7 @@ Weitere Platzhalter, genau so geschrieben (ohne Leerzeichen; ein falsch geschrie
 
 | Platzhalter | Was die Anfrage bekommt | Wo |
 |---|---|---|
-| `{{seq+1000000}}` | `seq` plus der Versatz (1 bis 2^62): Generatoren mit verschiedenen Versätzen wiederholen keine Nummer | wie `{{seq}}` |
+| `{{seq+1000000}}` | `seq` plus der Versatz (1 bis 2^62): wählen Sie die Versätze so, dass sich die verwendeten Nummernbereiche während des gesamten Laufs nicht überschneiden | wie `{{seq}}` |
 | `{{int:1:100}}` | eine zufällige ganze Zahl von 1 bis 100, beide Enden eingeschlossen; eine Zahl von -2^63 bis 2^63-1 | ein String oder ein Zahlenfeld, in das der ganze Bereich passt |
 | `{{str:16}}` | 16 zufällige Zeichen `a-z`, `A-Z`, `0-9`; die Länge ist 1 bis 1024 | ein String |
 | `{{now}}` | die Zeit der Anfrage in UTC, `2026-01-31T12:00:00Z` | ein String |
@@ -457,7 +457,7 @@ Platz weg: `{{seq+1000}}` in einem `int32` fasst höchstens 2147483647 − 1000 
   Nachricht, `repeated`, Wert einer `map`). Zwei `{{uuid}}` in einem Body sind zwei verschiedene
   Werte; `{{seq}}` ist in einer Anfrage überall dasselbe. Ein nur aus `"{{seq}}"` bestehender Wert in
   einem String-Feld ist Text.
-- **Eine Zahl** nimmt nur ein ganzes `"{{seq}}"`, `"{{seq+N}}"` oder `"{{int:MIN:MAX}}"` in Anführungszeichen (und `"{{now:unix}}"` in einem 64-Bit-Feld); `int64` kommt exakt an.
+- **Ganzzahlfelder:** Setzen Sie den generierten Wert vollständig in Anführungszeichen: `"{{seq}}"`, `"{{seq+N}}"` oder `"{{int:MIN:MAX}}"`. In einem 64-Bit-Ganzzahlfeld sind auch `"{{now:unix}}"` und `"{{now:unixms}}"` möglich; `int64` kommt exakt an.
   `{{uuid}}`, `{{str:N}}` und Text um einen Platzhalter in einer Zahl sind ein Fehler.
 - **Alles andere ist ein Fehler** mit Methode und Pfad `data.<Feld>`: `bool`, Enum, `bytes`,
   `float`/`double`, ein Nachrichtenfeld, die Well-known-Typen (`google.protobuf.*`), ein `map`-Schlüssel.
