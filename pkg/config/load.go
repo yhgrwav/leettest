@@ -30,7 +30,7 @@ var ErrReadConfig = errors.New("cannot read config")
 
 // LoadFile reads the config file, applies defaults and validates the result.
 func LoadFile(path string) (*MasterConfig, error) {
-	cfg, err := loadScenario(path)
+	cfg, _, err := loadScenario(path)
 	if err != nil {
 		return nil, err
 	}
@@ -51,29 +51,56 @@ func LoadFile(path string) (*MasterConfig, error) {
 // schema, dataset, or output. A config choosing a local schema may not
 // silently select an online reflection endpoint.
 func LoadReflectionApp(path string) (*App, error) {
-	cfg, err := loadScenario(path)
+	cfg, raw, err := loadScenario(path)
 	if err != nil {
 		return nil, err
 	}
 	if cfg.App.Proto != nil || cfg.App.RawProtoset != nil {
 		return nil, ErrProtoSource
 	}
+	if err := refuseLocalSelectors(raw); err != nil {
+		return nil, err
+	}
 	return &cfg.App, nil
 }
 
-func loadScenario(path string) (*MasterConfig, error) {
+// The typed decoder treats explicit null as absent. Inspect must distinguish
+// the two even for merged keys. Use the same bytes as the validated scenario,
+// not a second file read, and leave all other commands' behavior unchanged.
+func refuseLocalSelectors(raw []byte) (err error) {
+	// Match decode's guard for malformed inputs in the YAML library.
+	defer func() {
+		if recover() != nil {
+			err = ErrReadConfig
+		}
+	}()
+	var keys struct {
+		App map[string]yaml.RawMessage `yaml:"app"`
+	}
+	if err := yaml.Unmarshal(raw, &keys); err != nil {
+		return ErrReadConfig
+	}
+	_, proto := keys.App["proto"]
+	_, protoset := keys.App["protoset"]
+	if proto || protoset {
+		return ErrProtoSource
+	}
+	return nil
+}
+
+func loadScenario(path string) (*MasterConfig, []byte, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("%w %s: %w", ErrReadConfig, path, err)
+		return nil, nil, fmt.Errorf("%w %s: %w", ErrReadConfig, path, err)
 	}
 
 	cfg, err := parse(raw, path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	dir := filepath.Dir(path)
 	cfg.App.relativeTo(dir)
-	return cfg, nil
+	return cfg, raw, nil
 }
 
 // Parse reads the config from raw YAML, applies defaults and validates the result.
