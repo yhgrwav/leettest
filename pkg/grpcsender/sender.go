@@ -22,6 +22,8 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -679,7 +681,31 @@ func transportCause(ctx context.Context, conn *grpc.ClientConn) error {
 		return ctx.Err()
 	}
 
-	return errors.New(status.Convert(err).Message())
+	return errors.New(transportMessage(status.Convert(err).Message()))
+}
+
+// grpc-go renders its local connection error as a quoted description. Keep the
+// cause's escapes intact: a quoted newline must not become a new terminal line.
+func transportMessage(msg string) string {
+	desc, ok := strings.CutPrefix(msg, "connection error: desc = ")
+	if !ok {
+		return msg
+	}
+	quoted, err := strconv.QuotedPrefix(desc)
+	if err != nil || quoted != desc {
+		return msg
+	}
+	cause, ok := strings.CutPrefix(quoted, `"transport: `)
+	if !ok {
+		return msg
+	}
+	cause = strings.TrimSuffix(cause, `"`)
+	cause = strings.TrimPrefix(cause, "Error while dialing: ")
+	if cause == "" {
+		return msg
+	}
+
+	return cause
 }
 
 // Close releases every connection. Calling it twice is safe.

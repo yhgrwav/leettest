@@ -38,7 +38,7 @@ var ErrRequestData = errors.New("request data does not fit the method")
 
 // RequestBody builds a call's data into the wire form of message desc.
 //
-// The data goes YAML → JSON → protojson, so the type rules are protojson's:
+// The data goes YAML РІвЂ вЂ™ JSON РІвЂ вЂ™ protojson, so the type rules are protojson's:
 // enums by name, well-known types in their JSON form, bytes in base64. No
 // number passes through float64 on the way: the YAML decoder keeps integers as
 // int64 or uint64 and encoding/json writes them digit for digit, so an ID above
@@ -321,9 +321,7 @@ func AttachMethods(
 
 			continue
 		default:
-			// Named here rather than left to the resolver: which method the
-			// run cannot make is ours to say, whoever resolves it.
-			errs = append(errs, fmt.Errorf("%s: %w", call.Method, resolveErr))
+			errs = append(errs, methodError(call.Method, resolveErr))
 
 			continue
 		}
@@ -399,6 +397,21 @@ func onePerMethod(list []Unchecked) []Unchecked {
 	return kept
 }
 
+// methodError supplies the configured name when the resolver did not already
+// give it. File resolvers also list alternatives after a semicolon; a method
+// mentioned only among those alternatives is not the failed method.
+func methodError(method string, err error) error {
+	if errors.Is(err, descriptor.ErrMethodNotFound) {
+		named := descriptor.ErrMethodNotFound.Error() + ": " + method
+		message := err.Error()
+		if message == named || strings.HasPrefix(message, named+"; the files have ") {
+			return err
+		}
+	}
+
+	return fmt.Errorf("%s: %w", method, err)
+}
+
 // checkStepMethod asks the target about step k (counting from 0, after the
 // call) of call i and returns the method it found. A step with no data needs no
 // schema, so a resolver that could not answer only costs the check: that is the
@@ -420,7 +433,7 @@ func checkStepMethod(
 	case cfg.App.HasMetadata() && status.Code(err) == codes.Unauthenticated:
 		return nil, nil, fmt.Errorf("%s: %w (%s)", at, ErrCredentialsRejected, codes.Unauthenticated)
 	case errors.Is(err, descriptor.ErrMethodNotFound):
-		return nil, nil, fmt.Errorf("%s: %w", at, err)
+		return nil, nil, fmt.Errorf("load.calls[%d].steps[%d]: %w", i, k, methodError(step.Method, err))
 	case len(step.Expect) > 0:
 		return nil, nil, fmt.Errorf("%s.expect: cannot check the response without its schema; set app.proto or app.protoset: %w", at, err)
 	case step.Dataset != "" && errors.Is(err, descriptor.ErrReflectionUnsupported):
@@ -476,7 +489,7 @@ func withProtoNames(err error, desc protoreflect.MessageDescriptor) error {
 // fieldInError returns the JSON name protojson put in the text of an error, or
 // "" if it named no field.
 //
-// protojson spells a field by its JSON name in exactly one message —
+// protojson spells a field by its JSON name in exactly one message РІР‚вЂќ
 // "invalid value for <kind> field <jsonName>: <value>". On an unknown or a
 // duplicate field it quotes the key as the config wrote it, and there is
 // nothing to translate. The name is read out of that shape rather than looked

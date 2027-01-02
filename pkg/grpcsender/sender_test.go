@@ -27,6 +27,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/connectivity"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/status"
@@ -203,6 +204,33 @@ func TestConnect_UnresolvableNameFailsWithoutADeadline(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), addr) {
 		t.Errorf("error %q does not name the address %s", err, addr)
+	}
+}
+
+// Ground: boundary — strip only the local transport envelope; never expand
+// its quoted control characters or discard a cause whose shape is unknown.
+func TestTransportCause_LocalDiagnostics(t *testing.T) {
+	for _, tc := range []struct{ name, message, want string }{
+		{"dial", `connection error: desc = "transport: Error while dialing: first\nsecond"`, `first\nsecond`},
+		{"handshake", `connection error: desc = "transport: authentication handshake failed: wrong host"`, "authentication handshake failed: wrong host"},
+		{"other", "name resolver error: no addresses", "name resolver error: no addresses"},
+		{"truncated", `connection error: desc = "transport: unfinished`, `connection error: desc = "transport: unfinished`},
+		{"suffix", `connection error: desc = "transport: reason" plus context`, `connection error: desc = "transport: reason" plus context`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn, err := grpc.NewClient("passthrough:///unused", grpc.WithTransportCredentials(insecure.NewCredentials()),
+				grpc.WithUnaryInterceptor(func(context.Context, string, any, any, *grpc.ClientConn, grpc.UnaryInvoker, ...grpc.CallOption) error {
+					return status.Error(codes.Unavailable, tc.message)
+				}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = conn.Close() })
+
+			if got := transportCause(t.Context(), conn); got == nil || got.Error() != tc.want {
+				t.Errorf("cause = %v, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

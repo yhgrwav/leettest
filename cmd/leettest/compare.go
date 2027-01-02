@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"runtime/debug"
+	"strings"
 
 	"github.com/yhgrwav/leettest/internal/cli"
 	"github.com/yhgrwav/leettest/pkg/compare"
@@ -45,8 +46,8 @@ func (e *compareError) Error() string { return e.text }
 func (e *compareError) Unwrap() error { return e.kind }
 
 // runCompare is leettest compare: args are what follows the word compare.
-// Flags come before the two files, which are two breakpoint searches or two
-// plain runs. The exit codes: 0 within the limits or none given, 1 no
+// The files are two breakpoint searches or two plain runs.
+// The exit codes: 0 within the limits or none given, 1 no
 // comparison, 2 reports that cannot be compared or a limit that cannot be
 // decided, 4 a limit missed (also beside one that cannot be decided).
 func runCompare(args []string, stdout, stderr io.Writer) error {
@@ -55,7 +56,7 @@ func runCompare(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	base, nw, err := comparePaths(opts.flags)
+	base, nw, err := comparePaths(opts.paths)
 	if err != nil {
 		return err
 	}
@@ -65,7 +66,7 @@ func runCompare(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	reports, err := readCompareReports(opts.flags)
+	reports, err := readCompareReports(base, nw)
 	if err != nil {
 		return err
 	}
@@ -87,6 +88,7 @@ func runCompare(args []string, stdout, stderr io.Writer) error {
 // compareOptions is what the flags of leettest compare hold once parsed.
 type compareOptions struct {
 	flags     *flag.FlagSet
+	paths     []string
 	output    string
 	textOut   io.Writer
 	limitText map[string]*string
@@ -103,7 +105,8 @@ func parseCompareOptions(args []string, stdout, stderr io.Writer) (*compareOptio
 
 	output := flags.String("output", "text", "report format: text or json")
 
-	if err := flags.Parse(args); err != nil {
+	paths, err := parseCompareArgs(flags, args)
+	if err != nil {
 		return nil, err
 	}
 
@@ -118,15 +121,51 @@ func parseCompareOptions(args []string, stdout, stderr io.Writer) (*compareOptio
 		textOut = io.Discard
 	}
 
-	return &compareOptions{flags: flags, output: *output, textOut: textOut, limitText: limitText}, nil
+	return &compareOptions{flags: flags, paths: paths, output: *output, textOut: textOut, limitText: limitText}, nil
 }
 
-func comparePaths(flags *flag.FlagSet) (base, nw string, err error) {
-	if flags.NArg() != 2 {
+// parseCompareArgs keeps the report paths in order while letting flag handle
+// flag spelling, values, help and errors. Every compare option takes a value.
+func parseCompareArgs(flags *flag.FlagSet, args []string) ([]string, error) {
+	var paths []string
+
+	for len(args) > 0 {
+		// Preserve the original two-path form, even when its second path
+		// looks like an option. No argument would remain for a second path
+		// if this last token were parsed as an option instead.
+		if len(paths) == 1 && len(args) == 1 {
+			return append(paths, args[0]), nil
+		}
+
+		arg := args[0]
+		if arg == "--" {
+			return append(paths, args[1:]...), nil
+		}
+		if len(arg) < 2 || arg[0] != '-' {
+			paths = append(paths, arg)
+			args = args[1:]
+			continue
+		}
+
+		n := 1
+		if !strings.Contains(arg, "=") && len(args) > 1 {
+			n = 2
+		}
+		if err := flags.Parse(args[:n]); err != nil {
+			return nil, err
+		}
+		args = args[n:]
+	}
+
+	return paths, nil
+}
+
+func comparePaths(paths []string) (base, nw string, err error) {
+	if len(paths) != 2 {
 		return "", "", errors.New("compare: want two report files, base then new")
 	}
 
-	return flags.Arg(0), flags.Arg(1), nil
+	return paths[0], paths[1], nil
 }
 
 func parseCompareLimits(flags *flag.FlagSet, limitText map[string]*string) (map[string]*share.Percent, error) {
@@ -156,10 +195,10 @@ func parseCompareLimits(flags *flag.FlagSet, limitText map[string]*string) (map[
 	return limits, nil
 }
 
-func readCompareReports(flags *flag.FlagSet) ([2]cli.ComparedReport, error) {
+func readCompareReports(base, nw string) ([2]cli.ComparedReport, error) {
 	var reports [2]cli.ComparedReport
 
-	for i, path := range flags.Args() {
+	for i, path := range [2]string{base, nw} {
 		report, err := cli.ReadReport(path)
 		if err != nil {
 			return reports, fmt.Errorf("compare: %w", err)

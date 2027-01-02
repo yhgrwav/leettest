@@ -911,25 +911,27 @@ metadata: authorization: Bearer ${TOKEN}, x-tenant: acme
 
 ## The offline check: `leettest check` (not released)
 
-`leettest check -c scenario.yaml` (not released) answers one question: does this config build a valid load from the files on this disk. It
-reads the config, compiles `app.proto` or loads `app.protoset`, resolves every call, every step of every scenario and every part of every flow
-against that local schema, checks every record of every dataset and every template — and contacts nothing: no DNS lookup, no connection, no
-server reflection, no request, no metrics port, no report file. What `-dry-run` proves by reaching the service, `check` never claims: it says
-nothing about connectivity, credentials or the deployed schema, and it refuses a config without `app.proto` or `app.protoset` instead of falling
-back to reflection. Use it in CI where no target exists, or before a dry run, when the machine running the check cannot even see the service.
+`leettest check -c scenario.yaml` (not released) validates the config and local datasets without contacting the
+target, opening a metrics port or writing a report. A config that normally uses server reflection can be checked
+without a local schema: the load settings, dataset syntax and record counts are checked, but methods and request
+fields are not. Supply `app.proto` or `app.protoset` to check call, step and flow methods and validate payloads
+against the schema. An invalid local schema is an error. Neither mode checks connectivity or credentials.
 
 ```console
 $ leettest check -c examples/proto.yaml
 config OK: only local inputs were checked
+
+$ leettest check -c examples/leettest.yaml
+config OK: no local schema; methods and request fields were not checked
 ```
 
 - **Flags.** Exactly one `-c`. Any other flag — `-dry-run`, `-output`, `-json-file` and friends alike — and a second positional argument are
   refused with exit 1; `check -h` prints the usage and exits 0. A missing file, an unreadable config, an unknown key and a bad rate fail the
   same way as at the start of a run.
-- **Exit code.** `0` with the single line above on stdout. `1` when anything is wrong: stdout stays empty and stderr names the offending
+- **Exit code.** `0` with one line on stdout describing the check. `1` when anything is wrong: stdout stays empty and stderr names the offending
   option, config path, method or dataset file and line — for example `check: load.calls[1].method wallet.Wallet/Ping: method not found`, or a
   bad last row of a dataset as `users.jsonl:3`. Payloads, metadata values and secrets are never echoed.
-- **What is checked statically.** Everything a run measures before it builds the engine: the schema files exist and parse, each method exists
+- **With a local schema.** In addition to the basic config checks, the schema files exist and parse, each method exists
   and is unary (a streaming method is refused), inline bodies, templates and field bindings decode against the schema, every dataset record
   fits — all rows, so a broken last line fails the file — and the export and histogram settings are validated as settings only: an occupied
   `export.prometheus.listen` or a taken `-histograms-file` path is not noticed here because nothing listens and no file is opened.
@@ -1358,7 +1360,7 @@ reaches the page beyond the numbers. A reason code the summary does not know is 
 ## Comparing reports: `leettest compare`
 
 `leettest compare [flags] before.json after.json` reads two `-json-file` reports of one kind — two searches or two runs — and prints what changed.
-The flags go before the files.
+Flags can go before, between, or after the files. Use `--` before a filename that starts with a dash.
 
 | Flag | What it does |
 |---|---|

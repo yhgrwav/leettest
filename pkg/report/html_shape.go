@@ -16,6 +16,7 @@ package report
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -127,14 +128,12 @@ func (s shape) checkObject(v any, at string) (field, problem string) {
 func object(strs, ints, bools string, nested map[string]shape, required ...string) shape {
 	fields := map[string]shape{}
 	for k, names := range map[kind]string{kindString: strs, kindInt: ints, kindBool: bools} {
-		for _, name := range strings.Fields(names) {
+		for name := range strings.FieldsSeq(names) {
 			fields[name] = shape{kind: k}
 		}
 	}
 
-	for name, s := range nested {
-		fields[name] = s
-	}
+	maps.Copy(fields, nested)
 
 	return shape{kind: kindObject, fields: fields, required: required}
 }

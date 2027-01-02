@@ -103,3 +103,57 @@ func TestCompare_TheFirstFailedCheckSpeaks(t *testing.T) {
 		}
 	}
 }
+
+// Ground: contract — putting a limit after or between the report paths must
+// enforce the same verdict, with base and new still compared in that order.
+func TestCompareFlagsAmongReportPaths(t *testing.T) {
+	dir := t.TempDir()
+	base := okRun().write(t, dir, "base.json")
+	worse := okRun()
+	worse.failed += 50
+	next := worse.write(t, dir, "next.json")
+
+	for _, args := range [][]string{
+		{base, next, "-max-errors-rise", "1%"},
+		{base, "--max-errors-rise=1%", next},
+		{"-max-errors-rise", "99%", base, next, "-max-errors-rise=1%"},
+	} {
+		res := runCLI(t.Context(), t, 10*time.Second, append([]string{"compare"}, args...)...)
+		wantExit(t, res, 4)
+	}
+}
+
+// Ground: contract — -- ends option parsing so a file can start with a dash.
+func TestCompareEndOfOptionsAfterFirstPath(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	base := okRun().write(t, dir, "base.json")
+	okRun().write(t, dir, "-new.json")
+	res := runCLI(t.Context(), t, 10*time.Second, "compare", base, "--", "-new.json")
+	wantExit(t, res, 0)
+}
+
+// Ground: contract — before interspersed flags, the final token following
+// the first report path was always the second path, even if it looked like
+// an option. Successful existing two-path commands must still work.
+func TestComparePreservesDashPrefixedSecondPath(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	base := okRun().write(t, dir, "base.json")
+	for _, name := range []string{"-new.json", "-output=json", "-h", "--"} {
+		t.Run(name, func(t *testing.T) {
+			okRun().write(t, dir, name)
+			plain := runCLI(t.Context(), t, 10*time.Second, "compare", base, name)
+			wantExit(t, plain, 0)
+			if !strings.Contains(plain.stdout, "no limit given") {
+				t.Errorf("the comparison did not run: %s", plain.stdout)
+			}
+
+			res := runCLI(t.Context(), t, 10*time.Second, "compare", "-max-errors-rise", "1%", base, name)
+			wantExit(t, res, 0)
+			if !strings.Contains(res.stdout, "limit 1%: pass") {
+				t.Errorf("the comparison did not enforce the limit: %s", res.stdout)
+			}
+		})
+	}
+}

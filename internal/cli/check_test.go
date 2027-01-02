@@ -19,11 +19,9 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/yhgrwav/leettest/pkg/config"
@@ -41,16 +39,6 @@ message HealthCheckResponse {
 }
 service Health { rpc Check(HealthCheckRequest) returns (HealthCheckResponse); }
 `
-
-// checkDialer fails any attempt to reach a target: a config that could never
-// run still has to be checkable, so check must never dial.
-type checkDialer struct{ dials atomic.Int64 }
-
-func (d *checkDialer) Dial(string) (net.Conn, error) {
-	d.dials.Add(1)
-
-	return nil, errors.New("check dialed the target")
-}
 
 // writeCheckConfig writes body into leettest.yaml under dir.
 func writeCheckConfig(t *testing.T, dir, body string) string {
@@ -154,17 +142,14 @@ func exitCodeOf(err error) int {
 	}
 }
 
-// --- the schema is required --------------------------------------------------------
-
-// Ground: contract — AC3: without app.proto or app.protoset there is nothing
-// to check against, and the error names both ways even when the config has no
-// requests at all (config.validateProto stays quiet until there is one).
-// Mutations: leaving the neither case to FileResolver (it returns a nil
-// resolver and the run of AttachMethods panics or passes); an error that names
-// only one of the two options.
-func TestRunCheck_WithoutALocalSchema(t *testing.T) {
-	dialer := &checkDialer{}
+// Ground: contract — a missing schema skips method and field resolution, not
+// the load's budget for a non-reusing dataset. A syntactically valid file
+// can still run out of records before the load finishes.
+func TestRunCheck_WithoutSchemaRejectsShortDataset(t *testing.T) {
 	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "users.jsonl"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	cfg := writeCheckConfig(t, dir, `app:
   target: {ip: 127.0.0.1, port: 1}
   tls: false
@@ -173,23 +158,15 @@ load:
     - method: grpc.health.v1.Health/Check
       rps: 50
       duration: 300ms
+      dataset: users.jsonl
+      dataset_reuse: false
 `)
-
 	stdout, _, err := checkRun(t, "-c", cfg)
-
-	if err == nil {
-		t.Fatal("a config with no local schema passed the check")
-	}
-	for _, want := range []string{"app.proto", "app.protoset"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q does not name %s", err, want)
-		}
+	if err == nil || !strings.Contains(err.Error(), "users.jsonl") || !strings.Contains(err.Error(), "dataset_reuse: false") {
+		t.Fatalf("got %v, want the dataset's no-reuse limit", err)
 	}
 	if stdout != "" {
 		t.Errorf("stdout = %q on failure, want empty", stdout)
-	}
-	if n := dialer.dials.Load(); n != 0 {
-		t.Errorf("the target was dialed %d times, want none", n)
 	}
 }
 
@@ -337,12 +314,33 @@ load:
 
 		_, _, err := checkRun(t, "-c", cfg)
 
-		if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), "DoesNotExist") {
-			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming the method", err)
+		if !errors.Is(err, descriptor.ErrMethodNotFound) || strings.Count(err.Error(), "grpc.health.v1.Health/DoesNotExist") != 1 {
+			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming the missing method once", err)
 		}
 	})
 
-	t.Run("a later step", func(t *testing.T) {
+	t.Run("a semicolon in the missing method", func(t *testing.T) {
+		const typo = "grpc.health.v1.Health/Does;NotExist"
+		cfg := writeCheckConfig(t, dir, `app:
+  target: {ip: 127.0.0.1, port: 1}
+  tls: false
+  proto:
+    files: [health.proto]
+load:
+  calls:
+    - method: "`+typo+`"
+      rps: 50
+      duration: 300ms
+`)
+
+		stdout, _, err := checkRun(t, "-c", cfg)
+		if !errors.Is(err, descriptor.ErrMethodNotFound) || strings.Count(err.Error(), typo) != 1 ||
+			!strings.Contains(err.Error(), "grpc.health.v1.Health/Check") || stdout != "" {
+			t.Fatalf("stdout = %q, err = %v; want a refusal naming the typo once and the available method", stdout, err)
+		}
+	})
+
+	t.Run("two steps using the same missing method", func(t *testing.T) {
 		cfg := writeCheckConfig(t, dir, `app:
   target: {ip: 127.0.0.1, port: 1}
   tls: false
@@ -355,14 +353,15 @@ load:
       duration: 300ms
       scenario: sequence
       steps:
-        - method: grpc.health.v1.Health/Check
+        - method: grpc.health.v1.Health/DoesNotExist
         - method: grpc.health.v1.Health/DoesNotExist
 `)
 
 		_, _, err := checkRun(t, "-c", cfg)
 
-		if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), "steps[1]") {
-			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming steps[1]", err)
+		if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), "steps[0]") || !strings.Contains(err.Error(), "steps[1]") ||
+			strings.Count(err.Error(), "grpc.health.v1.Health/DoesNotExist") != 2 {
+			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound naming each offending step and its method once", err)
 		}
 	})
 }
@@ -397,8 +396,8 @@ func TestRunCheck_FlowPartsAreResolved(t *testing.T) {
 			t.Fatalf("err = %v, want descriptor.ErrMethodNotFound", err)
 		}
 		// AttachFlows names the part by its 0-based index and its method.
-		if !strings.Contains(err.Error(), "part 1") || !strings.Contains(err.Error(), "DoesNotExist") {
-			t.Errorf("error %q does not name the offending part", err)
+		if !strings.Contains(err.Error(), "part 1") || strings.Count(err.Error(), "grpc.health.v1.Health/DoesNotExist") != 1 {
+			t.Errorf("error %q must name the offending part and its missing method once", err)
 		}
 	})
 

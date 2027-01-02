@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -141,12 +142,7 @@ type mdField struct {
 }
 
 func accepts(kinds []mdKind, k mdKind) bool {
-	for _, want := range kinds {
-		if want == k {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(kinds, k)
 }
 
 // runSchema lists the keys Render reads out of a mode "run" report. Null is
