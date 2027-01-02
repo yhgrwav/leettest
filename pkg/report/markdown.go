@@ -348,6 +348,7 @@ var invalidReasonLabels = map[string]string{
 	"clock_too_coarse":     "clock_too_coarse",
 	"seq_overflow":         "seq_overflow",
 	"error_spike":          "error_spike",
+	"unexpected_spike":     "unexpected_spike",
 	"dataset_exhausted":    "dataset_exhausted",
 }
 
@@ -549,7 +550,7 @@ func stopLabel(s *string) string {
 		return "none"
 	}
 	switch *s {
-	case "error_spike", "seq_overflow", "dataset_exhausted", "requested":
+	case "error_spike", "unexpected_spike", "seq_overflow", "dataset_exhausted", "requested":
 		return *s
 	}
 	return "unrecognized"

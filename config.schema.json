@@ -84,10 +84,11 @@
         "calls": {"type": "array", "description": "Calls and scenario iterations to schedule.", "items": {"$ref": "#/$defs/Call"}},
         "flows": {"type": "array", "description": "Concurrent flows with parts and shared value pools.", "items": {"$ref": "#/$defs/Flow"}},
         "breakpoint": {"$ref": "#/$defs/Breakpoint", "description": "Find the highest held load for a single call or scenario."},
+        "stop_on_unexpected": {"$ref": "#/$defs/Percent", "description": "Optional positive stop threshold for unexpected outcomes on configured unary calls. Independent of stop_on_errors.", "not": {"pattern": "^0{1,3}(\\.0{1,3})?%$"}},
         "stop_on_errors": {"$ref": "#/$defs/Percent", "description": "Positive error share at which to stop; 100% disables it.", "not": {"pattern": "^0{1,3}(\\.0{1,3})?%$"}}
       },
       "anyOf": [{"required": ["calls"], "properties": {"calls": {"minItems": 1}}}, {"required": ["flows"], "properties": {"flows": {"minItems": 1}}}],
-      "allOf": [{"if": {"required": ["breakpoint"]}, "then": {"required": ["calls"], "properties": {"calls": {"minItems": 1, "maxItems": 1}}, "not": {"required": ["stop_on_errors"]}}}, {"if": {"not": {"required": ["breakpoint"]}}, "then": {"properties": {"calls": {"items": {"anyOf": [{"required": ["stages"]}, {"required": ["rps", "duration"], "properties": {"rps": {"$ref": "#/$defs/PositiveRate"}}}]}}}}}]
+      "allOf": [{"if":{"required":["stop_on_unexpected"]},"then":{"required":["calls"],"properties":{"calls":{"contains":{"required":["expected_statuses"]}}}}},{"if": {"required": ["breakpoint"]}, "then": {"required": ["calls"], "properties": {"calls": {"minItems": 1, "maxItems": 1,"items":{"not":{"required":["expected_statuses"]}}}}, "not": {"anyOf":[{"required": ["stop_on_errors"]},{"required":["stop_on_unexpected"]}]}}}, {"if": {"not": {"required": ["breakpoint"]}}, "then": {"properties": {"calls": {"items": {"anyOf": [{"required": ["stages"]}, {"required": ["rps", "duration"], "properties": {"rps": {"$ref": "#/$defs/PositiveRate"}}}]}}}}}]
     },
     "Breakpoint": {
       "type": "object",
@@ -121,6 +122,7 @@
         "dataset_reuse": {"type": "boolean", "description": "Whether dataset entries can be reused.", "default": true},
         "templates": {"type": "boolean", "description": "Expand supported placeholders in the request body."},
         "extract": {"type": "object", "description": "Map from extracted value names to paths in a reply.", "additionalProperties": {"type": "string", "minLength": 1}},
+        "expected_statuses": {"type":"array","description":"Accepted network statuses of this unary call; does not change RPC outcome counters.","minItems":1,"maxItems":11,"uniqueItems":true,"items":{"type":"string","enum":["OK","INVALID_ARGUMENT","NOT_FOUND","ALREADY_EXISTS","PERMISSION_DENIED","UNAUTHENTICATED","FAILED_PRECONDITION","ABORTED","OUT_OF_RANGE","UNIMPLEMENTED","RESOURCE_EXHAUSTED"]}},
         "expect": {"$ref": "#/$defs/Expect", "description": "Optional checks of fields in a unary reply. All checks must pass."},
         "timeout": {"$ref": "#/$defs/Duration", "description": "Per-RPC timeout; omitted uses 2s."},
         "pass": {"$ref": "#/$defs/Pass", "description": "Limits used to judge this call or scenario."},
@@ -128,6 +130,7 @@
         "steps": {"type": "array", "description": "Later sequential calls in a scenario.", "items": {"$ref": "#/$defs/Step"}, "minItems": 1},
         "stages": {"type": "array", "description": "Load profile replacing rps and duration; leave both keys out.", "items": {"$ref": "#/$defs/LoadStage"}, "minItems": 1, "maxItems": 100}
       },
+      "allOf":[{"if":{"required":["expected_statuses"]},"then":{"not":{"anyOf":[{"required":["scenario"]},{"required":["steps"]}]}}},{"if":{"required":["expected_statuses"],"properties":{"expected_statuses":{"not":{"contains":{"const":"OK"}}}}},"then":{"not":{"anyOf":[{"required":["expect"]},{"required":["pass"],"properties":{"pass":{"required":["p99"]}}}]}}}],
       "dependentRequired": {"scenario": ["steps"], "steps": ["scenario"], "dataset_order": ["dataset"], "dataset_seed": ["dataset"], "dataset_weights": ["dataset"], "dataset_reuse": ["dataset"]},
       "not": {"anyOf": [{"required": ["data", "dataset"], "properties": {"data": {"not": {"type": "null"}}}}, {"required": ["stages", "rps"]}, {"required": ["stages", "duration"]}]}
     },

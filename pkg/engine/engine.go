@@ -422,13 +422,16 @@ type Options struct {
 	// failed call's error, empty when there is none; the result is masked
 	// before anything keeps it. nil collects nothing.
 	ErrorSamples func(error) string
+	// ExpectedStatuses maps zero-based unary call indices to their acceptable canonical statuses.
+	ExpectedStatuses map[int][]string
 }
 
 type Engine struct {
-	checks *expectLedger
-	opts   Options
-	stats  *Stats
-	pool   *WorkerPool
+	statuses *statusLedger
+	checks   *expectLedger
+	opts     Options
+	stats    *Stats
+	pool     *WorkerPool
 
 	// targets is each method's highest planned rate, worked out once: the
 	// live view asks for it on every frame.
@@ -522,6 +525,9 @@ func CheckOptions(opts Options) error {
 		}
 	}
 
+	if err := checkStatusOptions(opts); err != nil {
+		return err
+	}
 	if err := checkInFlightBudget(opts.Calls, opts.MaxInFlight); err != nil {
 		return err
 	}
@@ -539,11 +545,12 @@ func New(opts Options) (*Engine, error) {
 	opts.Calls = countedCalls(keyedCalls(opts.Calls))
 
 	e := &Engine{
-		checks:  checksFor(opts.Calls),
-		opts:    opts,
-		stats:   NewStats(),
-		pool:    NewWorkerPool(opts.Sender, opts.MaxInFlight),
-		stopped: make(chan struct{}),
+		statuses: statusLedgerFor(opts),
+		checks:   checksFor(opts.Calls),
+		opts:     opts,
+		stats:    NewStats(),
+		pool:     NewWorkerPool(opts.Sender, opts.MaxInFlight),
+		stopped:  make(chan struct{}),
 	}
 	if opts.WaitFloor > 0 {
 		e.stats.SetWaitFloor(opts.WaitFloor)
@@ -657,6 +664,9 @@ func (e *Engine) longestTimeout() time.Duration {
 // under the lock every worker records through. For live data use Snapshot.
 func (e *Engine) Report() Report {
 	report := e.stats.Report()
+	if e.statuses != nil {
+		e.statuses.fill(report.Methods)
+	}
 	if e.checks != nil {
 		e.checks.fill(report.Methods)
 	}

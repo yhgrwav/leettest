@@ -18,6 +18,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,6 +57,19 @@ func Render(w io.Writer, v View) error {
 		}
 	}
 
+	if v.Started {
+		declared := false
+		for i := range v.Methods {
+			m := &v.Methods[i]
+			for _, code := range slices.Sorted(maps.Keys(m.ExpectedStatuses)) {
+				if !declared {
+					r.family("leettest_expected_status_total", "Measured target refusals matching a configured status (also present in outcome categories).", "counter")
+					declared = true
+				}
+				r.sample("leettest_expected_status_total", []Label{{"method", m.Name}, {"code", code}}, formatInt(m.ExpectedStatuses[code]))
+			}
+		}
+	}
 	r.family("leettest_latency_seconds",
 		"Latency from the scheduled time, success only, warm-up excluded. Buckets are HDR sub-buckets by lower value, about 0.1% fine; the sum is read from them.",
 		"histogram")

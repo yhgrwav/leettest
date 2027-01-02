@@ -68,3 +68,24 @@ func TestExpectedStatusesConfig(t *testing.T) {
 		})
 	}
 }
+
+// Ground: contract — a type tag or a YAML merge must never quietly disable a declared expectation.
+func TestExpectedStatusesYAMLShape(t *testing.T) {
+	for _, tc := range []struct {
+		name, extra string
+		ok          bool
+	}{
+		{"merged null", "<<: {expected_statuses: null}", false},
+		{"wrong list tag", "expected_statuses: !!null [NOT_FOUND]", false},
+		{"wrong scalar tag", "expected_statuses: [!!null OK]", false},
+		{"compatible list tag", "expected_statuses: !!seq [!!str OK]", true},
+		{"payload is not an option", "data: {expected_statuses: null}", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Parse(append(stopConfig("", ""), []byte("      "+tc.extra+"\n")...))
+			if (err == nil) != tc.ok {
+				t.Errorf("valid=%v, error %v", tc.ok, err)
+			}
+		})
+	}
+}

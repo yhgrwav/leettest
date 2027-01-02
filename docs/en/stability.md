@@ -73,9 +73,9 @@ The series names and the label names, and their meaning. The series are these no
 `leettest_planned_rps`, `leettest_calls_total`, `leettest_latency_seconds`,
 `leettest_censored_total`, `leettest_excluded_total`, `leettest_not_sent_total`,
 `leettest_in_flight`, `leettest_start_lag_seconds`, `leettest_warmup_sent_total`,
-`leettest_warmup`.
+`leettest_warmup`, `leettest_expected_status_total`.
 
-The labels are `method`, `category`, `cause`, `le`. The histograms have the usual `_bucket`, `_sum`
+The labels are `method`, `category`, `code`, `cause`, `le`. The histograms have the usual `_bucket`, `_sum`
 and `_count`. What each series counts, its labels and type are in
 [Prometheus metrics](reference.md#prometheus-metrics).
 

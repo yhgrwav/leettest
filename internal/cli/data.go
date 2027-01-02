@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"google.golang.org/grpc/codes"
@@ -282,6 +283,17 @@ func AttachMethods(
 		// code is named; the target's message may echo what was sent.
 		// PermissionDenied is not this: the credentials were accepted and may
 		// serve the calls while not reaching reflection.
+		case len(call.ExpectedStatuses) > 0 && errors.Is(resolveErr, descriptor.ErrStreamingUnsupported):
+			errs = append(errs, fmt.Errorf("load.calls[%d].expected_statuses: %w", i, descriptor.ErrStreamingUnsupported))
+			continue
+		case status.Code(resolveErr) == codes.Unauthenticated && slices.Contains(call.ExpectedStatuses, "UNAUTHENTICATED") && call.Data == nil && call.Dataset == "" && len(call.Extract) == 0 && len(call.Expect) == 0:
+			// Reflection and the application RPC are independent. A bare unary call
+			// needs no descriptor; only the real call may satisfy its expected status.
+			unchecked = append(unchecked, Unchecked{Method: call.Method, Err: errors.New("reflection returned Unauthenticated; method not checked")})
+			continue
+		case status.Code(resolveErr) == codes.Unauthenticated && slices.Contains(call.ExpectedStatuses, "UNAUTHENTICATED"):
+			errs = append(errs, fmt.Errorf("load.calls[%d].expected_statuses: reflection refused the schema; specify app.proto or app.protoset", i))
+			continue
 		case cfg.App.HasMetadata() && status.Code(resolveErr) == codes.Unauthenticated:
 			errs = append(errs, fmt.Errorf("%s: %w (%s)", call.Method, ErrCredentialsRejected, codes.Unauthenticated))
 

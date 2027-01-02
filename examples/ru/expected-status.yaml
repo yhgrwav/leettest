@@ -1,0 +1,13 @@
+# Проверить без сети: leettest check -c examples/ru/expected-status.yaml
+app:
+  target: {ip: 127.0.0.1, port: 50051}
+  tls: false
+  protoset: ../wallet.protoset
+load:
+  stop_on_unexpected: 5%
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      rps: 10
+      duration: 2s
+      data: {wallet_id: wallet-42}
+      expected_statuses: [OK, NOT_FOUND]

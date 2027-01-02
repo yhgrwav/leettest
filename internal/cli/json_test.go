@@ -592,7 +592,7 @@ func TestJSON_ARateThatIsNotANumberIsNull(t *testing.T) {
 	}
 }
 
-// The schema snapshot cannot see a missing key. Only the two documented
+// The schema snapshot cannot see a missing key. Only explicitly documented
 // optional fields may be omitted, and no JSON type may hide keys in a marshaler.
 func TestJSON_NoKeyCanBeDroppedFromTheOutput(t *testing.T) {
 	marshaler := reflect.TypeFor[json.Marshaler]()
@@ -617,7 +617,8 @@ func TestJSON_NoKeyCanBeDroppedFromTheOutput(t *testing.T) {
 			// Unchecked methods omit this additive field. Checked methods keep
 			// an empty list even on success (TestReplyCheckReportJSON).
 			uncheckedRules := rt == reflect.TypeFor[jsonMethod]() && f.Name == "ExpectFailures" && tag == "expect_failures,omitzero"
-			if !stepPassport && !uncheckedRules && (strings.Contains(tag, "omitempty") || strings.Contains(tag, "omitzero")) {
+			statusFields := (rt == reflect.TypeFor[jsonMethod]() && ((f.Name == "Unexpected" && tag == "unexpected,omitzero") || (f.Name == "ExpectedStatuses" && tag == "expected_statuses,omitzero"))) || (rt == reflect.TypeFor[jsonStop]() && f.Name == "Unexpected" && tag == "unexpected,omitzero") || (rt == reflect.TypeFor[jsonSettings]() && f.Name == "StopOnUnexpected" && tag == "stop_on_unexpected,omitzero")
+			if !stepPassport && !uncheckedRules && !statusFields && (strings.Contains(tag, "omitempty") || strings.Contains(tag, "omitzero")) {
 				t.Errorf("%s.%s may be dropped: %q", rt, f.Name, tag)
 			}
 			check(f.Type)

@@ -66,9 +66,9 @@
 `leettest_planned_rps`、`leettest_calls_total`、`leettest_latency_seconds`、
 `leettest_censored_total`、`leettest_excluded_total`、`leettest_not_sent_total`、
 `leettest_in_flight`、`leettest_start_lag_seconds`、`leettest_warmup_sent_total`、
-`leettest_warmup`。
+`leettest_warmup`, `leettest_expected_status_total`。
 
-标签：`method`、`category`、`cause`、`le`。直方图带有常规的 `_bucket`、`_sum`、`_count`。每个序列统计
+标签：`method`、`category`、`code`、`cause`、`le`。直方图带有常规的 `_bucket`、`_sum`、`_count`。每个序列统计
 什么、有哪些标签和什么类型，见 [Prometheus 指标](../en/reference.md#prometheus-metrics)（英文）。
 
 ## 可以在次版本中改变

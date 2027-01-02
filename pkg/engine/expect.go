@@ -68,6 +68,19 @@ func checksFor(calls []Call) *expectLedger {
 }
 
 func (e *Engine) collect(results <-chan Result) {
+	if e.statuses != nil {
+		measured := e.startedAt.Add(e.opts.Warmup)
+		for r := range results {
+			e.statuses.mu.Lock()
+			e.statuses.observe(&r, e.startedAt, measured)
+			if e.checks != nil {
+				e.checks.reject(&r, measured)
+			}
+			e.stats.Record(r)
+			e.statuses.mu.Unlock()
+		}
+		return
+	}
 	if e.checks == nil {
 		for r := range results {
 			e.stats.Record(r)

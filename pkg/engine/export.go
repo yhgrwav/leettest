@@ -76,7 +76,8 @@ type ExportHistogram struct {
 
 // ExportMethod is one method's counters. Warm-up is in WarmupSent only.
 type ExportMethod struct {
-	Name string
+	ExpectedStatuses map[string]int64
+	Name             string
 	// PlannedRPS is the rate the plan offers now; 0 once the plan is over.
 	PlannedRPS float64
 	// Calls counts measured calls by category, indexed by the Export*
@@ -181,6 +182,7 @@ func (s *Stats) ExportInto(dst *ExportView, buf *metrics.Buffer, bounds []time.D
 		m := &dst.Methods[i]
 
 		m.Name = src.name
+		m.ExpectedStatuses = nil
 		m.PlannedRPS = 0
 		if !ended && (!sendingEnded || elapsed < sendingEnd) {
 			if call := callOf(calls, keys, src.name); call != nil {
@@ -256,6 +258,13 @@ func scenarioKeys(calls []Call) [][]string {
 // ExportInto is Stats.ExportInto with the plan of this engine's calls and the
 // number of calls in flight.
 func (e *Engine) ExportInto(dst *ExportView, buf *metrics.Buffer, bounds []time.Duration) {
-	e.stats.ExportInto(dst, buf, bounds, e.opts.Calls)
+	if l := e.statuses; l != nil {
+		l.mu.Lock()
+		e.stats.ExportInto(dst, buf, bounds, e.opts.Calls)
+		l.exportCounts(dst.Methods)
+		l.mu.Unlock()
+	} else {
+		e.stats.ExportInto(dst, buf, bounds, e.opts.Calls)
+	}
 	dst.InFlight = int64(e.pool.inFlightCount())
 }

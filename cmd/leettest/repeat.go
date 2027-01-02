@@ -324,7 +324,7 @@ func (s *repeatSeries) once(ctx context.Context, i int) (report cli.RunReport, r
 
 	cores := cli.AvailableCPU()
 	meter := cli.NewCPUMeter(cli.ProcessCPU, time.Now, time.Second)
-	watch := errstop.New(eng, cfg.Load.StopOnErrors, func(t errstop.Trip) {
+	watch := errstop.NewGuards(eng, cfg.Load.StopOnErrors, cfg.Load.StopOnUnexpected, func(t errstop.Trip) {
 		if tripped.Trip(t) {
 			eng.Stop()
 		}

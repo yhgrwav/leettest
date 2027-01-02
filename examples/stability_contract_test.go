@@ -99,7 +99,7 @@ func exportedMetrics(t *testing.T) (series, labels []string) {
 	view := prometheus.View{
 		Started: true, InFlight: 1, Warmup: true, StartLag: hist,
 		Methods: []prometheus.Method{{
-			Name: "pkg.Svc/Get", PlannedRPS: 1,
+			Name: "pkg.Svc/Get", PlannedRPS: 1, ExpectedStatuses: map[string]int64{"NOT_FOUND": 1},
 			Calls:   [11]int64{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
 			Latency: hist, NotSent: [3]int64{1, 1, 1}, WarmupSent: 1,
 		}},

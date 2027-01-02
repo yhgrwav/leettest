@@ -33,6 +33,7 @@ const StopErrorSpike = "error_spike"
 type jsonStop struct {
 	Method     string   `json:"method"`
 	Failed     int      `json:"failed"`
+	Unexpected *int     `json:"unexpected,omitzero"`
 	Total      int      `json:"total"`
 	Limit      string   `json:"limit"`
 	AtUS       int64    `json:"at_us"`
@@ -57,6 +58,9 @@ func (l ReportLanguage) StopLine(t errstop.Trip, planned *float64) string {
 		plan = l.format("the plan offered %.0f rps at that moment", *planned)
 	}
 
+	if t.UnexpectedStop && t.Unexpected != nil {
+		return l.format("stopped at %.1fs: %s had %d unexpected outcomes out of %d calls in the last %ds, over stop_on_unexpected %s; %s; %d in flight", t.At.Seconds(), displayMethod(t.Method), *t.Unexpected, t.Total, errstop.Window, t.Limit.Text, plan, t.InFlight)
+	}
 	return l.format("stopped at %.1fs: %s failed %s (%d of %d calls in the last %ds), over stop_on_errors %s; %s; %d in flight",
 		t.At.Seconds(), displayMethod(t.Method), shr.Format(t.Failed, t.Total, t.Limit, shr.Breaks),
 		t.Failed, t.Total, errstop.Window, t.Limit.Text, plan, t.InFlight)
@@ -99,7 +103,7 @@ func stopJSON(t *errstop.Trip, planned *float64) *jsonStop {
 	}
 
 	return &jsonStop{
-		Method: t.Method, Failed: t.Failed, Total: t.Total, Limit: t.Limit.Text,
+		Method: t.Method, Failed: t.Failed, Unexpected: t.Unexpected, Total: t.Total, Limit: t.Limit.Text,
 		AtUS: micros(t.At), InFlight: t.InFlight, PlannedRPS: rate,
 	}
 }
@@ -113,6 +117,8 @@ func stopReasonJSON(run RunReport) *string {
 	var reason string
 
 	switch {
+	case run.Stop != nil && run.Stop.UnexpectedStop:
+		reason = "unexpected_spike"
 	case run.Stop != nil:
 		reason = StopErrorSpike
 	case run.SeqOverflow != nil:

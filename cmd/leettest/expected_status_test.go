@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yhgrwav/leettest/pkg/config"
 )
 
 // Ground: contract — check validates offline, a fake sender cannot attest a network status.
@@ -37,7 +39,7 @@ func TestExpectedStatusesOfflineEntryPoint(t *testing.T) {
 		{"fake cannot confirm provenance", "      expected_statuses: [NOT_FOUND]\n", []string{"-fake", "-c", p}, 1, "expected_statuses"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := os.WriteFile(p, []byte(checkApp("127.0.0.1:1")+checkBody(tc.config)), 0600); err != nil {
+			if err := os.WriteFile(p, []byte(checkApp("127.0.0.1:1")+checkBody(tc.config)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			res := checkCLI(t.Context(), t, 10*time.Second, tc.args...)
@@ -45,5 +47,19 @@ func TestExpectedStatusesOfflineEntryPoint(t *testing.T) {
 				t.Fatalf("exit %d, stderr %q; want %d naming %s", exitCode(res.err), res.stderr, tc.code, tc.where)
 			}
 		})
+	}
+}
+
+// Ground: contract — an existing constant code label is still allowed unless the new series would collide.
+func TestExpectedStatusesPrometheusCodeLabel(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		cfg := &config.MasterConfig{Labels: map[string]string{"code": "ci"}}
+		if on {
+			cfg.Load.Calls = []config.Call{{ExpectedStatuses: []string{"NOT_FOUND"}}}
+		}
+		_, err := resolveExportSettings(cfg, runFlags{metricsListen: "127.0.0.1:0"})
+		if (err != nil) != on {
+			t.Errorf("expected statuses %v: error %v", on, err)
+		}
 	}
 }

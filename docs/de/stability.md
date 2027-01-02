@@ -73,9 +73,9 @@ Die Namen der Serien und der Labels und ihre Bedeutung. Derzeit gibt es diese Se
 `leettest_planned_rps`, `leettest_calls_total`, `leettest_latency_seconds`,
 `leettest_censored_total`, `leettest_excluded_total`, `leettest_not_sent_total`,
 `leettest_in_flight`, `leettest_start_lag_seconds`, `leettest_warmup_sent_total`,
-`leettest_warmup`.
+`leettest_warmup`, `leettest_expected_status_total`.
 
-Labels: `method`, `category`, `cause`, `le`. Histogramme haben die üblichen `_bucket`, `_sum`,
+Labels: `method`, `category`, `code`, `cause`, `le`. Histogramme haben die üblichen `_bucket`, `_sum`,
 `_count`. Welche Serie was zählt, welche Labels und welchen Typ sie hat, steht in den
 [Prometheus-Metriken](../en/reference.md#prometheus-metrics) (englisch).
 

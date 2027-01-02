@@ -113,6 +113,9 @@ func (l ReportLanguage) format(format string, args ...any) string {
 }
 
 var reportTranslations = map[string]translations{
+	"unexpected outcomes: %d":                                 {"неожиданных исходов: %d", "Unerwartete Ergebnisse: %d", "意外结果：%d"},
+	"expected %s: %d; p50 %s, p90 %s, p95 %s, p99 %s, max %s": {"ожидаемый %s: %d; p50 %s, p90 %s, p95 %s, p99 %s, максимум %s", "Erwarteter Status %s: %d; p50 %s, p90 %s, p95 %s, p99 %s, Maximum %s", "预期状态 %s：%d；p50 %s，p90 %s，p95 %s，p99 %s，最大值 %s"},
+	"stopped at %.1fs: %s had %d unexpected outcomes out of %d calls in the last %ds, over stop_on_unexpected %s; %s; %d in flight": {"остановка на %.1f с: %s, неожиданных исходов %d из %d за последние %d с, выше stop_on_unexpected %s; %s; в работе %d", "Stopp nach %.1f s: %s hatte %d unerwartete Ergebnisse bei %d Aufrufen in den letzten %d s, über stop_on_unexpected %s; %s; %d laufend", "在 %.1f 秒停止：%s 出现 %d 个意外结果（共 %d 次调用，最近 %d 秒），超过 stop_on_unexpected %s；%s；进行中 %d 次"},
 	"\nstages of %s (call %d), by planned time\n":                 {"\nэтапы %s (вызов %d), по запланированному времени\n", "\nStufen von %s (Aufruf %d), nach geplanter Zeit\n", "\n%s（调用 %d）的阶段，按计划时间\n"},
 	"  * fewer than %d samples: too few observations for a p95\n": {"  * меньше %d замеров: мало наблюдений для p95\n", "  * weniger als %d Messungen: zu wenige Messwerte für ein p95\n", "  * 样本少于 %d：不足以得出 p95\n"},
 	"start":    {"старт", "Start", "开始"},
