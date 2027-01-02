@@ -287,9 +287,7 @@ davor rausgingen, `methods[].silent_planned_rps_low` und `_high` — das Plantem
 derselben Sekunde. Ohne Stille sind alle `null`; das Plantempo ist auch `null`, wenn in jener Sekunde
 keine Stufen mehr liefen. `planned_rps_low` und `_high` — das Tempo des gesamten Plans.
 
-Der Textbericht wird nur in ASCII gedruckt. Zeichen außerhalb von ASCII — im Methodennamen, im
-Fehlertext vom Ziel — werden als `\uXXXX` gedruckt (jenseits von U+FFFF als Surrogatpaar, wie im
-JSON). `notes` im JSON tragen denselben escapten Text.
+Der englische Textbericht verwendet ASCII. Lokalisierte Berichte verwenden UTF-8 und maskieren unsichere Steuerzeichen. Der Text in den JSON-`notes` wird unabhängig von der Berichtssprache in ASCII dargestellt.
 
 ### Suche nach dem Bruchpunkt
 

@@ -431,9 +431,9 @@ Prüfung nicht möglich war: Reflection ist aus, sie hat abgelehnt oder gar nich
         comment: "load-{{seq}}"
 ```
 
-`templates: true` schaltet in `data` zwei Platzhalter ein: `{{uuid}}` ist eine zufällige uuid der
+`templates: true` aktiviert Platzhalter in `data`. In diesem Beispiel ist `{{uuid}}` eine zufällige uuid der
 Version 4, Kleinbuchstaben, 36 Zeichen; `{{seq}}` ist die Nummer der Anfrage dieses Aufrufs, ab 1.
-Jedes andere `{{...}}` (`{{nope}}`, `{{ uuid }}` mit Leerzeichen) ist ein Konfigurationsfehler mit
+Ein unbekannter oder falsch geschriebener Platzhalter (`{{nope}}`, `{{ uuid }}` mit Leerzeichen) ist ein Konfigurationsfehler mit
 dem Pfad des Feldes. Ohne `templates: true` gehen die Klammern als Text raus. `templates: true`
 ganz ohne Platzhalter ist ebenfalls ein Fehler. Der Body wird für jede Anfrage gebaut, nach ihrem
 Zeitpunkt im Plan; die Bauzeit zählt als Startverzug.

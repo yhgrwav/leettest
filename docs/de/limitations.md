@@ -143,11 +143,7 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
 - **Keepalive** (Pings auf der Verbindung) ist aus, solange `app.keepalive` nicht gesetzt ist. Die Ping-Richtlinie der Gegenseite kann der Client nicht vorab erfahren: `server_min_time` ist Ihre eigene Angabe. Der Schutz gegen Leerlauf ist weiterhin
   `app.idle_timeout`: Der Client schließt eine leerlaufende Verbindung
   selbst, vor dem Proxy, und öffnet beim nächsten Aufruf eine neue.
-- **Jeder Aufruf einer Methode geht mit demselben Body raus,** solange kein `dataset` gesetzt ist.
-  Mit `dataset` sind die Anfragen verschieden, doch das heißt nicht, dass das Ziel ebenso viele
-  verschiedene Anfragen gesehen hat: Die Zeile `data:` im Bericht zeigt, wie viele Anfragen der
-  Datei benutzt wurden.
-  Ohne `dataset` kann das Ziel identische Anfragen zwischenspeichern, und die Latenzen sehen besser aus als bei unterschiedlichen Anfragen.
+- **Identische Request-Bodys können aus dem Cache des Ziels beantwortet werden** und niedrigere Latenzen zeigen als unterschiedliche Anfragen. Templates, Werte aus vorherigen Aufrufen oder ein `dataset` können den Body verändern. Bei einem `dataset` zählt die Zeile `data:` die vom Generator verwendeten Datensätze, nicht die beim Ziel eingegangenen unterschiedlichen Anfragen.
 - **Ein privater Schlüssel mit Passwort** wird nicht unterstützt: Entschlüsseln Sie ihn vorher.
 - **Ein Proxy aus der Umgebung trägt die Last.** Der gRPC-Client liest `HTTPS_PROXY` und `NO_PROXY` wie jedes Go-Programm.
   Eine andere Adresse als `127.0.0.1` geht über den Proxy, wenn `HTTPS_PROXY` gesetzt ist und die Adresse nicht in `NO_PROXY` steht;

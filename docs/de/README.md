@@ -470,9 +470,7 @@ davor rausgingen, `methods[].silent_planned_rps_low` und `_high` die geplante Ra
 dieser Sekunde. Ohne Schweigen sind alle `null`; die geplante Rate ist auch `null`, wenn in dieser
 Sekunde keine Stufe lief. `planned_rps_low` und `_high` sind die Rate des ganzen Plans.
 
-Der Textbericht wird nur in ASCII ausgegeben. Zeichen außerhalb von ASCII, in einem Methodennamen
-oder im Fehlertext des Ziels, werden als `\uXXXX` ausgegeben (jenseits von U+FFFF als
-Surrogatpaar, wie in JSON). `notes` im JSON tragen denselben maskierten Text.
+Der englische Textbericht verwendet ASCII. Lokalisierte Berichte verwenden UTF-8 und maskieren unsichere Steuerzeichen. Der Text in den JSON-`notes` wird unabhängig von der Berichtssprache in ASCII dargestellt.
 
 ### Suche nach dem Bruchpunkt
 

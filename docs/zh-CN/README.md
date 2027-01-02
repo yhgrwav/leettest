@@ -412,8 +412,7 @@ stdout 按 `-output` 的设定输出（默认文本），`report.json` 中是 `-
 和 `_high` 是那一秒各阶段的计划速率。没有沉默时全部为 `null`；那一秒没有阶段在运行时，计划速率
 也为 `null`。`planned_rps_low` 和 `_high` 是整个计划的速率。
 
-文本报告只以 ASCII 输出。方法名或目标错误文本中 ASCII 以外的字符输出为 `\uXXXX`（超过 U+FFFF
-时为代理对，与 JSON 相同）。JSON 中的 `notes` 携带同样转义过的文本。
+英文文本报告使用 ASCII。其他语言的报告使用 UTF-8，并转义不安全的控制字符。无论报告使用哪种语言，JSON 中 `notes` 的文本都会转义为 ASCII。
 
 ### 崩溃点搜索
 
