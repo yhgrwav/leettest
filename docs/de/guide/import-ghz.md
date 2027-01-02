@@ -2,6 +2,8 @@
 
 [← Zur Dokumentation](../README.md)
 
+> Übersetzt aus [docs/en/guide/import-ghz.md](../../en/guide/import-ghz.md) bei 1d04ec54ffe3, 2027-01-02. Bei Abweichungen gilt die englische Fassung.
+
 Aus vorhandenen ghz-Argumenten lässt sich eine einfache Unary-Konfiguration mit konstanter Rate
 erzeugen, ohne einen Test zu starten:
 

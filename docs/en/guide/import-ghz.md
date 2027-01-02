@@ -2,6 +2,8 @@
 
 [← Back to docs](../README.md)
 
+> Translated from [docs/ru/guide/import-ghz.md](../../ru/guide/import-ghz.md) at 1d04ec54ffe3, 2027-01-02. If they differ, the Russian one is right.
+
 Prepare a regular fixed-rate unary LeetTest configuration from existing ghz arguments without
 running anything. An example to copy:
 

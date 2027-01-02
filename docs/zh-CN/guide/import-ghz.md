@@ -2,6 +2,8 @@
 
 [← 返回文档](../README.md)
 
+> 译自 [docs/en/guide/import-ghz.md](../../en/guide/import-ghz.md)，版本 1d04ec54ffe3，2027-01-02。如有差异，以英文版为准。
+
 从现有 ghz 参数生成固定速率的单个 unary 方法配置，无需执行测试。例如：
 
 ```sh
