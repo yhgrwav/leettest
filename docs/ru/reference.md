@@ -1107,7 +1107,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `tail_wait_cause` | string? | Ожидание на стороне клиента, которое задало хвост: `generator`, `stream`, `connection`; `null` — вердикта нет |
 | `generator_limit` | string? | В какой собственный предел упёрся генератор, в прогоне `generator_late`: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — прогон не `generator_late` |
 | `clock_step_ns` | int | Шаг часов хоста, нс: каждая задержка и ожидание ± он |
-| `stop_reason` | string? | `error_spike`, если прогон остановил `load.stop_on_errors`; `unexpected_spike`, если сработал только `load.stop_on_unexpected` (не выпущено); `seq_overflow`, если не поместился `{{seq}}`; иначе `null`. При одновременном превышении обеих границ приоритет у `error_spike`. |
+| `stop_reason` | string? | `error_spike`, если прогон остановил `load.stop_on_errors`; `unexpected_spike`, если сработал только `load.stop_on_unexpected`; `seq_overflow`, если не поместился `{{seq}}`; иначе `null`. При одновременном превышении обеих границ приоритет у `error_spike`. |
 | `stop` | object? | Где и на каких числах защита `load.stop_on_errors` или `load.stop_on_unexpected` остановила прогон; `null`, если ни одна не сработала. |
 | `stop.method` | string | Метод, по которому сработала защита, записан ровно как в `methods[].method`, с ведущим `/`. |
 | `stop.failed` | int | Его ошибки RPC за последние 5 секунд, включая совпавшие ожидаемые отказы. |
