@@ -87,8 +87,7 @@ load:
 
 ## Inspecting a schema: `leettest inspect`
 
-Before writing a config, you can inspect the schema with `leettest inspect`. It calls nothing and
-writes no config; the schema source is exactly one — `-proto`, `-protoset` or `-target`.
+Before writing a config, you can inspect the schema with `leettest inspect`. It makes no application calls and writes no config. `-proto` and `-protoset` read local files; `-target` contacts the server’s gRPC reflection service. Choose one source.
 
 The method listing from files (lexical order, RPC kind on each line):
 

@@ -82,8 +82,7 @@ load:
 
 ## 查看 schema：`leettest inspect`
 
-在写配置之前，可以用 `leettest inspect` 查看 schema。它不调用任何东西，也不写配置；schema 来源恰好
-一个——`-proto`、`-protoset` 或 `-target`。
+在写配置之前，可以用 `leettest inspect` 查看 schema。它不调用应用方法，也不写配置。`-proto` 和 `-protoset` 读取本地文件；`-target` 通过服务器的 gRPC reflection 服务获取 schema。请选择一个来源。
 
 从文件列出方法（字典序，每个方法标注 RPC 类型）：
 
