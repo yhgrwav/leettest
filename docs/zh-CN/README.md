@@ -61,7 +61,7 @@ LeetTest 显示服务从多大负载起开始撑不住，以及此时延迟和�
 
 以下是原中文首页的说明和示例，不属于上述俄文索引的翻译。报告字段以[中文报告指南](report.md)和[参考手册](reference.md)为准。
 
-> 译自当时的[俄文版](https://github.com/yhgrwav/leettest/blob/be211bea65b985a755cc0a82cdff4d8947dad6fb/README.md)，对应 be211be，2026-12-16。现以[英文版](../../README.md)为准。
+> 译自当时的[俄文版](https://github.com/yhgrwav/leettest/blob/be211bea65b985a755cc0a82cdff4d8947dad6fb/README.md)，对应 be211be，2026-12-16。
 > 原页面的段落链接及命令示例保留在本附录中。
 
 LeetTest 是用于 gRPC 服务负载测试的命令行工具。
@@ -432,7 +432,7 @@ stdout 按 `-output` 的设定输出（默认文本），`report.json` 中是 `-
 - 枚举的取值（`outcome`、`unchecked[].reason`、`failure_codes` 中的代码）可以增加而不改变版本；
 - 使用方必须跳过未知字段，并在遇到未知枚举值时不出错。
 
-单位写在字段名里：`_us` 是整数微秒，`_s` 是整数秒；速率 `rps` 是唯一的小数。运行未产生的值是
+单位写在字段名里：`_us` 是整数微秒，`_s` 是整数秒；速率 `rps` 等字段可以是小数，各字段类型见[参考手册](reference.md#json-字段)。运行未产生的值是
 `null`，不是 `0`。百分位是一个对象 `{"us": 1234, "ns": 1234567, "lower_bound": false}`：`ns` 是直方图的数值，
 整数纳秒，`us` 是同一数值截断到微秒；`pass:` 按同一直方图桶的最低值判定（至多比 `ns` 低 0.1%），
 `leettest compare` 按 `ns` 判定；对于在这个字段出现之前写下的报告则取 `us` × 1000。`lower_bound: true` 时它是下界，而不是数值。延迟是直方图在 3 位有效数字下的取值（误差不超过 0.1%），计数是精确的。

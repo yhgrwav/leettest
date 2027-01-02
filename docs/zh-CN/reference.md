@@ -329,7 +329,7 @@ app:
           since: "2026-01-01T00:00:00Z"       # google.protobuf.Timestamp
 ```
 
-`data` 是按消息结构书写的普通 YAML。工具通过 server reflection 从服务获取结构；不需要 `.proto`。
+`data` 是按消息结构书写的普通 YAML。默认通过 gRPC reflection 从服务获取 schema，也可用 `app.proto` 或 `app.protoset` 指定本地 schema。
 请求体在启动前构建一次，其中的任何错误——未知字段、类型错误、不存在的方法——都会立即暴露，并给出
 方法名和字段名，早于第一个请求。没有 `data` 时发出空消息，这样的方法不需要 reflection。
 
@@ -349,11 +349,7 @@ app:
 - **`bytes` 用 base64 字符串表示。** `signature: abcd` 不是 `abcd` 这四个字节，而是另外三个
   字节：`abcd` 本身就是合法的 base64，不会报错。四个字节 `abcd` 应写作 `signature: YWJjZA==`。
 
-**方法检查。** 启动前会对照服务检查配置中的每个方法：名称拼写错误或服务没有的方法是第一个请求
-之前的错误，而不是一次所有调用都以 `Unimplemented` 失败的运行。如果服务关闭了 reflection，带
-`data` 的方法无法启动——错误会明确说明。不带 `data` 的方法没有 reflection 也能运行：没有东西可以
-用来检查它，并会有警告说明——运行前在 stderr 输出，并在报告中再写一行。警告会说明为什么无法检查：
-reflection 已关闭、拒绝了请求，或根本没有应答。
+**方法检查。** 施压前，LeetTest 在选定的 schema 中查找方法。如果 schema 可用但方法不存在，会在第一个压测请求发出前报错。查阅本地 schema 不能证明服务器实际实现了这个方法。没有本地 schema 时，带 `data` 的调用需要可用的 reflection。对于请求体为空的简单调用，reflection 不可用时可能只产生警告：方法未经检查。原因会在运行前写入 stderr，并列入报告。
 
 ## 会变化的请求：模板
 
@@ -541,7 +537,7 @@ reflection 已关闭、拒绝了请求，或根本没有应答。
 
 `dataset` 是请求体文件，每行一个 JSON，形式与 `data` 相同。相对路径从配置文件所在目录算起。第一个
 请求用第一行，第二个请求用第二行，用完最后一行后从头再来。空行会被跳过。启动前会读取文件，并把
-每一行对照方法的消息进行检查——按 `data` 的规则并通过 reflection；错误会指出行号，如
+每一行对照方法的消息进行检查——按 `data` 的规则，使用 `app.proto`、`app.protoset` 或通过 gRPC reflection 获取的 schema；错误会指出行号，如
 `wallets.jsonl:3`，但绝不会打印那一行的内容。没有任何请求的文件是错误。
 
 报告在方法那一行下面说明文件用了多少：
@@ -580,8 +576,7 @@ seed 在启动时选取，每个调用各有一个。
 它不说明文件中有多少内容发了出去，也不代表目标收到了什么；JSON 中的 `methods[].dataset.used` 和 `used_max`
 按记录逐条计数。此时 JSON 中的 `methods[].dataset.order` 为 `weighted` 或 `zipf`，`seed` 为抽取所用的 seed。
 
-权重不是整数、列表长度与文件记录数不符、全为 0 的列表、没有 `dataset_order: weighted` 却写了权重，或者写了模式
-却没有权重，都会在发送前终止运行，并指出调用的方法与出错的索引——绝不引用记录的内容。
+权重不是整数、列表长度与记录数不符、权重全为 0、不使用 `weighted` 却指定权重，或使用 `weighted` 却没有权重，都会在发送前报错。`zipf` 不需要权重。单个权重有误时会指出其索引；长度不符或缺少权重时不会给出索引。错误信息不会打印记录内容。
 
 ## 负载曲线：阶段
 
@@ -641,7 +636,7 @@ load:
 实时屏幕和 Prometheus 指标不显示场景，只能在报告中看到。
 
 在运行中出现不止一次的方法（在多个步骤中，或在一个步骤和一个普通调用中）会得到键为
-`<方法> (<场景>, 步骤 <n>)` 的行，`n` 从 1 起，头部是第 1 步。普通调用也可能重复：第一个保持为裸方法，
+`<方法> (<场景>, step <n>)` 的行，`n` 从 1 起，头部是第 1 步。普通调用也可能重复：第一个保持为裸方法，
 后续获得键 `<方法> (call <k>)`，`k` 从 1 起计数该方法的所有普通调用。交换两个普通调用会改变哪一个是裸的：
 与旧运行的比较会以不同方式配对行。该键位于方法表、场景块、`methods[].method`、
 `scenarios[].steps[].method`、`stop.method` 以及 Prometheus 指标的 `method` 标签中；gRPC 方法的路径在
@@ -1080,7 +1075,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 
 | 字段 | 类型 | 含义 |
 |---|---|---|
-| `methods[].method` | string | 行的键。在运行中只出现一次的方法写作方法全名；在运行中重复出现的方法写作 `<方法> (<场景>, 步骤 <n>)`，`n` 从 1 起。方法的第一个普通调用写作裸方法，后续调用写作 `<方法> (call <k>)`，`k` 从 1 起计数该方法的普通调用 |
+| `methods[].method` | string | 行的键。在运行中只出现一次的方法写作方法全名；在运行中重复出现的方法写作 `<方法> (<场景>, step <n>)`，`n` 从 1 起。方法的第一个普通调用写作裸方法，后续调用写作 `<方法> (call <k>)`，`k` 从 1 起计数该方法的普通调用 |
 | `methods[].grpc_method` | string | 该行调用的 gRPC 方法全名。方法未重复时与 `methods[].method` 相同 |
 | `methods[].scenario` | string? | 该行所属的场景；普通调用为 `null` |
 | `methods[].step` | int? | 场景中的步骤号，从 1 起；普通调用为 `null` |
