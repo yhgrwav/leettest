@@ -3,7 +3,7 @@
 [English](reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at c449b78, 2026-12-23. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at c46dd7f, 2027-01-02. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report —
@@ -1040,11 +1040,11 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `tail_wait_cause` | string? | The client-side wait that set the tail: `generator`, `stream`, `connection`; `null` — there is no verdict |
 | `generator_limit` | string? | Which of its own limits the generator hit, in a `generator_late` run: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — the run is not `generator_late` |
 | `clock_step_ns` | int | The host clock's step, in ns: every latency and wait is ± this |
-| `stop_reason` | string? | `error_spike` if `load.stop_on_errors` stopped the run; otherwise `null`. |
-| `stop` | object? | Where and on which numbers `load.stop_on_errors` stopped the run; `null` if it did not stop it. |
-| `stop.method` | string | The method whose share of failed calls exceeded the limit, written exactly as in `methods[].method`, with the leading `/`. |
-| `stop.failed` | int | Its failed calls in the last 5 seconds. |
-| `stop.total` | int | Its calls in the same seconds (failed and successful). |
+| `stop_reason` | string? | `error_spike` for a stop by `load.stop_on_errors`; `unexpected_spike` if only `load.stop_on_unexpected` tripped (not released); `seq_overflow` if `{{seq}}` did not fit; otherwise `null`. When both guards trip, `error_spike` takes priority. |
+| `stop` | object? | Where and on which numbers `load.stop_on_errors` or `load.stop_on_unexpected` stopped the run; `null` if neither tripped. |
+| `stop.method` | string | The method whose guard tripped, written exactly as in `methods[].method`, with the leading `/`. |
+| `stop.failed` | int | Its failed RPCs in the last 5 seconds, including matching expected refusals. |
+| `stop.total` | int | Number of calls in the tripped guard’s window (for `unexpected_spike`, completed outcomes of the configured row, excluding unsent and aborted calls). |
 | `stop.limit` | string | The limit as written in the config: `"5%"`. |
 | `stop.at_us` | int | How much time passed from the start of the run to the stop, in whole microseconds. |
 | `stop.in_flight` | int | Calls in flight at that moment (started and not finished): for a hung target this is what the window does not show. |
@@ -1222,7 +1222,7 @@ The others are plain counters.
 | `methods[].expect_failures[].path` | string | Protobuf field path (not released) |
 | `methods[].expect_failures[].operator` | string | `equal`, `not_empty`, or `regex` (not released) |
 | `methods[].expect_failures[].count` | int | Measured replies failing this rule; do not sum these counts as additional failed calls (not released) |
-| `stop.unexpected` | int | Number of unexpected outcomes for the selected row in the stop window. The optional counter `leettest_expected_status_total{method,code}` overlaps the existing outcome series; do not sum them. With status expectations and Prometheus enabled, `code` cannot be a constant label. `unexpected_spike` identifies a stop caused only by the expectation guard; a simultaneous error spike has priority. (not released) |
+| `stop.unexpected` | int | Number of unexpected outcomes for the selected row in the stop window; present only when that row has configured expectations. (not released) The optional counter `leettest_expected_status_total{method,code}` overlaps the existing outcome series; do not sum them. |
 | `settings.stop_on_unexpected` | string | Configured limit exactly as written; absent when disabled by omission. (not released) |
 | `methods[].expected_statuses[].code` | string | Canonical gRPC status name; only confirmed target refusals qualify. (not released) |
 | `methods[].expected_statuses[].count` | int | Number of matching target refusals in the measured window. (not released) |
