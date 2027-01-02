@@ -3,7 +3,7 @@
 [English](reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at 8637e06767eefe1dca7a6b6f41928df33acb47b4, 2027-01-02. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at 43242c28bbcf87ea33fbd5fcd47d96c246bffc1a, 2027-01-02. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report —
@@ -61,7 +61,7 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `app.proto.files` | The `.proto` files to take services from, for a service without reflection. The paths are relative to the config file's directory. Each file must lie inside one of the `import_paths` |
 | `app.proto.import_paths` | Where to look for the files and their imports, like `protoc -I`. Paths are relative to the config file's directory. Not set — that directory. Standard types (`google/protobuf/…`) need no path |
 | `app.protoset` | A descriptor set file instead of `.proto` files, built with `protoc --include_imports --descriptor_set_out=FILE`. The path is relative to the config file's directory. Not together with `app.proto`; if neither is set, the methods are taken through reflection |
-| `load.warmup` | The first N seconds stay out of the percentiles and out of `sent`: cold caches spoil them. Warm-up calls go to the target; the report prints them on a line `warm-up N sent (M failed), excluded from stats` — `sent` plus that equals all calls the generator tried to send. The target got all of them except those counted as unreachable and client error; `cut off` and timed-out calls may not have reached it completely: a target that does not open the HTTP/2 window (flow control) receives only the headers, and its counters may not see the call. It is part of `duration` and shorter than any call |
+| `load.warmup` | The first N seconds stay out of the percentiles and out of `sent`: cold caches spoil them. Warm-up calls go to the target; the report prints them on a line `warm-up N sent (M failed), excluded from stats` — `sent` plus that equals all calls the generator tried to send. The target got all of them except those counted as unreachable and client error; `cut off` and timed-out calls may not have reached it completely: a target that does not open the HTTP/2 window (flow control) receives only the headers, and its counters may not see the call. It is included in each `load.calls[]` entry's planned `duration` and must be strictly shorter than that duration, not the `timeout` of an individual RPC |
 | `load.ramp` | Raise each call linearly from 0 to its `rps` over this time, before its `duration` begins: the run lasts `ramp` + `duration`, and `duration` means the same as before (the time at `rps`). Not set or `0s` — no ramp. Ramp calls stay out of the percentiles and out of `sent`, like the warm-up, which begins when the ramp ends; the report prints both on one line `ramp and warm-up N sent, excluded from stats`. The `pass` limits and the failure share are counted only over the hold: a target that failed during the ramp and then recovered will pass, and this is visible only on that line. The ramp starts with one call at moment 0. With `load.breakpoint` the ramp goes from 0 to `breakpoint.from` once, before the first step, and is part of its excluded window together with `settle`; later steps and the repeat of the first step start right away at their rate, without a ramp |
 | `load.stop_on_errors` | A percentage like `5%` or `0.5%`, up to three decimal places, at most `100%`, but more than zero (`0%` is an error). The run stops when the share of failed calls of one method over the last 5 whole seconds is strictly greater than the limit and there are at least two failed calls; methods are counted each on its own, and the method is named in the stop line. A failed call is any category except `success` and `aborted`; calls that were not sent are not counted. The window is counted by the second in which a call ended and is checked once a second; the current second is not in it; the ramp and the warm-up are included. A hung target becomes visible no earlier than the first call that ended by timeout, and about `timeout` + a 5 s window later. The stop is soft, like Ctrl-C: exit 3, `incomplete`; it outranks `pass`, which then becomes `unknown/incomplete`, and `pass` and `stop_on_errors` do not depend on each other. `100%` — off: the report prints `stop_on_errors: off (100%)`, the key passes the check and stops nothing. Not set — no watching at all. Required for `app.mode: real` (except for a search); with `load.breakpoint` it is an error, since the search has its own `breakpoint.errors_limit` |
 | `load.calls[].method` | The full method name: `package.Service/Method` |
@@ -85,7 +85,7 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].steps[].method` | The step's method, the full name; required. Checked before the load, like the call's method |
 | `load.calls[].steps[].timeout` | How long to wait for the step's reply, like `load.calls[].timeout`; not set — `2s`, not the call's timeout |
 | `load.calls[].steps[].data` | The step's request body, written like `load.calls[].data` (see [below](#request-body)) and checked before the load against the step's own method; a wrong field is a config error, as for a call. Not set — an empty message. `{{…}}` in it is text only when `templates: false` or the call has no `templates: true`; see the next line. Needs reflection, or `app.proto` / `app.protoset`, as for the call's `data` |
-| `load.calls[].steps[].templates` | `true` or `false` (a key without a value, and anything other than `true`/`false` — an error): `true` turns on `{{uuid}}` and `{{seq}}` in the step's `data`, see [below](#templates-in-a-step). Needs `templates: true` on the call and its own placeholder in the step's `data`. Not set: the body is plain, and braces in the `data` of a call with `templates: true` are an error — write `templates: true` on the step or `templates: false`, so that the braces go out as text |
+| `load.calls[].steps[].templates` | `true` or `false` (a key without a value, and anything other than `true`/`false` — an error): `true` turns on `{{uuid}}` and `{{seq}}` in the step's `data`, see [below](#templates-in-a-step). Needs `templates: true` on the call and its own placeholder in the step's `data`. If the step omits this key, its body is not templated. When its parent call has `templates: true`, braces in that step's `data` are an error: set `templates: true` on the step to expand placeholders, or `templates: false` to send the braces as text |
 | `load.calls[].steps[].dataset` | A file with request bodies for the step instead of its `data`, see [below](#dataset-in-a-step). Read and checked as for a call, against the step's own method. Not allowed together with the step's `data` and with `templates: true` |
 | `load.calls[].steps[].dataset_order` | `file` (not set) or `random`: the order of the step's records. Needs the step's `dataset` |
 | `load.calls[].steps[].dataset_seed` | The seed of the random order, a whole number from 0 to 9007199254740991, like `load.calls[].dataset_seed`. Needs `dataset_order: random` on the step |
@@ -118,8 +118,8 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 
 The config is read strictly: a typo in a field name is an error with the line number; a wrong value is
 an error with the call's number and its method, not a run with an empty load. `rps` is a whole number:
-`10.5` is refused, not silently rounded to ten. `warmup` must be shorter than every call, otherwise not
-a single measured request would be left of the call.
+`10.5` is refused, not silently rounded to ten. For each `load.calls[]` entry, `warmup` must be shorter than its planned `duration`,
+so that some time remains for measurement.
 
 **Timeout and the cap on requests in flight.** If the service hangs, each method holds in flight
 `rps × timeout` requests until the timeout fires, plus a margin: one request at the window's edge and
@@ -1017,7 +1017,7 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `name` | string | The run's name: `name` from the config, otherwise the service's name, otherwise the config file's name; always a string |
 | `methods_source` | string? | Where the methods came from: `reflection`, `proto` (the `app.proto` files) or `protoset`; `null` with `-fake` |
 | `outcome` | string | `complete`, `invalid`, `incomplete` — matches the exit codes `0`, `2`, `3`; a finished run that missed a `pass` limit is `complete` with code `4`; with `-json-file` and a failed write the code is `1`, and `outcome` stays the run's |
-| `invalid_reasons` | []string | Why the run is invalid: `in_flight_cap`, `nothing_measured`, `clock_step`, `generator_late` (the generator fell behind the schedule, since v0.7; see "Where to run"), `flow_starved` (a part of a flow never found a record to send, since v1.1), `thresholds_undecided` (a `pass` limit cannot be decided, not because of a stop or an invalid run). Empty — valid |
+| `invalid_reasons` | []string | Why the run is invalid: `in_flight_cap`, `nothing_measured`, `clock_step`, `generator_late` (the generator fell behind the schedule, since v0.7; see "Where to run"), `flow_starved` (a part of a flow never found a record to send, since v1.1), `thresholds_undecided` (a `pass` limit cannot be decided, not because of a stop or an invalid run). An empty list means none of these reasons were detected; use `outcome` and the exit code to determine whether the run completed and its limits passed |
 | `tail_wait_cause` | string? | The client-side wait that set the tail: `generator`, `stream`, `connection`; `null` — there is no verdict |
 | `generator_limit` | string? | Which of its own limits the generator hit, in a `generator_late` run: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — the run is not `generator_late` |
 | `clock_step_ns` | int | The host clock's step, in ns: every latency and wait is ± this |
@@ -1033,7 +1033,7 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `seq_overflow` | object? | Where `{{seq}}` did not fit a field and the run stopped; `null` if it did not happen. `stop_reason` is then `seq_overflow`, and the run ends softly (exit 3). |
 | `seq_overflow.method` | string | The method whose field overflowed, as in `methods[].method`, with the leading `/`. It is the call's method even when the narrow field is in one of its steps: the text report names the step, the JSON does not. |
 | `seq_overflow.limit` | int | The largest `seq` that fits the narrowest field of the method. |
-| `started_at` | string | The start of the schedule, RFC 3339 UTC, the warm-up included. All `_us` and `_s` are counted from it |
+| `started_at` | string | The start of the schedule before warm-up, in RFC 3339 UTC. The per-second timeline starts here; `methods[].windows[].start_us` is measured from the end of warm-up. The `_us` and `_s` suffixes specify units, not an origin: timeouts and latency percentiles are durations |
 | `duration_us` | int | How long the run went, the warm-up included |
 | `planned_us` | int | How long it should have gone, the ramp included |
 | `warmup_us` | int | The window the statistics do not count: the ramp and the warm-up. Without the ramp — the length of the warm-up; for the warm-up alone take `warmup_us` − `settings.ramp_us` |
@@ -1109,7 +1109,7 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `generator_cpu.share` | float | CPU time divided by the wall-clock time and by `available_cores`, rounded to 2 digits, over the planned seconds after the warm-up. It can be more than 1: time in system calls runs outside P |
 | `generator_cpu.busy_seconds` | int | How many of these seconds have `share` of 0.90 or more (the rounded value is compared). `0` if there are fewer than a second in total |
 | `generator_cpu.first_busy_s` | int? | The first such second from the start of the run, the warm-up counted; `null` if there are none |
-| `generator_cpu.seconds` | []float | The share of each second from the start of the run, the warm-up and the timeout tail included: as many entries as the longest `methods[].seconds`. `null` — no measurement covers the second; also the last second if it is shorter than half a second, which is counted together with the previous one |
+| `generator_cpu.seconds` | [](float?) | The share of each second from the start of the run, the warm-up and the timeout tail included: as many entries as the longest `methods[].seconds`. `null` — no measurement covers the second; also the last second if it is shorter than half a second, which is counted together with the previous one |
 | `traffic` | object? | The message bodies per second of the sending window; `null` without a window |
 | `traffic.sent_bits_per_second`, `traffic.received_bits_per_second` | float | Bits per second without scaling: the request bodies of the measured calls that went to the target, by size on the wire; the reply bodies of successful calls, by size before decompression. Without HTTP/2 frames, headers and TLS |
 | `methods` | []object | The methods, see below |
@@ -1254,7 +1254,7 @@ credit itself with calls that did not go out.
 | Field | Type | Meaning |
 |---|---|---|
 | `methods[].windows[].start_us` | int | The start of the window in microseconds from the end of the warm-up. |
-| `methods[].windows[].width_us` | int | How much of the run the window covers: the planned width, smaller for the last window of a run that stopped earlier. |
+| `methods[].windows[].width_us` | int | Window width in microseconds. If measurement ends between window boundaries, whether as planned or early, the last window is shorter. If scheduled calls extend the display past the end of sending, all displayed windows keep their planned width. |
 | `methods[].windows[].sent` | int | Calls planned in the window and sent, by the method's definition of `sent`. |
 | `methods[].windows[].failed` | int | Of them, the unsuccessful ones, by the method's definition of `failed`. |
 | `methods[].windows[].p50_us`, `methods[].windows[].p99_us` | int? | The window's latency percentiles in microseconds; `null` in a window without observations. |
@@ -1395,9 +1395,9 @@ A field that a check does not have, given its kind, is `null`: for `capacity` th
 | `checks[].base_p99.ns`, `checks[].new_p99.ns` | int | The p99 in whole nanoseconds; the rise is counted by it. For a report without `ns` — `us` × 1000 |
 | `checks[].base_p99.lower_bound`, `checks[].new_p99.lower_bound` | bool | `true` — the tail hit the timeout, the real p99 is larger |
 | `checks[].base_errors`, `checks[].new_errors` | object? | The method's share of failed calls, in parts; `null` — another kind of check |
-| `checks[].base_errors.bad`, `checks[].new_errors.bad` | int | All unsuccessful calls and those lost to the connection |
+| `checks[].base_errors.bad`, `checks[].new_errors.bad` | int | `failed` + `not_sent_connection`: failed calls plus calls not sent because no connection was ready |
 | `checks[].base_errors.bad_client`, `checks[].new_errors.bad_client` | int | The part of `bad` that says nothing about the target: rejected requests, client errors, our `bad_response` |
-| `checks[].base_errors.total`, `checks[].new_errors.total` | int | The sent calls and those lost to the connection; `0` stays `0` |
+| `checks[].base_errors.total`, `checks[].new_errors.total` | int | `sent` + `not_sent_connection`: sent calls plus calls not sent because no connection was ready; `0` stays `0` |
 | `checks[].limit_percent` | string? | The check's limit, as written in the flag (`"20%"`); `null` — no limit set |
 | `checks[].verdict` | string? | `pass`, `fail` or `unknown`; `null` — there is no limit |
 | `checks[].reason` | string? | Only for `unknown`, a value from the list below; otherwise `null` |
