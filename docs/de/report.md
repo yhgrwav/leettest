@@ -548,6 +548,8 @@ Fehlschlag, nicht entscheidbar bedeutet Fehler und niemals Erfolg. Eine ungülti
 Messung erhält ebenfalls einen Fehlertest. Ohne konfigurierte Grenzwerte gibt es bei einer gültigen
 Messung null Tests.
 
+Enthält ein gespeicherter Lauf Grenzwerte für Serverstreams, übernimmt JUnit die gespeicherten Ergebnisse für die Zeit bis zur ersten Nachricht, Streamdauer, Nachrichtenabstände, Nachrichtenrate, unerwartete Abbrüche und Pausen. Die Grenzwerte werden nicht neu ausgewertet. Ein unbekannter Schwellenschlüssel ergibt einen Fehler, keinen bestandenen Test.
+
 Der Befehl liest nur den gespeicherten Bericht. Exit-Code 0 bedeutet, dass XML geschrieben wurde,
 nicht dass die Messung bestanden wurde; Code 1 bedeutet einen Konvertierungsfehler. Behalten Sie den
 ursprünglichen Exit-Code des Lasttests als Buildergebnis bei. `leettest summary report.json`

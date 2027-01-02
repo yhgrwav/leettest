@@ -517,6 +517,8 @@ configured limit is one test, named by its row number and key: a pass succeeds, 
 fails, and an undecided limit is an error (never a pass). Invalid or stopped measurements also
 have an error test. When no limits were configured in a valid measurement, there are zero tests.
 
+For a saved run with server-stream limits, JUnit uses the recorded verdicts for first-message time, stream duration, gaps, message rate, unexpected breaks and stalls. It does not recompute the limits. An unrecognized threshold key produces an error, never a pass.
+
 The command reads only the saved report. Code 0 means the XML was written, not that the
 measurement passed; code 1 means conversion failed. Keep the original load test's exit code as
 the build's result. The ordinary `leettest summary report.json` still prints Markdown.
