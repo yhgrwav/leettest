@@ -6,7 +6,7 @@
 > Übersetzt aus [docs/en/reference.md](../en/reference.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
 
 Jedes Konfigurationsfeld, jedes Flag und was das Werkzeug vor dem Start prüft. Wie man den Bericht
-liest, steht unter [Den Bericht lesen](../en/report.md#reading-the-report) (englisch).
+liest, steht unter [Den Bericht lesen](report.md#den-bericht-lesen).
 
 ## Konfiguration
 
@@ -71,9 +71,9 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].timeout` | Wie lange auf eine Antwort gewartet wird. Weggelassen — `2s`. Null schaltet es nicht ab, es ist ein Fehler. Unter einer Stunde: `59m59s` wird angenommen, `1h` ist ein Fehler, weil das Histogramm keine Latenz ab einer Stunde speichert |
 | `load.calls[].data` | Der Anfrage-Body, siehe [unten](#anfrage-body). Weggelassen — eine leere Nachricht |
 | `load.calls[].dataset` | Eine Datei mit Anfrage-Bodies statt `data`, siehe [unten](#bei-jedem-aufruf-eine-andere-anfrage-dataset). Zusammen mit `data` nicht erlaubt |
-| `load.calls[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Anfragen aus der Datei; die Reihenfolgen, die pro Anfrage einen Datensatz ziehen, stehen weiter unten. Braucht `dataset` |
-| `load.calls[].dataset_weights` | Eine Liste ganzer Zahlen von 0 bis 9007199254740991, eine pro Datensatz der Datei in ihrer Reihenfolge — wie `[3, 0, 1]`. Datensatz `i` geht `weight[i]`-mal so oft raus wie einer mit Gewicht 1; `0` lässt ihn ungenutzt. Die Summe liegt zwischen 1 und 9007199254740991. Braucht `dataset_order: weighted` |
-| `load.calls[].dataset_seed` | Eine ganze Zahl von 0 bis 9007199254740991, legt eine zufällige Reihenfolge fest. Braucht `dataset_order: random`. Weggelassen — wird selbst gewählt und im Bericht ausgegeben |
+| `load.calls[].dataset_order` | `file` (Standard), `random`, `weighted` oder `zipf`: bestimmt, wie die Datensätze ausgewählt werden (siehe unten). Braucht `dataset` |
+| `load.calls[].dataset_weights` | Eine Liste ganzer Zahlen von 0 bis 9007199254740991, eine pro Datensatz der Datei in ihrer Reihenfolge — wie `[3, 0, 1]`. Die Auswahlwahrscheinlichkeit für Datensatz `i` ist `weight[i]` geteilt durch die Summe aller Gewichte. Mit `0` wird er nie ausgewählt. Die Summe liegt zwischen 1 und 9007199254740991. Braucht `dataset_order: weighted` |
+| `load.calls[].dataset_seed` | Eine ganze Zahl von 0 bis 9007199254740991, legt die Auswahlfolge bei `dataset_order: random`, `weighted` oder `zipf` fest. Weggelassen — wird selbst gewählt und im Bericht ausgegeben |
 | `load.calls[].dataset_reuse` | `true` (weggelassen) oder `false`: bei `false` geht kein Datensatz im ganzen Prozess zweimal raus. Braucht `dataset` |
 | `load.calls[].templates` | `true` oder `false` (weggelassen — `false`; ein Schlüssel ohne Wert ist ein Fehler): schaltet die Platzhalter `{{uuid}}` und `{{seq}}` in `data` ein, siehe [unten](#eine-anfrage-die-sich-ändert-templates). Braucht mindestens einen Platzhalter — in ihrem `data` oder im `data` eines Schritts mit `templates: true`; nicht zusammen mit `dataset`. |
 | `load.calls[].scenario` | Der Name eines Szenarios: der Aufruf selbst wird Schritt 1, danach kommen die `steps`. Braucht `steps` und umgekehrt. Der Name ist nicht leer, der Bericht gibt ihn unverändert aus; er darf nicht mit einer Methode übereinstimmen. Siehe [unten](#szenario-schritte-nach-dem-aufruf) |
@@ -226,8 +226,7 @@ app:
 sie nennt. Sonst ginge `Bearer ` ohne Token raus, und der Lauf zeigte 100 % Fehler als Schuld des
 Ziels. Um `${` wörtlich zu schreiben, verdoppeln Sie das Dollarzeichen: `$${`. Ein einzelnes `$`
 bleibt, wie es ist. Die Ersetzung wirkt nur in `app.metadata`: In `data`, `target` und jedem anderen
-Feld geht `${NAME}` so raus, wie es geschrieben ist. Es gibt kein Flag für Header, sodass der Token
-nie in `ps` oder der Shell-Historie landet. Das Werkzeug gibt Header-Werte nirgends aus: nicht im
+Feld geht `${NAME}` so raus, wie es geschrieben ist. Es gibt kein Flag für Header. Das Token wird nicht als Argument von `leettest` benötigt. Geben Sie echte Geheimnisse nicht direkt in einen Shell-Befehl ein: Die Shell kann ihn im Verlauf speichern. Das Werkzeug gibt Header-Werte nirgends aus: nicht im
 Bericht, nicht während des Laufs, nicht in Fehlern.
 
 **Ein Token aus einer Datei.** `${file:PATH}` wird durch den Inhalt einer Datei ersetzt, auch
@@ -304,9 +303,7 @@ app:
 
 **Verbindungen.** Standardmäßig hält der Generator eine Verbindung zu einer Adresse. Liefert DNS
 mehrere Adressen oder steht das Ziel hinter einem L4-Balancer, wird nur ein Backend belastet, und der
-Bericht zeigt das nicht. `app.connections: N` öffnet N Verbindungen. Ein Name,
-den DNS zu M Adressen auflöst, wird einmal vor dem Start aufgelöst, und Verbindung i geht an Adresse
-i mod M: drei Verbindungen auf zwei Adressen sind zwei und eine. Eine Adresse, die das Ziel nicht
+Bericht zeigt das nicht. `app.connections: N` öffnet N Verbindungen. Bei N ≥ 2 und einem Namen in der Form `host:port` ohne Schema löst LeetTest den Namen vor dem Start auf und verteilt die Verbindungen über M Adressen: Verbindung i geht an Adresse i mod M. Standardmäßig bleiben die Adressen fest; `app.dns_refresh_interval` aktiviert regelmäßige Aktualisierungen. Bei einer einzigen Verbindung übernimmt grpc-go die Namensauflösung. Eine Adresse, die das Ziel nicht
 bedient (`localhost` zu `::1`, während der Server nur auf `127.0.0.1` lauscht), stoppt den Start und
 steht im Fehler: nehmen Sie ihre IP. Der Block im Bericht zeigt je Verbindung Adresse, Aufrufe,
 Fehleranteil und p99, damit ein totes oder langsames Backend hinter einem Namen nicht im Mittel
@@ -385,8 +382,7 @@ Client-Zertifikat nicht angenommen), TLS an, während das Ziel keines hat, oder 
           since: "2026-01-01T00:00:00Z"       # google.protobuf.Timestamp
 ```
 
-`data` ist einfaches YAML in der Form der Nachricht. Das Werkzeug holt das Schema über Server
-Reflection vom Dienst; kein `.proto` nötig. Der Body wird einmal vor dem Start gebaut, und jeder
+`data` ist einfaches YAML in der Form der Nachricht. Standardmäßig holt LeetTest das Schema per gRPC-Reflection vom Dienst. Alternativ kann `app.proto` oder `app.protoset` ein lokales Schema bereitstellen. Der Body wird einmal vor dem Start gebaut, und jeder
 Fehler darin — ein unbekanntes Feld, ein falscher Typ, eine Methode, die es nicht gibt — zeigt sich
 sofort, mit Methoden- und Feldnamen, vor der ersten Anfrage. Kein `data` — es geht eine leere
 Nachricht raus, und eine solche Methode braucht keine Reflection.
@@ -410,13 +406,7 @@ Die Regeln für Werte sind die Standard-JSON-Regeln für Protobuf (`protojson`):
   andere Bytes: `abcd` ist selbst gültiges Base64, und es gibt keinen Fehler. Die vier Bytes `abcd`
   schreibt man als `signature: YWJjZA==`.
 
-**Methodenprüfung.** Jede Methode der Konfiguration wird vor dem Start gegen den Dienst geprüft: Ein
-Tippfehler im Namen oder eine Methode, die der Dienst nicht hat, ist ein Fehler vor der ersten
-Anfrage, kein Lauf, in dem jeder Aufruf mit `Unimplemented` scheitert. Ist Reflection beim Dienst
-aus, startet eine Methode mit `data` nicht — der Fehler sagt das deutlich. Eine Methode ohne `data`
-funktioniert auch ohne Reflection: Es gibt nichts, womit man sie prüfen könnte, und eine Warnung
-sagt das — vor dem Lauf auf stderr und noch einmal als Zeile im Bericht. Die Warnung sagt, warum die
-Prüfung nicht möglich war: Reflection ist aus, sie hat abgelehnt oder gar nicht geantwortet.
+**Methodenprüfung.** LeetTest sucht die Methode vor dem Lasttest im gewählten Schema. Ist das Schema verfügbar, fehlt die Methode darin aber, wird der Lauf vor der ersten Lastanfrage abgebrochen. Ein lokales Schema bestätigt nicht, dass der Server die Methode implementiert. Ohne lokales Schema erfordert ein Aufruf mit `data` funktionierende Reflection. Bei einem einfachen Aufruf mit leerem Body kann LeetTest trotz nicht verfügbarer Reflection fortfahren: Die Methode ist dann ungeprüft. Der Grund steht vor dem Lauf auf stderr und im Bericht.
 
 ## Eine Anfrage, die sich ändert: Templates
 
@@ -443,10 +433,10 @@ Weitere Platzhalter, genau so geschrieben (ohne Leerzeichen; ein falsch geschrie
 | Platzhalter | Was die Anfrage bekommt | Wo |
 |---|---|---|
 | `{{seq+1000000}}` | `seq` plus der Versatz (1 bis 2^62): wählen Sie die Versätze so, dass sich die verwendeten Nummernbereiche während des gesamten Laufs nicht überschneiden | wie `{{seq}}` |
-| `{{int:1:100}}` | eine zufällige ganze Zahl von 1 bis 100, beide Enden eingeschlossen; eine Zahl von -2^63 bis 2^63-1 | ein String oder ein Zahlenfeld, in das der ganze Bereich passt |
+| `{{int:1:100}}` | eine zufällige ganze Zahl von 1 bis 100, beide Enden eingeschlossen; eine Zahl von -2^63 bis 2^63-1 | ein String oder ein Ganzzahlfeld, in das der ganze Bereich passt |
 | `{{str:16}}` | 16 zufällige Zeichen `a-z`, `A-Z`, `0-9`; die Länge ist 1 bis 1024 | ein String |
 | `{{now}}` | die Zeit der Anfrage in UTC, `2026-01-31T12:00:00Z` | ein String |
-| `{{now:unix}}`, `{{now:unixms}}` | die Zeit in ganzen Sekunden oder Millisekunden seit 1970 | ein String oder ein 64-Bit-Zahlenfeld |
+| `{{now:unix}}`, `{{now:unixms}}` | die Zeit in ganzen Sekunden oder Millisekunden seit 1970 | ein String oder ein 64-Bit-Ganzzahlfeld |
 
 Zufallswerte sind nicht geheim: Nehmen Sie sie nicht als Schlüssel oder Passwörter. In einem 32-Bit-Feld nimmt der Versatz
 Platz weg: `{{seq+1000}}` in einem `int32` fasst höchstens 2147483647 − 1000 Anfragen, und ein Versatz so groß wie das Feld ist ein Fehler.
@@ -587,8 +577,7 @@ russisch; die englische Fassung ist [`examples/scenario-extract.yaml`](../../exa
 - **Kosten.** Ein Schritt mit extract hält seine Antwort und parst sie im Worker; ein Aufruf ohne
   `extract` zahlt nichts. Das Parsen und der Bau des nächsten Body gehen in den Startverzug dieses
   Schritts, wie bei jedem Template.
-- `methods[].templates.placeholders` bleibt `seq` und `uuid`: Die Namen von extract werden nicht
-  aufgezählt, und ein Aufruf, der nur ihretwegen ein Template-Aufruf ist, zeigt eine leere Liste.
+- `methods[].templates.placeholders` enthält die Namen der Generatoren, aber keine Namen aus `extract`. Verwendet der Aufruf Templates nur für extrahierte Werte, ist die Liste leer.
 
 ### Dataset im Schritt
 
@@ -640,7 +629,7 @@ Ein Schritt nimmt seinen Body aus einer Datei, wie der Aufruf.
 relativer Pfad gilt ab dem Verzeichnis der Konfigurationsdatei. Die erste Anfrage geht mit der ersten
 Zeile raus, die zweite mit der zweiten, nach der letzten Zeile fängt es von vorn an. Leere Zeilen
 werden übersprungen. Die Datei wird gelesen, und jede Zeile wird vor dem Start gegen die Nachricht
-der Methode geprüft — nach den Regeln von `data` und über Reflection; ein Fehler nennt die Zeile,
+der Methode geprüft — nach den Regeln von `data`, mit dem Schema aus `app.proto`, `app.protoset` oder gRPC-Reflection. Ein Fehler nennt die Zeile,
 `wallets.jsonl:3`, und gibt nie aus, was in ihr steht. Eine Datei ohne Anfragen ist ein Fehler.
 
 Unter der Methodenzeile sagt der Bericht, wie viel der Datei benutzt wurde:
@@ -674,8 +663,7 @@ gelassenes `dataset_reuse`: Bei `false` geht jeder Datensatz höchstens einmal r
 Im Schritt ist keiner von beiden unterstützt.
 
 `dataset_weights` ist die Gewichtsliste für `weighted`, eine ganze Zahl pro Datensatz, in der Reihenfolge der
-Datei. Ein Datensatz geht so oft raus, wie sein Anteil an der Summe aller Gewichte sagt: `[3, 0, 1]` über drei
-Datensätzen sendet den ersten in 3 von 4 Anfragen, den zweiten nie, den dritten in 1 von 4. Gleiche Gewichte
+Datei. Bei jeder Ziehung entspricht die Auswahlwahrscheinlichkeit dem Gewicht geteilt durch die Summe aller Gewichte. Bei `[3, 0, 1]` betragen die Wahrscheinlichkeiten 3/4, 0 und 1/4. Das sind keine festen Quoten je vier Anfragen. Gleiche Gewichte
 ergeben die gleichmäßige Reihenfolge mit Zurücklegen — anders als `random`, das pro Durchgang jeden Datensatz
 genau einmal ausgibt.
 
@@ -694,8 +682,7 @@ Sie sagt nicht, wie viel der Datei rausging und was das Ziel empfangen hat; in J
 und `used_max` Datensatz für Datensatz gezählt. In JSON ist `methods[].dataset.order` dann `weighted` oder `zipf` und `seed` der Seed der Züge.
 
 Ein Gewicht, das keine ganze Zahl ist, eine Liste anderer Länge als die Datei, eine Liste nur aus Nullen, Gewichte
-ohne `dataset_order: weighted` oder eine Reihenfolge ohne Gewichte halten den Lauf vor dem Start auf, mit dem Namen
-des Aufrufs und dem Index des Gewichts — niemals dem Body eines Datensatzes.
+ohne `dataset_order: weighted` oder `weighted` ohne Gewichte stoppen den Lauf vor dem Start. Für `zipf` sind keine Gewichte nötig. Bei einem ungültigen Einzelgewicht nennt der Fehler den Index, bei einer falschen Listenlänge oder fehlenden Gewichten nicht. Der Inhalt eines Datensatzes erscheint nie in der Meldung.
 
 ## Lastprofil: Stufen
 
@@ -761,13 +748,13 @@ des Schritts. Ein Schritt, den kein Aufruf erreicht hat, hat nichts zu beurteile
 `nothing_sent`, Exit-Code `2`. Eine Grenze auf die ganze Iteration wird noch nicht unterstützt.
 
 Die Suche nach dem Bruchpunkt kann ein Szenario nehmen (`load.breakpoint` mit dem Aufruf des
-Szenarios, siehe [die Suche](../en/report.md#breaking-point-search)); dann werden
+Szenarios, siehe [die Suche](report.md#suche-nach-dem-bruchpunkt)); dann werden
 `breakpoint.p99_limit` und `pass` unter dem Aufruf oder seinen Schritten abgelehnt, die Grenze der
 Suche ist `breakpoint.pass.held_rps`. Der Live-Bildschirm und die Prometheus-Metriken zeigen das
 Szenario nicht, man sieht es nur im Bericht.
 
 Eine Methode, die im Lauf mehr als einmal vorkommt (in mehreren Schritten oder in einem Schritt und
-einem einfachen Aufruf), bekommt Zeilen mit dem Schlüssel `<Methode> (<Szenario>, Schritt <n>)`, `n`
+einem einfachen Aufruf), bekommt Zeilen mit dem Schlüssel `<Methode> (<Szenario>, step <n>)`, `n`
 ab 1, der Kopf ist Schritt 1. Ein einfacher Aufruf kann sich ebenfalls wiederholen: der erste bleibt
 die nackte Methode, die folgenden erhalten den Schlüssel `<Methode> (call <k>)`, `k` gezählt ab 1
 unter den einfachen Aufrufen der Methode. Das Vertauschen zweier einfacher Aufrufe ändert, welcher
@@ -1061,7 +1048,7 @@ von Docker Desktop fügt im Vergleich zum Docker-Netz Latenz hinzu (ein Lauf auf
   Kernen sind seltene Startverzögerungen bis zur Quotenperiode (meist 100 ms) möglich; der Bericht
   zeigt sie.
 - Hinter einem L4-Balancer wird ein Backend belastet: eine Verbindung — ein Backend. Siehe
-  [den Bericht lesen](../en/report.md#reading-the-report) (englisch).
+  [den Bericht lesen](report.md#den-bericht-lesen).
 - Unter Windows springt die Uhr in Schritten von etwa 0,5 ms, und ein Lauf gegen einen schnellen
   Dienst wird für ungültig erklärt (`clock_step`, Exit-Code 2).
 - Hat die Verspätung des Generators selbst das p99-Ende bestimmt, ist der Lauf ungültig
@@ -1128,7 +1115,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
   beträgt 1 µs oder mehr; der Lauf wird dadurch nicht ungültig. Ein Windows-Lauf mit Schritt 0,5 ms
   und p50 25 ms hat `invalid_reasons: []` und `not_exact_reasons: ["no_precise_sleep",
   "clock_step"]`. In `invalid_reasons` heißt es: Der Schritt ist größer als ein Viertel des p50 einer
-  Methode oder um ein Viertel oder mehr gewachsen; bei p50 1 ms steht der Name in beiden Listen.
+  Methode, oder er ist um mindestens 25 % gewachsen und beträgt nach dem Lauf mindestens 1 µs; bei p50 1 ms steht der Name in beiden Listen.
 - Die Latenz eines Aufrufs wird ab dem geplanten Zeitpunkt gemessen, ein später Start steckt also
   darin. Das p99 ohne Wartezeiten auf Clientseite zieht die ganze Startverspätung ab und enthält sie
   nicht.
@@ -1146,7 +1133,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 
 
 Die Regeln des Vertrags — Schemaversion, Einheiten, `null` statt `0`, unbekannte Felder — stehen im
-[Abschnitt zu JSON für Skripte](../en/report.md#json-for-scripts-and-ci) (englisch). Hier ist jedes Feld von `schema_version` 1. Ein Typ mit
+[Abschnitt zu JSON für Skripte](report.md#json-für-skripte-und-ci). Hier ist jedes Feld von `schema_version` 1. Ein Typ mit
 `?` kann `null` sein. Aufwärm-Zähler stecken in keinem anderen Zähler; `sent` und alle seine Anteile
 sind nur gemessene Aufrufe. Die erste Spalte ist der volle Pfad des Felds.
 
@@ -1157,7 +1144,7 @@ unten den Typ „percentile?" hat.
 |---|---|---|
 | `<percentile>.us` | int | Der Wert, ganze Mikrosekunden |
 | `<percentile>.ns` | int | Der Wert des Histogramms in ganzen Nanosekunden, den der Textbericht mit drei signifikanten Stellen ausgibt; `us` ist derselbe Wert, auf Mikrosekunden abgeschnitten; `pass:` urteilt nach dem kleinsten Wert desselben Histogramm-Buckets, höchstens 0,1 % unter `ns` (siehe [Grenzen: pass](#grenzen-pass)), `leettest compare` nach `ns`; neben einem `fail` kann `us` gleich `limit_us` sein |
-| `<percentile>.lower_bound` | bool | `true` — eine Untergrenze, kein Wert ([den Bericht lesen](../en/report.md#reading-the-report)) |
+| `<percentile>.lower_bound` | bool | `true` — eine Untergrenze, kein Wert ([den Bericht lesen](report.md#den-bericht-lesen)) |
 
 ### Lauf
 
@@ -1174,7 +1161,7 @@ unten den Typ „percentile?" hat.
 | `tail_wait_cause` | string? | Die Wartezeit auf Client-Seite, die das Ende der Verteilung bestimmt hat: `generator`, `stream`, `connection`; `null` — kein Urteil |
 | `generator_limit` | string? | An welche eigene Grenze der Generator in einem `generator_late`-Lauf stieß: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — der Lauf ist nicht `generator_late` |
 | `clock_step_ns` | int | Der Uhrenschritt des Hosts, ns: Jede Latenz und Wartezeit ist ± dieser Wert |
-| `stop_reason` | string? | `error_spike`, wenn `load.stop_on_errors` den Lauf gestoppt hat; sonst `null`. |
+| `stop_reason` | string? | `error_spike`, wenn `load.stop_on_errors` den Lauf gestoppt hat; `seq_overflow`, wenn der Wert von `{{seq}}` nicht in sein Feld passt; sonst `null`. |
 | `stop` | object? | Wo und auf welchen Zahlen `load.stop_on_errors` den Lauf gestoppt hat; `null`, wenn nicht. |
 | `stop.method` | string | Die Methode, deren Anteil fehlgeschlagener Aufrufe die Grenze überschritten hat, genau so geschrieben wie in `methods[].method`, mit dem führenden `/`. |
 | `stop.failed` | int | Ihre fehlgeschlagenen Aufrufe in den letzten 5 Sekunden. |
@@ -1254,7 +1241,7 @@ unten den Typ „percentile?" hat.
 | `connections.closed_idle_peer` | int? | Verbindungen ohne Aufruf darauf, von der Gegenseite oder dem Netz geschlossen; `null` — der Sender zählt nicht |
 | `connections.closed_busy` | int? | Verbindungen, die mit Aufrufen darauf geschlossen wurden; `null` — der Sender zählt nicht |
 | `connections.peer_idle_min_us` | int? | Die kürzeste Leerlaufzeit ohne Aufrufe, nach der die Gegenseite eine Verbindung schloss, in ganzen Mikrosekunden; `null`, bis es so ein Schließen gab |
-| `client_waits` | object | Aufrufe, die auf Client-Seite über der Schwelle warteten, nach Ursache ([den Bericht lesen](../en/report.md#reading-the-report)) |
+| `client_waits` | object | Aufrufe, die auf Client-Seite über der Schwelle warteten, nach Ursache ([den Bericht lesen](report.md#den-bericht-lesen)) |
 | `client_waits.generator_calls`, `client_waits.stream_calls`, `client_waits.connection_calls` | int | Alle solchen Aufrufe, gesendet oder nicht. Ein gesendeter Aufruf kann für mehrere Ursachen zählen |
 | `client_waits.generator_tail_calls`, `client_waits.stream_tail_calls`, `client_waits.connection_tail_calls` | int | Nur im p99-Ende und unter den ungesendeten: Diese bestimmen `tail_wait_cause` |
 | `generator_cpu` | object? | Wie viel der für LeetTest selbst verfügbaren CPU der Lauf belegte, sekundenweise; `null`, wenn die CPU-Zeit des Prozesses nicht gelesen werden konnte. Der Bericht druckt eine Zeile, wenn eine Sekunde ausgelastet ist |
@@ -1264,7 +1251,7 @@ unten den Typ „percentile?" hat.
 | `generator_cpu.first_busy_s` | int? | Die erste solche Sekunde ab Laufbeginn, das Warm-up zählt mit; `null`, wenn es keine gibt |
 | `generator_cpu.seconds` | []float | Der Anteil jeder Sekunde ab Laufbeginn, Warm-up und Timeout-Ende eingeschlossen: so viele Einträge wie das längste `methods[].seconds`. `null` für eine Sekunde, die keine Messung abdeckt, und für eine letzte Sekunde unter einer halben, die mit der vorigen zusammen gezählt wird |
 | `traffic` | object? | Nachrichtenkörper pro Sekunde des Sendefensters; `null` ohne Fenster |
-| `traffic.sent_bits_per_second`, `traffic.received_bits_per_second` | float | Bit pro Sekunde, nicht skaliert: Anfragekörper nach Größe auf der Leitung, Antworten erfolgreicher Aufrufe vor dem Entpacken. Ohne HTTP/2-Frames, Header und TLS |
+| `traffic.sent_bits_per_second`, `traffic.received_bits_per_second` | float | Bit pro Sekunde, nicht skaliert: Anfragekörper der tatsächlich an das Ziel gesendeten, gemessenen Aufrufe nach Größe auf der Leitung; Antworten erfolgreicher Aufrufe vor dem Entpacken. Ohne HTTP/2-Frames, Header und TLS |
 | `methods` | []object | Methoden, siehe unten |
 | `scenarios` | []object | Szenarien des Laufs, siehe unten; ohne Szenarien ein leeres Array `[]`, nicht `null` |
 | `flows` | []object | Die Flows des Laufs, einer pro Flow aus `load.flows`, mit den Zählern seiner Pools; ohne Flows ein leeres Array `[]`, nicht `null`. Werte aus Antworten stehen nicht darin |
@@ -1297,12 +1284,12 @@ unten den Typ „percentile?" hat.
 ### Methode: `methods[]`
 
 `<category>` ist jede der vier Kategorien, die im JSON ein Objekt mit Antwortzeiten haben:
-`request_error`, `overload`, `failure`, `bad_response` ([Kategorien](../en/report.md#reading-the-report)).
+`request_error`, `overload`, `failure`, `bad_response` ([Kategorien](report.md#den-bericht-lesen)).
 Die übrigen sind einfache Zähler.
 
 | Feld | Typ | Bedeutung |
 |---|---|---|
-| `methods[].method` | string | Der Schlüssel der Zeile. Eine Methode, die im Lauf einmal vorkommt, ist der volle Methodenname; eine im Lauf wiederholte Methode ist `<Methode> (<Szenario>, Schritt <n>)`, `n` ab 1 gezählt. Der erste einfache Aufruf einer Methode wird als nackte Methode geschrieben, die folgenden als `<Methode> (call <k>)`, `k` ab 1 unter den einfachen Aufrufen |
+| `methods[].method` | string | Der Schlüssel der Zeile. Eine Methode, die im Lauf einmal vorkommt, ist der volle Methodenname; eine im Lauf wiederholte Methode ist `<Methode> (<Szenario>, step <n>)`, `n` ab 1 gezählt. Der erste einfache Aufruf einer Methode wird als nackte Methode geschrieben, die folgenden als `<Methode> (call <k>)`, `k` ab 1 unter den einfachen Aufrufen |
 | `methods[].grpc_method` | string | Der volle Name der gRPC-Methode, die die Zeile aufgerufen hat. Stimmt mit `methods[].method` überein, solange die Methode nicht wiederholt ist |
 | `methods[].scenario` | string? | Das Szenario der Zeile; `null` bei einem einfachen Aufruf |
 | `methods[].step` | int? | Die Nummer des Schritts im Szenario, ab 1; `null` bei einem einfachen Aufruf |
@@ -1367,11 +1354,11 @@ Die übrigen sind einfache Zähler.
 | `methods[].dataset.records` | int | Anfragen in der Datei |
 | `methods[].dataset.used` | int | Wie viele davon mindestens einmal rausgingen |
 | `methods[].dataset.used_max` | int | Wie oft die am häufigsten genutzte rausging; in einer Suche — vom ersten Schritt bis zum Ende dieses Laufs |
-| `methods[].dataset.order` | string | `file` oder `random`: in welcher Reihenfolge die Anfragen rausgingen |
-| `methods[].dataset.seed` | int? | Seed einer zufälligen Reihenfolge, 0 bis 9007199254740991; `null` bei der Reihenfolge der Datei |
+| `methods[].dataset.order` | string | `file`, `random`, `weighted` oder `zipf`: wie die Datensätze des Aufrufs ausgewählt wurden |
+| `methods[].dataset.seed` | int? | Seed für `random`, `weighted` oder `zipf`, 0 bis 9007199254740991; `null` bei `file` |
 | `methods[].dataset.reuse` | bool | `false` — der Aufruf sendet jeden Datensatz höchstens einmal (`dataset_reuse: false`); sonst `true` |
 | `methods[].templates` | object? | Die Templates des Aufrufs (`templates: true`); `null` — er hat keine. Ein Objekt, keine Liste. |
-| `methods[].templates.placeholders` | []string | Die Platzhalter, die `data` benutzt, sortiert: `seq`, `uuid`. |
+| `methods[].templates.placeholders` | []string | Die in `data` verwendeten Generatornamen in alphabetischer Reihenfolge: `int`, `now`, `seq`, `str`, `uuid`. `seq+N` erscheint als `seq`, die Zeitvarianten als `now`. Namen aus `extract` sind nicht enthalten. |
 | `methods[].templates.last_seq` | int | Wie viele Anfragen des Aufrufs im Prozess an den Sender übergeben wurden, Anlauf und Aufwärmen eingeschlossen: die Nummer der letzten. In einer Suche zählt es die ganze Suche. |
 | `methods[].seconds` | []object | Die Zeitleiste pro Sekunde, siehe unten |
 | `methods[].windows` | []object | Der gemessene Teil des Laufs in höchstens 60 Fenstern, siehe unten; `[]`, wenn der Lauf keine hat (ein Schritt der Bruchpunkt-Suche, nichts gemessen oder die Methode liegt außerhalb der acht schnellsten geplanten — siehe `windows_omitted`). |
@@ -1423,7 +1410,7 @@ Ein Objekt je Szenario. Gezählt wird in Iterationen: der Aufruf und die Schritt
 |---|---|---|
 | `scenarios[].name` | string | Der Name aus `load.calls[].scenario`, wie geschrieben |
 | `scenarios[].iterations` | int | Wie viele Iterationen beendet wurden; nicht die Zahl der Aufrufe |
-| `scenarios[].categories` | object | Das Ergebnis jeder Iteration in einer der 11 Kategorien ([Kategorien](../en/report.md#reading-the-report), englisch); alle Schlüssel sind immer da, die Summe ist `iterations` |
+| `scenarios[].categories` | object | Das Ergebnis jeder Iteration in einer der 11 Kategorien ([Kategorien](report.md#den-bericht-lesen)); alle Schlüssel sind immer da, die Summe ist `iterations` |
 | `scenarios[].categories.success`, `scenarios[].categories.request_error`, `scenarios[].categories.overload`, `scenarios[].categories.failure`, `scenarios[].categories.timed_out`, `scenarios[].categories.cut_off`, `scenarios[].categories.unreachable`, `scenarios[].categories.client_error`, `scenarios[].categories.bad_response`, `scenarios[].categories.aborted`, `scenarios[].categories.unclassified` | int | Wie viele Iterationen mit diesem Ergebnis endeten |
 | `scenarios[].latency` | object | Latenz der Iteration: vom Takt des Zeitplans bis zum Ende des letzten Schritts |
 | `scenarios[].latency.p50`, `scenarios[].latency.p99` | percentile? | Perzentile über `observations`; `lower_bound` wie bei `methods[].latency`: eine Iteration, die ein Timeout oder ein Stopp abbrach, dauerte mindestens so lange. Eine Iteration, deren späterer Schritt nie rausging, ist eine Untergrenze bis zu dem Moment, in dem der Schritt aufgab; ein nicht gesendeter erster Schritt wird nicht gemessen. Ein frühes `DEADLINE_EXCEEDED` vom Ziel ist seine eigene Antwort, gemessen, wie bei `methods[].latency`. `p99` ist `null` unter 100 Beobachtungen |
@@ -1441,7 +1428,7 @@ Ein Objekt je Szenario. Gezählt wird in Iterationen: der Aufruf und die Schritt
 
 Die Suche schreibt ein anderes Objekt: `schema_version`, `leettest_version`, `target` und
 `started_at` wie beim Lauf oben, die übrigen Felder eines gewöhnlichen Laufs stehen nicht auf der
-obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoint.runs` ([die Suche](../en/report.md#breaking-point-search)).
+obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoint.runs` ([die Suche](report.md#suche-nach-dem-bruchpunkt)).
 
 | Feld | Typ | Bedeutung |
 |---|---|---|
@@ -1452,7 +1439,7 @@ obersten Ebene. Jeder Lauf liegt mit seinem vollständigen Bericht in `breakpoin
 | `breakpoint.broke_rps` | int? | Die niedrigste Rate, bei der das Ziel brach oder ein Lauflimit die Suche stoppte; `null` — es brach nicht |
 | `breakpoint.errors_limit` | string | Die Fehlergrenze der Suche als Prozent: standardmäßig `"1%"`. Eine Stufe brach darüber; `100%` — Fehler brechen keine Stufe |
 | `breakpoint.why` | string? | Ursache des Laufs, der die Suche beendet hat, aus einer geschlossenen Liste: `errors`, `p99_limit`, `p99_vs_base`, `connection`, `no_recovery`, `generator`, `in_flight_cap`, `stream_limit`, `stream_wait`, `client_errors`, `clock_step`, `request_errors`; `null` — keine Ursache. `client_errors`: die Grenze wurde nur durch Fehler auf der Seite des Clients überschritten, die eigenen Fehler des Ziels liegen innerhalb davon; das Ergebnis ist `run_limit` |
-| `breakpoint.stop_reason` | string? | Wer die Suche beendet hat: `dataset_exhausted` (eine Datei mit `dataset_reuse: false` war aufgebraucht), `seq_overflow` (ein `{{seq}}` passte nicht in sein Feld; nur in Builds, die neuer sind als das letzte Release), `requested` (vom Nutzer gestoppt); `null` — die Suche endete von selbst |
+| `breakpoint.stop_reason` | string? | Wer die Suche beendet hat: `dataset_exhausted` (eine Datei mit `dataset_reuse: false` war aufgebraucht), `seq_overflow` (ein `{{seq}}` passte nicht in sein Feld), `requested` (vom Nutzer gestoppt); `null` — die Suche endete von selbst |
 | `breakpoint.scenario` | string? | Name des gesuchten Szenarios; `null` — die Suche läuft über einen Aufruf |
 | `breakpoint.rate_unit` | string | Was die Raten der Suche zählen: `iterations` — Iterationen eines Szenarios pro Sekunde, `calls` — Aufrufe pro Sekunde |
 | `breakpoint.broke_step` | object? | Der Schritt, der im Lauf, der die Suche beendet hat, als erster brach; `null` — ein Aufruf oder kein Schritt benannt. `why` nennt die Ursache der ganzen Suche und `broke_step` den Schritt, der als erster an seinen eigenen Knick oder an Fehler stieß, daher können sie verschiedene Schritte nennen: bei `why: "errors"` und `broke_step.step: 1` konnte Schritt 1 am Knick brechen (sein p99 3,4-mal hoch, keine Fehler), während Schritt 3 der mit 7 % Fehlern ist |
