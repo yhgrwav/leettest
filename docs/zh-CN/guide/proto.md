@@ -82,8 +82,8 @@ load:
 
 ## 查看 schema：`leettest inspect`（未发布）
 
-在写配置之前，可以用 `leettest inspect` 查看 schema。它不调用任何东西，也不写配置；schema 来源恰好
-一个——`-proto`、`-protoset` 或 `-target`。
+`leettest inspect` 读取 schema，不生成配置，也不调用业务方法。只需选择一个来源：`-proto` 和 `-protoset`
+从本地文件读取；`-target` 则通过 gRPC reflection 向服务器查询。
 
 从文件列出方法（字典序，每个方法标注 RPC 类型）：
 
@@ -102,6 +102,14 @@ wallet.v1.WalletService/Transfer wallet.v1.TransferRequest -> wallet.v1.Transfer
 leettest inspect -protoset wallet.protoset
 leettest inspect -target localhost:50051
 ```
+
+如果服务要求身份验证，请使用自己的可信配置。以下命令使用 `examples/tour-tls.yaml` 中的本地双向 TLS 测试服务：
+
+```sh
+leettest inspect -c examples/tour-tls.yaml
+```
+
+命令使用配置中的目标地址、TLS 设置和请求头，通过 reflection 列出方法；不会产生负载，也不会调用应用方法。若设置 `tls: false`，请求头会以明文传输。
 
 单个方法及其签名和类型定义（字段按编号，map 为 `map<键, 值>`，enum 按声明顺序；每个类型只出现一次，
 循环以引用表示，`google.protobuf.Any` 不展开）：

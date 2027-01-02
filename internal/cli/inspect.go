@@ -28,11 +28,15 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"github.com/yhgrwav/leettest/pkg/config"
 	"github.com/yhgrwav/leettest/pkg/descriptor"
+	"github.com/yhgrwav/leettest/pkg/grpcsender"
 )
 
 // inspectLookupTimeout bounds a reflection lookup, as init's does: a wrong
@@ -46,6 +50,7 @@ const anyFullName = "google.protobuf.Any"
 // inspectFlags collects every -proto and -import-path as given; the source
 // check runs once the flags are parsed, so the error is the command's.
 type inspectFlags struct {
+	configPath  string
 	protos      []string
 	importPaths []string
 	protoset    string
@@ -65,6 +70,10 @@ func RunInspect(ctx context.Context, stdout, stderr io.Writer, args []string) er
 	}
 	if badSource := flags.checkSource(); badSource != nil {
 		return badSource
+	}
+
+	if flags.configPath != "" {
+		return inspectConfigured(ctx, flags, stdout)
 	}
 
 	if flags.target != "" {
@@ -88,6 +97,47 @@ func RunInspect(ctx context.Context, stdout, stderr io.Writer, args []string) er
 	return inspectFiles(ctx, resolver, flags.method, flags.methodGiven, stdout)
 }
 
+// inspectConfigured authenticates one bounded reflection lookup; it doesn't
+// start the load engine, refresh credentials, or apply the run's connection pool.
+func inspectConfigured(ctx context.Context, f *inspectFlags, stdout io.Writer) error {
+	app, err := config.LoadReflectionApp(f.configPath)
+	if errors.Is(err, config.ErrProtoSource) {
+		return errors.New("inspect: local schema configured; use -proto or -protoset instead of online reflection")
+	}
+	if err != nil {
+		return errors.New("inspect: cannot read the scenario; check the file and its settings")
+	}
+	opts, err := inspectConnectionOptions(app)
+	if err != nil {
+		return errors.New("inspect: cannot read connection credentials; check app.ca, app.cert, app.key and app.metadata")
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, inspectLookupTimeout)
+	defer cancel()
+	sender := grpcsender.New(opts)
+	defer func() { _ = sender.Close() }()
+	if sender.Connect(lookupCtx) != nil {
+		if lookupCtx.Err() != nil {
+			return lookupCtx.Err()
+		}
+		return errors.New("inspect: connection failed; check the target and its TLS settings")
+	}
+	out, err := inspectReflection(lookupCtx, descriptor.NewReflectionResolver(sender.Conn()), f.method, f.methodGiven)
+	if err != nil {
+		if lookupCtx.Err() != nil {
+			return lookupCtx.Err()
+		}
+		switch status.Code(err) {
+		case codes.PermissionDenied, codes.Unauthenticated:
+			return errors.New("inspect: reflection access denied; check the credentials and permissions")
+		}
+		if errors.Is(err, descriptor.ErrReflectionUnsupported) {
+			return errors.New("inspect: reflection is unavailable; use -proto or -protoset")
+		}
+		return errors.New("inspect: schema lookup failed; check reflection access and the method name")
+	}
+	return flushInspect(stdout, out)
+}
+
 // RunInspectWithConn is RunInspect over an already-open connection, so tests
 // can point reflection at an in-process server. The connection's own deadline
 // governs the lookup; no new one is imposed.
@@ -98,6 +148,9 @@ func RunInspectWithConn(ctx context.Context, conn *grpc.ClientConn, stdout, stde
 	}
 	if badSource := flags.checkSource(); badSource != nil {
 		return badSource
+	}
+	if flags.configPath != "" {
+		return errors.New("inspect: -c cannot be used with a pre-opened connection")
 	}
 	if flags.target == "" {
 		return errors.New("inspect: -target is required with a connection")
@@ -113,6 +166,8 @@ func parseInspectFlags(args []string, stderr io.Writer) (*inspectFlags, error) {
 	flags.SetOutput(stderr)
 
 	f := &inspectFlags{}
+	var configPath configOnly
+	flags.Var(&configPath, "c", "a trusted scenario file for online reflection using its target, TLS and headers")
 	flags.Func("proto", "a .proto file to read; repeat for several", func(path string) error {
 		f.protos = append(f.protos, path)
 		return nil
@@ -133,6 +188,21 @@ func parseInspectFlags(args []string, stderr io.Writer) (*inspectFlags, error) {
 	if err := flags.Parse(args); err != nil {
 		return nil, err
 	}
+	if configPath.present {
+		if configPath.value == "" {
+			return nil, errors.New("inspect: -c must name a file")
+		}
+		var mixed bool
+		flags.Visit(func(fl *flag.Flag) {
+			if fl.Name != "c" && fl.Name != "method" {
+				mixed = true
+			}
+		})
+		if mixed || flags.NArg() != 0 {
+			return nil, errors.New("inspect: -c takes only an optional -method")
+		}
+		f.configPath = configPath.value
+	}
 	if flags.NArg() > 0 {
 		return nil, fmt.Errorf("inspect: unexpected argument %q", flags.Arg(0))
 	}
@@ -144,6 +214,9 @@ func parseInspectFlags(args []string, stderr io.Writer) (*inspectFlags, error) {
 // -proto (with optional -import-path), or one -protoset, or one -target. Only
 // -target accepts -tls. There is no implicit target and no fallback.
 func (f *inspectFlags) checkSource() error {
+	if f.configPath != "" {
+		return nil
+	}
 	hasProto := len(f.protos) > 0
 	hasSet := f.protoset != ""
 	hasTarget := f.target != ""
@@ -215,22 +288,30 @@ func inspectFiles(_ context.Context, r *descriptor.FileResolver, method string, 
 
 // inspectWithConn lists or details through reflection over an open connection.
 func inspectWithConn(ctx context.Context, r *descriptor.ReflectionResolver, method string, methodGiven bool, stdout io.Writer) error {
+	out, err := inspectReflection(ctx, r, method, methodGiven)
+	if err != nil {
+		return err
+	}
+	return flushInspect(stdout, out)
+}
+
+func inspectReflection(ctx context.Context, r *descriptor.ReflectionResolver, method string, methodGiven bool) ([]byte, error) {
 	var out bytes.Buffer
 	if !methodGiven {
 		entries, err := r.ListAllEntries(ctx)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		renderInspectListing(&out, entries)
 	} else {
 		md, err := r.FindMethod(ctx, method)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		renderInspectDetail(&out, md)
 	}
 
-	return flushInspect(stdout, out.Bytes())
+	return out.Bytes(), nil
 }
 
 // flushInspect writes the whole result at once, so a failure leaves stdout

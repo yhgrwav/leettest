@@ -1591,7 +1591,7 @@ passt:
 `leettest inspect [Flags]` liest ein Schema und druckt seine Methoden oder eine Methode mit ihren Typen.
 Der Befehl ruft nichts auf: weder Service-Methoden noch den Lastgenerator; er schreibt keine Konfiguration.
 Es gibt genau eine Schema-Quelle: wiederholbares `-proto` (mit optionalem wiederholbarem `-import-path`),
-oder ein `-protoset`, oder ein `-target` für Reflection. Quellen lassen sich nicht mischen, ein implizites
+ein `-protoset`, ein `-target` oder `-c` für Online-Reflection. Quellen lassen sich nicht mischen, ein implizites
 `-target` gibt es nicht.
 
 | Flag | Wirkung |
@@ -1600,6 +1600,7 @@ oder ein `-protoset`, oder ein `-target` für Reflection. Quellen lassen sich ni
 | `-import-path` | Verzeichnis, in dem Importe gesucht werden; für mehrere wiederholen. Für `google/protobuf/…` ist kein Pfad nötig (nicht veröffentlicht) |
 | `-protoset` | Deskriptor-Set, wie `protoc --include_imports --descriptor_set_out` es schreibt (nicht veröffentlicht) |
 | `-target` | Adresse eines gRPC-Dienstes für Reflection; nur Reflection-RPCs, Service-Methoden werden nicht aufgerufen (nicht veröffentlicht) |
+| `-c` | Vertrauenswürdige Szenariodatei für Online-Reflection. Verwendet nur die Adresse aus `app.target`, die TLS-Zugangsdaten und einmalig eingelesene Header. Nur mit `-method` kombinierbar. Bei `app.proto` oder `app.protoset` die entsprechenden Dateiflags verwenden. |
 | `-tls` | TLS für `-target`, Mindestversion 1.2; ohne `-tls` ist die Verbindung unverschlüsselt. Nur mit `-target` (nicht veröffentlicht) |
 | `-method` | Eine Methode `package.Service/Method`: Signatur und erreichbare Typdefinitionen statt der Liste (nicht veröffentlicht) |
 

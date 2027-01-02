@@ -86,9 +86,9 @@ load:
 
 ## Schema prüfen: `leettest inspect` (nicht veröffentlicht)
 
-Bevor Sie eine Konfiguration schreiben, lässt sich das Schema mit `leettest inspect` prüfen. Der Befehl
-ruft nichts auf und schreibt keine Konfiguration; es gibt genau eine Schema-Quelle — `-proto`,
-`-protoset` oder `-target`.
+`leettest inspect` liest das Schema, ohne eine Konfiguration zu schreiben oder Anwendungsmethoden aufzurufen.
+Wählen Sie eine Quelle: Mit `-proto` oder `-protoset` liest der Befehl lokale Dateien; mit `-target` fragt er
+den Server über gRPC-Reflection ab.
 
 Methodenliste aus Dateien (lexikalische Reihenfolge, RPC-Art bei jeder Methode):
 
@@ -107,6 +107,14 @@ Dieselbe Liste aus einem Deskriptor-Set oder per Reflection von einem laufenden 
 leettest inspect -protoset wallet.protoset
 leettest inspect -target localhost:50051
 ```
+
+Verlangt der Dienst Zugangsdaten, nutzen Sie Ihre eigene vertrauenswürdige Szenariodatei. Für den lokalen mTLS-Testdienst aus `examples/tour-tls.yaml`:
+
+```sh
+leettest inspect -c examples/tour-tls.yaml
+```
+
+Der Befehl listet Methoden per Reflection mit der Adresse, den TLS-Einstellungen und den Headern des Szenarios auf. Er erzeugt keine Last und ruft keine Anwendungsmethode auf. Mit `tls: false` werden die Header unverschlüsselt übertragen.
 
 Eine Methode mit Signatur und Typdefinitionen (Felder nach Nummer, Maps als `map<Schlüssel, Wert>`,
 Enums in Deklarationsreihenfolge; jeder Typ einmal, Zyklen als Verweise, `google.protobuf.Any` wird
