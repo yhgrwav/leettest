@@ -61,6 +61,11 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `app.protoset` | Eine Deskriptorsatz-Datei statt `.proto`-Dateien, gebaut mit `protoc --include_imports --descriptor_set_out=FILE`. Der Pfad gilt ab dem Verzeichnis der Konfigurationsdatei. Nicht zusammen mit `app.proto`; ist keines von beiden gesetzt, werden die Methoden über Reflection geholt |
 | `load.warmup` | Die ersten N Sekunden bleiben aus den Perzentilen und aus `sent`: kalte Caches verderben sie. Aufwärm-Aufrufe erreichen das Ziel durchaus; der Bericht gibt sie auf einer Zeile `warm-up N sent (M failed), excluded from stats` aus — `sent` plus diese Zeile ist jeder Aufruf, den der Generator versucht hat. Das Ziel bekam sie alle bis auf die als unreachable oder client error gezählten; `cut off` und abgelaufene haben es vielleicht nicht vollständig erreicht: Ein Ziel, das sein HTTP/2-Fenster nicht öffnet (Flusskontrolle), bekommt nur die Header, und seine Zähler sehen den Aufruf womöglich nicht. Zählt zu `duration`, kürzer als jeder Aufruf |
 | `load.ramp` | Jeden Aufruf in dieser Zeit linear von 0 auf sein `rps` anheben, bevor sein `duration` beginnt: der Lauf dauert `ramp` + `duration`, und `duration` bedeutet dasselbe wie vorher (die Zeit auf `rps`). Fehlt der Schlüssel oder `0s` — kein Anlauf. Die Aufrufe des Anlaufs bleiben aus Perzentilen und `sent`, wie die des Aufwärmens, das erst danach beginnt, wenn der Anlauf endet; der Bericht gibt beide in einer Zeile aus, `ramp and warm-up N sent, excluded from stats`. Die `pass`-Grenzen und der Fehleranteil zählen nur die Haltephase: Ein Ziel, das im Anlauf fiel und sich erholte, besteht, und das ist nur an dieser Zeile zu sehen. Der Anlauf beginnt mit einem Aufruf im Moment 0. Mit `load.breakpoint` geht der Anlauf einmal von 0 auf `breakpoint.from`, vor dem ersten Schritt, und gehört mit `settle` zu dessen ausgeschlossenem Fenster; spätere Schritte und die Wiederholung des ersten Schritts gehen sofort auf ihre Rate, ohne Anlauf. |
+| `load.recovery` | Optionale Beobachtung nach einer lokalen unären Lastspitze (noch nicht veröffentlicht). Alle vier folgenden Felder sind gemeinsam erforderlich; ohne den Block bleibt sie deaktiviert. Kein Laufurteil; siehe Erholung nach einer Lastspitze unten |
+| `load.recovery.call_index` | Index des ursprünglichen Aufrufs mit expliziten Stufen, ab eins, ganze Zahl ohne Anführungszeichen (nicht veröffentlicht) |
+| `load.recovery.spike_stage` | Index ab eins der konstanten Stufe mit erhöhter Rate; die angrenzenden Basis- und Erholungsstufen haben dieselbe positive Rate (nicht veröffentlicht) |
+| `load.recovery.window` | Positive Dauer in ganzen Mikrosekunden, z. B. `10s`; höchstens 60 volle Fenster nach der Spitze (nicht veröffentlicht) |
+| `load.recovery.tolerance_percent` | Erlaubter p99-Anstieg als Prozentzeichenfolge, z. B. `25%`; `0%` bis `999999.999%`, höchstens drei Nachkommastellen (nicht veröffentlicht) |
 | `load.stop_on_errors` | Ein Prozentwert wie `5%` oder `0.5%`, bis zu drei Stellen nach dem Punkt, höchstens `100%`, aber über null (`0%` ist ein Fehler). Der Lauf stoppt, wenn der Anteil fehlgeschlagener Aufrufe einer Methode in den letzten 5 ganzen Sekunden strikt über der Grenze liegt und mindestens zwei Aufrufe fehlschlugen; jede Methode wird für sich beurteilt, die Stopp-Zeile nennt sie. Fehlgeschlagen ist jede Kategorie außer `success` und `aborted`; Aufrufe, die nicht hinausgingen, zählen nicht. Das Fenster richtet sich nach der Sekunde, in der ein Aufruf endete, und wird einmal pro Sekunde geprüft; die laufende Sekunde gehört nicht dazu, Anlauf und Aufwärmen schon. Ein hängendes Ziel fällt frühestens beim ersten Aufruf auf, der mit Timeout endete, etwa nach `timeout` plus dem 5-s-Fenster. Der Stopp ist weich wie Strg-C: Exit 3, `incomplete`; er geht vor `pass`, das dann `unknown/incomplete` lautet, während `pass` und `stop_on_errors` voneinander unabhängig sind. `100%` bedeutet aus: Der Bericht druckt `stop_on_errors: off (100%)`, der Schlüssel besteht die Prüfung und stoppt nichts. Fehlt der Schlüssel, wird nichts beobachtet. Für `app.mode: real` Pflicht (außer bei einer Suche); zusammen mit `load.breakpoint` ein Fehler, die Suche hat ihr eigenes `breakpoint.errors_limit`. |
 | `load.calls[].method` | Der volle Methodenname: `package.Service/Method` |
 | `load.calls[].rps` | Anfragen pro Sekunde für diese Methode |
@@ -731,13 +736,21 @@ load:
         - {duration: 2s, from: 10, to: 10}
 ```
 
-Gleiche `from` und `to` halten eine Rate, ungleiche ändern sie linear; beginnt die nächste Stufe mit einer anderen Rate, springt sie sofort dorthin. Das Beispiel sendet 150 Anfragen in 7 s. Jeder Aufruf hat eigene Stufen, alle Aufrufe starten zusammen. Eine Stufe sendet `duration × (from + to) / 2` Anfragen, aufgerundet, und jede Stufe beginnt mit einer Anfrage: viele kurze Stufen senden daher mehr, als die geschriebenen Raten ergeben — lesen Sie `planned`.
+Gleiche `from` und `to` halten die Rate, ungleiche ändern sie linear. Eine Stufe mit anderer Startrate springt sofort dorthin. Das Beispiel plant 150 Anfragen in 7 s. Jeder Aufruf hat eigene Stufen; alle Aufrufe starten zusammen. Eine Stufe plant `duration × (from + to) / 2` Anfragen (Dauer in Sekunden), aufgerundet, und startet mit einem Takt. Kurze Stufen können daher mehr Anfragen planen, als die angegebenen Raten vermuten lassen. Lesen Sie `planned`.
 
-Abgelehnt mit Exit 1, bevor etwas gesendet wird: leere Liste, fehlender oder unbekannter Schlüssel, `from` und `to` beide 0, negative oder gebrochene Rate, `duration` 0 oder kleiner, mehr als 100 Stufen im Lauf, `rps` oder `duration` neben `stages`, `load.ramp`, `load.warmup`, `load.breakpoint`, `scenario`, `app.mode: real`. Die `pass`-Grenzen bewerten alle Stufen zusammen.
+Abgelehnt mit Exit 1 vor der ersten Sendung: leere Liste, fehlende oder unbekannte Schlüssel, `from` und `to` beide 0, negative oder gebrochene Rate, nichtpositive Dauer, mehr als 100 Stufen im Lauf, `rps` oder `duration` neben `stages`, von null verschiedenes `load.ramp`, `load.breakpoint`, `app.mode: real`. `load.warmup` muss kürzer als die Gesamtdauer jedes Aufrufs sein: Es ist Teil der Stufen, keine zusätzliche Zeit. `pass` bewertet nur die gemessenen Aufrufe aller Stufen.
 
-Der Bericht hat eine Zeile je Stufe. Eine Anfrage gehört zu der Stufe, in der sie geplant war, auch wenn sie später hinausging oder beantwortet wurde. `planned - sent` ist, was in dieser Stufe nicht hinausging. `samples` zählt die Latenzen hinter `p95`: Ablehnungen und Aufrufe ohne Antwort zählen nicht. `*` markiert ein `p95` aus weniger als 20 Messungen, `-` keine, `>` eine Untergrenze. `state`: `complete` — der Lauf wurde weder in noch vor der Stufe abgebrochen (das sagt nichts über Zustellung oder Ziel), `partial` — darin abgebrochen, `pending` — davor abgebrochen. `sent/s` der Methode ist ein Mittel über den Lauf, keine gehaltene Rate.
+Ein Szenario kann Stufen am ersten Aufruf haben. Die Rate bedeutet **Durchläufe pro Sekunde**; Zuordnung zur Stufe und Aufwärmphase aller Schritte richtet sich nach dem geplanten Anfangstakt der Iteration. Ein vollständiges Beispiel offline prüfen, ohne etwas zu senden:
 
-JSON (nicht veröffentlicht): `methods[].profile`, siehe „JSON-Felder“.
+```sh
+leettest check -c examples/scenario-stages.yaml
+```
+
+Der Bericht enthält eine Zeile je Stufe. `planned` ist der ganze Plan; mit Aufwärmphase zählt `measured_planned` nur Takte ab deren Ende (einschließlich genau an der Grenze). `sent`, `failed`, `samples` und p95 schließen die Aufwärmphase aus. Bei Aufwärmphase zeigt `measured_planned - sent`, sonst `planned - sent`, geplante, aber nicht gesendete Messtakte. Ein Aufruf gehört zum ursprünglichen geplanten Takt, selbst wenn er später gesendet oder beantwortet wird. `complete` heißt, das Intervall verging, `partial` Stopp darin, `pending` Stopp davor; das sagt nichts über Zustellung oder Zielkapazität. `sent/s` einer Methode ist ein Mittel der gemessenen Laufzeit, keine gehaltene Rate. `*` kennzeichnet p95 aus weniger als 20 Messungen, `-` keine, `>` eine Untergrenze. Abgelehnte Aufrufe und ungesendete erste Schritte liefern keine Latenzprobe; zensierte Beobachtungen behalten ihre Untergrenze.
+
+Bei einem Szenario zählt `started` (`sent` in JSON) Iterationen, deren erster Schritt nicht als ungesendet markiert ist, `failed` die gestarteten ohne Erfolg oder Abbruch, und `iteration results` alle gemessenen Iterationsergebnisse einschließlich eines ungesendeten ersten Schritts. p95 bezieht sich auf den ganzen Durchlauf, nicht auf den Mittelwert von Schrittperzentilen. RPC-Zeilen bleiben getrennt.
+
+JSON (nicht veröffentlicht): `methods[].profile` für einen einfachen Aufruf, `scenarios[].profile` für ganze Durchläufe, siehe „JSON-Felder“.
 
 ## Szenario: Schritte nach dem Aufruf
 
@@ -1043,10 +1056,12 @@ $ leettest check -c examples/leettest.yaml
 config OK: no local schema; methods and request fields were not checked
 ```
 
-- **Flags.** Genau ein `-c`. Jedes andere Flag — `-dry-run`, `-output`, `-json-file` und ihresgleichen — und ein weiteres Positionsargument
+- **Flags.** Genau ein `-c`. Optional ergänzt `-machine` Informationen zum lokalen Prozess (siehe unten).
+  Andere Flags — `-dry-run`, `-output`, `-json-file` und ihresgleichen — und ein weiteres Positionsargument
   werden mit Exit 1 abgelehnt; `check -h` druckt die Benutzung und endet mit 0. Eine fehlende Datei, eine unlesbare Konfiguration, ein
   unbekannter Schlüssel und eine ungültige Rate scheitern wie am Start eines Laufs.
-- **Exit-Code.** `0` mit einer Zeile zum Prüfumfang auf stdout. `1` bei jedem Problem: stdout bleibt leer, und stderr nennt das beanstandete Flag, den
+- **Exit-Code.** `0` mit einer Zeile zum Prüfumfang auf stdout, auf Wunsch ergänzt um Maschineninformationen. `1` bei jedem Problem:
+  stdout bleibt leer, und stderr nennt das beanstandete Flag, den
   Konfigurationspfad, die Methode oder die dataset-Datei mit Zeile — zum Beispiel `check: load.calls[1].method wallet.Wallet/Ping: method not
   found` oder eine kaputte letzte Zeile als `users.jsonl:3`. Payloads, Metadatenwerte und Geheimnisse werden nie ausgegeben.
 - **Mit lokalem Schema.** Zusätzlich zur Grundprüfung gilt: Die Schema-Dateien existieren und parsen, jede Methode
@@ -1056,6 +1071,25 @@ config OK: no local schema; methods and request fields were not checked
   auf, weil niemand lauscht und keine Datei geöffnet wird.
 - **Eine Suche** (`load.breakpoint`) wird wie beim Lauf über ihren ersten Lauf gemessen, so wie der Lauf selbst die Engine-Optionen prüft; die
   restliche Leiter ist Sache des Laufs, dazu sagt `check` nichts.
+
+### Lokaler Maschinencheck (nicht veröffentlicht)
+
+```sh
+leettest check -c examples/leettest.yaml -machine
+```
+
+Nach dem Offline-Check gibt die Ausgabe die beim Start der Go-Laufzeit sichtbaren logischen CPUs,
+`GOMAXPROCS`, die erkannte Quote der eigenen Linux-cgroup, die konfigurierte Anzahl der Verbindungen und
+das aktuelle weiche Dateideskriptorlimit des Prozesses aus (Linux/macOS; `unknown`, wenn es nicht verfügbar
+ist, auch unter Windows). `not detected` bei der CPU-Quote bedeutet nicht, dass es keine Begrenzung gibt.
+
+Eine erkannte CPU-Begrenzung unter 2 führt zu einer Warnung, die Last zu senken oder einen weniger
+beschränkten Generator zu nutzen. Ein endliches Dateilimit, das die konfigurierte Anzahl der Verbindungen
+nicht übersteigt, führt zu einer Warnung: Benötigt jede Verbindung einen Deskriptor, bleibt kein Platz für
+weitere. Die konfigurierte Zahl ist keine Zählung tatsächlich geöffneter Sockets; `unlimited` ist der ermittelte
+Wert des weichen Limits, keine unbegrenzte Kapazität. Warnungen ändern weder Exit-Code noch Systemeinstellungen.
+Der Check misst weder freie CPU-Kapazität noch ungenutzte Deskriptoren, erreichbare Last, Netzwerk oder Ziel.
+Auch ohne Warnung ist die gewünschte Rate nicht garantiert. `-machine=false` belässt die bisherige Ausgabe.
 
 ## Anhalten
 
@@ -1341,18 +1375,19 @@ Die übrigen sind einfache Zähler.
 | `methods[].profile` | object? | Stufen des Aufrufs dieser Zeile (nicht veröffentlicht); `null` ohne `load.calls[].stages` |
 | `methods[].profile.call_index` | int | Nummer des Aufrufs in der Konfiguration, ab 1 (nicht veröffentlicht) |
 | `methods[].profile.stages` | []object | Ein Objekt je Stufe, der Reihe nach (nicht veröffentlicht) |
-| `methods[].profile.stages[].index` | int | Nummer der Stufe, ab 1 (nicht veröffentlicht) |
-| `methods[].profile.stages[].start_us` | int | Beginn ab Laufstart (nicht veröffentlicht) |
-| `methods[].profile.stages[].duration_us` | int | Dauer (nicht veröffentlicht) |
-| `methods[].profile.stages[].from_rps` | int | Geplante Rate am Anfang (nicht veröffentlicht) |
-| `methods[].profile.stages[].to_rps` | int | Geplante Rate am Ende (nicht veröffentlicht) |
-| `methods[].profile.stages[].planned` | int | Darin geplante Anfragen (nicht veröffentlicht) |
-| `methods[].profile.stages[].sent` | int | Davon gesendet (nicht veröffentlicht) |
-| `methods[].profile.stages[].failed` | int | Von den gesendeten fehlgeschlagen (nicht veröffentlicht) |
-| `methods[].profile.stages[].samples` | int | Latenzen hinter `p95_us` (nicht veröffentlicht) |
-| `methods[].profile.stages[].p95_us` | int? | `null` ohne Messungen (nicht veröffentlicht) |
-| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: das p95 liegt über `p95_us` (nicht veröffentlicht) |
-| `methods[].profile.stages[].state` | string | `complete`, `partial` oder `pending` (nicht veröffentlicht) |
+| `methods[].profile.stages[].index`, `scenarios[].profile.stages[].index` | int | Nummer der Stufe, ab 1 (nicht veröffentlicht) |
+| `methods[].profile.stages[].start_us`, `scenarios[].profile.stages[].start_us` | int | Beginn ab Laufstart (nicht veröffentlicht) |
+| `methods[].profile.stages[].duration_us`, `scenarios[].profile.stages[].duration_us` | int | Dauer (nicht veröffentlicht) |
+| `methods[].profile.stages[].from_rps`, `scenarios[].profile.stages[].from_rps` | int | Geplante Rate am Anfang (nicht veröffentlicht) |
+| `methods[].profile.stages[].to_rps`, `scenarios[].profile.stages[].to_rps` | int | Geplante Rate am Ende (nicht veröffentlicht) |
+| `methods[].profile.stages[].planned`, `scenarios[].profile.stages[].planned` | int | Vollständig geplante Anfragen oder Durchläufe einschließlich Aufwärmphase (nicht veröffentlicht) |
+| `methods[].profile.stages[].measured_planned`, `scenarios[].profile.stages[].measured_planned` | int | Geplante Takte ab Ende der Aufwärmphase; bei Aufwärmphase vorhanden, auch 0 (nicht veröffentlicht) |
+| `methods[].profile.stages[].sent`, `scenarios[].profile.stages[].sent` | int | Gesendete gemessene Anfragen oder gestartete Durchläufe ohne Aufwärmphase (nicht veröffentlicht) |
+| `methods[].profile.stages[].failed`, `scenarios[].profile.stages[].failed` | int | Davon fehlgeschlagen, ohne abgebrochene Ergebnisse (nicht veröffentlicht) |
+| `methods[].profile.stages[].samples`, `scenarios[].profile.stages[].samples` | int | Latenzproben von Aufrufen oder ganzen Durchläufen hinter `p95_us` (nicht veröffentlicht) |
+| `methods[].profile.stages[].p95_us`, `scenarios[].profile.stages[].p95_us` | int? | `null` ohne Messungen (nicht veröffentlicht) |
+| `methods[].profile.stages[].p95_lower_bound`, `scenarios[].profile.stages[].p95_lower_bound` | bool | `true`: das p95 liegt über `p95_us` (nicht veröffentlicht) |
+| `methods[].profile.stages[].state`, `scenarios[].profile.stages[].state` | string | `complete`, `partial` oder `pending` (nicht veröffentlicht) |
 | `methods[].request_bytes` | object? | Der Anfragekörper, Mittel über die gemessenen Aufrufe, die hinausgingen; `null` ohne Kompression |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | Bytes vor der Kompression und auf der Leitung (ohne den 5-Byte-Rahmen) |
 | `methods[].response_bytes` | float? | Antwortkörper, Mittel über die gemessenen erfolgreichen Aufrufe, nach dem Entpacken; `0` bei leeren Antworten, `null`, wenn keiner erfolgreich war |
@@ -1411,6 +1446,35 @@ Die übrigen sind einfache Zähler.
 | `methods[].seconds` | []object | Die Zeitleiste pro Sekunde, siehe unten |
 | `methods[].windows` | []object | Der gemessene Teil des Laufs in höchstens 60 Fenstern, siehe unten; `[]`, wenn der Lauf keine hat (ein Schritt der Bruchpunkt-Suche, nichts gemessen oder die Methode liegt außerhalb der acht schnellsten geplanten — siehe `windows_omitted`). |
 | `windows_omitted` | []string | Die Methoden, denen das Speicherlimit die Fenster nahm: ein Lauf fenstert nur die acht Methoden mit der höchsten geplanten Rate; leer, wenn nichts geschnitten wurde |
+| `recovery` | object | Optionale clientseitige Erholungsbeobachtung; fehlt ohne `load.recovery`. Laufurteil und Exitcode bleiben unverändert (nicht veröffentlicht) |
+| `recovery.call_index` | int | Index ab eins des ausgewählten ursprünglichen Aufrufs in `load.calls` (nicht veröffentlicht) |
+| `recovery.method` | string | Methodenzeilenschlüssel wie in `methods[].method` (nicht veröffentlicht) |
+| `recovery.spike_stage` | int | Index ab eins der ausgewählten konstanten Spitzenstufe (nicht veröffentlicht) |
+| `recovery.window_us` | int | Konfigurierte Breite eines vollen Beobachtungsfensters in ganzen Mikrosekunden (nicht veröffentlicht) |
+| `recovery.tolerance_percent` | string | Konfigurierter zulässiger p99-Anstieg als Prozentzeichenfolge (nicht veröffentlicht) |
+| `recovery.baseline_samples` | int | Summe der einzeln nutzbaren erfolgreichen unzensierten Latenzmesswerte aus den null bis drei geplanten vollen Basisfenstern. Sie kann Messwerte aus unvollständigen oder sonst ungeeigneten Fenstern enthalten und größer als null sein, obwohl die zusammengefassten p99-Grenzen der Basis `null` sind (nicht veröffentlicht) |
+| `recovery.baseline_p99_low_ns` | int? | Untere p99-Grenze der zusammengefassten Basis, um den beobachteten Uhrschritt erweitert, in ns; `null` ohne gültige Basisdaten (nicht veröffentlicht) |
+| `recovery.baseline_p99_high_ns` | int? | Obere p99-Grenze der zusammengefassten Basis, um den beobachteten Uhrschritt erweitert, in ns; `null` ohne gültige Basisdaten (nicht veröffentlicht) |
+| `recovery.spike_planned` | int | Anzahl geplanter Ticks in der gewählten Spitzenstufe (nicht veröffentlicht) |
+| `recovery.spike_sent` | int | Anzahl der als gesendet gezählten Aufrufe aus diesen Ticks; nicht die Anzahl der Ankünfte beim Server (nicht veröffentlicht) |
+| `recovery.spike_failed` | int | Fehlgeschlagene gesendete Aufrufe dieser Ticks, ohne abgebrochene Aufrufe (nicht veröffentlicht) |
+| `recovery.post_tail_ns` | int | Dauer des ausgeschlossenen letzten Teilfensters nach der Spitze in ns (nicht veröffentlicht) |
+| `recovery.status` | string | `confirmed`: zwei aufeinanderfolgende volle Fenster nachweislich in der Toleranz; `not_confirmed`: ausreichende Beobachtung ohne ein solches Paar; `insufficient_data`: keine verlässliche Entscheidung. Kein Urteil über das Ziel (nicht veröffentlicht) |
+| `recovery.confirmation_us` | int? | Ende des zweiten aufeinanderfolgenden vollen Fensters nachweislich in der Toleranz, gemessen ab Spitzenende in ganzen Mikrosekunden; `null`, wenn nicht bestätigt. Nicht die erste schnellere Antwort (nicht veröffentlicht) |
+| `recovery.reason` | string | Ursachencode: `invalid_run`, `generator_limited`, `clock_unreliable`, `baseline_incomplete`, `baseline_invalid`, `baseline_insufficient_samples`, `spike_incomplete`, `post_incomplete`, `post_invalid`, `post_insufficient_samples`, `threshold_uncertain`, `too_few_post_windows`, `no_confirmed_pair`, `confirmed_within_tolerance`, `first_two_within`. `first_two_within` bestätigt das Paar, aber keine sofortige Erholung (nicht veröffentlicht) |
+| `recovery.windows` | []object | Geplante volle Beobachtungsfenster der Reihe nach, höchstens drei Basisfenster und 60 nach der Spitze; `[]`, wenn keine (nicht veröffentlicht) |
+| `recovery.windows[].phase` | string | `baseline` oder `post` (nicht veröffentlicht) |
+| `recovery.windows[].index` | int | Fensterindex ab eins innerhalb seiner Phase (nicht veröffentlicht) |
+| `recovery.windows[].start_ns` | int | Geplanter Fensterbeginn relativ zum Beginn des Laufplans in ns; Ticks werden nach geplanter Zeit zugeordnet (nicht veröffentlicht) |
+| `recovery.windows[].width_ns` | int | Geplante volle Fensterbreite in ns (nicht veröffentlicht) |
+| `recovery.windows[].planned` | int | Anzahl geplanter Ticks im Fenster (nicht veröffentlicht) |
+| `recovery.windows[].sent` | int | Als gesendet gezählte Aufrufe aus diesen geplanten Ticks (nicht veröffentlicht) |
+| `recovery.windows[].failed` | int | Fehlgeschlagene gesendete Aufrufe aus diesen Ticks, ohne abgebrochene Aufrufe (nicht veröffentlicht) |
+| `recovery.windows[].samples` | int | Anzahl unzensierter erfolgreicher Latenzmesswerte im Fenster (nicht veröffentlicht) |
+| `recovery.windows[].p99_low_ns` | int? | Untere p99-Grenze, um den beobachteten Uhrschritt erweitert, in ns; `null` bei einem nicht geeigneten Fenster (nicht veröffentlicht) |
+| `recovery.windows[].p99_high_ns` | int? | Obere p99-Grenze, um den beobachteten Uhrschritt erweitert, in ns; `null` bei einem nicht geeigneten Fenster (nicht veröffentlicht) |
+| `recovery.windows[].quality` | string | `eligible`, `incomplete`, `invalid` oder `insufficient_samples`; ein geeignetes Fenster ist vollständig gültig abgedeckt, ohne Fehler und mit mindestens 1.000 erfolgreichen exakten Messwerten (nicht veröffentlicht) |
+| `recovery.windows[].relation` | string? | `within`, wenn das ganze erweiterte p99-Intervall in der Toleranz liegt, `above`, wenn es nachweislich darüber liegt, sonst `uncertain`; `null` ohne geeignetes Fenster nach der Spitze und gültige Basisdaten (nicht veröffentlicht) |
 
 ### Sekunde: `methods[].seconds[]`
 
@@ -1471,6 +1535,10 @@ Ein Objekt je Szenario. Gezählt wird in Iterationen: der Aufruf und die Schritt
 | `scenarios[].steps[].aborted_here` | int | Davon die an diesem Schritt abgebrochenen |
 | `scenarios[].steps[].not_sent_here` | int | Davon die an diesem Schritt nicht gesendeten |
 | `scenarios[].steps[].not_reached` | int | Iterationen, die den Schritt nicht erreicht haben: `reached` + `not_reached` = `iterations`, und `reached` des nächsten Schritts = `reached` minus die drei vorigen Zähler |
+| `scenarios[].profile` | object | Optionales Stufenprofil ganzer Durchläufe; ohne Profil fehlt das Feld (nicht veröffentlicht) |
+| `scenarios[].profile.call_index` | int | Nummer des ursprünglichen Aufrufs, ab 1 (nicht veröffentlicht) |
+| `scenarios[].profile.stages` | []object | Gleiche Felder wie beim Methodenprofil, Raten und Zähler in Durchläufen; `sent` gestartete, `failed` gestartete ohne Erfolg/Abbruch (nicht veröffentlicht) |
+| `scenarios[].profile.stages[].iterations` | int | Alle gemessenen Iterationsergebnisse der Stufe einschließlich eines ungesendeten ersten Schritts (nicht veröffentlicht) |
 
 ### Suche nach dem Bruchpunkt: `mode: "breakpoint"`
 
@@ -1663,3 +1731,16 @@ Kommentare, Standardwerte und Custom Options werden nicht gedruckt.
 Exit-Codes: `0` — vollständiges Ergebnis, `1` — Fehler (unbekannte Methode, ungültiger Name, fehlender
 Import, Reflection ausgeschaltet, Timeout, Schreibfehler); bei einem Fehler ist stdout leer, die Diagnose
 steht in stderr. Die Reflection-Suche ist auf 3 Sekunden begrenzt, wie bei `init`.
+
+## Erholung nach einer Lastspitze (noch nicht veröffentlicht)
+
+Beobachten Sie genau einen lokalen unären Aufruf mit Lastprofil, ohne Rückschlüsse auf den Serverzustand. Alle vier Felder des optionalen Blocks sind erforderlich:
+
+    load:
+      recovery: {call_index: 1, spike_stage: 2, window: 10s, tolerance_percent: 25%}
+
+Aufrufe und explizite Stufen werden ab eins gezählt. Direkt vor und nach der Spitze liegt dieselbe positive konstante Rate; die Spitzenrate ist höher und konstant. Das Fenster ist eine positive Dauer in ganzen Mikrosekunden; die Toleranz ist eine Zeichenfolge von 0% bis 999999.999% mit höchstens drei Nachkommastellen. Höchstens 60 volle Fenster nach der Spitze; zur Bestätigung braucht es drei volle Basisfenster und zwei folgende Fenster mit je mindestens 1000 erfolgreichen exakten Messwerten. Fehlende Daten lösen keine zusätzliche Last aus. Nicht mit ramp, warmup, breakpoint, flows, Szenarien, real, -fake, -dry-run oder -repeat größer als 1 kombinieren. Die bestehenden pass-Regeln und Exitcodes bleiben gleich.
+
+Alle konfigurierten Methoden, nicht nur der beobachtete Aufruf, müssen anhand lokaler `.proto`-Dateien, eines Protosets oder der Serverreflexion als unär erkannt werden. Bei einer nicht aufgelösten Methode oder einer Streaming-Methode wird der Lauf abgelehnt, statt nur zu warnen. Ohne lokales Schema bleibt `check` eine partielle Offline-Prüfung.
+
+Konfiguration offline prüfen: `leettest check -c examples/recovery.yaml`. Starten Sie Ihren eigenen lokalen Referenzstand, dann `leettest -c examples/recovery.yaml -output json`. Das Beispiel hält 200 Anfragen/s, steigt auf 500 und kehrt zu 200 zurück; es ändert nicht die Serverlatenz. Die Referenz kann ohne Verlangsamung bleiben. Keine dieser Raten für ein nicht genehmigtes Ziel verwenden.

@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../config.schema.json
+# Recovery observation (not released). Use only your own approved local stand.
+# leettest check -c examples/recovery.yaml
+# A constant-delay stand may have no observed slowdown.
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+load:
+  recovery: {call_index: 1, spike_stage: 2, window: 10s, tolerance_percent: 25%}
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      data:
+        wallet_id: wallet-42
+      timeout: 1s
+      stages:
+        - {duration: 30s, from: 200, to: 200}
+        - {duration: 10s, from: 500, to: 500}
+        - {duration: 40s, from: 200, to: 200}

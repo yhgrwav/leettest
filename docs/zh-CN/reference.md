@@ -61,6 +61,11 @@ load:
 | `app.protoset` | 用描述符集文件代替 `.proto` 文件，由 `protoc --include_imports --descriptor_set_out=FILE` 生成。路径从配置文件所在目录算起。不能与 `app.proto` 同时使用；两者都没有时，方法通过 reflection 获取 |
 | `load.warmup` | 前 N 秒不计入百分位和 `sent`：冷缓存会扭曲它们。预热调用确实会到达目标；报告用一行 `warm-up N sent (M failed), excluded from stats` 输出它们——`sent` 加上这一行就是压测机尝试过的全部调用。除计为 unreachable 或 client error 的调用外，目标都收到了；`cut off` 和超时的调用可能没有完整到达：不打开 HTTP/2 窗口（流量控制）的目标只会收到请求头，它的计数器可能看不到这次调用。计入 `duration`，必须短于每个调用 |
 | `load.ramp` | 在此时间内把每个调用从 0 线性提升到它的 `rps`，之后才开始它的 `duration`：运行时长为 `ramp` + `duration`，而 `duration` 的含义和以前一样（以 `rps` 运行的时间）。不写或 `0s` 表示没有爬升。爬升期间的调用和预热一样不计入百分位和 `sent`，预热在爬升结束时才开始；报告把两者打印在同一行：`ramp and warm-up N sent, excluded from stats`。`pass` 限值和错误占比只按保持阶段计算：在爬升中垮掉后又恢复的目标会通过，只有这一行能看出来。爬升从时刻 0 的一次调用开始。配合 `load.breakpoint`，爬升只在第一级之前从 0 到 `breakpoint.from` 进行一次，并与 `settle` 一起算入它被排除的窗口；之后的各级以及第一级的重复直接按各自速率运行，没有爬升。 |
+| `load.recovery` | 本地一元调用负载峰值后的可选观测（尚未发布）。启用时必须提供下面四个字段；省略此块即关闭。不改变运行判定；参见下方的峰值恢复章节 |
+| `load.recovery.call_index` | 具有显式负载阶段的原始调用编号，从 1 开始，不加引号的整数 (未发布) |
+| `load.recovery.spike_stage` | 恒定高负载阶段编号，从 1 开始；相邻的基准和峰值后阶段保持相同的正速率 (未发布) |
+| `load.recovery.window` | 整微秒计的正时长，例如 `10s`；峰值后最多 60 个完整窗口 (未发布) |
+| `load.recovery.tolerance_percent` | p99 允许增长的百分比字符串，例如 `25%`；范围 `0%` 至 `999999.999%`，最多三位小数 (未发布) |
 | `load.stop_on_errors` | 形如 `5%` 或 `0.5%` 的百分数，小数点后最多三位，不超过 `100%` 且大于 0（`0%` 是错误）。当某个方法在最近 5 个完整秒内失败调用的占比严格高于该限值，并且失败调用至少有两个时，运行停止；各方法分别判断，停止行会写出方法名。失败指除 `success` 和 `aborted` 之外的任何类别；没有发出的调用不计入。窗口按调用结束所在的秒计算，每秒检查一次，当前这一秒不在窗口内，爬升和预热在内。卡死的目标最早在第一个以超时结束的调用之后才能被发现，大约是 `timeout` 加 5 秒窗口。停止是软停止，和 Ctrl-C 一样：退出码 3，`incomplete`；它优先于 `pass`（此时 `pass` 为 `unknown/incomplete`），而 `pass` 和 `stop_on_errors` 相互独立。`100%` 表示关闭：报告打印 `stop_on_errors: off (100%)`，该键通过校验但什么也不停止。省略则完全不观察。`app.mode: real` 必须有它（搜索除外）；与 `load.breakpoint` 同用是错误，搜索有自己的 `breakpoint.errors_limit`。 |
 | `load.calls[].method` | 方法全名：`package.Service/Method` |
 | `load.calls[].rps` | 该方法每秒的请求数 |
@@ -621,13 +626,21 @@ load:
         - {duration: 2s, from: 10, to: 10}
 ```
 
-`from` 与 `to` 相等表示保持该速率，不等则线性变化；下一阶段以另一速率开始时会立即跳变。示例在 7 秒内发送 150 个请求。每个调用有自己的阶段，所有调用同时开始。一个阶段发送 `duration × (from + to) / 2` 个请求（向上取整），且每个阶段都以一个请求开始：因此许多很短的阶段发送的请求会多于所写速率之和——请看 `planned`。
+`from` 和 `to` 相等时保持速率，不同时线性变化。下一阶段从不同速率开始时立即跳转。示例在 7 秒内计划 150 次请求。每个调用拥有自己的阶段，所有调用同时开始。每阶段计划 `duration × (from + to) / 2` 次请求（时长单位为秒），向上取整，而且每阶段从一个节拍开始，因此短阶段的计划数可能超过写出的速率所暗示的数量。请查看 `planned`。
 
-以下情况在发送任何请求前以退出码 1 拒绝：空列表、缺少或未知的键、`from` 和 `to` 都为 0、负数或小数速率、`duration` 小于等于 0、一次运行超过 100 个阶段、`stages` 旁有 `rps` 或 `duration`、`load.ramp`、`load.warmup`、`load.breakpoint`、`scenario`、`app.mode: real`。`pass` 限值对所有阶段一起判定。
+以下情况在首次发送前以退出码 1 拒绝：空列表、缺少或未知键、`from` 和 `to` 都为 0、负数或小数速率、非正时长、一次运行超过 100 个阶段、`stages` 旁有 `rps` 或 `duration`、非零 `load.ramp`、`load.breakpoint`、`app.mode: real`。`load.warmup` 必须短于每个调用的总阶段时长；它属于已有阶段，并非额外时间。`pass` 只判断各阶段的已测量调用。
 
-报告中每个阶段一行。请求归属于它被计划的阶段，即使发出或收到回复更晚。`planned - sent` 是该阶段未发出的数量。`samples` 是 `p95` 所依据的延迟样本数：拒绝和没有回复的调用不计入。`*` 表示 `p95` 的样本少于 20，`-` 表示没有样本，`>` 表示下界。`state`：`complete` 表示运行既未在该阶段内也未在它之前停止（不说明送达情况或目标状态），`partial` 表示在阶段内停止，`pending` 表示在它开始前停止。方法的 `sent/s` 是整个运行的平均值，不是保持过的速率。
+场景可以在首个调用上设置阶段。速率表示**每秒迭代数**；每次迭代所有步骤的阶段归属及预热归属均按迭代开始的计划节拍决定。离线检查完整示例，不发送任何请求：
 
-JSON（未发布）：`methods[].profile`，见“JSON 字段”。
+```sh
+leettest check -c examples/scenario-stages.yaml
+```
+
+报告每个阶段占一行。`planned` 是完整计划；设置预热时，`measured_planned` 仅统计预热结束及之后的节拍（包括恰好位于边界的节拍）。`sent`、`failed`、`samples` 和 p95 不包含预热。若设置了预热，用 `measured_planned - sent`，否则用 `planned - sent` 查看计划内但未发送的测量节拍。请求归属原计划节拍，即使后来才发送或收到回复。`complete` 表示区间已经经过，`partial` 表示在区间内停止，`pending` 表示尚未进入区间就停止；这些状态不表示实际交付或目标容量。方法的 `sent/s` 是测量区间的平均值，并非保持的速率。`*` 表示 p95 样本少于 20，`-` 表示无样本，`>` 表示下界。拒绝的调用及首步未发送的迭代没有延迟样本；删失观测保留下界。
+
+场景的 `started`（JSON 中为 `sent`）统计首步未被标为未发送的迭代，`failed` 统计已启动但既未成功也未中止的迭代，`iteration results` 统计所有已测量的迭代结果，包括首步未发送。p95 使用整个迭代的延迟，而不是各步骤百分位的平均值。单独的 RPC 行保持分开。
+
+JSON（未发布）：普通调用使用 `methods[].profile`，完整迭代使用 `scenarios[].profile`，见“JSON 字段”。
 
 ## 场景：调用之后的步骤
 
@@ -869,9 +882,11 @@ $ leettest check -c examples/leettest.yaml
 config OK: no local schema; methods and request fields were not checked
 ```
 
-- **参数。** 恰好一个 `-c`。任何其他标志——`-dry-run`、`-output`、`-json-file` 等等——以及多余的位置参数都以退出码 1 拒绝；
+- **参数。** 恰好一个 `-c`。可选的 `-machine` 增加本地进程信息（见下文）。
+  其他标志——`-dry-run`、`-output`、`-json-file` 等等——以及多余的位置参数都以退出码 1 拒绝；
   `check -h` 打印用法并以 0 退出。文件缺失、配置不可读、未知键、速率非法，失败方式与压测启动时相同。
-- **退出码。** `0`，stdout 输出一行说明检查范围。任何一处有问题都是 `1`：stdout 保持为空，stderr 点名有问题的选项、配置路径、方法或数据集文件
+- **退出码。** `0`，stdout 输出一行说明检查范围；如有请求，还会输出机器信息。任何一处有问题都是 `1`：
+  stdout 保持为空，stderr 点名有问题的选项、配置路径、方法或数据集文件
   及行号——例如 `check: load.calls[1].method wallet.Wallet/Ping: method not found`，或数据集最后一行损坏报 `users.jsonl:3`。请求体、
   元数据值和密钥永远不会被回显。
 - **有本地模式时。** 除了基本配置，还会检查以下内容：模式文件存在且可解析，每个方法存在且是 unary（流式方法被拒绝），内联请求体、
@@ -879,6 +894,23 @@ config OK: no local schema; methods and request fields were not checked
   被占用的 `export.prometheus.listen` 或已存在的 `-histograms-file` 路径在这里都不会被发现，因为既不监听也不打开任何文件。
 - **搜索**（`load.breakpoint`）按其第一次运行来计量，与压测自己校验引擎选项的方式一致；阶梯的其余部分是压测的事，`check` 对此不作任何
   断言。
+
+### 本地机器检查（未发布）
+
+```sh
+leettest check -c examples/leettest.yaml -machine
+```
+
+完成离线配置检查后，输出还包括 Go 运行时启动时可见的逻辑 CPU 数量、`GOMAXPROCS`、检测到的
+本进程所属 Linux cgroup 的 CPU 配额、配置的连接数以及当前进程打开文件描述符的软上限
+（Linux/macOS；无法获取时显示 `unknown`，包括 Windows）。CPU 配额显示 `not detected`
+并不意味着没有限制。
+
+如果检测到的 CPU 限制小于 2，会提示降低负载或使用限制较少的压测机。如果有限的文件描述符软上限
+不大于配置的连接数，会警告：若每个连接都需要一个描述符，就没有额外的描述符余量。配置的连接数
+并非实际已打开的套接字数；`unlimited` 表示观测到的软上限值，而非无限容量。警告不会改变退出码
+或系统设置。此检查不测量空闲 CPU、未使用的描述符数、可持续负载、网络或目标服务。没有警告也不
+代表所需速率一定可达。`-machine=false` 保留原来的输出。
 
 ## 停止
 
@@ -1122,18 +1154,19 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].profile` | object? | 该行调用的阶段（未发布）；没有 `load.calls[].stages` 时为 `null` |
 | `methods[].profile.call_index` | int | 调用在配置中的序号，从 1 起 （未发布） |
 | `methods[].profile.stages` | []object | 按顺序每个阶段一个对象 （未发布） |
-| `methods[].profile.stages[].index` | int | 阶段序号，从 1 起 （未发布） |
-| `methods[].profile.stages[].start_us` | int | 从运行开始计的起始时间 （未发布） |
-| `methods[].profile.stages[].duration_us` | int | 持续时间 （未发布） |
-| `methods[].profile.stages[].from_rps` | int | 开始时的计划速率 （未发布） |
-| `methods[].profile.stages[].to_rps` | int | 结束时的计划速率 （未发布） |
-| `methods[].profile.stages[].planned` | int | 计划的请求数 （未发布） |
-| `methods[].profile.stages[].sent` | int | 其中已发送 （未发布） |
-| `methods[].profile.stages[].failed` | int | 已发送中失败的 （未发布） |
-| `methods[].profile.stages[].samples` | int | `p95_us` 依据的延迟样本数 （未发布） |
-| `methods[].profile.stages[].p95_us` | int? | 没有样本时为 `null` （未发布） |
-| `methods[].profile.stages[].p95_lower_bound` | bool | `true`：p95 高于 `p95_us` （未发布） |
-| `methods[].profile.stages[].state` | string | `complete`、`partial` 或 `pending` （未发布） |
+| `methods[].profile.stages[].index`, `scenarios[].profile.stages[].index` | int | 阶段序号，从 1 起 （未发布） |
+| `methods[].profile.stages[].start_us`, `scenarios[].profile.stages[].start_us` | int | 从运行开始计的起始时间 （未发布） |
+| `methods[].profile.stages[].duration_us`, `scenarios[].profile.stages[].duration_us` | int | 持续时间 （未发布） |
+| `methods[].profile.stages[].from_rps`, `scenarios[].profile.stages[].from_rps` | int | 开始时的计划速率 （未发布） |
+| `methods[].profile.stages[].to_rps`, `scenarios[].profile.stages[].to_rps` | int | 结束时的计划速率 （未发布） |
+| `methods[].profile.stages[].planned`, `scenarios[].profile.stages[].planned` | int | 完整计划请求或迭代数，包括预热（未发布） |
+| `methods[].profile.stages[].measured_planned`, `scenarios[].profile.stages[].measured_planned` | int | 预热结束及之后的计划节拍；有预热时显示，包括 0（未发布） |
+| `methods[].profile.stages[].sent`, `scenarios[].profile.stages[].sent` | int | 已发送的测量请求或已启动的迭代数，不包括预热（未发布） |
+| `methods[].profile.stages[].failed`, `scenarios[].profile.stages[].failed` | int | 其中失败的数量，不包括中止结果（未发布） |
+| `methods[].profile.stages[].samples`, `scenarios[].profile.stages[].samples` | int | `p95_us` 背后的调用或完整迭代延迟样本数（未发布） |
+| `methods[].profile.stages[].p95_us`, `scenarios[].profile.stages[].p95_us` | int? | 没有样本时为 `null` （未发布） |
+| `methods[].profile.stages[].p95_lower_bound`, `scenarios[].profile.stages[].p95_lower_bound` | bool | `true`：p95 高于 `p95_us` （未发布） |
+| `methods[].profile.stages[].state`, `scenarios[].profile.stages[].state` | string | `complete`、`partial` 或 `pending` （未发布） |
 | `methods[].request_bytes` | object? | 已发出的被测调用的请求体平均大小；无压缩时为 `null` |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | 压缩前与线上的字节数（不含 5 字节帧头） |
 | `methods[].response_bytes` | float? | 已测成功调用的响应体平均大小，解压后；空响应为 `0`，无成功时为 `null` |
@@ -1192,6 +1225,35 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].seconds` | []object | 按秒的时间线，见下文 |
 | `methods[].windows` | []object | 运行的测量部分，最多分为 60 个窗口，见下文；运行没有窗口时为 `[]`（崩溃点搜索的一步、没有测到任何内容，或该方法不在计划速度最快的八个之内——见 `windows_omitted`）。 |
 | `windows_omitted` | []string | 内存上限未给窗口的方法：运行只为计划速度最高的八个方法记窗口；没有削减时为空 |
+| `recovery` | object | 可选的客户端恢复观测；未设置 `load.recovery` 时省略。不影响原有运行判定或退出码 (未发布) |
+| `recovery.call_index` | int | 在 `load.calls` 中选定的原始调用编号，从 1 开始 (未发布) |
+| `recovery.method` | string | 方法行键，与 `methods[].method` 一致 (未发布) |
+| `recovery.spike_stage` | int | 选定的恒定高负载阶段编号，从 1 开始 (未发布) |
+| `recovery.window_us` | int | 配置的完整观测窗口宽度，以整微秒计 (未发布) |
+| `recovery.tolerance_percent` | string | 配置的 p99 允许增长量，以百分比字符串表示 (未发布) |
+| `recovery.baseline_samples` | int | 零至三个计划完整基线窗口中单个可用、成功且未删失的延迟样本总数。可以包括来自不完整或其他不合格窗口的可用样本；即使合并后的基线 p99 边界为 `null`，该值也可能大于零（未发布） |
+| `recovery.baseline_p99_low_ns` | int? | 考虑观测到的时钟步长而扩展后的合并基线 p99 下界，单位 ns；无有效基线证据时为 `null` (未发布) |
+| `recovery.baseline_p99_high_ns` | int? | 考虑观测到的时钟步长而扩展后的合并基线 p99 上界，单位 ns；无有效基线证据时为 `null` (未发布) |
+| `recovery.spike_planned` | int | 所选峰值阶段的计划发送时刻数 (未发布) |
+| `recovery.spike_sent` | int | 这些峰值计划时刻中计为已发送的调用数，不代表服务端实际收到的调用数 (未发布) |
+| `recovery.spike_failed` | int | 这些时刻中已发送且失败的调用数，不含中止的调用 (未发布) |
+| `recovery.post_tail_ns` | int | 峰值之后被排除的最后不完整窗口的时长，单位 ns (未发布) |
+| `recovery.status` | string | `confirmed`：两个连续完整窗口确定处于容差内；`not_confirmed`：充分观测但没有此窗口对；`insufficient_data`：无法可靠判断。这不是目标运行判定 (未发布) |
+| `recovery.confirmation_us` | int? | 自峰值结束起，至第二个连续完整且确定处于容差内的窗口结束的整微秒数；未确认时为 `null`。不是首次较快回复的时间 (未发布) |
+| `recovery.reason` | string | 原因代码：`invalid_run`, `generator_limited`, `clock_unreliable`, `baseline_incomplete`, `baseline_invalid`, `baseline_insufficient_samples`, `spike_incomplete`, `post_incomplete`, `post_invalid`, `post_insufficient_samples`, `threshold_uncertain`, `too_few_post_windows`, `no_confirmed_pair`, `confirmed_within_tolerance`, `first_two_within`。`first_two_within` 表示确认了窗口对，但不能证明瞬间恢复 (未发布) |
+| `recovery.windows` | []object | 按时间顺序排列的完整计划观测窗口，最多三个基线窗口和 60 个峰值后窗口；没有时为 `[]` (未发布) |
+| `recovery.windows[].phase` | string | `baseline` 或 `post` (未发布) |
+| `recovery.windows[].index` | int | 该阶段内的窗口编号，从 1 开始 (未发布) |
+| `recovery.windows[].start_ns` | int | 窗口计划起点相对于运行调度起点的偏移，单位 ns；按计划时刻归属窗口 (未发布) |
+| `recovery.windows[].width_ns` | int | 计划的完整窗口宽度，单位 ns (未发布) |
+| `recovery.windows[].planned` | int | 窗口中计划发送时刻数 (未发布) |
+| `recovery.windows[].sent` | int | 这些计划时刻中计为已发送的调用数 (未发布) |
+| `recovery.windows[].failed` | int | 这些时刻中已发送且失败的调用数，不含中止的调用 (未发布) |
+| `recovery.windows[].samples` | int | 窗口内未删失的成功延迟样本数 (未发布) |
+| `recovery.windows[].p99_low_ns` | int? | 考虑观测到的时钟步长而扩展后的 p99 下界，单位 ns；不合格的窗口为 `null` (未发布) |
+| `recovery.windows[].p99_high_ns` | int? | 考虑观测到的时钟步长而扩展后的 p99 上界，单位 ns；不合格的窗口为 `null` (未发布) |
+| `recovery.windows[].quality` | string | `eligible`、`incomplete`、`invalid` 或 `insufficient_samples`；合格窗口必须完整、有效、无失败且至少有 1000 个成功的精确样本 (未发布) |
+| `recovery.windows[].relation` | string? | `within` 表示扩展后的整个 p99 区间在容差内，`above` 表示确定超过容差，否则为 `uncertain`；无合格的峰值后窗口和有效基线证据时为 `null` (未发布) |
 
 ### 秒：`methods[].seconds[]`
 
@@ -1248,6 +1310,10 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `scenarios[].steps[].aborted_here` | int | 其中在该步骤被中止的 |
 | `scenarios[].steps[].not_sent_here` | int | 其中在该步骤未发出的 |
 | `scenarios[].steps[].not_reached` | int | 未到达该步骤的迭代数：`reached` + `not_reached` = `iterations`，下一步骤的 `reached` = `reached` 减去前面三个计数 |
+| `scenarios[].profile` | object | 完整迭代的可选阶段配置；没有配置时省略此字段（未发布） |
+| `scenarios[].profile.call_index` | int | 原调用编号，从 1 开始（未发布） |
+| `scenarios[].profile.stages` | []object | 字段与方法阶段相同，速率及数量按迭代计；`sent` 为已启动迭代，`failed` 为已启动但既未成功也未中止的迭代（未发布） |
+| `scenarios[].profile.stages[].iterations` | int | 本阶段所有已测量的迭代结果，包括首步未发送（未发布） |
 
 ### 崩溃点搜索：`mode: "breakpoint"`
 
@@ -1424,3 +1490,16 @@ p99 的增长按打印的 `ns` 计算和判定——即直方图桶的上沿，�
 
 退出码：`0` — 结果完整，`1` — 出错（未知方法、名字不合法、缺少导入、reflection 关闭、超时、写入失败）；
 出错时 stdout 为空，诊断信息在 stderr。reflection 查找限时 3 秒，与 `init` 相同。
+
+## 负载峰值后的恢复（尚未发布）
+
+只观测一个本地、一元且具有负载阶段的调用，不推断服务端内部状态。启用可选配置块时，四个字段均为必填：
+
+    load:
+      recovery: {call_index: 1, spike_stage: 2, window: 10s, tolerance_percent: 25%}
+
+原始调用与选定调用的显式阶段索引均从 1 开始。峰值前一阶段与后一阶段保持相同的正恒定速率，峰值阶段保持更高的恒定速率。窗口是整微秒的正时长；容差为 0% 至 999999.999% 的字符串，最多三位小数。峰值后最多 60 个完整窗口；确认需要三个完整基线窗口与两个后续窗口，每个至少 1000 个成功且精确的观测。数据不足不会增加负载。不可与 ramp、warmup、breakpoint、flows、场景、real、-fake、-dry-run 或大于 1 的 -repeat 一同使用。原有 pass 和退出码不变。
+
+所有配置的方法（不仅是被观测的调用）均须通过本地 `.proto` 文件、protoset 或服务端反射确认为一元方法。方法无法解析或属于流式调用时，运行会被拒绝，而非仅给出警告。没有本地描述文件时，`check` 仍只进行部分离线检查。
+
+离线检查：`leettest check -c examples/recovery.yaml`。启动自己的本地参考服务，再运行 `leettest -c examples/recovery.yaml -output json`。示例从每秒 200 请求升到 500，再回到 200；不改变服务端延迟，也不保证服务减速。勿将这些速率用于未获授权的目标。

@@ -39,12 +39,18 @@ func (f *configOnly) Set(v string) error {
 
 // RunCheck validates local inputs without contacting the target. When a local
 // schema exists, it also resolves all methods and checks their payloads. A
-// successful check prints one line stating its scope; a failure leaves stdout empty.
+// successful check prints one line stating its scope and, when requested,
+// local machine observations. A failure leaves stdout empty.
 func RunCheck(args []string, stdout, stderr io.Writer) error {
+	return runCheck(args, stdout, stderr, readMachineInfo)
+}
+
+func runCheck(args []string, stdout, stderr io.Writer, probe func() machineInfo) error {
 	flags := flag.NewFlagSet("leettest check", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	var cfgPath configOnly
 	flags.Var(&cfgPath, "c", "path to the scenario file (required)")
+	machine := flags.Bool("machine", false, "also report local CPU and soft file limits; no load or network test")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -55,7 +61,7 @@ func RunCheck(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("check: -c must name a file")
 	}
 	if flags.NArg() > 0 {
-		return fmt.Errorf("check: unexpected argument %q: the only flag is -c", flags.Arg(0))
+		return fmt.Errorf("check: unexpected argument %q: use -c and optionally -machine", flags.Arg(0))
 	}
 
 	cfg, err := config.LoadFile(cfgPath.value)
@@ -98,6 +104,7 @@ func RunCheck(args []string, stdout, stderr io.Writer) error {
 			Calls:       calls,
 			MaxInFlight: checkMaxInFlight,
 			Windows:     true,
+			Recovery:    cfg.Load.Recovery.Options(),
 		}); err != nil {
 			return fmt.Errorf("check: %w", err)
 		}
@@ -107,6 +114,9 @@ func RunCheck(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stdout, "config OK: no local schema; methods and request fields were not checked") // lang:en: partial offline check
 	} else {
 		fmt.Fprintln(stdout, "config OK: only local inputs were checked") // lang:en: full offline check
+	}
+	if *machine {
+		printMachineCheck(stdout, cfg.App.Connections, probe())
 	}
 
 	return nil

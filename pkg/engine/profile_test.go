@@ -90,9 +90,9 @@ func TestEngine_TargetRateOfAFallingStage(t *testing.T) {
 	}
 }
 
-// Ground: contract — with a warm-up the stages would count less than planned:
-// no breakdown rather than one that reads as unsent requests.
-func TestEngine_NoProfileRowsWithWarmup(t *testing.T) {
+// Ground: contract — a warm-up profile keeps the whole planned count and
+// separately identifies the measured ticks, rather than hiding the stages.
+func TestEngine_ProfileRowsWithWarmup(t *testing.T) {
 	for _, warmup := range []time.Duration{0, 50 * time.Millisecond} {
 		e, err := New(Options{
 			Calls:  []Call{{Method: "m", Timeout: time.Second, Profile: true, Stages: []Stage{{StartRPS: 20, TargetRPS: 20, Duration: 200 * time.Millisecond}}}},
@@ -104,8 +104,16 @@ func TestEngine_NoProfileRowsWithWarmup(t *testing.T) {
 		if err := e.Run(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if got := len(e.Report().Profiles); got != map[bool]int{true: 1, false: 0}[warmup == 0] {
-			t.Errorf("warm-up %v: %d profiles", warmup, got)
+		report := e.Report()
+		if len(report.Profiles) != 1 || len(report.Profiles[0].Stages) != 1 {
+			t.Fatalf("warm-up %v: profiles %+v", warmup, report.Profiles)
+		}
+		stage := report.Profiles[0].Stages[0]
+		if stage.Planned != 4 || stage.Sent != report.Sent {
+			t.Errorf("warm-up %v: stage %+v, report sent %d", warmup, stage, report.Sent)
+		}
+		if warmup == 0 && stage.MeasuredPlanned != nil || warmup > 0 && (stage.MeasuredPlanned == nil || *stage.MeasuredPlanned != 3) {
+			t.Errorf("warm-up %v: measured planned %v", warmup, stage.MeasuredPlanned)
 		}
 	}
 }

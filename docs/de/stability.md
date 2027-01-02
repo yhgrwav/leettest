@@ -39,7 +39,8 @@ Major-Version. Felder der obersten Ebene:
   `not_sent_stream`, `not_sent_connection`, `warmup_sent`, `warmup_failed`, `warmup_not_sent`,
   `cap_hit`, `start_lag`, `schedule`, `connections`, `client_waits`, `generator_cpu`, `traffic`,
   `methods`, `scenarios`, `flows`, (nicht veröffentlicht) `unchecked`, `thresholds`, `notes`,
-  `windows_omitted`, `metadata_refresh`.
+  `windows_omitted`, `metadata_refresh`,
+  (nicht veröffentlicht) `recovery` (fehlt ohne Aktivierung).
 - Suche nach dem Bruchpunkt (`mode: "breakpoint"`): `schema_version`, `mode`, `leettest_version`,
   `target`, `name`, `methods_source`, `method`, `started_at`, `settings`, `passport`, `breakpoint`,
   `invalid_reasons`, `thresholds`,

@@ -1,0 +1,39 @@
+# A staged scenario: 150 scheduled iterations over 7s, the first 10 iterations
+# in the 1s warm-up. Later steps inherit the head's planned iteration tick.
+# From the repository root, offline (sends nothing):
+#   leettest check -c examples/scenario-stages.yaml
+# Against the reference stand, in separate terminals:
+#   go run ./test/stand/cmd/stand -delay 20ms
+#   leettest -c examples/scenario-stages.yaml
+
+app:
+  target:
+    ip: 127.0.0.1
+    port: 50051
+  tls: false
+  proto:
+    files:
+      - ../test/stand/proto/wallet/v1/wallet.proto
+    import_paths:
+      - ../test/stand/proto
+
+load:
+  warmup: 1s
+  calls:
+    - method: wallet.v1.WalletService/GetBalance
+      scenario: pay-and-check
+      stages:
+        - {duration: 2s, from: 10, to: 10}
+        - {duration: 1s, from: 50, to: 50}
+        - {duration: 2s, from: 50, to: 10}
+        - {duration: 2s, from: 10, to: 10}
+      templates: true
+      data:
+        wallet_id: "wallet-{{seq}}"
+      steps:
+        - method: wallet.v1.WalletService/Transfer
+          templates: true
+          data:
+            from: "wallet-{{seq}}"
+            to: "{{uuid}}"
+            amount: 100

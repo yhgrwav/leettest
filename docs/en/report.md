@@ -520,3 +520,7 @@ alone can identify the service. It does not carry the target address, the passpo
 the run serves `/metrics` while the load runs; no address is set by default, and `linger` of 15 s delays the
 exit: read the warnings in the section. [Roadmap](roadmap.md). If a capability is missing —
 [open an issue](https://github.com/yhgrwav/leettest/issues/new/choose).
+
+## Recovery observation (not released)
+
+When configured, the optional top-level `recovery` (not released) object records the selected method/call/spike, window and tolerance, baseline sample count and widened p99 bounds in nanoseconds, spike planned/sent/failed counts, excluded tail, status/reason and per-window evidence. Use `confirmation_us` only if status is `confirmed`; it measures the end of the second consecutive definitely-in-tolerance full post-spike window from the spike's end. It is not the first faster reply. If the first two windows are already within tolerance, instant recovery has not been established. `not_confirmed` means an adequate observation did not establish the pair; `insufficient_data` means it could not be decided (null confirmation). Each `windows[]` row has phase/index, start_ns/width_ns, counts, nullable widened p99 bounds, quality and relation (null where inapplicable). No raw replies or identifiers are kept for this observation. With recovery off the object is absent; the existing report, comparison and pass contracts remain unchanged.

@@ -515,6 +515,8 @@ type Report struct {
 	// field and the run was stopped there. Nil otherwise.
 	SeqOverflow         *SeqOverflow
 	SlowestCallsEnabled bool
+	// Recovery is bounded final-run evidence, nil unless explicitly selected.
+	Recovery *RecoveryEvidence
 }
 
 type Stats struct {
@@ -766,12 +768,35 @@ const (
 // unlocks before the distribution is written.
 func (s *Stats) recordIteration(r Result) {
 	sc := s.scenarios[r.Method]
-	if sc == nil || r.IterationTick.Before(s.startedAt.Add(s.warmup)) {
+	if sc == nil {
+		s.mu.Unlock()
+
+		return
+	}
+	var stage *stageTally
+	if s.profiles != nil {
+		if p := s.profiles[r.Method]; p != nil {
+			if stage = p.of(r.IterationTick.Sub(s.startedAt)); stage != nil {
+				stage.seen++
+			}
+		}
+	}
+	if r.IterationTick.Before(s.startedAt.Add(s.warmup)) {
 		s.mu.Unlock()
 
 		return
 	}
 
+	if stage != nil {
+		stage.iterations++
+		// A later step can be not sent even though the iteration started.
+		if !r.NotSent || r.IterationStep > 0 {
+			stage.sent++
+			if r.Category != CategorySuccess && r.Category != CategoryAborted {
+				stage.failed++
+			}
+		}
+	}
 	sc.iterations++
 	sc.byCategory[r.Category]++
 
@@ -794,19 +819,28 @@ func (s *Stats) recordIteration(r Result) {
 	}
 	s.mu.Unlock()
 
+	recordIterationLatency(sc.latency, r)
+	if stage != nil {
+		recordIterationLatency(stage.latency, r)
+	}
+}
+
+// recordIterationLatency is shared by the scenario total and its stage,
+// keeping the same eligibility and censoring rules for whole iterations.
+func recordIterationLatency(dist *metrics.Latencies, r Result) {
 	switch {
 	case r.NotSent && r.IterationStep > 0:
 		// The iteration went out (step 1 was answered) and a later step gave up
 		// before going out: a lower bound, clamped to the moment it gave up as an
 		// abort's is — nothing was in flight past it, so the full budget would
 		// claim more than was observed.
-		sc.latency.RecordCensored(min(r.CensorThreshold(), r.Latency()))
+		dist.RecordCensored(min(r.CensorThreshold(), r.Latency()))
 	case r.NotSent:
 		// The first step never went out: the iteration tells nothing of the target.
 	case r.Category == CategorySuccess || r.answeredEarly():
-		sc.latency.Record(r.Latency())
+		dist.Record(r.Latency())
 	case r.Category == CategoryTimeout || r.Category == CategoryAborted:
-		sc.latency.RecordCensored(r.CensorThreshold())
+		dist.RecordCensored(r.CensorThreshold())
 	}
 }
 
@@ -970,6 +1004,13 @@ func (s *Stats) Record(r Result) {
 	}
 
 	if scheduled.Before(s.startedAt.Add(s.warmup)) {
+		if s.profiles != nil {
+			if p := s.profiles[r.Method]; p != nil {
+				if stage := p.of(scheduled.Sub(s.startedAt)); stage != nil {
+					stage.seen++
+				}
+			}
+		}
 		// The distribution has a lock of its own: written after this one is
 		// released, as the measured one is.
 		var observed *metrics.Latencies

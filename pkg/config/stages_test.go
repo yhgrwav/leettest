@@ -51,9 +51,9 @@ func TestParse_StagesRefused(t *testing.T) {
 		{"duration", "", "", "      duration: 1s\n" + goodStages, "duration"},
 		{"breakpoint", "", "  breakpoint: {from: 100, to: 200, factor: 2, settle: 1s, hold: 5s}\n", goodStages, "stages"},
 		{"ramp", "", "  ramp: 1s\n", goodStages, "load.ramp"},
-		{"warmup", "", "  warmup: 1s\n", goodStages, "load.warmup"},
+		{"warmup covers stages", "", "  warmup: 3s\n", goodStages, "warmup must be shorter"},
 		{"real", "  mode: real\n", "  stop_on_errors: 5%\n", goodStages, "real"},
-		{"scenario", "", "", "      scenario: s\n      steps:\n        - {method: wallet.v1.WalletService/GetBalance}\n" + goodStages, "scenario"},
+		{"stages on step", "", "", "      scenario: s\n      steps:\n        - method: wallet.v1.WalletService/GetBalance\n          stages: [{duration: 1s, from: 1, to: 1}]\n" + goodStages, "stages"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := config.Parse([]byte(stagesConfig(tc.app, tc.load, tc.call)))

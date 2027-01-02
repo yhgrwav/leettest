@@ -50,6 +50,8 @@ type RunReport struct {
 	// ClockStepBefore is the step measured before the run, which set the
 	// engine's wait floor; 0 when not measured.
 	ClockStepBefore time.Duration
+	// ClockStepAfter is measured separately; recovery must not infer it from max.
+	ClockStepAfter time.Duration
 	// GeneratorCPU is what the CLI measured of the process's CPU use beside
 	// the run; nil when it could not.
 	GeneratorCPU *GeneratorCPU
@@ -141,6 +143,7 @@ func PrintReport(w io.Writer, target string, run RunReport) {
 	printFlowBlocks(w, run)
 	printRampBlocks(w, run)
 	printProfiles(w, run.Profiles)
+	printRecovery(w, run)
 	printWindowsBlocks(w, run)
 	printRunNotes(w, run)
 	printErrorSamples(w, run)

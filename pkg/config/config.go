@@ -289,6 +289,8 @@ type Load struct {
 	// Breakpoint searches for the rate the one call's target breaks at,
 	// instead of loading the calls at their rps; nil runs them as configured.
 	Breakpoint *Breakpoint `yaml:"breakpoint"`
+	// Recovery observes one explicit staged call; nil leaves the run unchanged.
+	Recovery *Recovery `yaml:"recovery"`
 	// RawStopOnErrors is stop_on_errors as written, nil when left out (a key
 	// written with no value is refused before). StopOnErrors is it read; zero
 	// when left out; 100% is kept as written (100000 thousandths) and the
@@ -402,18 +404,18 @@ func (b Breakpoint) validate() error {
 // latency histograms, about half a megabyte.
 const maxStages = 100
 
-// plannedByStages is the requests the stages plan, 0 without stages. Only for a
-// validated call.
-func plannedByStages(c *Call) uint64 {
+// measuredByStages is the maximum possible measured requests or iterations
+// from a validated profile, excluding the warm-up by the actual tick.
+func measuredByStages(c *Call, warmup time.Duration) int {
 	if c.Stages == nil {
 		return 0
 	}
-	var n uint64
-	for _, s := range *c.Stages {
-		n += engine.Stage{StartRPS: int(*s.From), TargetRPS: int(*s.To), Duration: *s.Duration}.Ticks()
+	stages := make([]engine.Stage, len(*c.Stages))
+	for i, s := range *c.Stages {
+		stages[i] = engine.Stage{StartRPS: int(*s.From), TargetRPS: int(*s.To), Duration: *s.Duration}
 	}
 
-	return n
+	return engine.ScheduledAfter(stages, warmup)
 }
 
 // validateStages refuses a profile a run cannot be made of, and what a profile
@@ -435,12 +437,6 @@ func (l Load) validateStages(call *Call, i int) []error {
 	}
 	if l.Ramp != 0 {
 		fail("stages with load.ramp: write the rise as a stage")
-	}
-	if l.Warmup != 0 {
-		fail("stages with load.warmup is not supported")
-	}
-	if call.isScenario() {
-		fail("stages on a scenario call is not supported yet")
 	}
 	if len(*call.Stages) == 0 {
 		fail("stages must not be empty")
@@ -491,6 +487,10 @@ func (l Load) validateStages(call *Call, i int) []error {
 			break
 		}
 		ticks += count
+	}
+	if len(errs) == 0 && l.Warmup >= total {
+		errs = append(errs, fmt.Errorf("%s: %w: warmup %s, duration %s",
+			call.where(i), ErrWarmupCoversTheCall, l.Warmup, total))
 	}
 
 	return errs
@@ -866,6 +866,9 @@ func (l Load) Validate() error {
 	}
 	errs = append(errs, names.refuseScenarioNamesOfMethods()...)
 	errs = append(errs, l.validateFlows()...)
+	if err := l.validateRecovery(); err != nil {
+		errs = append(errs, err)
+	}
 
 	return errors.Join(errs...)
 }

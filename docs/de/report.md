@@ -548,3 +548,7 @@ sich der Dienst erkennen. Zieladresse, Pass, Einstellungen und Notizen enthält 
 (englisch) — der Lauf liefert `/metrics`, solange die Last läuft; die Adresse ist standardmäßig nicht
 gesetzt, und `linger` von 15 s verzögert den Ausstieg: Lesen Sie die Warnungen im Abschnitt. [Fahrplan](../en/roadmap.md)
 (englisch). Fehlt Ihnen eine Funktion — [schreiben Sie ein Issue](https://github.com/yhgrwav/leettest/issues/new/choose).
+
+## Erholungsbeobachtung (noch nicht veröffentlicht)
+
+Bei expliziter Aktivierung enthält das optionale Objekt `recovery` (nicht veröffentlicht) den ausgewählten Aufruf, Spitzenstufe, Fenster und Toleranz, Basismesswerte und erweiterte p99-Grenzen in ns, geplante/gesendete/fehlgeschlagene Spitzenaufrufe, ausgeschlossenen Rest, status/reason und Fensterdaten. `confirmation_us` gilt nur bei `confirmed`: Ende des zweiten aufeinanderfolgenden vollen Fensters nach der Spitze, das nachweislich in der Toleranz liegt, gemessen ab Spitzenende. Das ist nicht die erste schnellere Antwort. Zwei sofort passende Fenster beweisen keine sofortige Erholung. `not_confirmed` bedeutet keine bestätigte Paarung trotz ausreichender Beobachtung; `insufficient_data` bedeutet unzureichende Beweise (confirmation null). Jede Zeile in `windows[]` enthält Phase/Index, start_ns/width_ns, Zähler, erweiterte p99-Grenzen (nullable), Qualität und Relation (null wenn nicht anwendbar). Keine Rohantworten oder Kennungen für diese Beobachtung. Ohne Aktivierung fehlt das Objekt; bestehende Reports, Vergleiche und pass bleiben unverändert.

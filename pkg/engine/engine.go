@@ -424,6 +424,8 @@ type Options struct {
 	// failed call's error, empty when there is none; the result is masked
 	// before anything keeps it. nil collects nothing.
 	ErrorSamples func(error) string
+	// Recovery selects one spike observation; nil keeps ordinary collection.
+	Recovery *RecoveryOptions
 }
 
 type Engine struct {
@@ -459,7 +461,8 @@ type Engine struct {
 	// its end: the counter goes on with the next run, the report does not.
 	handed atomic.Pointer[map[string]runCount]
 	// Separate ledger; nil on ordinary runs.
-	slowest *slowestLedger
+	slowest  *slowestLedger
+	recovery *recoveryLedger
 }
 
 // CheckOptions validates everything about the calls and limits that New does,
@@ -530,7 +533,10 @@ func CheckOptions(opts Options) error {
 		return err
 	}
 
-	return checkPlanBounds(opts.Calls)
+	if err := checkPlanBounds(opts.Calls); err != nil {
+		return err
+	}
+	return checkRecovery(opts)
 }
 
 func New(opts Options) (*Engine, error) {
@@ -554,6 +560,9 @@ func New(opts Options) (*Engine, error) {
 	}
 	if opts.WaitFloor > 0 {
 		e.stats.SetWaitFloor(opts.WaitFloor)
+	}
+	if opts.Recovery != nil {
+		e.recovery = newRecoveryLedger(*opts.Recovery, opts.Calls[opts.Recovery.CallIndex-1], e.stats.floor)
 	}
 	e.stats.errorMessage = opts.ErrorSamples
 	e.targets = e.targetRates()
@@ -663,7 +672,15 @@ func (e *Engine) longestTimeout() time.Duration {
 // Report is meant for after Run returns: it copies the per-second timelines
 // under the lock every worker records through. For live data use Snapshot.
 func (e *Engine) Report() Report {
+	// Read the optional terminal marker before the stats. If recovery is
+	// terminal, all of its old counter writes have already completed; if it
+	// is not, this snapshot cannot claim a confirmed recovery.
+	var recovery *RecoveryEvidence
+	if e.recovery != nil {
+		recovery = e.recovery.evidence()
+	}
 	report := e.stats.Report()
+	report.Recovery = recovery
 	if e.checks != nil {
 		e.checks.fill(report.Methods)
 	}
@@ -870,15 +887,15 @@ func ScheduledAfter(stages []Stage, warmup time.Duration) int {
 	var at time.Duration
 	n := 0
 	for _, stage := range stages {
-		for i := 0; ; i++ {
-			offset, ok := stage.offset(i)
-			if !ok {
-				break
-			}
-			if at+offset >= warmup {
-				n++
-			}
+		var cutoff time.Duration
+		if warmup > at {
+			cutoff = warmup - at
 		}
+		count := stage.ticksAfter(cutoff)
+		if count > math.MaxInt-n {
+			return math.MaxInt
+		}
+		n += count
 		at += stage.Duration
 	}
 
@@ -924,7 +941,13 @@ func ratesInWindow(stages []Stage, from int) (low, high int) {
 
 // Run executes the plan once; an Engine is not reused. Cancelling ctx aborts
 // the run, Stop ends it gently.
-func (e *Engine) Run(ctx context.Context) error {
+func (e *Engine) Run(ctx context.Context) (runErr error) {
+	if e.recovery != nil {
+		defer func() {
+			natural := runErr == nil && !e.incomplete.Load() && !isStopped(e.stopped) && e.stats.recoveryPlanWalked()
+			e.recovery.finish(runErr != nil, natural)
+		}()
+	}
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -942,10 +965,6 @@ func (e *Engine) Run(ctx context.Context) error {
 		call := &e.opts.Calls[i]
 		methods = append(methods, call.rowKey())
 		e.stats.setMethodStages(call.rowKey(), call.Stages)
-		// With a warm-up the stages would count less than they plan.
-		if call.Profile && e.opts.Warmup == 0 {
-			e.stats.setProfile(i+1, call.rowKey(), call.Stages)
-		}
 
 		if call.Scenario != "" {
 			steps := make([]string, 0, len(call.Next)+1)
@@ -955,6 +974,13 @@ func (e *Engine) Run(ctx context.Context) error {
 			}
 			methods = append(methods, steps[1:]...)
 			e.stats.setScenario(call.Scenario, steps)
+		}
+		if call.Profile {
+			key := call.rowKey()
+			if call.Scenario != "" {
+				key = call.Scenario
+			}
+			e.stats.setProfile(i+1, key, call.Stages)
 		}
 	}
 	if e.opts.Windows {
@@ -998,7 +1024,17 @@ func (e *Engine) Run(ctx context.Context) error {
 	scheduleCtx, stopScheduling := context.WithCancel(runCtx)
 	defer stopScheduling()
 
+	// Wait for the settled sending-end watcher solely for optional analytics.
+	// The ordinary rate/time accounting and watcher itself keep their existing
+	// semantics. No channel allocation if recovery is disabled.
+	var sendingDone chan struct{}
+	if e.recovery != nil {
+		sendingDone = make(chan struct{})
+	}
 	go func() {
+		if sendingDone != nil {
+			defer close(sendingDone)
+		}
 		select {
 		case <-e.stopped:
 			e.stats.EndSending(time.Now())
@@ -1059,10 +1095,18 @@ func (e *Engine) Run(ctx context.Context) error {
 	var collector sync.WaitGroup
 	var sendErr error
 	if sampled == nil {
-		collector.Go(func() { e.collect(results) })
+		if e.recovery == nil {
+			collector.Go(func() { e.collect(results) })
+		} else {
+			collector.Go(func() { e.collectRecovery(results) })
+		}
 		sendErr = e.pool.Run(runCtx, requests, results)
 	} else {
-		collector.Go(func() { e.collectSampled(sampled) })
+		if e.recovery == nil {
+			collector.Go(func() { e.collectSampled(sampled) })
+		} else {
+			collector.Go(func() { e.collectSampledRecovery(sampled) })
+		}
 		sendErr = e.pool.runSampled(runCtx, requests, sampled)
 	}
 	cancel()
@@ -1070,6 +1114,9 @@ func (e *Engine) Run(ctx context.Context) error {
 	// The dispatcher has handed out its last request once it returns; S is read
 	// then, not while it may still move.
 	schedulers.Wait()
+	if sendingDone != nil {
+		<-sendingDone
+	}
 	e.noteHanded()
 
 	if sampled == nil {

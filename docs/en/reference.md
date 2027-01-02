@@ -64,6 +64,11 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `app.protoset` | A descriptor set file instead of `.proto` files, built with `protoc --include_imports --descriptor_set_out=FILE`. The path is relative to the config file's directory. Not together with `app.proto`; if neither is set, the methods are taken through reflection |
 | `load.warmup` | The first N seconds stay out of the percentiles and out of `sent`: cold caches spoil them. Warm-up calls go to the target; the report prints them on a line `warm-up N sent (M failed), excluded from stats` — `sent` plus that equals all calls the generator tried to send. The target got all of them except those counted as unreachable and client error; `cut off` and timed-out calls may not have reached it completely: a target that does not open the HTTP/2 window (flow control) receives only the headers, and its counters may not see the call. It is part of `duration` and shorter than any call |
 | `load.ramp` | Raise each call linearly from 0 to its `rps` over this time, before its `duration` begins: the run lasts `ramp` + `duration`, and `duration` means the same as before (the time at `rps`). Not set or `0s` — no ramp. Ramp calls stay out of the percentiles and out of `sent`, like the warm-up, which begins when the ramp ends; the report prints both on one line `ramp and warm-up N sent, excluded from stats`. The `pass` limits and the failure share are counted only over the hold: a target that failed during the ramp and then recovered will pass, and this is visible only on that line. The ramp starts with one call at moment 0. With `load.breakpoint` the ramp goes from 0 to `breakpoint.from` once, before the first step, and is part of its excluded window together with `settle`; later steps and the repeat of the first step start right away at their rate, without a ramp |
+| `load.recovery` | Optional observation after a local unary load spike (not released). All four fields below are required together; omit the block to disable it. Not a run verdict; see Recovery after a load spike below |
+| `load.recovery.call_index` | One-based index of an original call with explicit stages, an unquoted whole number (not released) |
+| `load.recovery.spike_stage` | One-based index of the selected constant higher-rate stage, with adjacent equal positive baseline/post holds (not released) |
+| `load.recovery.window` | Positive duration in whole microseconds, e.g. `10s`; at most 60 full post-spike windows (not released) |
+| `load.recovery.tolerance_percent` | Allowed p99 growth as a percentage string, e.g. `25%`; from `0%` to `999999.999%`, at most three decimal places (not released) |
 | `load.stop_on_errors` | A percentage like `5%` or `0.5%`, up to three decimal places, at most `100%`, but more than zero (`0%` is an error). The run stops when the share of failed calls of one method over the last 5 whole seconds is strictly greater than the limit and there are at least two failed calls; methods are counted each on its own, and the method is named in the stop line. A failed call is any category except `success` and `aborted`; calls that were not sent are not counted. The window is counted by the second in which a call ended and is checked once a second; the current second is not in it; the ramp and the warm-up are included. A hung target becomes visible no earlier than the first call that ended by timeout, and about `timeout` + a 5 s window later. The stop is soft, like Ctrl-C: exit 3, `incomplete`; it outranks `pass`, which then becomes `unknown/incomplete`, and `pass` and `stop_on_errors` do not depend on each other. `100%` — off: the report prints `stop_on_errors: off (100%)`, the key passes the check and stops nothing. Not set — no watching at all. Required for `app.mode: real` (except for a search); with `load.breakpoint` it is an error, since the search has its own `breakpoint.errors_limit` |
 | `load.calls[].method` | The full method name: `package.Service/Method` |
 | `load.calls[].rps` | Requests per second for this method |
@@ -664,13 +669,21 @@ load:
         - {duration: 2s, from: 10, to: 10}
 ```
 
-Equal `from` and `to` hold a rate, unequal ones move it linearly; a next stage that starts at another rate jumps to it at once. The example sends 150 requests in 7 s. Each call has its own stages, all calls start together. A stage sends `duration × (from + to) / 2` requests rounded up, and every stage starts with a request: many short stages therefore send more than the written rates add up to — read `planned`.
+Equal `from` and `to` hold a rate; unequal ones change it linearly. A stage beginning at another rate jumps to it at once. The example plans 150 requests in 7 s. Each call has its own stages; all calls start together. A stage plans `duration × (from + to) / 2` requests (duration in seconds), rounded up, and begins with a tick: short stages can therefore plan more than the written rates suggest. Read `planned`.
 
-Refused with exit 1 before anything is sent: an empty list, a missing or unknown key, `from` and `to` both 0, a negative or fractional rate, a `duration` of 0 or less, more than 100 stages in the run, `rps` or `duration` beside `stages`, `load.ramp`, `load.warmup`, `load.breakpoint`, `scenario`, `app.mode: real`. `pass` limits judge all the stages together.
+Refused with exit 1 before anything is sent: an empty list, missing or unknown keys, `from` and `to` both 0, negative or fractional rate, nonpositive duration, more than 100 stages in the run, `rps` or `duration` beside `stages`, nonzero `load.ramp`, `load.breakpoint`, `app.mode: real`. `load.warmup` must be shorter than the total duration of every call; it is part of the stages, not extra time. `pass` judges only measured calls (including all measured stages).
 
-The report has a row for each stage. A request belongs to the stage it was planned in, even if it went out or was answered later. `planned - sent` is what did not go out in that stage. `samples` is the latencies behind `p95`: refusals and calls that got no answer are not among them. `*` marks a `p95` of fewer than 20 samples, `-` none, `>` a lower bound. `state`: `complete` — the run did not stop inside the stage or before it (it says nothing about delivery or the target), `partial` — stopped inside it, `pending` — stopped before it. The method's `sent/s` is an average over the run, not a rate that was held.
+A scenario can have stages on its head. Rates are **iterations per second**; all the steps of an iteration use its head's planned tick for stage attribution and warm-up. To check a complete example locally, without sending anything:
 
-JSON (not released): `methods[].profile`, see "JSON fields".
+```sh
+leettest check -c examples/scenario-stages.yaml
+```
+
+The report has a row per stage. `planned` is the full schedule; with warm-up, `measured_planned` counts only ticks at or after its end (including exactly at the boundary). `sent`, `failed`, `samples` and p95 exclude warm-up. Use `measured_planned - sent` when warm-up is set, otherwise `planned - sent`, to see planned measured ticks not sent. Each call belongs to its original planned tick, even if sent or answered later. `complete` means the interval passed, `partial` that the run stopped inside it, and `pending` that it stopped before it; this says nothing of delivery or target capacity. `sent/s` for a method is an average over the measured run, not a held rate. `*` marks a p95 with fewer than 20 samples, `-` no samples, `>` a lower bound. Refused calls and first steps that never went out have no latency sample; censored observations retain their bounds.
+
+For a scenario, `started` (`sent` in JSON) counts iterations whose first step was not marked not sent, `failed` counts started ones ending neither in success nor abort, and `iteration results` counts all measured results including an unsent first step. p95 uses the entire iteration, never an average of step percentiles. Per-RPC method rows remain separate.
+
+JSON (not released): `methods[].profile` for a plain call, `scenarios[].profile` for whole iterations, see "JSON fields".
 
 ## Scenario: steps after a call
 
@@ -929,10 +942,12 @@ $ leettest check -c examples/leettest.yaml
 config OK: no local schema; methods and request fields were not checked
 ```
 
-- **Flags.** Exactly one `-c`. Any other flag — `-dry-run`, `-output`, `-json-file` and friends alike — and a second positional argument are
+- **Flags.** Exactly one `-c`. Optional `-machine` adds local machine observations (see below).
+  Other flags — `-dry-run`, `-output`, `-json-file` and friends alike — and a second positional argument are
   refused with exit 1; `check -h` prints the usage and exits 0. A missing file, an unreadable config, an unknown key and a bad rate fail the
   same way as at the start of a run.
-- **Exit code.** `0` with one line on stdout describing the check. `1` when anything is wrong: stdout stays empty and stderr names the offending
+- **Exit code.** `0` with one line on stdout describing the check, plus machine observations if requested. `1` when anything is wrong:
+  stdout stays empty and stderr names the offending
   option, config path, method or dataset file and line — for example `check: load.calls[1].method wallet.Wallet/Ping: method not found`, or a
   bad last row of a dataset as `users.jsonl:3`. Payloads, metadata values and secrets are never echoed.
 - **With a local schema.** In addition to the basic config checks, the schema files exist and parse, each method exists
@@ -941,6 +956,24 @@ config OK: no local schema; methods and request fields were not checked
   `export.prometheus.listen` or a taken `-histograms-file` path is not noticed here because nothing listens and no file is opened.
 - **A search** (`load.breakpoint`) is measured through its first run, the way the run itself checks the engine options; the rest of the ladder
   is the run's business, and check says nothing about it.
+
+### Local machine check (not released)
+
+```sh
+leettest check -c examples/leettest.yaml -machine
+```
+
+After the offline config check, the output adds the Go runtime's visible logical CPU count at startup,
+`GOMAXPROCS`, the detected quota of its own Linux cgroup, the configured connection count and the current
+process's soft open-file-descriptor limit (Linux/macOS; `unknown` when unavailable, including Windows).
+`not detected` for the CPU quota is not a claim that there is no limit.
+
+A detected CPU bound below 2 prompts a warning to lower load or use a less constrained generator. A finite
+file limit at or below the configured connections prompts a warning: if every connection needs a descriptor,
+there is no room for extra ones. A connection setting is not a count of the actual open sockets; `unlimited`
+is the observed soft-limit value, not infinite capacity. Warnings never change the exit code or host settings.
+The check does not measure free CPU, currently unused descriptors, sustainable load, network or the target.
+The absence of warnings does not mean the requested rate is feasible. `-machine=false` leaves the original output unchanged.
 
 ## Stopping
 
@@ -1185,18 +1218,19 @@ The others are plain counters.
 | `methods[].profile` | object? | The stages of the row's call (not released); `null` without `load.calls[].stages` |
 | `methods[].profile.call_index` | int | The call's number in the config, from 1 (not released) |
 | `methods[].profile.stages` | []object | One per stage, in order (not released) |
-| `methods[].profile.stages[].index` | int | The stage's number, from 1 (not released) |
-| `methods[].profile.stages[].start_us` | int | When it starts, from the start of the run (not released) |
-| `methods[].profile.stages[].duration_us` | int | How long it lasts (not released) |
-| `methods[].profile.stages[].from_rps` | int | Planned rate at its start (not released) |
-| `methods[].profile.stages[].to_rps` | int | Planned rate at its end (not released) |
-| `methods[].profile.stages[].planned` | int | Requests planned in it (not released) |
-| `methods[].profile.stages[].sent` | int | Of them sent (not released) |
-| `methods[].profile.stages[].failed` | int | Of those sent, failed (not released) |
-| `methods[].profile.stages[].samples` | int | Latencies behind `p95_us` (not released) |
-| `methods[].profile.stages[].p95_us` | int? | `null` without samples (not released) |
-| `methods[].profile.stages[].p95_lower_bound` | bool | `true`: the p95 is above `p95_us` (not released) |
-| `methods[].profile.stages[].state` | string | `complete`, `partial` or `pending` (not released) |
+| `methods[].profile.stages[].index`, `scenarios[].profile.stages[].index` | int | The stage's number, from 1 (not released) |
+| `methods[].profile.stages[].start_us`, `scenarios[].profile.stages[].start_us` | int | When it starts, from the start of the run (not released) |
+| `methods[].profile.stages[].duration_us`, `scenarios[].profile.stages[].duration_us` | int | How long it lasts (not released) |
+| `methods[].profile.stages[].from_rps`, `scenarios[].profile.stages[].from_rps` | int | Planned rate at its start (not released) |
+| `methods[].profile.stages[].to_rps`, `scenarios[].profile.stages[].to_rps` | int | Planned rate at its end (not released) |
+| `methods[].profile.stages[].planned`, `scenarios[].profile.stages[].planned` | int | Full planned requests or iterations including warm-up (not released) |
+| `methods[].profile.stages[].measured_planned`, `scenarios[].profile.stages[].measured_planned` | int | Planned ticks at or after warm-up; present when warm-up is set, including 0 (not released) |
+| `methods[].profile.stages[].sent`, `scenarios[].profile.stages[].sent` | int | Measured requests sent or iterations started, excluding warm-up (not released) |
+| `methods[].profile.stages[].failed`, `scenarios[].profile.stages[].failed` | int | Of them, failed (excluding aborted results) (not released) |
+| `methods[].profile.stages[].samples`, `scenarios[].profile.stages[].samples` | int | Call or whole-iteration latency samples behind `p95_us` (not released) |
+| `methods[].profile.stages[].p95_us`, `scenarios[].profile.stages[].p95_us` | int? | `null` without samples (not released) |
+| `methods[].profile.stages[].p95_lower_bound`, `scenarios[].profile.stages[].p95_lower_bound` | bool | `true`: the p95 is above `p95_us` (not released) |
+| `methods[].profile.stages[].state`, `scenarios[].profile.stages[].state` | string | `complete`, `partial` or `pending` (not released) |
 | `methods[].request_bytes` | object? | The request body on average over the measured calls that went to the target; `null` without compression |
 | `methods[].request_bytes.raw`, `methods[].request_bytes.wire` | float | Bytes before compression and on the wire (without the 5-byte frame) |
 | `methods[].response_bytes` | float? | The reply body on average over the measured successful calls, after decompression; `0` for empty replies, `null` — there were no successes |
@@ -1255,6 +1289,35 @@ The others are plain counters.
 | `methods[].seconds` | []object | The per-second scale, see below |
 | `methods[].windows` | []object | The measured part of the run in at most 60 windows, see below; `[]` when there are no windows (a breaking-point search step, nothing measured, or a method outside the eight fastest by plan — see `windows_omitted`). |
 | `windows_omitted` | []string | Methods that the memory limit gave no windows: the run has windows only for the eight methods with the highest planned rate; empty when there was nothing to cut |
+| `recovery` | object | Optional client-side recovery observation; omitted without `load.recovery`. Does not affect ordinary run verdict or exit code (not released) |
+| `recovery.call_index` | int | One-based index of the selected original call in `load.calls` (not released) |
+| `recovery.method` | string | Method row key, as in `methods[].method` (not released) |
+| `recovery.spike_stage` | int | One-based index of the selected constant spike stage (not released) |
+| `recovery.window_us` | int | Configured full observation-window width in whole microseconds (not released) |
+| `recovery.tolerance_percent` | string | Configured allowable p99 growth as a percentage string (not released) |
+| `recovery.baseline_samples` | int | Sum of individually usable successful uncensored latency samples in the planned zero to three full baseline windows. It can include samples from incomplete or otherwise ineligible windows and be nonzero even when the merged baseline p99 bounds are `null` (not released) |
+| `recovery.baseline_p99_low_ns` | int? | Lower bound of the merged baseline p99, widened by the observed clock step, in ns; `null` without valid baseline evidence (not released) |
+| `recovery.baseline_p99_high_ns` | int? | Upper bound of the merged baseline p99, widened by the observed clock step, in ns; `null` without valid baseline evidence (not released) |
+| `recovery.spike_planned` | int | Number of scheduled ticks in the selected spike stage (not released) |
+| `recovery.spike_sent` | int | Number of calls counted as sent from those spike ticks; not a count of arrivals at the server (not released) |
+| `recovery.spike_failed` | int | Failed sent calls among those spike ticks, excluding aborts (not released) |
+| `recovery.post_tail_ns` | int | Duration of the final partial post-spike window excluded from observation, in ns (not released) |
+| `recovery.status` | string | `confirmed`: two consecutive full windows definitely within tolerance; `not_confirmed`: adequate observation without such a pair; `insufficient_data`: no reliable decision. This is not a verdict about the target (not released) |
+| `recovery.confirmation_us` | int? | End of the second consecutive definitely-in-tolerance full post-spike window measured from the spike end, in whole microseconds; `null` unless confirmed. Not the first faster reply (not released) |
+| `recovery.reason` | string | Reason code: `invalid_run`, `generator_limited`, `clock_unreliable`, `baseline_incomplete`, `baseline_invalid`, `baseline_insufficient_samples`, `spike_incomplete`, `post_incomplete`, `post_invalid`, `post_insufficient_samples`, `threshold_uncertain`, `too_few_post_windows`, `no_confirmed_pair`, `confirmed_within_tolerance`, `first_two_within`. `first_two_within` confirms the pair but does not establish instant recovery (not released) |
+| `recovery.windows` | []object | Planned full observation windows in order, at most three baseline and 60 post-spike windows; `[]` if none (not released) |
+| `recovery.windows[].phase` | string | `baseline` or `post` (not released) |
+| `recovery.windows[].index` | int | One-based window index within its phase (not released) |
+| `recovery.windows[].start_ns` | int | Planned window start relative to the run schedule start, in ns; tick membership is by scheduled time (not released) |
+| `recovery.windows[].width_ns` | int | Planned full window width in ns (not released) |
+| `recovery.windows[].planned` | int | Number of scheduled ticks in the window (not released) |
+| `recovery.windows[].sent` | int | Calls counted as sent from those scheduled ticks (not released) |
+| `recovery.windows[].failed` | int | Failed sent calls from those ticks, excluding aborts (not released) |
+| `recovery.windows[].samples` | int | Number of uncensored successful latency samples in the window (not released) |
+| `recovery.windows[].p99_low_ns` | int? | Lower p99 bound widened by the observed clock step, in ns; `null` for a non-eligible window (not released) |
+| `recovery.windows[].p99_high_ns` | int? | Upper p99 bound widened by the observed clock step, in ns; `null` for a non-eligible window (not released) |
+| `recovery.windows[].quality` | string | `eligible`, `incomplete`, `invalid`, or `insufficient_samples`; an eligible window has full valid coverage, no failures and at least 1,000 successful exact samples (not released) |
+| `recovery.windows[].relation` | string? | `within` if the whole widened p99 interval is within tolerance, `above` if definitely above, `uncertain` otherwise; `null` without both eligible post-spike and valid baseline evidence (not released) |
 
 ### Second: `methods[].seconds[]`
 
@@ -1315,6 +1378,10 @@ schedule ([scenario](#scenario-steps-after-a-call)). The steps' methods are in `
 | `scenarios[].steps[].aborted_here` | int | Of them, those interrupted at this step |
 | `scenarios[].steps[].not_sent_here` | int | Of them, those not sent at this step |
 | `scenarios[].steps[].not_reached` | int | Iterations that did not reach the step: `reached` + `not_reached` = `iterations`, and the next step's `reached` = this `reached` minus the three previous counters |
+| `scenarios[].profile` | object | Optional stage profile of whole iterations; absent when no profile (not released) |
+| `scenarios[].profile.call_index` | int | Original call number, from 1 (not released) |
+| `scenarios[].profile.stages` | []object | Same fields as method profile stages, with rates and counts in iterations; `sent` is started iterations and `failed` started non-success/non-abort (not released) |
+| `scenarios[].profile.stages[].iterations` | int | All measured iteration results in this stage, including an unsent first step (not released) |
 
 ### Breaking-point search: `mode: "breakpoint"`
 
@@ -1497,3 +1564,16 @@ custom options are not printed.
 Exit codes: `0` — a complete result, `1` — an error (unknown method, malformed name, missing import,
 reflection off, timeout, write failure); on an error stdout is empty and the diagnostic goes to
 stderr. A reflection lookup is bounded by 3 seconds, as `init`'s is.
+
+## Recovery after a load spike (not released)
+
+Use recovery only to observe one local, unary staged call, not to infer the server's state. Set all four keys in the optional block:
+
+    load:
+      recovery: {call_index: 1, spike_stage: 2, window: 10s, tolerance_percent: 25%}
+
+Indices count the original calls and the selected call's explicit stages from one. The immediately previous and next stages hold the same positive rate; the spike holds a higher constant rate. Window is a positive duration in whole microseconds; tolerance is a string from 0% to 999999.999% with at most three fractional digits. At most 60 full post-spike windows are allowed, and at least three full baseline windows and two post windows with 1,000 successful exact samples each are needed to confirm. Partial evidence never adds load. No ramp, warmup, breakpoint, flows, scenarios, real mode, -fake, -dry-run or -repeat above one. The ordinary pass and exit behavior stays unchanged.
+
+Every configured method, not just the observed call, must be resolved as unary using local `.proto` files, a protoset or server reflection. A run refuses an unresolved or streaming method rather than proceeding with a warning. Without a local schema, `check` is still only a partial offline check.
+
+Check the configuration locally using `leettest check -c examples/recovery.yaml`. To observe the profile against your own local reference stand, start it first and then run `leettest -c examples/recovery.yaml -output json`. This example holds 200 requests/s, spikes to 500, and returns to 200; it does not prescribe or simulate a change to the server's latency. The reference stand may have no slowdown. Do not prescribe these rates to an unapproved target.

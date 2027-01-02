@@ -36,7 +36,8 @@
   `not_sent_stream`、`not_sent_connection`、`warmup_sent`、`warmup_failed`、`warmup_not_sent`、
   `cap_hit`、`start_lag`、`schedule`、`connections`、`client_waits`、`generator_cpu`、`traffic`、
   `methods`、`scenarios`、`flows`、（未发布）`unchecked`、`thresholds`、`notes`；
-  `windows_omitted`、`metadata_refresh`。
+  `windows_omitted`、`metadata_refresh`、
+  （未发布）`recovery`（未启用时省略）。
 - 断点搜索（`mode: "breakpoint"`）：`schema_version`、`mode`、`leettest_version`、`target`、
   `name`、`methods_source`、`method`、`started_at`、`settings`、`passport`、`breakpoint`、
   `invalid_reasons`、`thresholds`；

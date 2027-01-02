@@ -37,7 +37,9 @@ const (
 type ProfileReport struct {
 	CallIndex int
 	Method    string
-	Stages    []StageReport
+	// Scenario identifies a whole-iteration profile; Method remains its head row.
+	Scenario string
+	Stages   []StageReport
 }
 
 // StageReport is one stage; a call belongs to it by its planned tick, whenever
@@ -51,11 +53,17 @@ type StageReport struct {
 	FromRPS  int
 	ToRPS    int
 	Planned  int
-	Sent     int
-	Failed   int
-	Samples  int
-	P95      metrics.Quantile
-	State    string
+	// MeasuredPlanned is set when the run has a warm-up,
+	// including zero for a wholly warm-up stage.
+	MeasuredPlanned *int
+	// Iterations counts all measured scenario results, including an unsent
+	// first step. Nil for profiles of ordinary calls.
+	Iterations *int
+	Sent       int
+	Failed     int
+	Samples    int
+	P95        metrics.Quantile
+	State      string
 }
 
 // profileTally is what Record files by stage for one profile call. It is made
@@ -63,6 +71,7 @@ type StageReport struct {
 type profileTally struct {
 	callIndex int
 	method    string
+	scenario  string
 	stages    []Stage
 	tallies   []stageTally
 	// ends is when each stage ends, from the start of the run.
@@ -72,6 +81,7 @@ type profileTally struct {
 type stageTally struct {
 	// seen counts every result of the stage, sent or not.
 	seen, sent, failed int
+	iterations         int
 	latency            *metrics.Latencies
 }
 
@@ -93,16 +103,24 @@ func (p *profileTally) of(offset time.Duration) *stageTally {
 	return &p.tallies[i]
 }
 
-// setProfile makes the tally of the stages of the call whose row is method.
+// setProfile makes stage tallies for a method row or an already registered
+// scenario. Scenario names and method row keys share a unique namespace.
 func (s *Stats) setProfile(callIndex int, method string, stages []Stage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	p := &profileTally{callIndex: callIndex, method: method, stages: slices.Clone(stages), tallies: make([]stageTally, len(stages))}
+	p := &profileTally{callIndex: callIndex, method: method, stages: slices.Clone(stages),
+		tallies: make([]stageTally, 0, len(stages)), ends: make([]time.Duration, 0, len(stages))}
+	if sc := s.scenarios[method]; sc != nil {
+		p.scenario = method
+		if len(sc.steps) > 0 {
+			p.method = sc.steps[0]
+		}
+	}
 	var end time.Duration
-	for i := range p.tallies {
-		p.tallies[i].latency = metrics.NewLatencies()
-		end += stages[i].Duration
+	for _, stage := range stages {
+		p.tallies = append(p.tallies, stageTally{latency: metrics.NewLatencies()})
+		end += stage.Duration
 		p.ends = append(p.ends, end)
 	}
 	if s.profiles == nil {
@@ -123,7 +141,7 @@ func (s *Stats) profileReports(stop time.Duration, cut bool) []ProfileReport {
 
 	out := make([]ProfileReport, 0, len(s.profiles))
 	for _, p := range s.profiles {
-		report := ProfileReport{CallIndex: p.callIndex, Method: p.method, Stages: make([]StageReport, len(p.stages))}
+		report := ProfileReport{CallIndex: p.callIndex, Method: p.method, Scenario: p.scenario, Stages: make([]StageReport, len(p.stages))}
 		var start time.Duration
 		for i, stage := range p.stages {
 			t := &p.tallies[i]
@@ -142,6 +160,14 @@ func (s *Stats) profileReports(stop time.Duration, cut bool) []ProfileReport {
 				Planned: int(stage.Ticks()), //nolint:gosec // checkPlanBounds keeps a run's ticks in an int
 				Sent:    t.sent, Failed: t.failed, Samples: int(dist.Count()),
 				P95: dist.Percentile(0.95), State: state,
+			}
+			if s.warmup > 0 {
+				measured := stage.ticksAfter(s.warmup - start)
+				report.Stages[i].MeasuredPlanned = &measured
+			}
+			if p.scenario != "" {
+				iterations := t.iterations
+				report.Stages[i].Iterations = &iterations
 			}
 			start += stage.Duration
 		}

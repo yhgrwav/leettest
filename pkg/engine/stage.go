@@ -17,6 +17,7 @@ package engine
 import (
 	"math"
 	"math/bits"
+	"sort"
 	"time"
 )
 
@@ -84,6 +85,26 @@ func (s Stage) Ticks() uint64 {
 	}
 
 	return ceilDiv128(uint64(s.Duration), uint64(s.StartRPS)+uint64(s.TargetRPS), 2*uint64(time.Second))
+}
+
+// ticksAfter counts a validated stage's ticks at or after cutoff, using the
+// same rounded offsets as the scheduler. A binary search instead of walking
+// the ticks keeps validation and reporting independent of total request count.
+func (s Stage) ticksAfter(cutoff time.Duration) int {
+	count := int(min(s.Ticks(), uint64(math.MaxInt))) //nolint:gosec // the count is capped at MaxInt
+	if cutoff <= 0 {
+		return count
+	}
+	if cutoff >= s.Duration {
+		return 0
+	}
+
+	before := sort.Search(count, func(i int) bool {
+		at, ok := s.offset(i)
+		return !ok || at >= cutoff
+	})
+
+	return count - before
 }
 
 // ceilDiv128 is ceil(x·y / d) for d > 0, saturating at math.MaxUint64.
