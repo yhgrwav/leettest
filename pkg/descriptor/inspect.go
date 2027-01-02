@@ -21,8 +21,6 @@ import (
 	"strings"
 
 	"github.com/jhump/protoreflect/grpcreflect"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -99,11 +97,7 @@ func (r *ReflectionResolver) ListAllEntries(ctx context.Context) ([]InspectedMet
 
 	services, err := client.ListServices()
 	if err != nil {
-		if status.Code(err) == codes.Unimplemented {
-			return nil, ErrReflectionUnsupported
-		}
-
-		return nil, fmt.Errorf("list services: %w", err)
+		return nil, resolveError(err, "")
 	}
 
 	var entries []InspectedMethod
@@ -114,7 +108,7 @@ func (r *ReflectionResolver) ListAllEntries(ctx context.Context) ([]InspectedMet
 
 		sd, err := client.ResolveService(service)
 		if err != nil {
-			return nil, resolveError(err, service)
+			return nil, resolveError(err, "")
 		}
 
 		for _, md := range sd.GetMethods() {
