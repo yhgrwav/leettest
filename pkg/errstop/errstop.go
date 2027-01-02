@@ -124,12 +124,12 @@ func (w *Watch) Tick(now time.Time) bool {
 		return true
 	}
 
-	progress := w.src.Progress(now)
 	if w.extra != nil {
-		return w.judgeBoth(now, progress)
+		return w.judgeBoth(now)
 	}
 
 	w.window = w.src.Recent(w.window, now, Window)
+	progress := w.src.Progress(now)
 	worst, found := Judge(w.window, w.limit)
 	if !found {
 		return false

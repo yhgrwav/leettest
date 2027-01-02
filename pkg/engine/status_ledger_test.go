@@ -21,6 +21,34 @@ import (
 )
 
 // Ground: contract — expected outcomes form an overlay, not a second transport classification.
+func TestExpectedStatusesKeepSuccessLatencySeparate(t *testing.T) {
+	start := time.Unix(100, 0)
+	opts := Options{Calls: []Call{{Method: "a"}}, ExpectedStatuses: map[int][]string{0: {"OK", "NOT_FOUND"}}}
+	opts.Calls = keyedCalls(opts.Calls)
+	e := &Engine{opts: opts, startedAt: start, stats: NewStats(), statuses: statusLedgerFor(opts)}
+	e.stats.Start(start, 0)
+	results := make(chan Result, 200)
+	for range 100 {
+		success := answered(start, CategorySuccess, time.Millisecond)
+		success.Code, success.CodeFromTarget = "OK", true
+		refusal := answered(start, CategoryClientFault, 65*time.Millisecond)
+		refusal.Code, refusal.CodeFromTarget = "NotFound", true
+		results <- success
+		results <- refusal
+	}
+	close(results)
+	e.collect(results)
+	m := e.Report().Methods[0]
+	if m.Sent != 200 || m.Failed != 100 || m.Latencies != 100 || m.Rejected.Count != 100 || !m.P99.Defined || m.P99.Value < time.Millisecond || m.P99.Value > 1100*time.Microsecond {
+		t.Fatalf("legacy physical counts or successful latency changed: sent=%d failed=%d latencies=%d rejected=%d p99=%+v", m.Sent, m.Failed, m.Latencies, m.Rejected.Count, m.P99)
+	}
+	got := m.StatusOutcomes.Expected[0]
+	if got.Count != 100 || !got.P99.Defined || got.P99.Value < 65*time.Millisecond || got.P99.Value > 66*time.Millisecond {
+		t.Fatalf("expected refusal latency: %+v", got)
+	}
+}
+
+// Ground: contract - configured rows have independent outcomes even for the same method.
 func TestExpectedStatusesOverlay(t *testing.T) {
 	start := time.Unix(100, 0)
 	opts := Options{Calls: []Call{{Method: "m"}, {Method: "m"}, {Method: "z"}}, Warmup: time.Second, ExpectedStatuses: map[int][]string{0: {"OK", "NOT_FOUND"}, 1: {"NOT_FOUND"}}}

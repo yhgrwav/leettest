@@ -36,8 +36,9 @@ func NewGuards(src OutcomeSource, old, unexpected share.Percent, trip func(Trip)
 	return &Watch{src: src, limit: old, onTrip: trip, extra: src, extraLimit: unexpected}
 }
 
-func (w *Watch) judgeBoth(now time.Time, progress engine.Progress) bool {
+func (w *Watch) judgeBoth(now time.Time) bool {
 	w.window, w.extraWindow = w.extra.RecentOutcomeWindows(w.window, w.extraWindow, now, Window)
+	progress := w.src.Progress(now)
 	old, oldWins := Judge(w.window, w.limit)
 	oldWins = oldWins && w.limit.Thousandths > 0 && w.limit.Thousandths < scale
 	next, newTrips := Judge(w.extraWindow, w.extraLimit)
