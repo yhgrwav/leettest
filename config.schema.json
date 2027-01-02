@@ -15,6 +15,18 @@
   "allOf": [{"if": {"properties": {"load": {"required": ["recovery"]}}}, "then": {"properties": {"app": {"not": {"required": ["mode"], "properties": {"mode": {"const": "real"}}}}}}}],
   "$defs": {
     "Duration": {"type": "string", "pattern": "^[+-]?(?:0|(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:ns|us|µs|μs|ms|s|m|h))+)$", "examples": ["300ms", "1m30s", "0s"]},
+    "ZeroDuration": {
+      "$ref": "#/$defs/Duration",
+      "description": "Recovery requires zero elapsed nanoseconds. The editor rejects nonzero components; the runtime decides extremely precise fractional values at the nanosecond boundary.",
+      "not": {"anyOf": [
+        {"pattern": "(?:^|[^0-9.])0*[1-9]"},
+        {"pattern": "\\.[0-9]{0,2}[1-9][0-9]*[uµμ]s"},
+        {"pattern": "\\.[0-9]{0,5}[1-9][0-9]*ms"},
+        {"pattern": "\\.[0-9]{0,8}[1-9][0-9]*s"},
+        {"pattern": "\\.(?:[0-9]{0,9}[1-9]|0{10}(?:[2-9]|16*[7-9]))[0-9]*m(?:$|[0-9.])"},
+        {"pattern": "\\.(?:[0-9]{0,11}[1-9]|0{12}(?:[3-9]|27*[89]))[0-9]*h"}
+      ]}
+    },
     "IdleTimeout": {"type": "string", "pattern": "^[+-]?(?:0|(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:ns|us|µs|μs|ms|s|m|h))+)$", "examples": ["1s", "30m"], "not": {"anyOf": [{"pattern": "^-"}, {"pattern": "^\\+?(?:0|(?:(?:0+(?:\\.0*)?|\\.0+)(?:ns|us|µs|μs|ms|s|m|h))+)$"}, {"pattern": "^\\+?(?:0+(?:\\.[0-9]*)?|\\.[0-9]+)s$"}, {"pattern": "^\\+?(?:0*[0-9]{1,3}(?:\\.[0-9]*)?|\\.[0-9]+)ms$"}, {"pattern": "^\\+?(?:0*[0-9]{1,6}(?:\\.[0-9]*)?|\\.[0-9]+)(?:us|µs|μs)$"}, {"pattern": "^\\+?(?:0*[0-9]{1,9}(?:\\.[0-9]*)?|\\.[0-9]+)ns$"}]}},
     "Rate": {"type": ["integer", "string"], "minimum": 0, "pattern": "^(?:\\+?[0-9]+|-0+)$", "examples": [100, "100"]},
     "PositiveRate": {"type": ["integer", "string"], "minimum": 1, "pattern": "^\\+?0*[1-9][0-9]*$", "examples": [100, "100"]},
@@ -96,7 +108,7 @@
         "stop_on_errors": {"$ref": "#/$defs/Percent", "description": "Positive error share at which to stop; 100% disables it.", "not": {"pattern": "^0{1,3}(\\.0{1,3})?%$"}}
       },
       "anyOf": [{"required": ["calls"], "properties": {"calls": {"minItems": 1}}}, {"required": ["flows"], "properties": {"flows": {"minItems": 1}}}],
-      "allOf": [{"if": {"required": ["breakpoint"]}, "then": {"required": ["calls"], "properties": {"calls": {"minItems": 1, "maxItems": 1}}, "not": {"required": ["stop_on_errors"]}}}, {"if": {"not": {"required": ["breakpoint"]}}, "then": {"properties": {"calls": {"items": {"anyOf": [{"required": ["stages"]}, {"required": ["rps", "duration"], "properties": {"rps": {"$ref": "#/$defs/PositiveRate"}}}]}}}}}, {"if": {"required": ["recovery"]}, "then": {"required": ["calls"], "properties": {"calls": {"minItems": 1, "contains": {"required": ["stages"]}, "items": {"not": {"anyOf": [{"required": ["scenario"]}, {"required": ["steps"]}]}}}}, "not": {"anyOf": [{"required": ["breakpoint"]}, {"required": ["flows"]}]}}}]
+      "allOf": [{"if": {"required": ["breakpoint"]}, "then": {"required": ["calls"], "properties": {"calls": {"minItems": 1, "maxItems": 1}}, "not": {"required": ["stop_on_errors"]}}}, {"if": {"not": {"required": ["breakpoint"]}}, "then": {"properties": {"calls": {"items": {"anyOf": [{"required": ["stages"]}, {"required": ["rps", "duration"], "properties": {"rps": {"$ref": "#/$defs/PositiveRate"}}}]}}}}}, {"if": {"required": ["recovery"]}, "then": {"required": ["calls"], "properties": {"ramp": {"$ref": "#/$defs/ZeroDuration"}, "warmup": {"$ref": "#/$defs/ZeroDuration"}, "calls": {"minItems": 1, "contains": {"required": ["stages"]}, "items": {"not": {"anyOf": [{"required": ["scenario"]}, {"required": ["steps"]}]}}}}, "not": {"anyOf": [{"required": ["breakpoint"]}, {"required": ["flows"]}]}}}]
     },
     "Recovery": {
       "type": "object",
