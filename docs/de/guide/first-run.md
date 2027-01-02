@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Mit [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) abgeglichen (Stand: `111338fb6191d15b3e5faedc75ac08e6dae85abd`). Bei Abweichungen gilt die englische Fassung.
 
 Wir installieren LeetTest, beschreiben Last auf zwei Methoden, starten und lesen den Bericht. Ein
 eigener Dienst ist nicht nötig, ein Testdienst gehört zu LeetTest. Wenn Sie mit einem KI-Agenten
@@ -119,8 +119,7 @@ Der Start:
 leettest -c leettest.yaml
 ```
 
-Vor dem Start prüft LeetTest die Methoden und Anfrage-Bodys. Stimmt etwas nicht, ist der Exit-Code 1,
-und es wird nichts gesendet. Mehr zum Zugang in [Verbindung](connection.md#gut-zu-wissen).
+Vor dem Start prüft LeetTest die Methoden und Anfrage-Bodys. Schlägt die Prüfung fehl, ist der Exit-Code 1. Es werden keine Lastanfragen gesendet; die Schemaprüfung kann den Dienst jedoch per gRPC-Reflection kontaktieren. Mehr zum Zugang in [Verbindung](connection.md#gut-zu-wissen).
 
 Im Terminal läuft ein Live-Bildschirm: RPS, Anfragen ohne Antwort, Fehler und Perzentile je Sekunde,
 ein Reiter je Methode, `?` für die Hilfe. Das erste `q` (oder Strg+C) stoppt neue Anfragen, das zweite

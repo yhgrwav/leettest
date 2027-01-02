@@ -12,24 +12,24 @@ LeetTest zeigt, wie viel Last ein Dienst bewältigt und wie sich Latenz und Fehl
 
 | Ihre Frage | Einstieg |
 |---|---|
-| <a name="installation"></a>Wie installiere ich LeetTest? | [Installation](guide/first-run.md#installation) |
-| <a name="ausprobieren"></a>Wie starte ich den ersten Lauf? | [Der erste Lauf](guide/first-run.md) |
+| <a name="installation"></a>Wie installiere ich LeetTest? | [Installation](guide/first-run.md#installation) · [Installationsbeispiel der Startseite](../../README.de.md#installation) |
+| <a name="ausprobieren"></a>Wie starte ich den ersten Lauf? | [Der erste Lauf](guide/first-run.md) · [Schnelltest ohne Dienst](../../README.de.md#ausprobieren) |
 | Wie erstelle ich eine Konfiguration ohne Handarbeit? | [Der Assistent `init`](guide/init.md) |
 | Wie gebe ich Adresse, TLS, Header und Token an? | [Verbindung](guide/connection.md) |
 | Wie lege ich Methoden, Last und Dauer fest? | [Last](guide/load.md) |
-| <a name="suche-nach-dem-bruchpunkt"></a>Bei welcher Last kommt der Dienst nicht mehr mit? | [Suche nach dem Bruchpunkt](guide/search.md) |
+| <a name="suche-nach-dem-bruchpunkt"></a>Bei welcher Last kommt der Dienst nicht mehr mit? | [Suche nach dem Bruchpunkt](guide/search.md) · [Berichtsbeispiel](report.md#suche-nach-dem-bruchpunkt) |
 | Wie ändere ich die Daten von Anfrage zu Anfrage? | [Datendateien und Templates](guide/data.md) |
 | Wie erreiche ich mehrere Server hinter einem Load Balancer? | [Mehrere Verbindungen](guide/connections.md) |
 | Was tun, wenn der Dienst keine Reflection anbietet? | [Schema aus `.proto`](guide/proto.md) |
-| <a name="zwei-läufe-vergleichen"></a>Wie vergleiche ich die Ergebnisse vor und nach einer Änderung? | [Läufe vergleichen](guide/compare.md) |
+| <a name="zwei-läufe-vergleichen"></a>Wie vergleiche ich die Ergebnisse vor und nach einer Änderung? | [Läufe vergleichen](guide/compare.md) · [Berichtsbeispiel](report.md#zwei-läufe-vergleichen) |
 | Wie beobachte ich einen laufenden Test? | [Grafana](guide/grafana.md) |
 | <a name="grenzen-ein-lauf-als-prüfung"></a>Wie setze ich Grenzen, an denen ein Lauf bestehen oder scheitern kann? | [Grenzen](guide/thresholds.md) |
 | <a name="wann-ein-lauf-ungültig-ist"></a>Wann sind die Messwerte ungültig und warum? | [Ungültiger Lauf](guide/invalid.md) |
 | <a name="exit-codes"></a>Wie werte ich Exit-Codes und JSON in CI aus? | [CI: Exit-Codes und JSON](guide/ci.md) |
 | <a name="den-bericht-lesen"></a>Wie lese ich den Bericht und vergleiche zwei Läufe? | [Bericht, Exit-Codes, JSON und Vergleich](report.md) |
-| <a name="konfiguration"></a>Was bedeuten die Konfigurationsfelder und Flags? | [Referenz](reference.md) |
-| <a name="funktionen"></a>Welche Fragen beantwortet LeetTest? | [Fragen und Auswertungen](questions.md) |
-| <a name="wozu-lasttests"></a>Welches Problem löst LeetTest? | [Das Messproblem](problem.md) |
+| <a name="konfiguration"></a>Was bedeuten die Konfigurationsfelder und Flags? | [Referenz](reference.md) · [Konfigurationsbeispiel](../../README.de.md#konfiguration) |
+| <a name="funktionen"></a>Welche Fragen beantwortet LeetTest? | [Fragen und Auswertungen](questions.md) · [Funktionsübersicht](../../README.de.md#funktionen) |
+| <a name="wozu-lasttests"></a>Welches Problem löst LeetTest? | [Das Messproblem](problem.md) · [Typische Einsatzfälle](../../README.de.md#wozu-lasttests) |
 | Worin unterscheidet es sich von ghz, k6 und JMeter? | [Vergleich der Werkzeuge](why.md) |
 | Welche typischen Messfehler berücksichtigt es? | [Stolpersteine](pitfalls.md) |
 | Was kann LeetTest nicht und wo sind seine Zahlen nicht mehr aussagekräftig? | [Grenzen der Messung](limitations.md) |
