@@ -3,7 +3,7 @@
 [English](reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at c46dd7f, 2027-01-02. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at 1e4f109, 2027-01-02. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report —
@@ -1040,7 +1040,7 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `tail_wait_cause` | string? | The client-side wait that set the tail: `generator`, `stream`, `connection`; `null` — there is no verdict |
 | `generator_limit` | string? | Which of its own limits the generator hit, in a `generator_late` run: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — the run is not `generator_late` |
 | `clock_step_ns` | int | The host clock's step, in ns: every latency and wait is ± this |
-| `stop_reason` | string? | `error_spike` for a stop by `load.stop_on_errors`; `unexpected_spike` if only `load.stop_on_unexpected` tripped (not released); `seq_overflow` if `{{seq}}` did not fit; otherwise `null`. When both guards trip, `error_spike` takes priority. |
+| `stop_reason` | string? | `error_spike` for a stop by `load.stop_on_errors`; `unexpected_spike` if only `load.stop_on_unexpected` tripped; `seq_overflow` if `{{seq}}` did not fit; otherwise `null`. When both guards trip, `error_spike` takes priority. |
 | `stop` | object? | Where and on which numbers `load.stop_on_errors` or `load.stop_on_unexpected` stopped the run; `null` if neither tripped. |
 | `stop.method` | string | The method whose guard tripped, written exactly as in `methods[].method`, with the leading `/`. |
 | `stop.failed` | int | Its failed RPCs in the last 5 seconds, including matching expected refusals. |
