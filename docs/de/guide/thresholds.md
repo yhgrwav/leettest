@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/thresholds.md](../../en/guide/thresholds.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/thresholds.md](../../ru/guide/thresholds.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 Wie man aus einem Lauf eine Prüfung macht, etwa für CI. Ohne `pass` gibt ein beendeter Lauf `0`
 zurück, egal wie der Dienst antwortete. Mit `pass` unter einem Aufruf prüft der Lauf jede Grenze und
@@ -58,7 +58,7 @@ eigene Grenze, `breakpoint.pass.held_rps`: das Mindesttempo, das die Suche halte
 - Im JSON hat das Feld `thresholds` ein Objekt je Grenze, mit Urteil, Ursache und Wert.
 
 Alle Schlüssel, Urteile und Ursachen stehen in der
-[Referenz](../../en/reference.md#pass-limits) (englisch); ein Beispiel mit allen Schlüsseln ist
+[Referenz](../reference.md#grenzen-pass); ein Beispiel mit allen Schlüsseln ist
 [`examples/pass.yaml`](../../../examples/pass.yaml).
 
 ## Häufige Fehler
@@ -74,7 +74,7 @@ Alle Schlüssel, Urteile und Ursachen stehen in der
 
 ## Weiter
 
-- [Bericht, Grenzen](../../en/report.md#pass-limits-a-run-as-a-check) (englisch) — die vollständige
+- [Bericht, Grenzen](../report.md#grenzen-ein-lauf-als-prüfung) — die vollständige
   Auflösung.
 - [CI](ci.md) — Exit-Codes und das JSON im Build.
 - [Suche nach dem Bruchpunkt](search.md) — die Grenze `breakpoint.pass.held_rps`.

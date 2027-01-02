@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/invalid.md](../../en/guide/invalid.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/invalid.md](../../ru/guide/invalid.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 Manchmal druckt LeetTest einen Bericht, warnt aber, dass seinen Zahlen nicht zu trauen ist: Exit-Code
 `2`, im JSON `outcome: "invalid"`. Die Ursache wird immer genannt. Richten Sie die Umgebung, nicht die
@@ -33,8 +33,8 @@ Die Ursachen:
 - Hinkt der Generator dem Zeitplan hinterher, warnt eine Zeile in stderr schon während des Laufs.
 
 Die vollständige Liste der Ursachen und was zu tun ist, steht im
-[Bericht](../../en/report.md#when-a-run-is-invalid) (englisch) und in der
-[Referenz](../../en/reference.md#where-to-run) (englisch).
+[Bericht](../report.md#wann-ein-lauf-ungültig-ist) und in der
+[Referenz](../reference.md#wo-man-es-ausführt).
 
 ## Häufige Fehler
 
@@ -49,9 +49,9 @@ Die vollständige Liste der Ursachen und was zu tun ist, steht im
 
 ## Weiter
 
-- [Bericht, wann ein Lauf ungültig ist](../../en/report.md#when-a-run-is-invalid) (englisch) — alle
+- [Bericht, wann ein Lauf ungültig ist](../report.md#wann-ein-lauf-ungültig-ist) — alle
   Ursachen.
-- [Referenz, wo man es ausführt](../../en/reference.md#where-to-run) (englisch) — Ort der Messung und
+- [Referenz, wo man es ausführt](../reference.md#wo-man-es-ausführt) — Ort der Messung und
   Uhr.
 - [Stolpersteine](../pitfalls.md) — bekannte Messfehler.
 - [CI](ci.md) — warum Code `2` den Build scheitern lässt.
