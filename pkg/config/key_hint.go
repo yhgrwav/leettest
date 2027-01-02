@@ -27,11 +27,18 @@ import (
 	"github.com/yhgrwav/leettest/internal/typo"
 )
 
+// Avoid an extra YAML parse and syntax-tree walk solely for diagnostics on a
+// large config. This does not change any parsing or validation limit.
+const maxKeyHintBytes = 1 << 20
+
 // unknownKeyHint uses only a strict decoder's unknown-key error and the raw
 // key's source position. The parent must be an unambiguous closed config
 // struct; arbitrary map keys, payloads and merged/aliased source locations
 // that cannot be mapped to a struct do not receive guesses.
 func unknownKeyHint(raw []byte, err error) string {
+	if len(raw) > maxKeyHintBytes {
+		return ""
+	}
 	var unknown *yaml.UnknownFieldError
 	if !errors.As(err, &unknown) {
 		return ""

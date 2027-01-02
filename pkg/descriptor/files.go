@@ -354,66 +354,134 @@ func (r *FileResolver) resolveOne(method string) (*Method, error) {
 	return &Method{Path: "/" + method, Input: md.Input(), Output: md.Output(), Types: r.types}, nil
 }
 
-// foundNames lists the entry files' methods first, then the imports sorted.
-func (r *FileResolver) foundNames() []string {
+// visitFiles visits entry files in their input order, then imported files.
+func (r *FileResolver) visitFiles(visit func(protoreflect.FileDescriptor, bool)) {
 	entry := make(map[string]bool, len(r.files))
-	var names []string
 	for _, f := range r.files {
 		entry[f.Path()] = true
-		names = appendMethods(names, f)
+		visit(f, false)
 	}
 
-	var imported []string
 	r.reg.RangeFiles(func(f protoreflect.FileDescriptor) bool {
 		if !entry[f.Path()] {
-			imported = appendMethods(imported, f)
+			visit(f, true)
 		}
-
 		return true
 	})
-	slices.Sort(imported)
-	return append(names, imported...)
 }
 
-// found lists at most listedNames methods, as before.
-func found(names []string) string {
-	switch {
-	case len(names) == 0:
-		return "no services"
-	case len(names) > listedNames:
-		return fmt.Sprintf("%s and %d more", strings.Join(names[:listedNames], ", "), len(names)-listedNames)
+// methodName holds its two descriptor-owned strings. Allocate the joined form
+// only for the at-most-listedNames inventory entries we actually display.
+type methodName struct {
+	service, method string
+}
+
+func (m methodName) String() string { return m.service + "/" + m.method }
+
+// compareNames compares the full service/method strings without joining them.
+// The slash sorts before letters and after a dot, including when one service
+// name is a prefix of another.
+func compareNames(a, b methodName) int {
+	if a.service == b.service {
+		return strings.Compare(a.method, b.method)
 	}
-
-	return strings.Join(names, ", ")
+	if tail, ok := strings.CutPrefix(a.service, b.service); ok {
+		return int(tail[0]) - int('/')
+	}
+	if tail, ok := strings.CutPrefix(b.service, a.service); ok {
+		return int('/') - int(tail[0])
+	}
+	return strings.Compare(a.service, b.service)
 }
 
-// fileMethodNotFound preserves the original inventory in the refusal and
-// offers a unique nearby method only when this operation supports it.
-func (r *FileResolver) fileMethodNotFound(method string, all bool) error {
-	names := r.foundNames()
-	candidates := names
-	if !all {
-		candidates = nil
-		for _, name := range names {
-			d, e := r.reg.FindDescriptorByName(protoreflect.FullName(strings.Replace(name, "/", ".", 1)))
-			if m, ok := d.(protoreflect.MethodDescriptor); e == nil && ok && !m.IsStreamingClient() && !m.IsStreamingServer() {
-				candidates = append(candidates, name)
+type methodInventory struct {
+	names, imports []methodName
+	total          int
+	wantHints      bool
+	hintServices   []protoreflect.ServiceDescriptor
+}
+
+// add counts all methods, retains only the prefix of entry names and the
+// smallest remaining imported names, preserving the previous error ordering.
+func (v *methodInventory) add(f protoreflect.FileDescriptor, imported bool) {
+	services := f.Services()
+	for i := range services.Len() {
+		sd := services.Get(i)
+		methods := sd.Methods()
+		count := methods.Len()
+		v.total += count
+		if v.wantHints && count != 0 {
+			if v.total > typo.MaxCandidates {
+				v.wantHints = false
+				v.hintServices = nil
+			} else {
+				v.hintServices = append(v.hintServices, sd)
+			}
+		}
+
+		remaining := listedNames - len(v.names)
+		if remaining == 0 {
+			continue
+		}
+
+		limit := count
+		if !imported {
+			limit = min(limit, remaining)
+		}
+		for j := range limit {
+			name := methodName{string(sd.FullName()), string(methods.Get(j).Name())}
+			if !imported {
+				v.names = append(v.names, name)
+				continue
+			}
+
+			idx, _ := slices.BinarySearchFunc(v.imports, name, compareNames)
+			if idx < remaining {
+				v.imports = slices.Insert(v.imports, idx, name)
+				if len(v.imports) > remaining {
+					v.imports = v.imports[:remaining]
+				}
 			}
 		}
 	}
-	return fmt.Errorf("%w: %s; the files have %s%s", ErrMethodNotFound, method, found(names), typo.Hint(method, candidates))
 }
 
-func appendMethods(names []string, f protoreflect.FileDescriptor) []string {
-	services := f.Services()
-	for i := range services.Len() {
-		methods := services.Get(i).Methods()
-		for j := range methods.Len() {
-			names = append(names, string(services.Get(i).FullName())+"/"+string(methods.Get(j).Name()))
-		}
+// found preserves the original inventory in the refusal, at most
+// listedNames method names and the exact omitted count.
+func (v *methodInventory) found() string {
+	if v.total == 0 {
+		return "no services"
 	}
+	names := make([]string, 0, len(v.names)+len(v.imports))
+	for _, name := range v.names {
+		names = append(names, name.String())
+	}
+	for _, name := range v.imports {
+		names = append(names, name.String())
+	}
+	text := strings.Join(names, ", ")
+	if v.total > listedNames {
+		return fmt.Sprintf("%s and %d more", text, v.total-listedNames)
+	}
+	return text
+}
 
-	return names
+// fileMethodNotFound offers a unique nearby method only when this operation
+// supports it. The original inventory is always produced, but the optional
+// hints do no per-method registry lookups and never enumerate a large schema.
+func (r *FileResolver) fileMethodNotFound(method string, all bool) error {
+	inventory := methodInventory{wantHints: typo.SafeName(method)}
+	r.visitFiles(inventory.add)
+
+	hint := ""
+	if inventory.wantHints {
+		var candidates []string
+		for _, sd := range inventory.hintServices {
+			candidates = appendServiceCandidates(candidates, sd, all)
+		}
+		hint = typo.Hint(method, candidates)
+	}
+	return fmt.Errorf("%w: %s; the files have %s%s", ErrMethodNotFound, method, inventory.found(), hint)
 }
 
 // fileTypes finds the types of the files; of the global registry only the

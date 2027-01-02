@@ -17,6 +17,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 )
@@ -90,17 +91,36 @@ type failedHelpWriter struct{}
 
 func (failedHelpWriter) Write([]byte) (int, error) { return 0, errHelpOutput }
 
-// Ground: contract вЂ” help propagates output failures and new aliases do not echo arbitrary arguments.
+// Ground: contract — help propagates output failures and new aliases do not echo arbitrary arguments.
 func TestCommandHelp_OutputAndPrivateArguments(t *testing.T) {
-	var stderr bytes.Buffer
-	err := run(t.Context(), nil, nil, []string{"help", "summary"}, failedHelpWriter{}, &stderr)
-	if !errors.Is(err, errHelpOutput) {
-		t.Errorf("writer error = %v, want %v", err, errHelpOutput)
+	helpCommands := [][]string{{"help"}}
+	for _, cmd := range commands() {
+		helpCommands = append(helpCommands, []string{"help", cmd.name})
+	}
+	for _, args := range helpCommands {
+		var stderr bytes.Buffer
+		err := run(t.Context(), nil, nil, args, failedHelpWriter{}, &stderr)
+		if !errors.Is(err, errHelpOutput) || exitCode(err) != 1 {
+			t.Errorf("%v: writer error = %v, want %v and exit 1", args, err, errHelpOutput)
+		}
 	}
 	for _, args := range [][]string{{"help", "private-token-xyz"}, {"version", "private-token-xyz"}} {
 		_, _, err := commandResponse(t, args...)
 		if err == nil || strings.Contains(err.Error(), "private-token-xyz") {
 			t.Errorf("%s exposed an argument or succeeded: %v", args[0], err)
 		}
+	}
+}
+
+type shortHelpWriter struct{}
+
+func (shortHelpWriter) Write(p []byte) (int, error) { return len(p) / 2, nil }
+
+// Ground: boundary - a partial write without an error must still refuse help.
+func TestCommandHelp_ShortWrite(t *testing.T) {
+	var stderr bytes.Buffer
+	err := run(t.Context(), nil, nil, []string{"help", "check"}, shortHelpWriter{}, &stderr)
+	if !errors.Is(err, io.ErrShortWrite) || exitCode(err) != 1 {
+		t.Fatalf("short write: %v", err)
 	}
 }

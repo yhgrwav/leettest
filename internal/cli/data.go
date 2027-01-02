@@ -38,7 +38,7 @@ var ErrRequestData = errors.New("request data does not fit the method")
 
 // RequestBody builds a call's data into the wire form of message desc.
 //
-// The data goes YAML РІвЂ вЂ™ JSON РІвЂ вЂ™ protojson, so the type rules are protojson's:
+// The data goes YAML → JSON → protojson, so the type rules are protojson's:
 // enums by name, well-known types in their JSON form, bytes in base64. No
 // number passes through float64 on the way: the YAML decoder keeps integers as
 // int64 or uint64 and encoding/json writes them digit for digit, so an ID above
@@ -489,7 +489,7 @@ func withProtoNames(err error, desc protoreflect.MessageDescriptor) error {
 // fieldInError returns the JSON name protojson put in the text of an error, or
 // "" if it named no field.
 //
-// protojson spells a field by its JSON name in exactly one message РІР‚вЂќ
+// protojson spells a field by its JSON name in exactly one message —
 // "invalid value for <kind> field <jsonName>: <value>". On an unknown or a
 // duplicate field it quotes the key as the config wrote it, and there is
 // nothing to translate. The name is read out of that shape rather than looked

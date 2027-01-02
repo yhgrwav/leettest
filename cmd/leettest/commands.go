@@ -92,7 +92,37 @@ func printRootUsage(flags *flag.FlagSet) {
 	}
 }
 
+// flag.FlagSet does not report failed writes of usage. Remember the first
+// output failure and return it ahead of flag.ErrHelp for the new help alias.
+// The pre-existing -h paths still use their original writers.
+type helpWriter struct {
+	io.Writer
+	err error
+}
+
+func (w *helpWriter) Write(p []byte) (int, error) {
+	if w.err != nil {
+		return 0, w.err
+	}
+	n, err := w.Writer.Write(p)
+	if err == nil && n != len(p) {
+		err = io.ErrShortWrite
+	}
+	w.err = err
+	return n, err
+}
+
 func runHelp(c commandContext, args []string) error {
+	w := &helpWriter{Writer: c.stdout}
+	c.stdout = w
+	err := writeHelp(c, args)
+	if w.err != nil {
+		return w.err
+	}
+	return err
+}
+
+func writeHelp(c commandContext, args []string) error {
 	switch len(args) {
 	case 0:
 		_, _, err := parseFlags([]string{"-h"}, false, c.stdout, c.stdout)

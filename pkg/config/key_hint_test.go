@@ -66,3 +66,17 @@ func TestConfigKeyHint_Context(t *testing.T) {
 		})
 	}
 }
+
+// Ground: boundary - diagnostic hints must not reparse very large YAML.
+func TestConfigKeyHint_LargeFile(t *testing.T) {
+	valid := string(passScenario("10", "1s", "", transferStep("")))
+	raw := strings.Replace(valid, "target:", "targte:", 1)
+	raw += "\n# " + strings.Repeat("x", 1<<20) + "\n"
+	_, err := config.Parse([]byte(raw))
+	if !errors.Is(err, config.ErrReadConfig) {
+		t.Fatal("large config should still report the original decode error")
+	}
+	if strings.Contains(err.Error(), "did you mean") {
+		t.Fatal("a large config got an optional key hint")
+	}
+}

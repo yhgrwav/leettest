@@ -145,15 +145,31 @@ func resolveOne(client *grpcreflect.Client, method string) (*Method, error) {
 // reflectedMethodNotFound uses only the successfully resolved service's
 // descriptors. It neither lists undiscovered services nor makes a new RPC.
 func reflectedMethodNotFound(sd protoreflect.ServiceDescriptor, method string, all bool) error {
-	var candidates []string
+	if !typo.SafeName(method) || sd.Methods().Len() > typo.MaxCandidates {
+		return fmt.Errorf("%w: %s", ErrMethodNotFound, method)
+	}
+
+	candidates := appendServiceCandidates(nil, sd, all)
+	return fmt.Errorf("%w: %s%s", ErrMethodNotFound, method, typo.Hint(method, candidates))
+}
+
+// appendServiceCandidates visits an already bounded set of methods. Avoid
+// constructing an overlong name and never suggest an unsupported stream.
+func appendServiceCandidates(candidates []string, sd protoreflect.ServiceDescriptor, all bool) []string {
+	service := string(sd.FullName())
+	if len(service)+1 >= typo.MaxNameBytes {
+		return candidates
+	}
+
 	methods := sd.Methods()
 	for i := range methods.Len() {
 		m := methods.Get(i)
-		if all || (!m.IsStreamingClient() && !m.IsStreamingServer()) {
-			candidates = append(candidates, string(sd.FullName())+"/"+string(m.Name()))
+		name := string(m.Name())
+		if len(name) < typo.MaxNameBytes-len(service) && (all || (!m.IsStreamingClient() && !m.IsStreamingServer())) {
+			candidates = append(candidates, service+"/"+name)
 		}
 	}
-	return fmt.Errorf("%w: %s%s", ErrMethodNotFound, method, typo.Hint(method, candidates))
+	return candidates
 }
 
 // streamingError names the method and its kind before any load starts. The

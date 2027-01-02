@@ -25,11 +25,16 @@ func Hint(input string, names []string) string {
 	return ""
 }
 
+// MaxCandidates and MaxNameBytes bound optional suggestion work. Callers
+// should check them before enumerating or constructing candidate strings.
+const MaxCandidates = 4096
+const MaxNameBytes = 128
+
 // Suggest returns a unique near-match from a trusted list, or nothing. It
 // never echoes a supplied name as a suggestion, changes a request, or guesses
 // from uncertain/unbounded inputs. Adjacent transpositions count as one edit.
 func Suggest(input string, names []string) string {
-	if !safeName(input) || len(names) > 4096 {
+	if !SafeName(input) || len(names) > MaxCandidates {
 		return ""
 	}
 	bound := 1
@@ -42,7 +47,7 @@ func Suggest(input string, names []string) string {
 		if input == name {
 			return ""
 		}
-		if !safeName(name) || len(name) > len(input)+bound || len(input) > len(name)+bound {
+		if !SafeName(name) || len(name) > len(input)+bound || len(input) > len(name)+bound {
 			continue
 		}
 		d := distance(input, name)
@@ -59,8 +64,9 @@ func Suggest(input string, names []string) string {
 	return best
 }
 
-func safeName(s string) bool {
-	if s == "" || len(s) > 128 {
+// SafeName reports whether a name is safe and small enough for a suggestion.
+func SafeName(s string) bool {
+	if s == "" || len(s) > MaxNameBytes {
 		return false
 	}
 	for i := range len(s) {
@@ -76,7 +82,7 @@ func safeName(s string) bool {
 
 // distance is restricted Damerau-Levenshtein on bounded ASCII names.
 func distance(a, b string) int {
-	var older, previous, current [129]int
+	var older, previous, current [MaxNameBytes + 1]int
 	for j := 0; j <= len(b); j++ {
 		previous[j] = j
 	}

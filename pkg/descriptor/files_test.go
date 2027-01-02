@@ -1101,3 +1101,45 @@ func TestMethodHint_Local(t *testing.T) {
 		})
 	}
 }
+
+// Ground: contract - truncation preserves the entry order, the globally
+// sorted imported prefix (even when declared in reverse), and omitted count.
+func TestProtoResolver_ImportedInventoryCapped(t *testing.T) {
+	var methods []string
+	for i := 25; i >= 1; i-- {
+		methods = append(methods, fmt.Sprintf("M%02d", i))
+	}
+	files := map[string]string{
+		"entry.proto": svcProto("entry", []string{"z.proto", "a.proto"}, "One"),
+		"z.proto":     svcProto("zzz", nil, methods...),
+		"a.proto":     svcProto("aaa", nil, methods...),
+	}
+	dir := tree(t, files)
+	r := compile(t, dir, []string{"entry.proto"}, []string{"."})
+	_, err := r.Resolve(t.Context(), "not.found/MethodWithoutSimilarity")
+	var expected = []string{"entry.Svc/One"}
+	for i := 1; i <= 19; i++ {
+		expected = append(expected, fmt.Sprintf("aaa.Svc/M%02d", i))
+	}
+
+	want := "the files have " + strings.Join(expected, ", ") + " and 31 more"
+	if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.HasSuffix(err.Error(), want) {
+		t.Fatalf("inventory = %v, want suffix %q", err, want)
+	}
+}
+
+// Ground: contract - the displayed twenty names are not the hint candidates;
+// a unique suitable method beyond that prefix remains discoverable.
+func TestMethodHint_BeyondInventory(t *testing.T) {
+	var methods []string
+	for i := 1; i <= 25; i++ {
+		methods = append(methods, fmt.Sprintf("M%02d", i))
+	}
+	methods = append(methods, "BeyondInventory")
+	dir := tree(t, map[string]string{"entry.proto": svcProto("entry", nil, methods...)})
+	r := compile(t, dir, []string{"entry.proto"}, []string{"."})
+	_, err := r.Resolve(t.Context(), "entry.Svc/BeynodInventory")
+	if !errors.Is(err, descriptor.ErrMethodNotFound) || !strings.Contains(err.Error(), `did you mean "entry.Svc/BeyondInventory"?`) {
+		t.Fatalf("misspelled method error: %v", err)
+	}
+}
