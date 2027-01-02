@@ -270,9 +270,7 @@ sent to it; `methods[].silent_sent_rps` — how many calls went out in the secon
 Without silence all of them are `null`; the planned rate is `null` also when no stage was running in
 that second anymore. `planned_rps_low` and `_high` are the rate of the whole plan.
 
-The text report is printed in ASCII only. Non-ASCII characters from outside — in a method name, in an
-error text from the target — are printed as `\uXXXX` (beyond U+FFFF as a surrogate pair, as in JSON).
-The `notes` in the JSON carry the same escaped text.
+The English text report uses ASCII. Localized reports use UTF-8 and escape unsafe control characters. JSON `notes` text is escaped to ASCII regardless of the report language.
 
 ### Breaking-point search
 

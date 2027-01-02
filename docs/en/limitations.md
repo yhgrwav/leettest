@@ -137,10 +137,7 @@ Run, command, and raw numbers — [measurements](../measurements.md#throughput-b
 - **Keepalive** (pings on the connection) is off unless `app.keepalive` is set. The client cannot learn the other side's ping policy in advance: `server_min_time` is your own statement. The cure for idle remains `app.idle_timeout`:
   the client closes an idle connection itself, before the proxy does, and opens a new one at the
   next call.
-- **Every call of a method goes out with the same body** unless a `dataset` is set. With a
-  `dataset` the requests differ, but that does not mean the target saw as many distinct requests:
-  the `data:` line of the report shows how many requests of the file were used.
-  Without a `dataset` the target may cache identical requests, and the latencies will look better than with varied requests.
+- **Repeated request bodies may hit the target’s cache** and show lower latency than varied requests. Templates, values from earlier calls or a `dataset` can vary the body. For a `dataset`, the `data:` line counts records used by the generator, not distinct requests received by the target.
 - **A password-protected private key** is not supported: decrypt it beforehand.
 - **A proxy in the environment carries the load.** The gRPC client reads `HTTPS_PROXY` and `NO_PROXY` like any Go program.
   An address other than `127.0.0.1` goes through the proxy when `HTTPS_PROXY` is set and the address is not in `NO_PROXY`,

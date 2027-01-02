@@ -398,8 +398,8 @@ failed: reflection is off, it answered with a refusal, or it did not answer at a
         comment: "load-{{seq}}"
 ```
 
-`templates: true` turns on two placeholders in `data`: `{{uuid}}` — a random version-4 uuid, lowercase letters,
-36 characters; `{{seq}}` — the request number of this call, from 1. Any other `{{...}}` (`{{nope}}`, `{{ uuid }}` with
+`templates: true` enables placeholders in `data`. In this example, `{{uuid}}` is a random version-4 uuid, lowercase letters,
+36 characters; `{{seq}}` — the request number of this call, from 1. An unknown or malformed placeholder (`{{nope}}`, `{{ uuid }}` with
 spaces) is a config error with the path of the field. Without `templates: true` the braces go out as text.
 `templates: true` without a single placeholder is also an error. The body is built for each request, after its moment
 in the schedule; the build time goes into the start latency.
