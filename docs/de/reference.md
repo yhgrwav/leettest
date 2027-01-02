@@ -3,7 +3,7 @@
 [English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](reference.md) · [简体中文](../zh-CN/reference.md)
 [← Startseite](README.md)
 
-> Mit [docs/ru/reference.md](../ru/reference.md) abgeglichen (Stand: `8637e06767eefe1dca7a6b6f41928df33acb47b4`). Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/reference.md](../ru/reference.md) abgeglichen (Stand: `95e99329d38ceaa0c1f3e1284c11b47701198df2`). Bei Abweichungen gilt die englische Fassung.
 
 Jedes Konfigurationsfeld, jedes Flag und was das Werkzeug vor dem Start prüft. Wie man den Bericht
 liest, steht unter [Den Bericht lesen](report.md#den-bericht-lesen).
@@ -58,7 +58,7 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `app.proto.files` | `.proto`-Dateien, aus denen die Dienste genommen werden, für einen Dienst ohne Reflection. Pfade gelten ab dem Verzeichnis der Konfigurationsdatei. Jede Datei muss in einem der `import_paths` liegen |
 | `app.proto.import_paths` | Wo die Dateien und ihre Imports gesucht werden, wie bei `protoc -I`. Pfade gelten ab dem Verzeichnis der Konfigurationsdatei. Weggelassen — dieses Verzeichnis. Für Standardtypen (`google/protobuf/…`) braucht es keinen Pfad |
 | `app.protoset` | Eine Deskriptorsatz-Datei statt `.proto`-Dateien, gebaut mit `protoc --include_imports --descriptor_set_out=FILE`. Der Pfad gilt ab dem Verzeichnis der Konfigurationsdatei. Nicht zusammen mit `app.proto`; ist keines von beiden gesetzt, werden die Methoden über Reflection geholt |
-| `load.warmup` | Die ersten N Sekunden bleiben aus den Perzentilen und aus `sent`: kalte Caches verderben sie. Aufwärm-Aufrufe erreichen das Ziel durchaus; der Bericht gibt sie auf einer Zeile `warm-up N sent (M failed), excluded from stats` aus — `sent` plus diese Zeile ist jeder Aufruf, den der Generator versucht hat. Das Ziel bekam sie alle bis auf die als unreachable oder client error gezählten; `cut off` und abgelaufene haben es vielleicht nicht vollständig erreicht: Ein Ziel, das sein HTTP/2-Fenster nicht öffnet (Flusskontrolle), bekommt nur die Header, und seine Zähler sehen den Aufruf womöglich nicht. Zählt zu `duration`, kürzer als jeder Aufruf |
+| `load.warmup` | Die ersten N Sekunden bleiben aus den Perzentilen und aus `sent`: kalte Caches verderben sie. Aufwärm-Aufrufe erreichen das Ziel durchaus; der Bericht gibt sie auf einer Zeile `warm-up N sent (M failed), excluded from stats` aus — `sent` plus diese Zeile ist jeder Aufruf, den der Generator versucht hat. Das Ziel bekam sie alle bis auf die als unreachable oder client error gezählten; `cut off` und abgelaufene haben es vielleicht nicht vollständig erreicht: Ein Ziel, das sein HTTP/2-Fenster nicht öffnet (Flusskontrolle), bekommt nur die Header, und seine Zähler sehen den Aufruf womöglich nicht. Die Aufwärmphase zählt zur geplanten `duration` jedes Eintrags in `load.calls[]` und muss kürzer sein als diese Dauer. Sie begrenzt nicht das `timeout` eines einzelnen RPC |
 | `load.ramp` | Jeden Aufruf in dieser Zeit linear von 0 auf sein `rps` anheben, bevor sein `duration` beginnt: der Lauf dauert `ramp` + `duration`, und `duration` bedeutet dasselbe wie vorher (die Zeit auf `rps`). Fehlt der Schlüssel oder `0s` — kein Anlauf. Die Aufrufe des Anlaufs bleiben aus Perzentilen und `sent`, wie die des Aufwärmens, das erst danach beginnt, wenn der Anlauf endet; der Bericht gibt beide in einer Zeile aus, `ramp and warm-up N sent, excluded from stats`. Die `pass`-Grenzen und der Fehleranteil zählen nur die Haltephase: Ein Ziel, das im Anlauf fiel und sich erholte, besteht, und das ist nur an dieser Zeile zu sehen. Der Anlauf beginnt mit einem Aufruf im Moment 0. Mit `load.breakpoint` geht der Anlauf einmal von 0 auf `breakpoint.from`, vor dem ersten Schritt, und gehört mit `settle` zu dessen ausgeschlossenem Fenster; spätere Schritte und die Wiederholung des ersten Schritts gehen sofort auf ihre Rate, ohne Anlauf. |
 | `load.stop_on_errors` | Ein Prozentwert wie `5%` oder `0.5%`, bis zu drei Stellen nach dem Punkt, höchstens `100%`, aber über null (`0%` ist ein Fehler). Der Lauf stoppt, wenn der Anteil fehlgeschlagener Aufrufe einer Methode in den letzten 5 ganzen Sekunden strikt über der Grenze liegt und mindestens zwei Aufrufe fehlschlugen; jede Methode wird für sich beurteilt, die Stopp-Zeile nennt sie. Fehlgeschlagen ist jede Kategorie außer `success` und `aborted`; Aufrufe, die nicht hinausgingen, zählen nicht. Das Fenster richtet sich nach der Sekunde, in der ein Aufruf endete, und wird einmal pro Sekunde geprüft; die laufende Sekunde gehört nicht dazu, Anlauf und Aufwärmen schon. Ein hängendes Ziel fällt frühestens beim ersten Aufruf auf, der mit Timeout endete, etwa nach `timeout` plus dem 5-s-Fenster. Der Stopp ist weich wie Strg-C: Exit 3, `incomplete`; er geht vor `pass`, das dann `unknown/incomplete` lautet, während `pass` und `stop_on_errors` voneinander unabhängig sind. `100%` bedeutet aus: Der Bericht druckt `stop_on_errors: off (100%)`, der Schlüssel besteht die Prüfung und stoppt nichts. Fehlt der Schlüssel, wird nichts beobachtet. Für `app.mode: real` Pflicht (außer bei einer Suche); zusammen mit `load.breakpoint` ein Fehler, die Suche hat ihr eigenes `breakpoint.errors_limit`. |
 | `load.calls[].method` | Der volle Methodenname: `package.Service/Method` |
@@ -82,7 +82,7 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `load.calls[].steps[].method` | Die Methode des Schritts, voller Name; Pflicht. Wird vor der Last geprüft, wie die Methode des Aufrufs |
 | `load.calls[].steps[].timeout` | Wie lange auf die Antwort des Schritts gewartet wird, wie `load.calls[].timeout`; weggelassen — `2s`, nicht der Timeout des Aufrufs |
 | `load.calls[].steps[].data` | Der Anfrage-Body des Schritts, geschrieben wie `load.calls[].data` (siehe [unten](#anfrage-body)) und vor der Last gegen die eigene Methode des Schritts geprüft; ein falsches Feld ist ein Konfigurationsfehler, wie beim Aufruf. Weggelassen — eine leere Nachricht. `{{…}}` darin ist nur Text bei `templates: false` oder bei einem Aufruf ohne `templates: true`; siehe die nächste Zeile. Braucht Reflection oder `app.proto` / `app.protoset`, wie `data` des Aufrufs |
-| `load.calls[].steps[].templates` | `true` oder `false` (ein Schlüssel ohne Wert und alles außer `true`/`false` ist ein Fehler): `true` schaltet `{{uuid}}` und `{{seq}}` im `data` des Schritts ein, siehe [unten](#templates-im-schritt). Braucht `templates: true` am Aufruf und einen eigenen Platzhalter im `data` des Schritts. Weggelassen: der Body ist gewöhnlich, und Klammern im `data` eines Aufrufs mit `templates: true` sind ein Fehler: schreiben Sie `templates: true` am Schritt oder `templates: false`, damit die Klammern als Text rausgehen |
+| `load.calls[].steps[].templates` | `true` oder `false` (ein Schlüssel ohne Wert und alles außer `true`/`false` ist ein Fehler): `true` schaltet `{{uuid}}` und `{{seq}}` im `data` des Schritts ein, siehe [unten](#templates-im-schritt). Braucht `templates: true` am Aufruf und einen eigenen Platzhalter im `data` des Schritts. Fehlt der Schlüssel am Schritt, werden im Request-Body des Schritts keine Platzhalter ersetzt. Ist am übergeordneten Aufruf `templates: true` gesetzt, führen Vorlagenklammern in `data` dieses Schritts zu einem Fehler. Setzen Sie am Schritt `templates: true`, um Platzhalter zu ersetzen, oder `templates: false`, um die Klammern als Text zu senden |
 | `load.calls[].steps[].dataset` | Eine Datei mit Anfrage-Bodies für den Schritt statt seines `data`, siehe [unten](#dataset-im-schritt). Wird gelesen und geprüft wie beim Aufruf, gegen die eigene Methode des Schritts. Zusammen mit `data` des Schritts und mit `templates: true` nicht erlaubt |
 | `load.calls[].steps[].dataset_order` | `file` (weggelassen) oder `random`: die Reihenfolge der Datensätze des Schritts. Braucht `dataset` des Schritts |
 | `load.calls[].steps[].dataset_seed` | Seed der zufälligen Reihenfolge, eine ganze Zahl von 0 bis 9007199254740991, wie `load.calls[].dataset_seed`. Braucht `dataset_order: random` am Schritt |
@@ -115,8 +115,8 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 
 Die Konfiguration wird streng gelesen: Ein Tippfehler in einem Feldnamen ist ein Fehler mit der
 Zeilennummer, ein falscher Wert ein Fehler mit Nummer und Methode des Aufrufs, kein Lauf mit leerer
-Last. `rps` ist eine ganze Zahl: `10.5` wird abgelehnt, nicht still auf zehn gerundet. `warmup` muss
-kürzer sein als jeder Aufruf, sonst bliebe von diesem Aufruf keine einzige gemessene Anfrage übrig.
+Last. `rps` ist eine ganze Zahl: `10.5` wird abgelehnt, nicht still auf zehn gerundet. `warmup` muss für jeden Eintrag in `load.calls[]` kürzer sein als dessen geplante `duration`.
+Sonst bliebe nach dem Aufwärmen keine Zeit für Messungen.
 
 **Timeout und die In-Flight-Grenze.** Hängt der Dienst, hält jede Methode `rps × timeout` Anfragen
 in Flug, bis das Timeout greift, plus Reserve: eine Anfrage am Rand des Fensters und `rps × 100 ms`
@@ -1155,7 +1155,7 @@ unten den Typ „percentile?" hat.
 | `name` | string | Der Name des Laufs: `name` aus der Konfiguration, sonst der Dienstname, sonst der Name der Konfigurationsdatei; immer ein String |
 | `methods_source` | string? | Woher die Methoden stammen: `reflection`, `proto` (die Dateien aus `app.proto`) oder `protoset`; `null` mit `-fake` |
 | `outcome` | string | `complete`, `invalid`, `incomplete` — entspricht Exit-Code `0`, `2`, `3`; ein beendeter Lauf, der eine `pass`-Grenze verfehlt hat, ist `complete` mit Code `4`; bei `-json-file` und fehlgeschlagenem Schreiben ist der Code `1`, und `outcome` bleibt der des Laufs |
-| `invalid_reasons` | []string | Warum der Lauf ungültig ist: `in_flight_cap`, `nothing_measured`, `clock_step`, `generator_late` (der Generator blieb hinter dem Plan zurück, seit v0.7; siehe „Wo man es ausführt“), `flow_starved` (ein Teil eines Flows fand nie einen Eintrag zum Senden, seit v1.1), `thresholds_undecided` (eine `pass`-Grenze lässt sich nicht entscheiden, und nicht, weil der Lauf angehalten oder schon ungültig war). Leer — gültig |
+| `invalid_reasons` | []string | Warum der Lauf ungültig ist: `in_flight_cap`, `nothing_measured`, `clock_step`, `generator_late` (der Generator blieb hinter dem Plan zurück, seit v0.7; siehe „Wo man es ausführt“), `flow_starved` (ein Teil eines Flows fand nie einen Eintrag zum Senden, seit v1.1), `thresholds_undecided` (eine `pass`-Grenze lässt sich nicht entscheiden, und nicht, weil der Lauf angehalten oder schon ungültig war). Eine leere Liste bedeutet nur, dass keiner dieser Gründe festgestellt wurde. Ob der Lauf abgeschlossen wurde und ob seine Grenzwerte eingehalten wurden, zeigen `outcome` und der Exit-Code |
 | `tail_wait_cause` | string? | Die Wartezeit auf Client-Seite, die das Ende der Verteilung bestimmt hat: `generator`, `stream`, `connection`; `null` — kein Urteil |
 | `generator_limit` | string? | An welche eigene Grenze der Generator in einem `generator_late`-Lauf stieß: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — der Lauf ist nicht `generator_late` |
 | `clock_step_ns` | int | Der Uhrenschritt des Hosts, ns: Jede Latenz und Wartezeit ist ± dieser Wert |
@@ -1171,7 +1171,7 @@ unten den Typ „percentile?" hat.
 | `seq_overflow` | object? | Wo ein `{{seq}}` nicht in sein Feld passte und der Lauf anhielt; `null`, wenn das nicht geschah. `stop_reason` ist dann `seq_overflow`, und der Lauf endet sanft (Exit 3). |
 | `seq_overflow.method` | string | Die Methode, deren Feld überlief, geschrieben wie in `methods[].method`, mit führendem `/`. Das ist auch dann die Methode des Aufrufs, wenn das enge Feld in einem seiner Schritte liegt: der Textbericht nennt den Schritt, das JSON nicht. |
 | `seq_overflow.limit` | int | Das größte `seq`, das das schmalste Feld der Methode fasst. |
-| `started_at` | string | Beginn des Plans, RFC 3339 UTC, Aufwärmen eingeschlossen. Jedes `_us` und `_s` zählt ab hier |
+| `started_at` | string | Beginn des Zeitplans vor dem Aufwärmen, in RFC 3339 UTC. Die Sekundenreihe beginnt hier; `methods[].windows[].start_us` zählt dagegen ab dem Ende des Aufwärmens. `_us` und `_s` bezeichnen die Einheit, nicht den Bezugspunkt: Zeitlimits und Latenzperzentile sind Zeitspannen |
 | `duration_us` | int | Wie lange der Lauf ging, Aufwärmen eingeschlossen |
 | `planned_us` | int | Wie lange er gehen sollte, der Anlauf eingeschlossen |
 | `warmup_us` | int | Das Fenster, das die Statistik nicht zählt: Anlauf und Aufwärmen. Ohne Anlauf — die Länge des Aufwärmens; für das Aufwärmen allein nehmen Sie `warmup_us` − `settings.ramp_us` |
@@ -1247,7 +1247,7 @@ unten den Typ „percentile?" hat.
 | `generator_cpu.share` | float | CPU-Zeit geteilt durch Wanduhrzeit und `available_cores`, auf 2 Stellen gerundet, über die geplanten Sekunden nach dem Warm-up. Kann über 1 liegen: Zeit in Systemaufrufen läuft außerhalb der Ps |
 | `generator_cpu.busy_seconds` | int | Wie viele dieser Sekunden einen `share` von 0.90 oder mehr haben (verglichen wird der gerundete Wert). `0`, wenn sie zusammen unter einer Sekunde liegen |
 | `generator_cpu.first_busy_s` | int? | Die erste solche Sekunde ab Laufbeginn, das Warm-up zählt mit; `null`, wenn es keine gibt |
-| `generator_cpu.seconds` | []float | Der Anteil jeder Sekunde ab Laufbeginn, Warm-up und Timeout-Ende eingeschlossen: so viele Einträge wie das längste `methods[].seconds`. `null` für eine Sekunde, die keine Messung abdeckt, und für eine letzte Sekunde unter einer halben, die mit der vorigen zusammen gezählt wird |
+| `generator_cpu.seconds` | `[](float?)` | Der Anteil jeder Sekunde ab Laufbeginn, Warm-up und Timeout-Ende eingeschlossen: so viele Einträge wie das längste `methods[].seconds`. `null` für eine Sekunde, die keine Messung abdeckt, und für eine letzte Sekunde unter einer halben, die mit der vorigen zusammen gezählt wird |
 | `traffic` | object? | Nachrichtenkörper pro Sekunde des Sendefensters; `null` ohne Fenster |
 | `traffic.sent_bits_per_second`, `traffic.received_bits_per_second` | float | Bit pro Sekunde, nicht skaliert: Anfragekörper der tatsächlich an das Ziel gesendeten, gemessenen Aufrufe nach Größe auf der Leitung; Antworten erfolgreicher Aufrufe vor dem Entpacken. Ohne HTTP/2-Frames, Header und TLS |
 | `methods` | []object | Methoden, siehe unten |
@@ -1346,12 +1346,12 @@ Die übrigen sind einfache Zähler.
 | `methods[].silent_sent_rps` | int? | In der Sekunde davor gesendete Aufrufe (in der ersten, wenn das Schweigen dort beginnt) |
 | `methods[].silent_planned_rps_low`, `methods[].silent_planned_rps_high` | int? | Die geplante Rate der Stufen in dieser Sekunde; `null` auch, wenn darin keine Stufe lief |
 | `methods[].last_answer_at_us` | int? | Wann der letzte Aufruf rausging, den das Ziel beantwortet hat; `null` — es hat nie geantwortet |
-| `methods[].dataset` | object? | Die Anfragedatei des Aufrufs oder des Szenario-Schritts, der diese Methode sendet; `null` — es gibt keine. Bei einem Schritt zählen `used` und `used_max` die Iterationen, die mit ihm rausgingen, nicht die, die ihn erreicht haben (`scenarios[].steps[].reached`) |
+| `methods[].dataset` | object? | Die Anfragedatei des Aufrufs oder des Szenario-Schritts, der diese Methode sendet; `null` — es gibt keine. Bei einem Schritt beruhen `used` und `used_max` auf den Datensätzen, die mit der jeweiligen Iteration an den Sender übergeben wurden, unabhängig davon, ob diese Iteration den Schritt tatsächlich erreicht hat (`scenarios[].steps[].reached`) |
 | `methods[].dataset.file` | string | Der Pfad, wie ihn die Konfiguration schreibt |
 | `methods[].dataset.sha256` | string | SHA-256 der Datei, wie sie auf der Platte liegt, eine Byte-Order-Mark eingeschlossen, 64 Hexziffern |
 | `methods[].dataset.records` | int | Anfragen in der Datei |
-| `methods[].dataset.used` | int | Wie viele davon mindestens einmal rausgingen |
-| `methods[].dataset.used_max` | int | Wie oft die am häufigsten genutzte rausging; in einer Suche — vom ersten Schritt bis zum Ende dieses Laufs |
+| `methods[].dataset.used` | int | Anzahl der verschiedenen Datensätze, die dem Sender mindestens einmal übergeben wurden |
+| `methods[].dataset.used_max` | int | Wie oft der am häufigsten verwendete Datensatz dem Sender übergeben wurde; bei einer Suche vom ersten Suchschritt bis zum Ende dieses Laufs |
 | `methods[].dataset.order` | string | `file`, `random`, `weighted` oder `zipf`: wie die Datensätze des Aufrufs ausgewählt wurden |
 | `methods[].dataset.seed` | int? | Seed für `random`, `weighted` oder `zipf`, 0 bis 9007199254740991; `null` bei `file` |
 | `methods[].dataset.reuse` | bool | `false` — der Aufruf sendet jeden Datensatz höchstens einmal (`dataset_reuse: false`); sonst `true` |
@@ -1394,7 +1394,7 @@ eine Zeile behauptet keine Aufrufe, die nicht hinausgingen.
 | Feld | Typ | Bedeutung |
 |---|---|---|
 | `methods[].windows[].start_us` | int | Beginn des Fensters in Mikrosekunden ab dem Ende des Aufwärmens. |
-| `methods[].windows[].width_us` | int | Die vom Fenster abgedeckte Laufzeit: die geplante Breite, weniger beim letzten Fenster eines früher beendeten Laufs. |
+| `methods[].windows[].width_us` | int | Fensterbreite in Mikrosekunden. Endet die Messphase zwischen zwei Fenstergrenzen, ist das letzte Fenster kürzer, unabhängig davon, ob die Phase planmäßig oder vorzeitig endet. Werden wegen eingeplanter Aufrufe Fenster über das Sendeende hinaus angezeigt, behalten alle angezeigten Fenster ihre geplante Breite. |
 | `methods[].windows[].sent` | int | Im Fenster geplante Aufrufe, die rausgingen, definiert wie `sent` der Methode. |
 | `methods[].windows[].failed` | int | Davon die fehlgeschlagenen, definiert wie `failed` der Methode. |
 | `methods[].windows[].p50_us`, `methods[].windows[].p99_us` | int? | Perzentile der Latenz des Fensters in Mikrosekunden; `null` in einem Fenster ohne Beobachtungen. |
@@ -1543,9 +1543,9 @@ Ein Feld, das es für die Art der Prüfung nicht gibt, ist `null`: bei `capacity
 | `checks[].base_p99.ns`, `checks[].new_p99.ns` | int | p99 in ganzen Nanosekunden; der Anstieg wird danach berechnet. Bei einem Bericht ohne `ns` — `us` × 1000 |
 | `checks[].base_p99.lower_bound`, `checks[].new_p99.lower_bound` | bool | `true` — das Ende der Verteilung stieß ans Timeout, der wahre p99 ist größer |
 | `checks[].base_errors`, `checks[].new_errors` | object? | Anteil fehlgeschlagener Aufrufe der Methode in Teilen; `null` — eine andere Art der Prüfung |
-| `checks[].base_errors.bad`, `checks[].new_errors.bad` | int | Alle fehlgeschlagenen Aufrufe und die von der Verbindung verlorenen |
+| `checks[].base_errors.bad`, `checks[].new_errors.bad` | int | `failed` + `not_sent_connection`: fehlgeschlagene Aufrufe plus Aufrufe, die mangels einer bereiten Verbindung nicht gesendet wurden |
 | `checks[].base_errors.bad_client`, `checks[].new_errors.bad_client` | int | Der Teil von `bad`, der nichts über das Ziel sagt: abgelehnte Anfragen, Client-Fehler, unsere `bad_response` |
-| `checks[].base_errors.total`, `checks[].new_errors.total` | int | Gesendete und von der Verbindung verlorene Aufrufe; `0` bleibt `0` |
+| `checks[].base_errors.total`, `checks[].new_errors.total` | int | `sent` + `not_sent_connection`: gesendete Aufrufe plus Aufrufe, die mangels einer bereiten Verbindung nicht gesendet wurden; `0` bleibt `0` |
 | `checks[].limit_percent` | string? | Grenze der Prüfung, wie im Flag geschrieben (`"20%"`); `null` — keine Grenze gesetzt |
 | `checks[].verdict` | string? | `pass`, `fail` oder `unknown`; `null` — keine Grenze |
 | `checks[].reason` | string? | Nur bei `unknown`, ein Wert aus der Liste unten; sonst `null` |

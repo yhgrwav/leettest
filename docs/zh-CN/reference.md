@@ -3,7 +3,7 @@
 [English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
 [← 首页](README.md)
 
-> 已与俄文原文 [docs/ru/reference.md](../ru/reference.md) 核对（提交 `8637e06`）。
+> 已与俄文原文 [docs/ru/reference.md](../ru/reference.md) 核对（提交 `95e99329d38ceaa0c1f3e1284c11b47701198df2`）。
 
 每个配置字段、每个命令行参数，以及工具在启动前检查什么。如何阅读报告见
 [阅读报告](report.md#如何阅读报告)。
@@ -58,7 +58,7 @@ load:
 | `app.proto.files` | 提供服务定义的 `.proto` 文件，用于没有 reflection 的服务。路径从配置文件所在目录算起。每个文件必须位于某个 `import_paths` 之内 |
 | `app.proto.import_paths` | 在哪里查找这些文件及其 import，与 `protoc -I` 相同。路径从配置文件所在目录算起。省略时为该目录。标准类型（`google/protobuf/…`）不需要路径 |
 | `app.protoset` | 用描述符集文件代替 `.proto` 文件，由 `protoc --include_imports --descriptor_set_out=FILE` 生成。路径从配置文件所在目录算起。不能与 `app.proto` 同时使用；两者都没有时，方法通过 reflection 获取 |
-| `load.warmup` | 前 N 秒不计入百分位和 `sent`：冷缓存会扭曲它们。预热调用确实会到达目标；报告用一行 `warm-up N sent (M failed), excluded from stats` 输出它们——`sent` 加上这一行就是压测机尝试过的全部调用。除计为 unreachable 或 client error 的调用外，目标都收到了；`cut off` 和超时的调用可能没有完整到达：不打开 HTTP/2 窗口（流量控制）的目标只会收到请求头，它的计数器可能看不到这次调用。计入 `duration`，必须短于每个调用 |
+| `load.warmup` | 前 N 秒不计入百分位和 `sent`：冷缓存会扭曲它们。预热调用确实会到达目标；报告用一行 `warm-up N sent (M failed), excluded from stats` 输出它们——`sent` 加上这一行就是压测机尝试过的全部调用。除计为 unreachable 或 client error 的调用外，目标都收到了；`cut off` 和超时的调用可能没有完整到达：不打开 HTTP/2 窗口（流量控制）的目标只会收到请求头，它的计数器可能看不到这次调用。预热时间计入 `load.calls[]` 每一项的计划 `duration`，且必须严格短于该时长；这不限制单次 RPC 的 `timeout` |
 | `load.ramp` | 在此时间内把每个调用从 0 线性提升到它的 `rps`，之后才开始它的 `duration`：运行时长为 `ramp` + `duration`，而 `duration` 的含义和以前一样（以 `rps` 运行的时间）。不写或 `0s` 表示没有爬升。爬升期间的调用和预热一样不计入百分位和 `sent`，预热在爬升结束时才开始；报告把两者打印在同一行：`ramp and warm-up N sent, excluded from stats`。`pass` 限值和错误占比只按保持阶段计算：在爬升中垮掉后又恢复的目标会通过，只有这一行能看出来。爬升从时刻 0 的一次调用开始。配合 `load.breakpoint`，爬升只在第一级之前从 0 到 `breakpoint.from` 进行一次，并与 `settle` 一起算入它被排除的窗口；之后的各级以及第一级的重复直接按各自速率运行，没有爬升。 |
 | `load.stop_on_errors` | 形如 `5%` 或 `0.5%` 的百分数，小数点后最多三位，不超过 `100%` 且大于 0（`0%` 是错误）。当某个方法在最近 5 个完整秒内失败调用的占比严格高于该限值，并且失败调用至少有两个时，运行停止；各方法分别判断，停止行会写出方法名。失败指除 `success` 和 `aborted` 之外的任何类别；没有发出的调用不计入。窗口按调用结束所在的秒计算，每秒检查一次，当前这一秒不在窗口内，爬升和预热在内。卡死的目标最早在第一个以超时结束的调用之后才能被发现，大约是 `timeout` 加 5 秒窗口。停止是软停止，和 Ctrl-C 一样：退出码 3，`incomplete`；它优先于 `pass`（此时 `pass` 为 `unknown/incomplete`），而 `pass` 和 `stop_on_errors` 相互独立。`100%` 表示关闭：报告打印 `stop_on_errors: off (100%)`，该键通过校验但什么也不停止。省略则完全不观察。`app.mode: real` 必须有它（搜索除外）；与 `load.breakpoint` 同用是错误，搜索有自己的 `breakpoint.errors_limit`。 |
 | `load.calls[].method` | 方法全名：`package.Service/Method` |
@@ -82,7 +82,7 @@ load:
 | `load.calls[].steps[].method` | 步骤的方法，完整名称；必填。在压测前检查，与调用的方法一样 |
 | `load.calls[].steps[].timeout` | 等待步骤应答的时长，同 `load.calls[].timeout`；省略时为 `2s`，而不是调用的超时 |
 | `load.calls[].steps[].data` | 步骤的请求体，写法同 `load.calls[].data`（见[下文](#请求体)），并在压测前按步骤自己的方法检查；字段有误是配置错误，与调用相同。省略时为空消息。其中的 `{{…}}` 仅在 `templates: false` 或调用没有 `templates: true` 时是文本；见下一行。需要 reflection，或 `app.proto` / `app.protoset`，与调用的 `data` 相同 |
-| `load.calls[].steps[].templates` | `true` 或 `false`（键没有值，以及除 `true`/`false` 之外的任何值，都是错误）：`true` 在步骤的 `data` 中启用 `{{uuid}}` 和 `{{seq}}`，见[下文](#步骤中的模板)。需要调用有 `templates: true`，且步骤的 `data` 中有自己的占位符。省略时：请求体是普通的，而带 `templates: true` 的调用的 `data` 中的花括号是错误：在步骤上写 `templates: true`，或写 `templates: false` 让花括号按文本发出 |
+| `load.calls[].steps[].templates` | `true` 或 `false`（键没有值，以及除 `true`/`false` 之外的任何值，都是错误）：`true` 在步骤的 `data` 中启用 `{{uuid}}` 和 `{{seq}}`，见[下文](#步骤中的模板)。需要调用有 `templates: true`，且步骤的 `data` 中有自己的占位符。步骤省略 `templates` 时，不展开步骤请求体中的模板。但若父调用启用了 `templates: true`，步骤自身的 `data` 中出现模板花括号就会报错：在步骤上写 `templates: true` 来展开模板，或写 `templates: false` 来保留字面文本 |
 | `load.calls[].steps[].dataset` | 用请求体文件代替步骤的 `data`，见[下文](#步骤中的-dataset)。读取和检查方式与调用相同，按步骤自己的方法。不能与步骤的 `data` 以及 `templates: true` 同用 |
 | `load.calls[].steps[].dataset_order` | `file`（省略时）或 `random`：步骤中记录的顺序。需要步骤的 `dataset` |
 | `load.calls[].steps[].dataset_seed` | 随机顺序的 seed，0 到 9007199254740991 的整数，同 `load.calls[].dataset_seed`。需要步骤上有 `dataset_order: random` |
@@ -90,7 +90,7 @@ load:
 | `load.calls[].steps[].pass` | 步骤自己那一行的限值，键同 `load.calls[].pass`（见[下文](#pass-限值)）；调用自己的 `pass` 评判第一个步骤，不会传给其他步骤。延迟限值须低于该步骤的超时，`p999` 取调用的 `rps` 和 `duration` |
 | `load.flows` | 流程列表：各部分有自己的 `rps`，通过池互相传递值，见[下文](#流程各有自己速率的部分)。未设置——没有流程。不能与 `load.breakpoint` 同用 |
 | `load.flows[].name` | 流程名，打印在报告里；必填，非空，在各流程中唯一 |
-| `load.flows[].pools` | 字典 `池名: {max_records, consume}`。`max_records`——池保留的记录数（未设置——`10000`，最多 `1000000`；池满时新记录替换最旧的）。`consume: true` 每条记录只给出一次，未设置——`false`，记录可重复使用。没有任何部分写入或读取的池是错误 |
+| `load.flows[].pools` | 字典 `池名: {max_records, consume}`。`max_records`——池保留的记录数（未设置——`10000`，最多 `1000000`；池满时新记录替换最旧的）。`consume: true` 每条记录只给出一次，未设置——`false`，记录可重复使用。如果没有任何部分向池中写入记录，或没有任何部分从池中读取记录，都会报错 |
 | `load.flows[].parts` | 非空的部分列表。部分是带自己速率的普通调用，在报告里是单独的一行 |
 | `load.flows[].parts[].method` | 该部分的方法，全名；必填。在加压前检查，与调用的方法相同 |
 | `load.flows[].parts[].rps` | 该部分的速率，每秒调用数，同 `load.calls[].rps` |
@@ -107,15 +107,15 @@ load:
 | `load.breakpoint.step` | 下一级 = 上一级 + `step` 每秒调用，代替 `factor`。大于 0 的整数（`0` 视为没写）。没写时各级按 `factor` 增长。不能与 `factor` 同用。小于 0 时报 `step -5, want over 0`，退出码 1 |
 | `load.breakpoint.settle` | 每一级开头这么长的时间不计入该级的判定，如同预热。带单位的时长（`2s`）：不带单位的数字是配置错误。必须严格小于 `hold` 的一半，否则 `settle 5s, want under half the hold 10s`，退出码 1。省略时为 `0s`，该级从第一秒起就被测量 |
 | `load.breakpoint.hold` | 一级的时长。带单位的时长（`10s`），大于零。必填：缺少时报 `no hold`，退出码 1。有多少级、搜索最坏要多久，stderr 在第一级之前打印：`breakpoint: up to N steps, at most T` |
-| `load.breakpoint.p99_limit` | 某级的 p99 明确高于这个限值时，该级崩溃。带单位的时长（`200ms`），大于零；小于零时报 `invalid breakpoint: breakpoint.p99_limit -1s, want positive or left out`，退出码 1。省略（或 `0s`）时，该级在拐点处崩溃：p99 比撑住的各级中最好的 p99 高出三倍以上 |
+| `load.breakpoint.p99_limit` | 某级的 p99 明确高于这个限值时，该级崩溃。带单位的时长（`200ms`），大于零；小于零时报 `invalid breakpoint: breakpoint.p99_limit -1s, want positive or left out`，退出码 1。省略（或 `0s`）时，该级在拐点处崩溃：本级 p99 所在直方图区间的下界严格大于已撑住各级中最佳 p99 的三倍 |
 | `load.breakpoint.errors_limit` | 形如 `1%` 或 `0.5%` 的百分数，小数点后最多三位，不超过 `100%`。失败调用占比超过它时，搜索的这一级就崩溃；恰好等于它则算撑住。省略时为 `1%` |
 | `load.breakpoint.pass` | 崩溃点搜索的限值：`held_rps`，见[下文](#pass-限值)。省略时没有限值 |
 | `export.prometheus.listen` | 运行在加压期间提供 `/metrics` 的 `host:port`，见[下文](#prometheus-指标)；端口 `0` 取一个空闲端口，选中的地址会打印到 stderr。没有默认值：地址来自这个键或 `-metrics-listen`，只写 `export.prometheus` 而两者皆无是错误。示例：`127.0.0.1:9464`。**`:9464` 会在所有网卡上开放端口且没有密码**，响应体中有方法名和你的 `labels`。写了键却没有值是错误。不能与 `load.breakpoint` 和 `-dry-run` 同用。 |
 | `export.prometheus.linger` | 运行结束后，端点继续提供最终数值多久，好让最后一次抓取看到它们。省略时为 `15s`；`0` 表示不保留。**`15s` 会拖延每次运行的退出，在 CI 中请设为 `0`。** 写了键却没有值是错误。只能与 `export.prometheus.listen` 或 `-metrics-listen` 一起使用。 |
 
 配置严格解析：字段名拼写错误会报错并给出行号，取值错误会报错并给出调用的序号和方法，而不是以空负载
-运行。`rps` 是整数：`10.5` 会被拒绝，而不是悄悄取整为十。`warmup` 必须短于每个调用，否则该调用
-不会剩下任何被测量的请求。
+运行。`rps` 是整数：`10.5` 会被拒绝，而不是悄悄取整为十。对 `load.calls[]` 中的每一项，`warmup` 必须严格短于该项的计划 `duration`，
+否则预热结束后就没有时间进行测量。
 
 **超时与在途上限。** 如果服务挂起，每个方法在超时触发前会有 `rps × timeout` 个请求在途，另加余量：
 窗口边缘的一个请求，以及 `rps × 100 ms`，用于压测机在截止时间稍后才释放名额的情况。各方法之和不得
@@ -707,7 +707,7 @@ load:
 | `-connect-timeout` | 服务接受了连接却不应答时等待多久。默认 `10s`。连接被拒绝和地址错误不会等待 |
 | `-max-in-flight` | 等待应答的请求数上限。默认 `5000` |
 | `-plain` | 不用实时屏幕：每秒一行进度输出到 stderr，与没有终端时相同，并且没有首次运行的对话。报告和退出码不变 |
-| `-lang` | 本次运行文本报告的语言：`en`、`ru`、`de`、`zh-CN`。不加该标志时使用实时屏幕设置中的语言，否则为 `en`。`en` 以 ASCII 输出，其余以 UTF-8 输出。JSON、退出码和 stderr 行不翻译；本参考中的报告行均以英文命名。其他取值以退出码 1 结束 |
+| `-lang` | 本次运行文本报告的语言：`en`、`ru`、`de`、`zh-CN`。显式传入时使用指定的语言；不传时使用实时屏幕设置中保存的语言，若未设置则使用 `en`。`en` 以 ASCII 输出，其余以 UTF-8 输出。JSON、退出码和 stderr 行不翻译；本参考中的报告行均以英文命名。其他取值以退出码 1 结束 |
 | `-error-samples` | 在报告中加入已屏蔽的失败示例：每一行、每个失败类别保留前 3 个不同的“状态 + 消息”组合。只有与 `quota exceeded` 和 `invalid argument` 完全一致的整条消息原样保留；其他消息（包括空消息）一律变为 `[masked]`。屏蔽无法关闭。示例不代表出现频率：频率以计数器为准。只出现在最终文本报告和 JSON 中，不出现在实时屏幕和日志里。默认关闭；不能与 `-dry-run` 同用 |
 | `-dry-run` | 不加压地检查配置：建立连接、检查方法、每个调用发送一个请求，并打印请求、状态和响应。没有统计，没有报告。详见下面的“压测前检查”一节。不能与 `-fake`、`-output`、`-json-file`、`-label`、`-plain` 一起使用（退出码 1）。 |
 | `-yes` | 不经提问直接启动 `app.mode: real` 的运行。这类运行会在 stderr 打印计划（目标、计划峰值、含爬坡在内的计划时长；搜索则为爬升和区间），并在终端上（stdin 与 stderr 都是终端）于第一次调用之前（含建立连接）询问 `Start? [y/N]`：只有 `y` 或 `yes` 才会启动；其他任何回答或输入结束都以退出码 1 结束且不发送任何请求，在提问时按 Ctrl-C 同样如此。没有终端时，`real` 运行必须加 `-yes`（否则退出码 1）。`-dry-run` 从不询问；`-fake` 与真实目标一样会询问。加了 `-yes` 仍会打印计划行。对 `app.mode: local` 不起作用，它从不询问。 |
@@ -942,8 +942,8 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `target` | string | 配置中的目标地址，使用 `-fake` 时为 `fake target` |
 | `name` | string | 运行的名称：配置中的 `name`，否则为服务名，否则为配置文件名；始终是字符串 |
 | `methods_source` | string? | 方法的来源：`reflection`、`proto`（`app.proto` 的文件）或 `protoset`；使用 `-fake` 时为 `null` |
-| `outcome` | string | `complete`、`invalid`、`incomplete`——对应退出码 `0`、`2`、`3`；已结束但没达到 `pass` 限值的运行是 `complete`，退出码 `4`；使用 `-json-file` 且写入失败时退出码为 `1`，`outcome` 仍是该次运行的 |
-| `invalid_reasons` | []string | 运行无效的原因：`in_flight_cap`、`nothing_measured`、`clock_step`、`generator_late`（生成器落后于计划，自 v0.7 起；见“在哪里运行”）、`flow_starved`（流程的某个部分从未取到可发送的记录，自 v1.1 起）、`thresholds_undecided`（某个 `pass` 限值无法判定，且原因不是运行被停止或已经无效）。为空——有效 |
+| `outcome` | string | `complete`、`invalid`、`incomplete`——对应退出码 `0`、`2`、`3`；已结束但没达到 `pass` 限值的运行是 `complete`，退出码 `4`；使用 `-json-file` 且写入失败时退出码为 `1`，`outcome` 仍保留运行本身的结果 |
+| `invalid_reasons` | []string | 运行无效的原因：`in_flight_cap`、`nothing_measured`、`clock_step`、`generator_late`（生成器落后于计划，自 v0.7 起；见“在哪里运行”）、`flow_starved`（流程的某个部分从未取到可发送的记录，自 v1.1 起）、`thresholds_undecided`（某个 `pass` 限值无法判定，且原因不是运行被停止或已经无效）。空列表只表示未发现上述原因；要判断运行是否完成、是否通过阈值检查，请查看 `outcome` 和退出码 |
 | `tail_wait_cause` | string? | 决定尾部的客户端侧等待：`generator`、`stream`、`connection`；`null`——没有结论 |
 | `generator_limit` | string? | 在 `generator_late` 运行中，生成器撞上了自身的哪个上限：`gomaxprocs`、`cpu_quota`、`cpu`、`schedule`、`unknown`；`null`——该运行不是 `generator_late` |
 | `clock_step_ns` | int | 主机时钟步长，纳秒：每个延迟和等待都有 ± 这个值的误差 |
@@ -959,7 +959,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `seq_overflow` | object? | `{{seq}}` 放不进字段而运行停止的位置；没有发生时为 `null`。此时 `stop_reason` 为 `seq_overflow`，运行平稳结束（退出码 3）。 |
 | `seq_overflow.method` | string | 字段溢出的方法，写法同 `methods[].method`，含开头的 `/`。当窄字段位于它的某个步骤中时，这仍是调用的方法：文本报告点出步骤，JSON 不点。 |
 | `seq_overflow.limit` | int | 该方法最窄的字段所能容纳的最大 `seq`。 |
-| `started_at` | string | 计划开始时刻，RFC 3339 UTC，包括预热。所有 `_us` 和 `_s` 都从它算起 |
+| `started_at` | string | 预热前的计划起点，以 RFC 3339 UTC 表示。按秒统计的时间轴从此处开始；`methods[].windows[].start_us` 则从预热结束时算起。`_us` 和 `_s` 表示单位，不表示起算点：超时值和延迟百分位表示时长 |
 | `duration_us` | int | 运行实际持续时间，包括预热 |
 | `planned_us` | int | 计划持续时间，包括爬升 |
 | `warmup_us` | int | 统计不计入的时间窗口：爬升和预热。没有爬升时就是预热时长；只要预热，取 `warmup_us` − `settings.ramp_us` |
@@ -1003,7 +1003,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `cap_hit.unsent` | int | 被上限拒绝的调用。始终为 `1`：上限的第一次拒绝就会停止运行并使其无效 |
 | `cap_hit.over_deadline` | int | 当时在途、占用名额超过截止时间的调用 |
 | `start_lag` | object | 调用相对计划开始得晚了多少 |
-| `start_lag.p99` | percentile? | 延迟的 p99 |
+| `start_lag.p99` | percentile? | 实际启动相对计划时刻滞后的 p99 |
 | `start_lag.max` | percentile? | 最大值，始终精确；没有调用时为 `null` |
 | `schedule` | object | 生成器是否在每个调用的计划时刻精确等待 |
 | `schedule.exact` | bool | `true` — 是；下面的列表为空 |
@@ -1032,12 +1032,12 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `client_waits.generator_tail_calls`、`client_waits.stream_tail_calls`、`client_waits.connection_tail_calls` | int | 只统计 p99 尾部和未发出的调用：由它们决定 `tail_wait_cause` |
 | `generator_cpu` | object? | 运行占用了 LeetTest 自身可用 CPU 的多少，按秒给出；无法读取进程的 CPU 时间时为 `null`。有繁忙的秒时，报告会打印一行 |
 | `generator_cpu.available_cores` | float | 进程可使用的 CPU：`GOMAXPROCS`，或 cgroup 配额（若更小） |
-| `generator_cpu.share` | float | CPU 时间除以墙钟时间和 `available_cores`，四舍五入到 2 位小数，范围是预热之后的计划秒数。可能超过 1：系统调用中的时间发生在 P 之外 |
+| `generator_cpu.share` | float | CPU 时间除以墙钟时间和 `available_cores`，四舍五入到 2 位小数，按预热结束后的计划时间段计算。可能超过 1：系统调用中的时间发生在 P 之外 |
 | `generator_cpu.busy_seconds` | int | 其中 `share` 不低于 0.90 的秒数（按四舍五入后的值比较）。这些秒加起来不足一秒时为 `0` |
 | `generator_cpu.first_busy_s` | int? | 第一个这样的秒，从运行开始算起，预热计入；没有则为 `null` |
-| `generator_cpu.seconds` | []float | 从运行开始算起每一秒的占比，预热和超时尾部都包含：条目数与最长的 `methods[].seconds` 相同。没有任何读数覆盖的秒为 `null`，与前一秒合并计算的不足半秒的最后一秒也为 `null` |
+| `generator_cpu.seconds` | `[](float?)` | 从运行开始算起每一秒的占比，预热和超时尾部都包含：条目数与最长的 `methods[].seconds` 相同。没有任何读数覆盖的秒为 `null`，与前一秒合并计算的不足半秒的最后一秒也为 `null` |
 | `traffic` | object? | 发送窗口内每秒的消息体流量；无窗口时为 `null` |
-| `traffic.sent_bits_per_second`, `traffic.received_bits_per_second` | float | 每秒比特数，未换算单位：请求体按线上大小，成功调用的响应体按解压前大小。不含 HTTP/2 帧、头部和 TLS |
+| `traffic.sent_bits_per_second`, `traffic.received_bits_per_second` | float | 每秒比特数，不换算单位。发送量只统计已测量且实际发往目标的调用，按请求体在线路上的大小计算；接收量按成功调用的响应体解压前的大小计算。不含 HTTP/2 帧、头部和 TLS |
 | `methods` | []object | 方法，见下文 |
 | `scenarios` | []object | 本次运行的场景，见下文；没有场景时是空数组 `[]`，不是 `null` |
 | `flows` | []object | 本次运行的流程，每个 `load.flows` 流程一个，带其池的计数；没有流程时是空数组 `[]`，不是 `null`。其中没有响应中的值 |
@@ -1133,12 +1133,12 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].silent_sent_rps` | int? | 在那之前一秒发出的调用数（如果沉默从第一秒开始，则为第一秒） |
 | `methods[].silent_planned_rps_low`、`methods[].silent_planned_rps_high` | int? | 那一秒各阶段的计划速率；那一秒没有阶段在运行时也为 `null` |
 | `methods[].last_answer_at_us` | int? | 目标应答过的最后一个调用的发出时刻；`null`——从未应答 |
-| `methods[].dataset` | object? | 发出该方法的调用或场景步骤的请求文件；`null`——没有。对步骤而言，`used` 和 `used_max` 统计随它一起发出的迭代数，而不是到达它的迭代数（`scenarios[].steps[].reached`） |
+| `methods[].dataset` | object? | 发出该方法的调用或场景步骤的请求文件；`null`——没有。对步骤而言，`used` 和 `used_max` 按随迭代交给发送器的记录统计，不要求相应迭代实际到达该步骤（`scenarios[].steps[].reached`） |
 | `methods[].dataset.file` | string | 配置里写的路径 |
 | `methods[].dataset.sha256` | string | 文件在磁盘上原样的 SHA-256（含字节序标记），64 位十六进制 |
 | `methods[].dataset.records` | int | 文件中的请求数 |
-| `methods[].dataset.used` | int | 其中至少发出过一次的数量 |
-| `methods[].dataset.used_max` | int | 被用得最多的那条发出了几次；在搜索中——从第一步算到本次运行结束 |
+| `methods[].dataset.used` | int | 至少一次交给发送器的不同记录数 |
+| `methods[].dataset.used_max` | int | 交给发送器次数最多的那条记录的交付次数；在搜索中，从第一个搜索步骤算到本次运行结束 |
 | `methods[].dataset.order` | string | `file`、`random`、`weighted` 或 `zipf`：调用选择文件记录的方式 |
 | `methods[].dataset.seed` | int? | 随机顺序的 seed，0 到 9007199254740991；文件顺序为 `null` |
 | `methods[].dataset.reuse` | bool | `false`——该调用每条记录最多发送一次（`dataset_reuse: false`）；否则为 `true` |
@@ -1177,7 +1177,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | 字段 | 类型 | 含义 |
 |---|---|---|
 | `methods[].windows[].start_us` | int | 窗口起点，距预热结束的微秒数。 |
-| `methods[].windows[].width_us` | int | 窗口覆盖的运行时长：计划宽度，提前停止的运行的最后一个窗口则更短。 |
+| `methods[].windows[].width_us` | int | 窗口宽度，以微秒为单位。若测量阶段在两条窗口边界之间结束，无论是按计划结束还是提前停止，最后一个窗口都会较短。如果因已排定的调用而显示了发送结束之后的窗口，则所有显示的窗口都保留计划宽度。 |
 | `methods[].windows[].sent` | int | 计划在该窗口内且已发出的调用，定义与方法的 `sent` 相同。 |
 | `methods[].windows[].failed` | int | 其中失败的调用，定义与方法的 `failed` 相同。 |
 | `methods[].windows[].p50_us`、`methods[].windows[].p99_us` | int? | 窗口延迟的百分位，单位微秒；没有观测的窗口为 `null`。 |
@@ -1222,7 +1222,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `breakpoint.stop_reason` | string? | 谁结束了搜索：`dataset_exhausted`（`dataset_reuse: false` 的文件用完了）、`seq_overflow`（`{{seq}}` 放不进字段）、`requested`（用户停止）；`null`——搜索自行结束 |
 | `breakpoint.scenario` | string? | 被搜索的场景名称；`null` — 搜索针对单个调用 |
 | `breakpoint.rate_unit` | string | 搜索的速率所计的单位：`iterations` — 场景每秒迭代数，`calls` — 每秒调用数 |
-| `breakpoint.broke_step` | object? | 结束搜索的那次运行中最先崩溃的步骤；`null` — 调用，或未指明步骤。`why` 给出整个搜索的原因，`broke_step` 给出最先撞上自己的拐点或错误的步骤，因此两者可能点名不同的步骤：`why: "errors"` 且 `broke_step.step: 1` 时，第 1 步可能是因拐点崩溃（p99 涨了 3.4 倍，没有错误），而 7% 的错误在第 3 步 |
+| `breakpoint.broke_step` | object? | 结束搜索的那次运行中最先崩溃的步骤；`null` — 调用，或未指明步骤。`why` 给出整个搜索的原因，`broke_step` 给出最先撞上自己的拐点或错误的步骤，因此两者可能点名不同的步骤：`why: "errors"` 且 `broke_step.step: 1` 时，第 1 步可能是因拐点崩溃（p99 涨至基线的 3.4 倍，没有错误），而 7% 的错误在第 3 步 |
 | `breakpoint.broke_step.step` | int | 步骤在场景中的位置，从 1 起：头部为 1 |
 | `breakpoint.broke_step.method` | string | 该步骤所在行的方法，与该次运行报告的 `methods[].method` 一致 |
 | `breakpoint.notes` | []string | 搜索的说明，面向人的 ASCII 文本；不要解析 |
@@ -1308,16 +1308,16 @@ p99 的增长按打印的 `ns` 计算和判定——即直方图桶的上沿，�
 | `checks[].key` | string | `capacity`、`p99` 或 `errors` |
 | `checks[].base_capacity`、`checks[].new_capacity` | object? | 搜索的容量；`null` — 未测量或是另一类检查 |
 | `checks[].base_capacity.rps`、`checks[].new_capacity.rps` | int | 容量，rps |
-| `checks[].base_capacity.bound`、`checks[].new_capacity.bound` | string | `exact` — 搜索崩溃了，`rps` 是撑住的最高速率；`lower` — 在崩溃前就结束了，容量不小于 `rps`；`upper` — 在第一级就崩溃了，容量小于 `rps` |
+| `checks[].base_capacity.bound`、`checks[].new_capacity.bound` | string | `exact` — 搜索确认目标在更高一级不再满足条件，`rps` 是已撑住的最高速率；`lower` — 搜索结束时尚未发现目标撑不住的速率，容量不小于 `rps`；`upper` — 目标在第一级就没有撑住，容量小于 `rps` |
 | `checks[].base_outcome`、`checks[].new_outcome` | string? | 搜索的 `breakpoint.outcome`；仅 `capacity` 有 |
 | `checks[].base_p99`、`checks[].new_p99` | object? | 方法的 p99——与运行报告的 `latency.p99` 是同一种对象；`null` — 测量太少或是另一类检查 |
 | `checks[].base_p99.us`、`checks[].new_p99.us` | int | p99，整数微秒 |
 | `checks[].base_p99.ns`、`checks[].new_p99.ns` | int | p99，整数纳秒；增长按它计算。报告没有 `ns` 时——`us` × 1000 |
 | `checks[].base_p99.lower_bound`、`checks[].new_p99.lower_bound` | bool | `true` — 尾部撞上了超时，真实的 p99 更大 |
 | `checks[].base_errors`、`checks[].new_errors` | object? | 方法失败调用占比的各部分；`null` — 是另一类检查 |
-| `checks[].base_errors.bad`、`checks[].new_errors.bad` | int | 所有失败的调用，以及被连接丢失的调用 |
+| `checks[].base_errors.bad`、`checks[].new_errors.bad` | int | `failed` + `not_sent_connection`：所有失败的调用，加上因连接未就绪而未发出的调用 |
 | `checks[].base_errors.bad_client`、`checks[].new_errors.bad_client` | int | `bad` 中说明不了目标的部分：被拒绝的请求、客户端错误、我们自己的 `bad_response` |
-| `checks[].base_errors.total`、`checks[].new_errors.total` | int | 已发出的调用和被连接丢失的调用；`0` 仍为 `0` |
+| `checks[].base_errors.total`、`checks[].new_errors.total` | int | `sent` + `not_sent_connection`：所有已发出的调用，加上因连接未就绪而未发出的调用；`0` 仍为 `0` |
 | `checks[].limit_percent` | string? | 检查的限值，与参数中写的一致（`"20%"`）；`null` — 没有设限值 |
 | `checks[].verdict` | string? | `pass`、`fail` 或 `unknown`；`null` — 没有限值 |
 | `checks[].reason` | string? | 仅 `unknown` 有，取自下面的列表；否则为 `null` |
