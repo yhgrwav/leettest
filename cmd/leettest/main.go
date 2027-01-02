@@ -19,9 +19,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
@@ -1198,24 +1195,13 @@ func withBudgetAdvice(err error, opts engine.Options) error {
 // are the values the ${file:PATH} of app.metadata held; dryRun turns the
 // refresh of the metadata off.
 func senderOptions(app *config.App, dryRun bool) (grpcsender.Options, []config.FileValue, error) {
-	// The error of this first read keeps config.ErrInvalidMetadata: exit 1,
-	// before any connection.
-	metadata, files, err := app.ReadMetadata()
+	opts, files, err := cli.ConnectionOptions(app)
 	if err != nil {
-		return grpcsender.Options{}, nil, err
+		return opts, nil, err
 	}
-
-	opts := grpcsender.Options{
-		Target:           string(app.Address),
-		TLS:              app.UseTLS,
-		Metadata:         metadata,
-		ServerName:       app.ServerName,
-		Authority:        app.Authority,
-		MaxResponseBytes: app.MaxResponseBytes,
-		Connections:      app.Connections,
-		Compression:      app.Compression,
-		IdleTimeout:      app.IdleTimeout,
-	}
+	opts.Connections = app.Connections
+	opts.Compression = app.Compression
+	opts.IdleTimeout = app.IdleTimeout
 
 	if app.DNSRefresh > 0 && !dryRun {
 		opts.DNSRefresh = &grpcsender.DNSRefresh{Interval: app.DNSRefresh}
@@ -1241,47 +1227,7 @@ func senderOptions(app *config.App, dryRun bool) (grpcsender.Options, []config.F
 			},
 		}
 	}
-
-	if app.CA != "" {
-		raw, err := os.ReadFile(app.CA)
-		if err != nil {
-			return opts, nil, fmt.Errorf("app.ca: %w", err)
-		}
-
-		opts.RootCAs = x509.NewCertPool()
-		if !opts.RootCAs.AppendCertsFromPEM(raw) {
-			return opts, nil, fmt.Errorf("app.ca: %s holds no PEM certificate", app.CA)
-		}
-	}
-
-	if app.Cert != "" {
-		if err := refuseEncryptedKey(app.Key); err != nil {
-			return opts, nil, err
-		}
-
-		cert, err := tls.LoadX509KeyPair(app.Cert, app.Key)
-		if err != nil {
-			return opts, nil, fmt.Errorf("app.cert %s, app.key %s: %w", app.Cert, app.Key, err)
-		}
-		opts.Certificates = []tls.Certificate{cert}
-	}
-
 	return opts, files, nil
-}
-
-// refuseEncryptedKey names a password-protected key for what it is; the
-// parser would only say it cannot parse it. A file it cannot read is left to
-// the loader, which names it.
-func refuseEncryptedKey(path string) error {
-	raw, _ := os.ReadFile(path)
-
-	for block, rest := pem.Decode(raw); block != nil; block, rest = pem.Decode(rest) {
-		if strings.Contains(block.Type, "ENCRYPTED") || strings.Contains(block.Headers["Proc-Type"], "ENCRYPTED") {
-			return fmt.Errorf("app.key %s: encrypted keys are not supported; decrypt it first", path)
-		}
-	}
-
-	return nil
 }
 
 // connect reaches the target before the run, so an unreachable one is an error

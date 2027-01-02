@@ -30,6 +30,38 @@ var ErrReadConfig = errors.New("cannot read config")
 
 // LoadFile reads the config file, applies defaults and validates the result.
 func LoadFile(path string) (*MasterConfig, error) {
+	cfg, err := loadScenario(path)
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Dir(path)
+
+	if err := cfg.App.resolveProto(dir); err != nil {
+		return nil, err
+	}
+
+	if err := cfg.readDatasets(dir); err != nil {
+		return nil, err
+	}
+
+	return cfg, nil
+}
+
+// LoadReflectionApp parses and validates a scenario but reads no referenced
+// schema, dataset, or output. A config choosing a local schema may not
+// silently select an online reflection endpoint.
+func LoadReflectionApp(path string) (*App, error) {
+	cfg, err := loadScenario(path)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.App.Proto != nil || cfg.App.RawProtoset != nil {
+		return nil, ErrProtoSource
+	}
+	return &cfg.App, nil
+}
+
+func loadScenario(path string) (*MasterConfig, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("%w %s: %w", ErrReadConfig, path, err)
@@ -41,15 +73,6 @@ func LoadFile(path string) (*MasterConfig, error) {
 	}
 	dir := filepath.Dir(path)
 	cfg.App.relativeTo(dir)
-
-	if err := cfg.App.resolveProto(dir); err != nil {
-		return nil, err
-	}
-
-	if err := cfg.readDatasets(dir); err != nil {
-		return nil, err
-	}
-
 	return cfg, nil
 }
 
