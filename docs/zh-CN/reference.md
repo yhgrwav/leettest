@@ -71,9 +71,9 @@ load:
 | `load.calls[].timeout` | 等待应答的时长。省略时为 `2s`。零不会关闭超时，而是错误。短于一小时：`59m59s` 被接受，`1h` 是错误，因为直方图不存一小时及以上的延迟 |
 | `load.calls[].data` | 请求体，见[下文](#请求体)。省略时为空消息 |
 | `load.calls[].dataset` | 用请求体文件代替 `data`，见[下文](#每次调用不同的请求dataset)。不能与 `data` 同时使用 |
-| `load.calls[].dataset_order` | `file`（省略时）或 `random`：文件中请求的顺序；为每个请求抽取一条记录的顺序见下文。需要 `dataset` |
-| `load.calls[].dataset_weights` | 0 到 9007199254740991 的整数列表，按文件顺序每条记录一个数字——如 `[3, 0, 1]`。第 `i` 条记录发出的次数是权重为 1 的记录之 `weight[i]` 倍；`0` 让该记录不被使用。总和须在 1 到 9007199254740991 之间。需要 `dataset_order: weighted` |
-| `load.calls[].dataset_seed` | 0 到 9007199254740991 的整数，固定随机顺序。需要 `dataset_order: random`。省略时自行选取并在报告中输出 |
+| `load.calls[].dataset_order` | `file`（默认）、`random`、`weighted` 或 `zipf`：选择文件记录的方式，见下文。需要 `dataset` |
+| `load.calls[].dataset_weights` | 0 到 9007199254740991 的整数列表，按文件顺序每条记录一个数字——如 `[3, 0, 1]`。每次抽中第 `i` 条记录的概率等于 `weight[i]` 除以权重总和；`0` 让该记录不被使用。总和须在 1 到 9007199254740991 之间。需要 `dataset_order: weighted` |
+| `load.calls[].dataset_seed` | 0 到 9007199254740991 的整数，固定 `dataset_order` 为 `random`、`weighted` 或 `zipf` 时的选择序列。省略时自行选取并在报告中输出 |
 | `load.calls[].dataset_reuse` | `true`（省略时）或 `false`：为 `false` 时，整个进程中没有任何一条记录会发出两次。需要 `dataset` |
 | `load.calls[].templates` | `true` 或 `false`（省略时为 `false`；写了键却没有值是错误）：在 `data` 中启用占位符 `{{uuid}}` 和 `{{seq}}`，见[下文](#会变化的请求模板)。至少需要一个占位符——在它自己的 `data` 中，或在带 `templates: true` 的步骤的 `data` 中；不能与 `dataset` 同用。 |
 | `load.calls[].scenario` | 场景名称：调用本身成为第 1 步，后面跟着 `steps`。需要 `steps`，反之亦然。名称不能为空，报告中原样打印；不能与某个方法同名。见[下文](#场景调用之后的步骤) |
@@ -204,8 +204,7 @@ app:
 **机密。** `${NAME}` 由环境变量填充，也可以出现在值的内部：`Bearer ${TOKEN}`。变量未设置或设置为
 空都是启动前的错误，并会指出变量名。否则 `Bearer ` 会不带 token 发出，运行会显示 100% 的失败并
 归咎于目标。要原样写出 `${`，把美元符号写两次：`$${`。单个 `$` 保持原样。替换只在 `app.metadata`
-中生效：在 `data`、`target` 和其他字段中，`${NAME}` 按原样发出。请求头没有对应的命令行参数，因此
-token 不会出现在 `ps` 或 shell 历史中。工具不会在任何地方输出请求头的值：报告中、运行期间、错误
+中生效：在 `data`、`target` 和其他字段中，`${NAME}` 按原样发出。无需在 `leettest` 的命令行参数中写入令牌。不要在 shell 命令中直接输入真实令牌，shell 可能会将它保存在历史记录中。工具不会在任何地方输出请求头的值：报告中、运行期间、错误
 信息中都不会。
 
 **来自文件的 token。** `${file:PATH}` 会被替换为文件的内容，也可以出现在值的内部：
@@ -268,8 +267,7 @@ app:
 
 **连接。** 默认压测机对一个地址保持一条连接。如果 DNS 返回多个地址，或目标位于 L4 负载均衡器
 之后，只有一个后端承受负载，报告不会显示这一点。`app.connections: N` 打开 N 条连接。
-DNS 解析为 M 个地址的名字在启动前解析一次，第 i 条连接使用第 i mod M 个地址：三条连接对两个
-地址是两条加一条。不为目标提供服务的地址（`localhost` 解析到 `::1`，而服务只监听 `127.0.0.1`）会
+当 N ≥ 2，且目标为不含 scheme 的 `host:port` 主机名时，LeetTest 在启动前解析名称。若得到 M 个地址，第 i 条连接使用第 i mod M 个地址；三条连接对应两个地址时，分别分得两条和一条。默认沿用这些地址；设置 `app.dns_refresh_interval` 可在运行期间更新。只有一条连接时，名称由 grpc-go 解析。不为目标提供服务的地址（`localhost` 解析到 `::1`，而服务只监听 `127.0.0.1`）会
 中止启动并在错误中点名：请改用它的 IP。报告中的块按连接给出地址、调用数、失败比例和 p99，名字
 背后的宕机或缓慢的后端不会被平均掉。调用不会重试。
 服务下发的 service config 会被忽略：其中的重试和负载均衡策略不会生效。应用这些策略的生产客户端
@@ -381,10 +379,10 @@ reflection 已关闭、拒绝了请求，或根本没有应答。
 | 占位符 | 请求得到什么 | 用在哪里 |
 |---|---|---|
 | `{{seq+1000000}}` | `seq` 加偏移量（1 到 2^62）：应选择合适的偏移量，使各生成器在整次运行中使用的编号范围互不重叠 | 同 `{{seq}}` |
-| `{{int:1:100}}` | 1 到 100 的随机整数，两端都包含；数值范围 -2^63 到 2^63-1 | 字符串，或能容纳整个范围的数字字段 |
+| `{{int:1:100}}` | 1 到 100 的随机整数，两端都包含；数值范围 -2^63 到 2^63-1 | 字符串，或能容纳整个范围的整数字段 |
 | `{{str:16}}` | 16 个随机字符 `a-z`、`A-Z`、`0-9`；长度 1 到 1024 | 字符串 |
 | `{{now}}` | 请求的 UTC 时间，`2026-01-31T12:00:00Z` | 字符串 |
-| `{{now:unix}}`、`{{now:unixms}}` | 自 1970 年起的整秒或整毫秒 | 字符串，或 64 位数字字段 |
+| `{{now:unix}}`、`{{now:unixms}}` | 自 1970 年起的整秒或整毫秒 | 字符串，或 64 位整数字段 |
 
 随机值不是保密的：不要把它们当作密钥或密码。在 32 位字段中，偏移量会占用它的空间：`int32` 里的 `{{seq+1000}}` 最多容纳 2147483647 − 1000 个请求，偏移量与字段一样大则是错误。
 
@@ -498,8 +496,7 @@ reflection 已关闭、拒绝了请求，或根本没有应答。
   如果某个方法的每次调用都这样应答，运行无效，报告会说明 extract 什么也没找到。
 - **代价。** 带 extract 的步骤保存它的应答并在 worker 中解析；没有 `extract` 的调用不付出任何代价。
   解析和构建下一个请求体计入该步骤的启动延迟，与任何模板一样。
-- `methods[].templates.placeholders` 仍然是 `seq` 和 `uuid`：extract 的名称不会被列出，而仅为它们才成为
-  模板的调用会显示空列表。
+- `methods[].templates.placeholders` 列出使用的生成器名称，不包括 extract 名称；如果调用只使用 extract 占位符，这个列表为空。
 
 ### 步骤中的 dataset
 
@@ -569,8 +566,7 @@ seed 在启动时选取，每个调用各有一个。
 很多次，另一条一次也不发。两者都要求 `dataset_reuse` 省略或为 `true`：为 `false` 时每条记录最多给出一次，这与抽取
 相矛盾。步骤中暂不支持其中任何一种。
 
-`dataset_weights` 是 `weighted` 的权重列表，按文件顺序每条记录一个整数。一条记录发出的次数等于它的权重除以所有
-权重之和：三条记录配 `[3, 0, 1]`，第一条占 4 个请求中的 3 个，第二条永不发出，第三条占 4 个中的 1 个。全部相同的
+`dataset_weights` 是 `weighted` 的权重列表，按文件顺序每条记录一个整数。每次抽中某条记录的概率等于其权重除以权重总和。例如，三条记录的权重为 `[3, 0, 1]` 时，每次选中的概率分别是 3/4、0 和 1/4，并不保证每四个请求恰好按此比例分配。全部相同的
 权重给出均匀的、抽后放回的顺序——与 `random` 不同，后者每遍文件把每条记录恰好发出一次。
 
 `zipf` 不需要权重：rank 1 就是文件的第一行，记录的份额随 rank 递减（指数固定为 1）。三条记录的份额是 6/11、3/11
@@ -859,7 +855,7 @@ config OK: only local inputs were checked
 
 全屏界面中按 `q`，没有全屏界面时按 Ctrl+C：
 
-- 第一次——不再发出新请求，在途请求一直等到各自超时，并照常计入报告；
+- 第一次——不再发出新请求，在途请求仍可正常完成，最多等到各自超时，结果照常计入报告；
 - 第二次——在途请求被截断，单独计数（`aborted`）：这不是服务的失败，而是时间的下界；输出报告；
 - 第三次——立即退出，不输出报告。
 
@@ -920,7 +916,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 
 - 原因按此顺序列出，只列成立的：主机不能睡到微秒精度（`no microsecond sleep on <os>`）、时钟步长不小于 1 µs、`GOMAXPROCS` 小于 2。没有护照时主机写作 `this host`。
 - 只有 Linux 有微秒级 sleep。在 macOS 和 Windows 上第一个原因始终成立；macOS 上这是由代码得出的（该 sleep 只为 Linux 构建），不是测量结果。
-- 这里的 `clock_step` 与 `invalid_reasons` 中的 `clock_step` 不是同一条规则。这里指步长不小于 1 µs，不会使运行无效：步长 0.5 ms、p50 为 25 ms 的 Windows 运行，`invalid_reasons: []`，而 `not_exact_reasons: ["no_precise_sleep", "clock_step"]`。在 `invalid_reasons` 中指步长超过某个方法 p50 的四分之一，或运行期间步长增长了四分之一及以上；p50 为 1 ms 时，该名称同时出现在两个列表中。
+- 这里的 `clock_step` 与 `invalid_reasons` 中的 `clock_step` 不是同一条规则。这里指步长不小于 1 µs，不会使运行无效：步长 0.5 ms、p50 为 25 ms 的 Windows 运行，`invalid_reasons: []`，而 `not_exact_reasons: ["no_precise_sleep", "clock_step"]`。在 `invalid_reasons` 中指步长超过某个方法 p50 的四分之一，或结束时步长至少为 1 µs，且比起始测量值增大了至少 25%；p50 为 1 ms 时，该名称同时出现在两个列表中。
 - 调用的延迟从计划时刻起算，所以晚启动已包含在内。不含客户端等待的 p99 会扣掉全部启动延迟，因此不包含它。
 - 最后一句是本次运行自己的启动延迟，数字与启动延迟说明中的相同；没有启动延迟时没有这一句。
 - 精确的计划不打印任何内容。
@@ -957,7 +953,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `tail_wait_cause` | string? | 决定尾部的客户端侧等待：`generator`、`stream`、`connection`；`null`——没有结论 |
 | `generator_limit` | string? | 在 `generator_late` 运行中，生成器撞上了自身的哪个上限：`gomaxprocs`、`cpu_quota`、`cpu`、`schedule`、`unknown`；`null`——该运行不是 `generator_late` |
 | `clock_step_ns` | int | 主机时钟步长，纳秒：每个延迟和等待都有 ± 这个值的误差 |
-| `stop_reason` | string? | 由 `load.stop_on_errors` 停止运行时为 `error_spike`；否则为 `null`。 |
+| `stop_reason` | string? | 由 `load.stop_on_errors` 停止时为 `error_spike`；`{{seq}}` 超出字段范围时为 `seq_overflow`；否则为 `null`。 |
 | `stop` | object? | `load.stop_on_errors` 在何处、依据哪些数字停止了运行；没有停止则为 `null`。 |
 | `stop.method` | string | 失败调用占比超过限值的方法，写法与 `methods[].method` 完全相同，包括开头的 `/`。 |
 | `stop.failed` | int | 它在最近 5 秒内的失败调用数。 |
@@ -1149,11 +1145,11 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].dataset.records` | int | 文件中的请求数 |
 | `methods[].dataset.used` | int | 其中至少发出过一次的数量 |
 | `methods[].dataset.used_max` | int | 被用得最多的那条发出了几次；在搜索中——从第一步算到本次运行结束 |
-| `methods[].dataset.order` | string | `file` 或 `random`：请求发出的顺序 |
+| `methods[].dataset.order` | string | `file`、`random`、`weighted` 或 `zipf`：调用选择文件记录的方式 |
 | `methods[].dataset.seed` | int? | 随机顺序的 seed，0 到 9007199254740991；文件顺序为 `null` |
 | `methods[].dataset.reuse` | bool | `false`——该调用每条记录最多发送一次（`dataset_reuse: false`）；否则为 `true` |
 | `methods[].templates` | object? | 该调用的模板（`templates: true`）；`null`——没有。是对象，不是列表。 |
-| `methods[].templates.placeholders` | []string | `data` 用到的占位符，已排序：`seq`、`uuid`。 |
+| `methods[].templates.placeholders` | []string | `data` 使用的生成器名称，按字母排序：`int`、`now`、`seq`、`str`、`uuid`。`seq+N` 记为 `seq`，各类 `now` 记为 `now`；不列出 extract 名称。 |
 | `methods[].templates.last_seq` | int | 该调用在进程内交给发送方的请求数，爬坡和预热计入在内：即最后一个的序号。搜索中统计整个搜索。 |
 | `methods[].seconds` | []object | 按秒的时间线，见下文 |
 | `methods[].windows` | []object | 运行的测量部分，最多分为 60 个窗口，见下文；运行没有窗口时为 `[]`（崩溃点搜索的一步、没有测到任何内容，或该方法不在计划速度最快的八个之内——见 `windows_omitted`）。 |
@@ -1229,7 +1225,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `breakpoint.broke_rps` | int? | 目标崩溃或运行上限使搜索停下的最低速率；`null` — 未崩溃 |
 | `breakpoint.errors_limit` | string | 搜索使用的错误上限，百分数：默认 `"1%"`。某一级超过它即崩溃；`100%` — 错误不会使某一级崩溃 |
 | `breakpoint.why` | string? | 结束搜索的那次运行的原因，来自封闭列表：`errors`、`p99_limit`、`p99_vs_base`、`connection`、`no_recovery`、`generator`、`in_flight_cap`、`stream_limit`、`stream_wait`、`client_errors`、`clock_step`、`request_errors`；`null` — 没有原因。`client_errors`：上限只被客户端一侧的错误突破，目标自己的错误在上限之内；结果为 `run_limit` |
-| `breakpoint.stop_reason` | string? | 谁结束了搜索：`dataset_exhausted`（`dataset_reuse: false` 的文件用完了）、`seq_overflow`（`{{seq}}` 放不进字段；仅在比最近一次发布更新的构建中）、`requested`（用户停止）；`null`——搜索自行结束 |
+| `breakpoint.stop_reason` | string? | 谁结束了搜索：`dataset_exhausted`（`dataset_reuse: false` 的文件用完了）、`seq_overflow`（`{{seq}}` 放不进字段）、`requested`（用户停止）；`null`——搜索自行结束 |
 | `breakpoint.scenario` | string? | 被搜索的场景名称；`null` — 搜索针对单个调用 |
 | `breakpoint.rate_unit` | string | 搜索的速率所计的单位：`iterations` — 场景每秒迭代数，`calls` — 每秒调用数 |
 | `breakpoint.broke_step` | object? | 结束搜索的那次运行中最先崩溃的步骤；`null` — 调用，或未指明步骤。`why` 给出整个搜索的原因，`broke_step` 给出最先撞上自己的拐点或错误的步骤，因此两者可能点名不同的步骤：`why: "errors"` 且 `broke_step.step: 1` 时，第 1 步可能是因拐点崩溃（p99 涨了 3.4 倍，没有错误），而 7% 的错误在第 3 步 |

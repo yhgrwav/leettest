@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 已与俄文原文 [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) 核对（提交 `5ed9a12`）。
+> 已与俄文原文 [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) 核对（提交 `111338f`）。
 
 安装 LeetTest，写好两个方法的负载配置，运行并读懂报告。不需要你自己的服务：随附有一个测试服务。如果你
 通过 AI 智能体工作，把 [docs/agent.md](../../agent.md) 交给它，它会自己完成这些步骤。
@@ -114,7 +114,7 @@ leettest -c leettest.yaml -dry-run
 leettest -c leettest.yaml
 ```
 
-启动前 LeetTest 会检查方法和请求体。如果有问题，退出码 1，不会向服务发出压测请求。关于访问的详情见
+启动前 LeetTest 会检查方法和请求体。如果有问题，退出码 1，不会向服务发出压测请求，但检查 schema 时可能通过 gRPC reflection 访问服务。关于访问的详情见
 [连接](connection.md#需要知道的)。
 
 终端里会出现实时画面：RPS、未响应的请求、错误和按秒的百分位数，每个方法一个标签页，`?` 是帮助。第一次
