@@ -123,7 +123,6 @@ func (l ReportLanguage) connectionsSetting(n int) string {
 }
 
 var reportTranslations = map[string]translations{
-	"connections %d": {"соединений %d", "%d Verbindungen", "连接数 %d"},
 	"\nstages of %s (call %d), by planned time\n":                 {"\nэтапы %s (вызов %d), по запланированному времени\n", "\nStufen von %s (Aufruf %d), nach geplanter Zeit\n", "\n%s（调用 %d）的阶段，按计划时间\n"},
 	"  * fewer than %d samples: too few observations for a p95\n": {"  * меньше %d замеров: мало наблюдений для p95\n", "  * weniger als %d Messungen: zu wenige Messwerte für ein p95\n", "  * 样本少于 %d：不足以得出 p95\n"},
 	"start":    {"старт", "Start", "开始"},
@@ -166,6 +165,7 @@ var reportTranslations = map[string]translations{
 	"run finished: %s in %s\n": {"прогон завершён: %s за %s\n", "Lauf beendet: %s in %s\n", "运行结束：%s，用时 %s\n"},
 	"name: %s\n":               {"имя: %s\n", "Name: %s\n", "名称：%s\n"},
 	"mode: %s\n":               {"режим: %s\n", "Modus: %s\n", "模式：%s\n"},
+	"connections %d":           {"соединений %d", "%d Verbindungen", "连接数 %d"},
 	"settings: warm-up %s%s, max in flight %d, %s%s%s\n": {"настройки: прогрев %s%s, максимум в полёте %d, %s%s%s\n", "Einstellungen: Aufwärmphase %s%s, maximal %d laufende Anfragen, %s%s%s\n", "设置：预热 %s%s，最大并发请求数 %d，%s%s%s\n"},
 	"sent %d, failed %d": {"отправлено %d, ошибок %d", "gesendet %d, fehlgeschlagen %d", "已发送 %d，失败 %d"},
 	", not sent %d":      {", не отправлено %d", ", nicht gesendet %d", "，未发送 %d"},

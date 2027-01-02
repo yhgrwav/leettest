@@ -748,7 +748,7 @@ part with `take` reads records from it. Each part is its own row in the report.
 - **An empty pool.** A tick of a `take`-part that finds too few records is skipped, not waited for, and is counted in the pool line
   of the report (`ticks skipped (no record)`) and in the JSON field `empty`. If a pool never got a record, or a
   part found too few at every tick and sent nothing, the run is invalid (exit code 2, `flow_starved` in `invalid_reasons`).
-- **Not supported yet:** a delayed start of a part (`start_after`) (a part with `take` before the first reply starts with skipped ticks); the breaking-point search with flows (`load.breakpoint` with `flows` is an error).
+- **Not supported yet:** a delayed start of a part (`start_after`) (a part that takes before the first reply starts with skipped ticks); the breaking-point search with flows (`load.breakpoint` with `flows` is an error).
 - `-dry-run` checks the methods and bodies of the parts against the schema and sends none of them. `-fake` runs flows without pools.
 - **Secrets.** Values from replies are not printed to the report, the logs or the JSON; the report has only counts.
 
@@ -896,6 +896,7 @@ target, opening a metrics port or writing a report. A config that normally uses 
 without a local schema: the load settings, dataset syntax and record counts are checked, but methods and request
 fields are not. Supply `app.proto` or `app.protoset` to check call, step and flow methods and validate payloads
 against the schema. An invalid local schema is an error. Neither mode checks connectivity or credentials.
+Pass the scenario path with `-c`; `check` accepts no positional arguments.
 
 ```console
 $ leettest check -c examples/proto.yaml
@@ -905,9 +906,9 @@ $ leettest check -c examples/leettest.yaml
 config OK: no local schema; methods and request fields were not checked
 ```
 
-- **Flags.** Use `-c` exactly once. Any other flag (including `-dry-run`, `-output` and `-json-file`) or any positional
-  argument is rejected with exit 1. `check -h` prints the usage and exits 0. A missing file, an unreadable config, an unknown key and a bad rate
-  fail the same way as at the start of a run.
+- **Flags.** Exactly one `-c`. Any other flag — `-dry-run`, `-output`, `-json-file` and friends alike — and a second positional argument are
+  refused with exit 1; `check -h` prints the usage and exits 0. A missing file, an unreadable config, an unknown key and a bad rate fail the
+  same way as at the start of a run.
 - **Exit code.** `0` with one line on stdout describing the check. `1` when anything is wrong: stdout stays empty and stderr names the offending
   option, config path, method or dataset file and line — for example `check: load.calls[1].method wallet.Wallet/Ping: method not found`, or a
   bad last row of a dataset as `users.jsonl:3`. Payloads, metadata values and secrets are never echoed.
