@@ -181,14 +181,40 @@ func splitMethod(method string) (service, name string, err error) {
 	return service, name, nil
 }
 
+// A reflection failure may carry remote text or structured details. Keep its
+// code for diagnostics and its cause for errors.Is, but format neither payload.
+type reflectionFailure struct {
+	cause error
+	code  codes.Code
+}
+
+func (e *reflectionFailure) Error() string { return "server reflection failed: " + e.code.String() }
+func (e *reflectionFailure) Unwrap() error { return e.cause }
+
+// Only a failure that originally carried a gRPC status should report one.
+type reflectionStatusFailure struct{ reflectionFailure }
+
+func (e *reflectionStatusFailure) GRPCStatus() *status.Status {
+	return status.New(e.code, "server reflection failed")
+}
+
+// service, if present, must come from the caller, not from a reflection listing.
 func resolveError(err error, service string) error {
+	st, hasStatus := status.FromError(err)
 	switch {
-	case status.Code(err) == codes.Unimplemented:
+	case st.Code() == codes.Unimplemented:
 		return ErrReflectionUnsupported
 	case grpcreflect.IsElementNotFoundError(err):
+		if service == "" {
+			return ErrMethodNotFound
+		}
 		return fmt.Errorf("%w: service %s", ErrMethodNotFound, service)
 	default:
-		return fmt.Errorf("resolve %s: %w", service, err)
+		failure := reflectionFailure{cause: err, code: st.Code()}
+		if hasStatus {
+			return &reflectionStatusFailure{failure}
+		}
+		return &failure
 	}
 }
 
@@ -200,18 +226,14 @@ func (r *ReflectionResolver) ListMethods(ctx context.Context) ([]string, error) 
 
 	services, err := client.ListServices()
 	if err != nil {
-		if status.Code(err) == codes.Unimplemented {
-			return nil, ErrReflectionUnsupported
-		}
-
-		return nil, fmt.Errorf("list services: %w", err)
+		return nil, resolveError(err, "")
 	}
 
 	var methods []string
 	for _, service := range services {
 		sd, err := client.ResolveService(service)
 		if err != nil {
-			return nil, resolveError(err, service)
+			return nil, resolveError(err, "")
 		}
 
 		for _, md := range sd.GetMethods() {
