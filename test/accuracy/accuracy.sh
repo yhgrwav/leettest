@@ -64,11 +64,17 @@ stand_start() {
 	done
 }
 
-# stand_stop stops it, so it writes its summary, and prints the arrivals count.
+# Reap the stand in the shell that started it, then read the finished summary.
 stand_stop() {
-	kill -INT "$STAND"
-	wait "$STAND" || true
-	sed -n 's/^arrivals \([0-9]*\), answered \([0-9]*\)$/\1/p' "$WORK/stand.out"
+	signal_status=0
+	kill -INT "$STAND" || signal_status=$?
+	wait "$STAND" || {
+		stand_status=$?
+		echo "the stand exited with status $stand_status" >&2
+		return "$stand_status"
+	}
+	[ "$signal_status" -eq 0 ] || return "$signal_status"
+	arrived=$(sed -n 's/^arrivals \([0-9]*\), answered \([0-9]*\)$/\1/p' "$WORK/stand.out")
 }
 
 run_ghz() {
@@ -126,7 +132,7 @@ measure() { # tool D repeat
 	count=0 p50=0 p90=0 p99=0 note=""
 	ok=1
 	if [ "$1" = ghz ]; then run_ghz || ok=0; else run_leettest || ok=0; fi
-	arrived=$(stand_stop)
+	stand_stop
 	if [ "$ok" = 0 ]; then
 		row "$1" "$2" "$3" - - - - "${arrived:-?}" "the run failed"
 		echo "$1 $2 $3 failed" >>"$WORK/measured"
