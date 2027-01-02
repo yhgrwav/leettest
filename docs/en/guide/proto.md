@@ -87,8 +87,7 @@ load:
 
 ## Inspecting a schema: `leettest inspect` (not released)
 
-Before writing a config, you can inspect the schema with `leettest inspect`. It calls nothing and
-writes no config; the schema source is exactly one — `-proto`, `-protoset` or `-target`.
+Inspect a schema without calling application methods or writing a config. Choose one source: flat files (`-proto` or `-protoset`), a reflection address (`-target`), or a trusted scenario (`-c`).
 
 The method listing from files (lexical order, RPC kind on each line):
 
@@ -107,6 +106,14 @@ The same listing from a descriptor set, or through reflection on a live service:
 leettest inspect -protoset wallet.protoset
 leettest inspect -target localhost:50051
 ```
+
+To query a target that requires credentials, use your own trusted scenario. For the local mTLS stand in `examples/tour-tls.yaml`:
+
+```sh
+leettest inspect -c examples/tour-tls.yaml
+```
+
+This lists methods through reflection using the configured target, TLS settings and headers. No application calls or load. With `tls: false`, headers travel without encryption.
 
 One method with its signature and type definitions (fields by number, maps as `map<key, value>`,
 enums in declaration order; each type once, cycles as references, `google.protobuf.Any` not

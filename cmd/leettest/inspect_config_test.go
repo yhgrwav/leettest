@@ -63,10 +63,26 @@ func TestInspectConfig_ProtectedReflection(t *testing.T) {
 func TestInspectConfig_RejectsConflictingSources(t *testing.T) {
 	for _, extra := range [][]string{{"-target="}, {"extra"}, {"-target", "127.0.0.1:1"}, {"-tls"}, {"-tls=false"}, {"-proto", "no.proto"}, {"-protoset", "no.pb"}, {"-import-path", "."}, {"-c", "another.yaml"}} {
 		t.Run(strings.Join(extra, "_"), func(t *testing.T) {
-			args := append([]string{"inspect", "-c", "absent.yaml"}, extra...)
-			res := runCLI(t.Context(), t, 3*time.Second, args...)
-			if res.err == nil || res.stdout != "" || strings.Contains(res.err.Error(), "absent.yaml") || strings.Contains(res.err.Error(), "not defined") {
-				t.Fatalf("want option refusal before file access, got %v", res.err)
+			for _, first := range []bool{false, true} {
+				args := []string{"inspect"}
+				if first {
+					args = append(args, extra...)
+				}
+				args = append(args, "-c", "absent.yaml")
+				if !first {
+					args = append(args, extra...)
+				}
+				want := "takes only"
+				if extra[0] == "-c" {
+					want = "must be given once"
+				}
+				if first && extra[0] == "extra" {
+					want = "unexpected argument"
+				}
+				res := runCLI(t.Context(), t, 3*time.Second, args...)
+				if res.err == nil || res.stdout != "" || !strings.Contains(res.err.Error(), want) {
+					t.Fatalf("%v: want an option conflict, got %v", args, res.err)
+				}
 			}
 		})
 	}
@@ -131,8 +147,8 @@ func TestInspectConfig_RefusesBeforeReflection(t *testing.T) {
 		t.Fatal("accepted empty config path")
 	}
 	err := cli.RunInspectWithConn(t.Context(), nil, io.Discard, io.Discard, []string{"-c", "any.yaml"})
-	if err == nil {
-		t.Fatal("used a pre-opened connection instead of the config target")
+	if err == nil || !strings.Contains(err.Error(), "pre-opened") {
+		t.Fatalf("want explicit pre-opened connection refusal, got %v", err)
 	}
 }
 

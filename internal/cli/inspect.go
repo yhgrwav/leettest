@@ -149,6 +149,9 @@ func RunInspectWithConn(ctx context.Context, conn *grpc.ClientConn, stdout, stde
 	if badSource := flags.checkSource(); badSource != nil {
 		return badSource
 	}
+	if flags.configPath != "" {
+		return errors.New("inspect: -c cannot be used with a pre-opened connection")
+	}
 	if flags.target == "" {
 		return errors.New("inspect: -target is required with a connection")
 	}
