@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 已与俄文原文 [docs/ru/guide/connections.md](../../ru/guide/connections.md) 核对（提交 `f0cea0f`）。
+> 已与俄文原文 [docs/ru/guide/connections.md](../../ru/guide/connections.md) 核对（提交 `5ed9a12`）。
 
 默认 LeetTest 打开一条连接，它落在一个服务器上。在 L4 负载均衡器（Kubernetes ClusterIP、NLB）后面，或
 DNS 返回多个地址时，只有这个服务器承受负载，“扛不住 X”说的是它，而不是整个服务。`app.connections` 会
@@ -29,8 +29,7 @@ load:
 leettest -c leettest.yaml
 ```
 
-`connections` 取 1 到 256，默认 1。请求轮流走各条连接。DNS 名称在启动前解析一次，连接轮流分配到各个地址：
-三条连接对两个地址，分成两条和一条。
+`connections` 取 1 到 256，默认 1。请求轮流走各条连接。当使用两条或更多连接、目标是没有 scheme 的 `host:port` 主机名时，LeetTest 在启动前解析名称并按地址轮流分配连接。例如，三条连接对应两个地址时，分别分得两条和一条。地址默认固定；设置 `app.dns_refresh_interval` 可在运行期间更新。只有一条连接时，名称由 grpc-go 解析。
 
 L7 负载均衡器（Envoy、gRPC ingress）不需要这个：它分发的是请求，不是连接。
 

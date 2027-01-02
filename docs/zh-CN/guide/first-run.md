@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 已与俄文原文 [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) 核对（提交 `f0cea0f`）。
+> 已与俄文原文 [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) 核对（提交 `5ed9a12`）。
 
 安装 LeetTest，写好两个方法的负载配置，运行并读懂报告。不需要你自己的服务：随附有一个测试服务。如果你
 通过 AI 智能体工作，把 [docs/agent.md](../../agent.md) 交给它，它会自己完成这些步骤。
@@ -200,8 +200,7 @@ load:
 ```
 
 - `name`——运行在报告标题和 JSON 中的名称。
-- `metadata`——请求头。`${LEETTEST_TOKEN}` 取自环境，所以令牌既不在配置、shell 历史中，也不在报告中。变量
-  未设置时，启动前报错。
+- `metadata`——请求头。`${LEETTEST_TOKEN}` 取自环境，无需把令牌写进配置，报告也不会显示它。请勿在命令行中输入真实令牌，shell 可能会记录命令。未设置该变量时，运行不会启动。
 - `max_response_size`——超过上限的响应算作 `bad response`。
 - `timeout`——等待响应多久，默认 2 秒。
 - `data`——请求体，用 YAML。

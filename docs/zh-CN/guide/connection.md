@@ -2,9 +2,9 @@
 
 [← 返回文档](../README.md)
 
-> 已与俄文原文 [docs/ru/guide/connection.md](../../ru/guide/connection.md) 核对（提交 `2706a95`）。
+> 已与俄文原文 [docs/ru/guide/connection.md](../../ru/guide/connection.md) 核对（提交 `5ed9a12`）。
 
-服务地址、加密、带令牌的请求头和方法的 schema。这些都在启动前检查：检查失败时退出码为 1，不会发送压测请求。
+服务地址、加密、带令牌的请求头和方法的 schema。这些都在启动前检查：检查失败时退出码为 1，不会发送压测请求；检查 schema 时仍可能通过 gRPC reflection 访问服务。
 
 ## 最小配置
 
@@ -42,13 +42,12 @@ load:
 `${NAME}` 会从环境变量中替换，也包括值的内部：`Bearer ${TOKEN}`。
 
 ```sh
-export PAYMENTS_TOKEN=令牌的值
-export PAYMENTS_KEY=密钥的值
+# 事先设置 PAYMENTS_TOKEN 和 PAYMENTS_KEY，例如通过 CI 的机密存储。
 leettest -c leettest.yaml
 ```
 
 - 变量未设置或为空——启动前报错并给出变量名。否则会发出空的 `Bearer `，你会得到 100% 的失败。
-- 替换只在 `metadata` 中生效。请求头没有命令行标志，所以令牌不会出现在 `ps` 和 shell 历史里。
+- 替换只在 `metadata` 中生效。无需在 `leettest` 的命令行参数中写入令牌。不要在 `export` 命令中直接输入真实令牌，shell 可能会将命令写入历史记录。
 - 请求头的值在任何地方都不会打印：报告、进度和错误里都没有。
 - 要字面写出 `${`，把美元符号写两遍：`$${`。
 - 请求头名称会转为小写。以下属于配置错误：带 `grpc-` 的键、形如 `:path` 的伪请求头、

@@ -2,9 +2,9 @@
 
 [← 返回文档](../README.md)
 
-> 已与俄文原文 [docs/ru/guide/thresholds.md](../../ru/guide/thresholds.md) 核对（提交 `f0cea0f`）。
+> 已与俄文原文 [docs/ru/guide/thresholds.md](../../ru/guide/thresholds.md) 核对（提交 `5ed9a12`）。
 
-如何把一次运行变成检查，例如用于 CI。没有 `pass` 时，结束的运行无论服务如何应答都返回 `0`。在调用下设置 `pass`，
+如何把一次运行变成检查，例如用于 CI。没有 `pass` 时，有效且完成计划的运行无论服务如何应答都返回 `0`。在调用下设置 `pass`，
 运行就会检查每个限值并给出结论。
 
 ## 最小配置
