@@ -147,7 +147,7 @@ func (e *Engine) RecentUnexpected(dst []Recent, now time.Time, seconds int) []Re
 
 // RecentOutcomeWindows reads the transport and expectation projections under one lock,
 // so a completed result cannot appear in only one half of a stop decision.
-func (e *Engine) RecentOutcomeWindows(physical, unexpected []Recent, now time.Time, seconds int) ([]Recent, []Recent) {
+func (e *Engine) RecentOutcomeWindows(physical, unexpected []Recent, now time.Time, seconds int) (transportWindow, unexpectedWindow []Recent) {
 	l := e.statuses
 	if l == nil {
 		return e.Recent(physical, now, seconds), unexpected[:0]

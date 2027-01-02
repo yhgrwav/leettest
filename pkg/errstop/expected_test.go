@@ -27,7 +27,7 @@ type bothSources struct {
 	unexpected []engine.Recent
 }
 
-func (f *bothSources) RecentOutcomeWindows(a, b []engine.Recent, now time.Time, seconds int) ([]engine.Recent, []engine.Recent) {
+func (f *bothSources) RecentOutcomeWindows(a, b []engine.Recent, now time.Time, seconds int) (transportWindow, unexpectedWindow []engine.Recent) {
 	return f.Recent(a, now, seconds), append(b[:0], f.unexpected...)
 }
 
