@@ -111,7 +111,7 @@ leettest inspect -proto proto/wallet/v1/wallet.proto -import-path proto \
 ```
 
 退出码：`0` — 结果完整，`1` — 出错，stdout 为空，诊断在 stderr。详见
-[参考手册](../reference.md#查看-schema-leettest-inspect)。
+[参考手册](../reference.md#查看-schemaleettest-inspect)。
 
 ## 接下来
 
