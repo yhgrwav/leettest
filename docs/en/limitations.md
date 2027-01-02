@@ -63,9 +63,9 @@ the service and what LeetTest cannot do yet.
   database and does not judge what the client cannot see.
 - **Error categories.** A status may have come from a proxy in front of the target, not from the
   target: nginx without a live backend answers `UNAVAILABLE`, and the client cannot tell one from
-  the other. A request too large is recognised by grpc-go's error text; a target on another
-  implementation (Envoy, Java) words it otherwise, and its refusal lands in `overload` instead of
-  `request error`.
+  the other. A reported request-size refusal counts as `request error` for the known grpc-go and
+  grpc-java wording; other descriptions under `RESOURCE_EXHAUSTED` count as `overload`. The words
+  do not prove which component sent them.
 - **A small sample.** With fewer than 100 observations p99 is the maximum. The generator verdict
   knows this, while `leettest compare` and a `pass` limit on p99 judge such a p99 without a caveat.
 - **A fragile generator verdict.** With 200 observations the p99 tail rests on two calls: one call

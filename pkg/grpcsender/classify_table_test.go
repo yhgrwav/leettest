@@ -15,6 +15,7 @@
 package grpcsender
 
 import (
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc/codes"
@@ -109,10 +110,7 @@ func TestCategorize_TheCategoryNeverContradictsTheCodesSource(t *testing.T) {
 	}
 }
 
-// Size limits and undecodable bodies are told apart only by grpc-go's own
-// text. From our client that text is known; from a target not on grpc-go it
-// is not, and the call lands on overload — the wrong side, pinned here and
-// said in the README.
+// Unknown request-size wording keeps the ordinary overload fallback.
 func TestCategorize_MessagesThatDidNotFit(t *testing.T) {
 	for _, c := range []struct {
 		name     string
@@ -166,6 +164,41 @@ func TestCategorize_DecompressorRefusalByWhoSaidIt(t *testing.T) {
 		}
 		if got := c.answered && !refusedReply(err, c.answered); got != c.fromTarget {
 			t.Errorf("%s: sent by the target %v, want %v", c.name, got, c.fromTarget)
+		}
+	}
+}
+
+// Ground: contract — distinguish the target reporting a request-size refusal
+// from other RESOURCE_EXHAUSTED messages without interpreting arbitrary prose.
+func TestCategorize_JavaRequestSizeRefusal(t *testing.T) {
+	const prefix = "gRPC message exceeds maximum size "
+	for _, sizes := range []string{"0: 1", "32: 33", "2147483646: 2147483647"} {
+		msg := prefix + sizes
+		for _, tc := range []struct {
+			code     codes.Code
+			answered bool
+			want     engine.Category
+		}{
+			{codes.ResourceExhausted, true, engine.CategoryClientFault},
+			{codes.ResourceExhausted, false, engine.CategoryCutOff},
+			{codes.Internal, true, engine.CategoryServerFault},
+		} {
+			err := status.Error(tc.code, msg)
+			if got := categorize(err, tc.answered, true); got != tc.want {
+				t.Errorf("%s (code %s, answered %t): got %v, want %v", sizes, tc.code, tc.answered, got, tc.want)
+			}
+		}
+	}
+	for _, msg := range []string{
+		"queue full", "request entity too large", "GRPC message exceeds maximum size 0: 1",
+		"proxy: " + prefix + "0: 1", prefix + "0: 1; retry", prefix + "0: 1\n",
+		prefix + "0: 0", prefix + "33: 32", prefix + "0: 2147483648", prefix + "2147483648: 2147483649",
+		prefix + "00: 1", prefix + "0: 01", prefix + "0: +1", prefix + "-1: 2", prefix + "+0: 1",
+		prefix + "０: 1", prefix + "0: ١", prefix + "0:1", prefix + "0:  1", prefix + "0: ", prefix + ": 1",
+		prefix + strings.Repeat("9", 1<<16) + ": 1",
+	} {
+		if got := categorize(status.Error(codes.ResourceExhausted, msg), true, true); got != engine.CategoryOverload {
+			t.Errorf("message %.64q (len %d): got %v, want overload", msg, len(msg), got)
 		}
 	}
 }

@@ -53,13 +53,13 @@
 | 代码 | 状态经网络到达 | 代码由客户端设置，请求已发出 | 代码由客户端设置，请求未发出 |
 |---|---|---|---|
 | `INVALID_ARGUMENT`、`NOT_FOUND`、`ALREADY_EXISTS`、`PERMISSION_DENIED`、`UNAUTHENTICATED`、`FAILED_PRECONDITION`、`OUT_OF_RANGE`、`UNIMPLEMENTED` | `request error` | `cut off` | `client error` |
-| `RESOURCE_EXHAUSTED` | `overload`；grpc-go 的 “larger than max”——`request error` | `cut off`；响应超过我们的上限——`bad response` | `client error` |
+| `RESOURCE_EXHAUSTED` | `overload`；可识别的请求大小超限提示——`request error` | `cut off`；响应超过我们的上限——`bad response` | `client error` |
 | `UNAVAILABLE` | `overload` | `cut off`；被目标在处理前拒绝的流——`overload` | `unreachable`；同左 |
 | `CANCELLED`、`UNKNOWN`、`INTERNAL`、`DATA_LOSS`、`ABORTED` | `failure`；grpc-go 的无响应 OK——`bad response` | `cut off`；响应无法解压——`bad response` | `client error` |
 | `DEADLINE_EXCEEDED` | 超时 | 超时 | 超时，未发送 |
 
-过大的请求是通过 grpc-go 的错误文本识别的。运行在其他实现上的目标（Envoy、Java）写法不同，这样的拒绝会
-落入 `overload`，而不是 `request error`。
+目标返回请求超出大小限制时，如果错误文本与已知的 grpc-go 或 grpc-java 格式一致，就归入
+`request error`。其他措辞的 `RESOURCE_EXHAUSTED` 仍归入 `overload`。应用或代理也可以返回相同的文本。
 
 被拒绝的流的 `UNAVAILABLE` 是 grpc-go 对目标发来的 RST_STREAM REFUSED_STREAM 的转译：代码由客户端设置，
 但拒绝是目标发来的，所以它归在 “sent by the target” 一行。目标没有处理过这样的流（RFC 9113 §8.7）。

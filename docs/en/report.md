@@ -73,14 +73,14 @@ code: it is not a failure of the target.
 | Code | Status came over the network | Code set by the client, the request went out | Code set by the client, the request did not go out |
 |---|---|---|---|
 | `INVALID_ARGUMENT`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `UNAUTHENTICATED`, `FAILED_PRECONDITION`, `OUT_OF_RANGE`, `UNIMPLEMENTED` | `request error` | `cut off` | `client error` |
-| `RESOURCE_EXHAUSTED` | `overload`; "larger than max" from grpc-go — `request error` | `cut off`; a reply larger than our limit — `bad response` | `client error` |
+| `RESOURCE_EXHAUSTED` | `overload`; recognized request-size refusal — `request error` | `cut off`; a reply larger than our limit — `bad response` | `client error` |
 | `UNAVAILABLE` | `overload` | `cut off`; a stream refused by the target before processing — `overload` | `unreachable`; the same |
 | `CANCELLED`, `UNKNOWN`, `INTERNAL`, `DATA_LOSS`, `ABORTED` | `failure`; OK without a reply from grpc-go — `bad response` | `cut off`; a reply that did not decompress — `bad response` | `client error` |
 | `DEADLINE_EXCEEDED` | timeout | timeout | timeout, not sent |
 
-A request that is too large is recognised by the text of the grpc-go error. A target on another
-implementation (Envoy, Java) words it differently, and such a refusal lands in `overload`, not in
-`request error`.
+A target status that reports a request over its byte limit counts as `request error` when its
+description matches the known grpc-go or grpc-java wording. Other wording under `RESOURCE_EXHAUSTED`
+still counts as `overload`. An application or proxy can return the same description.
 
 `UNAVAILABLE` for a refused stream is grpc-go's translation of an RST_STREAM with REFUSED_STREAM from
 the target: the code was set by the client, but the refusal came from the target, so it is on the
