@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/en/guide/thresholds.md](../../en/guide/thresholds.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/guide/thresholds.md](../../ru/guide/thresholds.md) 核对（提交 `f0cea0f`）。
 
 如何把一次运行变成检查，例如用于 CI。没有 `pass` 时，结束的运行无论服务如何应答都返回 `0`。在调用下设置 `pass`，
 运行就会检查每个限值并给出结论。
@@ -31,7 +31,7 @@ load:
 leettest -c leettest.yaml
 ```
 
-报告末尾会有 `Thresholds:` 块，含最差的结论和每个限值一行。对于健康的服务（[报告中的示例](../../en/report.md#pass-limits-a-run-as-a-check)，英文）：
+报告末尾会有 `Thresholds:` 块，含最差的结论和每个限值一行。对于健康的服务（[报告中的示例](../report.md#限值把运行变成检查)）：
 
 ```text
 Thresholds: passed
@@ -51,7 +51,7 @@ Thresholds: passed
   应答的请求。原因在报告和 JSON 中。
 - JSON 中的 `thresholds` 字段：每个限值一个对象，带结论、原因和值。
 
-所有键、结论和原因见[参考](../../en/reference.md#pass-limits)（英文）；包含全部键的示例是
+所有键、结论和原因见[参考](../reference.md#pass-限值)；包含全部键的示例是
 [`examples/pass.yaml`](../../../examples/pass.yaml)。
 
 ## 常见错误
@@ -65,6 +65,6 @@ Thresholds: passed
 
 ## 接下来
 
-- [报告，限值](../../en/report.md#pass-limits-a-run-as-a-check)（英文）——完整解析。
+- [报告，限值](../report.md#限值把运行变成检查)——完整解析。
 - [CI](ci.md)——构建中的退出码和 JSON。
 - [断点搜索](search.md)——限值 `breakpoint.pass.held_rps`。
