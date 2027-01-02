@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/en/guide/search.md](../../en/guide/search.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/guide/search.md](../../ru/guide/search.md) 核对（提交 `f0cea0f`）。
 
 如何找到服务开始扛不住的负载。`load.breakpoint` 段分台阶提高速率，并告诉你服务撑住了哪一级、在哪一级
 崩溃。配置中只有一个调用，不带 `rps`、`duration` 和 `load.warmup`。
@@ -49,8 +49,8 @@ leettest -c leettest.yaml
 - 退出码：`0` 表示发现（`broke`、`broke_at_first`、`held_all`、`run_limit`），`2` 表示无效运行，`3`
   表示停止，`4`——搜索撑住的低于 `breakpoint.pass.held_rps`。
 
-所有键、结果和原因见[报告](../../en/report.md#breaking-point-search)（英文）和
-[参考](../../en/reference.md#config)（英文）。搜索的限值——[限值](thresholds.md)。
+所有键、结果和原因见[报告](../report.md#断点搜索)和
+[参考](../reference.md#配置)。搜索的限值——[限值](thresholds.md)。
 
 ## 常见错误
 
@@ -64,8 +64,8 @@ leettest -c leettest.yaml
 
 ## 接下来
 
-- [报告，断点搜索](../../en/report.md#breaking-point-search)（英文）——完整解析。
+- [报告，断点搜索](../report.md#断点搜索)——完整解析。
 - [比较运行](compare.md)——改动前后的两次搜索。
 - 示例：[`examples/breakpoint.yaml`](../../../examples/breakpoint.yaml)（台阶 × `factor`）、
   [`examples/breakpoint-step.yaml`](../../../examples/breakpoint-step.yaml)（台阶 + `step`）。
-- [参考](../../en/reference.md)（英文）——每个字段和标志。
+- [参考](../reference.md)——每个字段和标志。

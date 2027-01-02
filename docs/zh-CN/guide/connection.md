@@ -2,9 +2,9 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/en/guide/connection.md](../../en/guide/connection.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/guide/connection.md](../../ru/guide/connection.md) 核对（提交 `2706a95`）。
 
-服务地址、加密、带令牌的请求头和方法的 schema。这些都在启动前检查：出错时退出码为 1，什么都不会发出。
+服务地址、加密、带令牌的请求头和方法的 schema。这些都在启动前检查：检查失败时退出码为 1，不会发送压测请求。
 
 ## 最小配置
 
@@ -35,7 +35,7 @@ load:
 - `server_name`——证书里没有 `target` 中的地址时，用来验证证书的名称。
 - `metadata`——每个请求的请求头：`authorization`、`x-api-key` 等。
 
-每个字段见[参考](../../en/reference.md#config)（英文）。
+每个字段见[参考](../reference.md#配置)。
 
 ## 令牌和机密
 
@@ -64,7 +64,7 @@ leettest -c leettest.yaml
   `PermissionDenied` 不会中止运行：令牌被接受，但方法标为未检查。没设请求头时的 `Unauthenticated` 也不会中止，
   报告里会有说明“target requires credentials; app.metadata is not set”。
 - 一条连接只落在一个服务器上。在 L4 负载均衡器后面需要[多条连接](connections.md)，详见
-  [参考](../../en/reference.md#access-to-the-service)（英文）。
+  [参考](../reference.md#访问服务)。
 
 ## 方法的 schema：reflection 还是 .proto
 
