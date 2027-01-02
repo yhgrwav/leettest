@@ -87,7 +87,8 @@ load:
 
 ## Inspecting a schema: `leettest inspect` (not released)
 
-Inspect a schema without calling application methods or writing a config. Choose one source: flat files (`-proto` or `-protoset`), a reflection address (`-target`), or a trusted scenario (`-c`).
+`leettest inspect` reads the schema without writing a config or calling application methods. Choose one source:
+`-proto` or `-protoset` reads local files; `-target` contacts the server through gRPC reflection.
 
 The method listing from files (lexical order, RPC kind on each line):
 

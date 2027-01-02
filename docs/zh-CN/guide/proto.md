@@ -82,7 +82,8 @@ load:
 
 ## 查看 schema：`leettest inspect`（未发布）
 
-此命令只读取 schema，不调用应用方法，也不写配置。只能选一个来源：文件（`-proto` 或 `-protoset`）、支持 reflection 的服务地址（`-target`），或可信的场景配置（`-c`）。
+`leettest inspect` 读取 schema，不生成配置，也不调用业务方法。只需选择一个来源：`-proto` 和 `-protoset`
+从本地文件读取；`-target` 则通过 gRPC reflection 向服务器查询。
 
 从文件列出方法（字典序，每个方法标注 RPC 类型）：
 
