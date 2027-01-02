@@ -1107,11 +1107,11 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `tail_wait_cause` | string? | Ожидание на стороне клиента, которое задало хвост: `generator`, `stream`, `connection`; `null` — вердикта нет |
 | `generator_limit` | string? | В какой собственный предел упёрся генератор, в прогоне `generator_late`: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — прогон не `generator_late` |
 | `clock_step_ns` | int | Шаг часов хоста, нс: каждая задержка и ожидание ± он |
-| `stop_reason` | string? | `error_spike`, если прогон остановил `load.stop_on_errors`; иначе `null`. |
-| `stop` | object? | Где и на каких числах `load.stop_on_errors` остановил прогон; `null`, если не останавливал. |
-| `stop.method` | string | Метод, чья доля упавших вызовов превысила предел, записан ровно как в `methods[].method`, с ведущим `/`. |
-| `stop.failed` | int | Его упавшие вызовы за последние 5 секунд. |
-| `stop.total` | int | Его вызовы за те же секунды (упавшие и успешные). |
+| `stop_reason` | string? | `error_spike`, если прогон остановил `load.stop_on_errors`; `unexpected_spike`, если сработал только `load.stop_on_unexpected` (не выпущено); `seq_overflow`, если не поместился `{{seq}}`; иначе `null`. При одновременном превышении обеих границ приоритет у `error_spike`. |
+| `stop` | object? | Где и на каких числах защита `load.stop_on_errors` или `load.stop_on_unexpected` остановила прогон; `null`, если ни одна не сработала. |
+| `stop.method` | string | Метод, по которому сработала защита, записан ровно как в `methods[].method`, с ведущим `/`. |
+| `stop.failed` | int | Его ошибки RPC за последние 5 секунд, включая совпавшие ожидаемые отказы. |
+| `stop.total` | int | Число вызовов в окне сработавшей защиты (для `unexpected_spike` — завершённые исходы настроенной строки, без неотправленных и прерванных вызовов). |
 | `stop.limit` | string | Предел, как написан в конфиге: `"5%"`. |
 | `stop.at_us` | int | Сколько прошло от начала прогона до остановки, в целых микросекундах. |
 | `stop.in_flight` | int | Вызовов в полёте в этот момент (начатых и не законченных): у зависшей цели это то, чего окно не показывает. |
@@ -1289,7 +1289,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].expect_failures[].path` | string | Путь к полю protobuf (не выпущено) |
 | `methods[].expect_failures[].operator` | string | `equal`, `not_empty` или `regex` (не выпущено) |
 | `methods[].expect_failures[].count` | int | Число измеренных ответов, нарушивших это правило; сумма по правилам не равна числу неудачных вызовов в общем случае (не выпущено) |
-| `stop.unexpected` | int | Неожиданные исходы выбранной строки в окне остановки. Дополнительная серия `leettest_expected_status_total{method,code}` пересекается со старыми категориями: не складывайте их. При включённых ожиданиях и Prometheus постоянная метка `code` недопустима. Если остановила только новая защита, причина `unexpected_spike`; при одновременном превышении приоритет у старой защиты. (не выпущено) |
+| `stop.unexpected` | int | Число неожиданных исходов выбранной строки в окне остановки; поле присутствует только если у неё заданы ожидания. (не выпущено) Дополнительная серия `leettest_expected_status_total{method,code}` пересекается со старыми категориями: не складывайте их. |
 | `settings.stop_on_unexpected` | string | Настроенный порог как записан; поля нет, если ключ не задан. (не выпущено) |
 | `methods[].expected_statuses[].code` | string | Каноническое имя статуса gRPC. Совпадает только подтверждённый отказ цели. (не выпущено) |
 | `methods[].expected_statuses[].count` | int | Число совпавших отказов цели за измеренную часть прогона. (не выпущено) |
