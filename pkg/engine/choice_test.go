@@ -326,3 +326,55 @@ func BenchmarkHandedOut(b *testing.B) {
 		})
 	}
 }
+
+// Ground: boundary — zero-weight records own no tickets, and the sum may reach
+// 2^53-1 exactly. Check interval endpoints directly, without random sampling.
+func FuzzWeightedChooserIntervals(f *testing.F) {
+	const maxWeight int64 = 1<<53 - 1
+	for _, seed := range [][3]int64{
+		{0, 0, 0}, {-1, 2, 0}, {maxWeight + 1, 0, 0},
+		{maxWeight, 1, 0}, {1, 0, maxWeight - 1}, {0, maxWeight, 0},
+		{1, 2, 3}, {2, 0, 5},
+	} {
+		f.Add(seed[0], seed[1], seed[2], uint64(13))
+	}
+
+	f.Fuzz(func(t *testing.T, a, b, c int64, offset uint64) {
+		weights := []int64{a, b, c}
+		table := newWeightedChooser(len(weights), weights)
+
+		var total int64
+		for _, w := range weights {
+			if w < 0 || w > maxWeight {
+				if table != nil {
+					t.Fatalf("accepted out-of-range weight in %v", weights)
+				}
+				return
+			}
+			total += w // Three in-range weights fit in int64, even if their sum is invalid.
+		}
+		if total == 0 || total > maxWeight {
+			if table != nil {
+				t.Fatalf("accepted total %d for %v", total, weights)
+			}
+			return
+		}
+		if table == nil || table.total != uint64(total) {
+			t.Fatalf("missing table or wrong ticket count for %v, want %d", weights, total)
+		}
+
+		var first uint64
+		for row, weight := range weights {
+			if weight == 0 {
+				continue
+			}
+			width := uint64(weight) // in [1, maxWeight]
+			for _, ticket := range [...]uint64{first, first + width - 1, first + offset%width} {
+				if got := table.pick(ticket); got != row {
+					t.Fatalf("weights %v: ticket %d picked row %d, want %d", weights, ticket, got, row)
+				}
+			}
+			first += width
+		}
+	})
+}
