@@ -614,6 +614,7 @@ Prometheus 把它和服务自身的指标放在一起抓取。没有默认地址
 | 如何把运行变成带结论的检查？ | [限值](guide/thresholds.md) |
 | 报告何时拒绝给出数字，为什么？ | [无效运行](guide/invalid.md) |
 | CLI 提示配置有误或测量无效，该怎么处理？ | [CLI 错误提示](guide/errors.md) |
+| 如何把可核对的数据交给开发者？ | [已保存运行的解读](report-handoff.md) |
 | 如何通过 MCP 使用 LeetTest？ | [MCP 指南](guide/mcp.md) |
 | 如何在 CI 中读懂退出码和 JSON？ | [CI](guide/ci.md) |
 

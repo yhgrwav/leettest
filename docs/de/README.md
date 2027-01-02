@@ -697,6 +697,7 @@ die Warnungen in diesem Abschnitt.
 | Wie mache ich einen Lauf zu einer Prüfung mit Urteil? | [Grenzen](guide/thresholds.md) |
 | Wann verweigert der Bericht seine Zahlen, und warum? | [Ungültiger Lauf](guide/invalid.md) |
 | Die CLI lehnt die Konfiguration ab oder meldet eine ungültige Messung. Was kann ich tun? | [CLI-Fehlermeldungen](guide/errors.md) |
+| Wie gebe ich einen Bericht mit überprüfbaren Zahlen weiter? | [Ein gespeicherter Lauf](report-handoff.md) |
 | Wie verwende ich LeetTest über MCP? | [MCP-Anleitung](guide/mcp.md) |
 | Wie lese ich die Exit-Codes und das JSON in CI? | [CI](guide/ci.md) |
 
