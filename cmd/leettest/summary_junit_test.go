@@ -17,6 +17,7 @@ package main
 import (
 	"bytes"
 	"encoding/xml"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,4 +109,58 @@ type shortJUnitWriter struct{}
 
 func (shortJUnitWriter) Write(p []byte) (int, error) {
 	return len(p) - 1, nil
+}
+
+// Ground: contract — stream limits and unary limits in a saved run have the
+// same verdict semantics. Only published keys may appear by name in the XML.
+func TestSummaryJUnitSavedStreamLimits(t *testing.T) {
+	keys := []string{
+		"streaming.first_message_p99_max", "streaming.duration_p99_max", "streaming.gap_p50_max",
+		"streaming.gap_p95_max", "streaming.gap_p99_max", "streaming.messages_per_second_min",
+		"streaming.unexpected_breaks_max", "streaming.stalled_max", "p99",
+	}
+	rows := make([]string, 0, len(keys)+4)
+	for _, key := range keys {
+		rows = append(rows, fmt.Sprintf(`{"key":%q,"verdict":"pass"}`, key))
+	}
+	rows = append(rows,
+		`{"key":"streaming.duration_p99_max","verdict":"fail"}`,
+		`{"key":"streaming.stalled_max","verdict":"unknown"}`,
+		`{"key":"streaming.stalled_max","verdict":"CANARY"}`,
+		`{"key":"streaming.stalled_max.CANARY","verdict":"pass"}`)
+	raw := strings.Replace(minimalRun, `"thresholds":null`, `"thresholds":[`+strings.Join(rows, ",")+`]`, 1)
+	var out, diag bytes.Buffer
+	if err := run(t.Context(), nil, nil, []string{"summary", "--format", "junit", summaryFixtureFile(t, raw)}, &out, &diag); err != nil || diag.Len() != 0 {
+		t.Fatalf("conversion: %v, %s", err, &diag)
+	}
+	var suite struct {
+		Tests    int `xml:"tests,attr"`
+		Failures int `xml:"failures,attr"`
+		Errors   int `xml:"errors,attr"`
+		Cases    []struct {
+			Name    string `xml:"name,attr"`
+			Failure *struct {
+				Type string `xml:"type,attr"`
+			} `xml:"failure"`
+			Error *struct {
+				Type string `xml:"type,attr"`
+			} `xml:"error"`
+		} `xml:"testcase"`
+	}
+	if err := xml.Unmarshal(out.Bytes(), &suite); err != nil {
+		t.Fatal(err)
+	}
+	if suite.Tests != len(rows) || len(suite.Cases) != len(rows) || suite.Failures != 1 || suite.Errors != 3 || strings.Contains(out.String(), "CANARY") {
+		t.Fatalf("got %d cases, %d failures, %d errors; want %d/1/3 and no raw unknown text", len(suite.Cases), suite.Failures, suite.Errors, len(rows))
+	}
+	for i, key := range keys {
+		c := suite.Cases[i]
+		if c.Name != fmt.Sprintf("threshold %d: %s", i+1, key) || c.Failure != nil || c.Error != nil {
+			t.Errorf("unexpected case for %s: %+v", key, c)
+		}
+	}
+	tail := suite.Cases[len(keys):]
+	if tail[0].Failure == nil || tail[0].Failure.Type != "limit" || tail[1].Error == nil || tail[1].Error.Type != "undecided" || tail[2].Error == nil || tail[2].Error.Type != "unrecognized" || tail[3].Error == nil || tail[3].Error.Type != "unrecognized" {
+		t.Errorf("wrong problem types: %+v", tail)
+	}
 }
