@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Mit [docs/ru/report.md](../ru/report.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/report.md](../ru/report.md) abgeglichen (Stand: `52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7`). Bei Abweichungen gilt die englische Fassung.
 
 Wie man den Bericht liest, Grenzen, Exit-Codes, JSON, die Suche nach dem Bruchpunkt und der Vergleich
 von Läufen. Jedes Feld und jedes Flag steht in der [Referenz](reference.md).
@@ -209,7 +209,7 @@ allen Schlüsseln — [`examples/pass.yaml`](../../examples/pass.yaml).
 Ohne `pass` gibt ein gültiger, planmäßig abgeschlossener Lauf `0` zurück, wie auch immer das Ziel antwortet:
 **`0` heißt nicht „der Dienst ist gesund“**. Mit `pass` heißt `0`, dass jede Grenze geprüft und
 eingehalten wurde. Die Codes sind gerankt: Ein ungültiger Lauf (`2`) wiegt schwerer als ein
-unvollständiger (`3`); ein Stopp, der den Bericht gedruckt hat, ist immer `3`; ein beendeter Lauf,
+unvollständiger (`3`); ein vorzeitig gestoppter Lauf mit Bericht ergibt `3`, wenn die Messung gültig ist; ein beendeter Lauf,
 der eine Grenze verfehlte, ist `4`, und die Grenzen machen einen ungültigen oder gestoppten Lauf
 nicht zu `4`.
 
@@ -257,8 +257,7 @@ Text auf dem Bildschirm nicht — werten Sie das JSON aus, nicht den Bildschirm.
 - der Verbraucher muss unbekannte Felder überspringen und einen unbekannten Wert einer Aufzählung
   verarbeiten, ohne abzustürzen.
 
-Die Einheit steht im Feldnamen: `_us` — ganze Mikrosekunden, `_s` — ganze Sekunden; die Frequenz
-`rps` ist die einzige gebrochene Zahl. Ein Wert, den der Lauf nicht lieferte, ist `null`, nicht `0`.
+Die Einheit steht im Feldnamen: `_us` steht für ganze Mikrosekunden, `_s` für ganze Sekunden. Die Rate `rps` und zum Beispiel die mittlere Größe des Anfragekörpers können Nachkommastellen haben. Ein Wert, den der Lauf nicht lieferte, ist `null`, nicht `0`.
 Ein Perzentil ist ein Objekt `{"us": 1234, "ns": 1234567, "lower_bound": false}`: `ns` — der Wert des
 Histogramms in ganzen Nanosekunden, `us` — derselbe, auf Mikrosekunden abgeschnitten; `pass:` urteilt
 nach dem unteren Wert desselben Histogramm-Buckets (höchstens 0,1 % unter `ns`), `leettest compare` —

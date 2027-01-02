@@ -3,7 +3,7 @@
 [English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](reference.md) · [简体中文](../zh-CN/reference.md)
 [← Startseite](README.md)
 
-> Übersetzt aus [docs/en/reference.md](../en/reference.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/reference.md](../ru/reference.md) abgeglichen (Stand: `52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7`). Bei Abweichungen gilt die englische Fassung.
 
 Jedes Konfigurationsfeld, jedes Flag und was das Werkzeug vor dem Start prüft. Wie man den Bericht
 liest, steht unter [Den Bericht lesen](report.md#den-bericht-lesen).
@@ -226,8 +226,7 @@ app:
 sie nennt. Sonst ginge `Bearer ` ohne Token raus, und der Lauf zeigte 100 % Fehler als Schuld des
 Ziels. Um `${` wörtlich zu schreiben, verdoppeln Sie das Dollarzeichen: `$${`. Ein einzelnes `$`
 bleibt, wie es ist. Die Ersetzung wirkt nur in `app.metadata`: In `data`, `target` und jedem anderen
-Feld geht `${NAME}` so raus, wie es geschrieben ist. Es gibt kein Flag für Header. Das Token wird nicht als Argument von `leettest` benötigt. Geben Sie echte Geheimnisse nicht direkt in einen Shell-Befehl ein: Die Shell kann ihn im Verlauf speichern. Das Werkzeug gibt Header-Werte nirgends aus: nicht im
-Bericht, nicht während des Laufs, nicht in Fehlern.
+Feld geht `${NAME}` so raus, wie es geschrieben ist. Es gibt kein Flag für Header. Das Token wird nicht als Argument von `leettest` benötigt. Geben Sie echte Geheimnisse nicht direkt in einen Shell-Befehl ein: Die Shell kann ihn im Verlauf speichern. Der normale Bericht gibt Header-Werte nicht aus. Bei `-dry-run` zeigt die Zeile `metadata:` gewöhnliche Header so, wie sie im YAML stehen. Ein Verweis auf eine Umgebungsvariable bleibt ein Verweis; ein direkt eingetragener geheimer Wert ist dagegen sichtbar. Werte von `-bin`-Headern werden maskiert.
 
 **Ein Token aus einer Datei.** `${file:PATH}` wird durch den Inhalt einer Datei ersetzt, auch
 innerhalb eines Werts: `Bearer ${file:token.txt}`. PATH ist alles bis zur ersten `}`, so wie
@@ -553,7 +552,7 @@ russisch; die englische Fassung ist [`examples/scenario-extract.yaml`](../../exa
   der kleinsten Stellenzahl, die sich wieder zur selben Zahl lesen lässt.
 - **Wohin er eingesetzt wird.** Ein String-Feld nimmt `{{extract.<name>}}` zwischen anderem Text und
   Platzhaltern. Ein Zahlenfeld nimmt nur das ganze `"{{extract.<name>}}"`, und nur aus einer
-  Ganzzahl, die immer hineinpasst: dasselbe Vorzeichen und nicht breiter (`uint32` passt in `int64`;
+  Ganzzahl, deren gesamter Wertebereich hineinpasst: bei gleicher Vorzeichenart muss das Zielfeld mindestens so breit sein wie das Quellfeld; eine vorzeichenlose Quelle passt auch in ein breiteres vorzeichenbehaftetes Feld (`uint32` passt in `int64`;
   `int64` in `int32`, `uint64` in `int64`, vorzeichenbehaftet in vorzeichenlos und jedes float nicht).
   So wird ein Wert nie abgeschnitten oder umgebrochen, und eine Kombination, bei der das möglich ist,
   wird vor der Last abgelehnt. Ein Feld bool, enum, float oder bytes nimmt wie bisher keinen
@@ -1035,8 +1034,7 @@ ab und gibt den Bericht aus, ohne das sanfte Anhalten: Der Orchestrator beendet 
 Sekunden später, und der Bericht muss rauskommen. Läuft bereits ein Abschneiden, unterbricht SIGTERM
 es nicht.
 
-Ein angehaltener Lauf wird im Bericht als unvollständig markiert (Exit 3): Seine Zahlen sind ehrlich,
-decken aber weniger ab als geplant.
+Wird ein Lauf vorzeitig angehalten, decken seine Zahlen nur den ausgeführten Teil des Plans ab. Ein ansonsten gültiger Lauf mit Bericht ist `incomplete` (Exit-Code 3). Ist die Messung zugleich ungültig, hat `invalid` (Exit-Code 2) Vorrang.
 
 ## Wo man es ausführt
 
@@ -1358,7 +1356,7 @@ Die übrigen sind einfache Zähler.
 | `methods[].dataset.seed` | int? | Seed für `random`, `weighted` oder `zipf`, 0 bis 9007199254740991; `null` bei `file` |
 | `methods[].dataset.reuse` | bool | `false` — der Aufruf sendet jeden Datensatz höchstens einmal (`dataset_reuse: false`); sonst `true` |
 | `methods[].templates` | object? | Die Templates des Aufrufs (`templates: true`); `null` — er hat keine. Ein Objekt, keine Liste. |
-| `methods[].templates.placeholders` | []string | Die in `data` verwendeten Generatornamen in alphabetischer Reihenfolge: `int`, `now`, `seq`, `str`, `uuid`. `seq+N` erscheint als `seq`, die Zeitvarianten als `now`. Namen aus `extract` sind nicht enthalten. |
+| `methods[].templates.placeholders` | []string | Die in `data` des Aufrufs und seiner mit Templates arbeitenden Schritte verwendeten Generatornamen, ohne Duplikate und alphabetisch sortiert: `int`, `now`, `seq`, `str`, `uuid`. `seq+N` erscheint als `seq`, die Zeitvarianten als `now`. Namen aus `extract` sind nicht enthalten. |
 | `methods[].templates.last_seq` | int | Wie viele Anfragen des Aufrufs im Prozess an den Sender übergeben wurden, Anlauf und Aufwärmen eingeschlossen: die Nummer der letzten. In einer Suche zählt es die ganze Suche. |
 | `methods[].seconds` | []object | Die Zeitleiste pro Sekunde, siehe unten |
 | `methods[].windows` | []object | Der gemessene Teil des Laufs in höchstens 60 Fenstern, siehe unten; `[]`, wenn der Lauf keine hat (ein Schritt der Bruchpunkt-Suche, nichts gemessen oder die Methode liegt außerhalb der acht schnellsten geplanten — siehe `windows_omitted`). |

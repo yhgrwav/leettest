@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Mit [docs/ru/guide/load.md](../../ru/guide/load.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/load.md](../../ru/guide/load.md) abgeglichen (Stand: `54dfd08a0d2b0e9476106f1a1bc9f6dffe56be6d`). Bei Abweichungen gilt die englische Fassung.
 
 Welche Methoden mit welchem Tempo wie lange belastet werden. Das Tempo wird in Anfragen pro Sekunde
 angegeben. Anfragen gehen nach Plan raus und warten nicht auf frühere Antworten; die Latenz zählt ab
@@ -72,7 +72,7 @@ Wie man jeden Teil liest — [Den Bericht lesen](../report.md#den-bericht-lesen)
 
 ## Vor dem Start
 
-Konfiguration und Methoden werden vor der ersten Lastanfrage geprüft. Ein unbekanntes Feld, ein ungültiger Wert, eine fehlende Methode oder ein fehlerhafter Anfrage-Body führen zu Exit-Code 1. Bei der Schemaprüfung kann LeetTest den Dienst per gRPC-Reflection kontaktieren.
+Konfiguration und Methoden werden vor der ersten Lastanfrage geprüft. Ein unbekanntes Feld, ein ungültiger Wert, eine im gewählten verfügbaren Schema fehlende Methode oder ein fehlerhafter Anfrage-Body führen zu Exit-Code 1. Bei der Schemaprüfung kann LeetTest den Dienst per gRPC-Reflection kontaktieren.
 
 Geprüft wird auch die Obergrenze der Anfragen ohne Antwort (in-flight). Ein hängender Dienst sammelt
 `rps × timeout` davon an, und die Summe über die Methoden muss in `-max-in-flight` passen (Standard

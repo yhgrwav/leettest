@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Mit [docs/ru/guide/connection.md](../../ru/guide/connection.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/connection.md](../../ru/guide/connection.md) abgeglichen (Stand: `52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7`). Bei Abweichungen gilt die englische Fassung.
 
 Adresse des Dienstes, Verschlüsselung, Header mit Token und das Schema der Methoden. All das wird vor
 dem Start geprüft: Bei einem Fehler ist der Exit-Code 1; es werden keine Lastanfragen gesendet. Zur Schemaprüfung kann LeetTest den Dienst per gRPC-Reflection kontaktieren.
@@ -53,7 +53,7 @@ leettest -c leettest.yaml
   ginge ein leeres `Bearer ` raus, und Sie bekämen 100 % Fehlschläge.
 - Die Ersetzung funktioniert nur in `metadata`. Ein Flag für Header gibt es nicht. LeetTest erwartet das
   Token nicht als Kommandozeilenargument. Echte Tokens nicht in einen interaktiven `export`-Befehl schreiben: Die Shell kann ihn im Verlauf speichern.
-- Header-Werte werden nirgends gedruckt: nicht im Bericht, nicht im Fortschritt, nicht in Fehlern.
+- Der normale Bericht enthält keine Header-Werte. Bei `-dry-run` zeigt die Zeile `metadata:` gewöhnliche Header so, wie sie im YAML stehen: `${PAYMENTS_TOKEN}` bleibt ein Verweis, aber ein direkt eingetragenes Token ist sichtbar. Werte von `-bin`-Headern werden maskiert.
 - Um `${` wörtlich zu schreiben, verdoppeln Sie das Dollarzeichen: `$${`.
 - Die Namen der Header werden in Kleinbuchstaben umgesetzt. Ein Konfigurationsfehler sind: ein
   Schlüssel mit `grpc-`, Pseudo-Header wie `:path`, `content-type`, `te`,
