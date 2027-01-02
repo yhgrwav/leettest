@@ -3,7 +3,7 @@
 [English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
 [← 首页](README.md)
 
-> 译自 [docs/en/reference.md](../en/reference.md)，对应 bf0bd3b，2027-01-02。如有出入，以英文版为准。
+> 译自 [docs/en/reference.md](../en/reference.md)，对应 7d84916，2027-01-02。如有出入，以英文版为准。
 
 每个配置字段、每个命令行参数，以及工具在启动前检查什么。如何阅读报告见
 [阅读报告](../en/report.md#reading-the-report)（英文）。
@@ -979,7 +979,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `tail_wait_cause` | string? | 决定尾部的客户端侧等待：`generator`、`stream`、`connection`；`null`——没有结论 |
 | `generator_limit` | string? | 在 `generator_late` 运行中，生成器撞上了自身的哪个上限：`gomaxprocs`、`cpu_quota`、`cpu`、`schedule`、`unknown`；`null`——该运行不是 `generator_late` |
 | `clock_step_ns` | int | 主机时钟步长，纳秒：每个延迟和等待都有 ± 这个值的误差 |
-| `stop_reason` | string? | 由 `load.stop_on_errors` 停止运行为 `error_spike`；只触发 `load.stop_on_unexpected` 为 `unexpected_spike`（未发布）；`{{seq}}` 放不进字段为 `seq_overflow`；否则为 `null`。两条规则同时触发时，`error_spike` 优先。 |
+| `stop_reason` | string? | 由 `load.stop_on_errors` 停止运行为 `error_spike`；只触发 `load.stop_on_unexpected` 为 `unexpected_spike`；`{{seq}}` 放不进字段为 `seq_overflow`；否则为 `null`。两条规则同时触发时，`error_spike` 优先。 |
 | `stop` | object? | `load.stop_on_errors` 或 `load.stop_on_unexpected` 在何处、依据哪些数字停止了运行；两条规则均未触发则为 `null`。 |
 | `stop.method` | string | 触发停止规则的方法，写法与 `methods[].method` 完全相同，包括开头的 `/`。 |
 | `stop.failed` | int | 它在最近 5 秒内失败的 RPC 数，包含符合预期的拒绝。 |

@@ -3,7 +3,7 @@
 [English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](reference.md) · [简体中文](../zh-CN/reference.md)
 [← Startseite](README.md)
 
-> Übersetzt aus [docs/en/reference.md](../en/reference.md) bei bf0bd3b, 2027-01-02. Bei Abweichungen gilt die englische Fassung.
+> Übersetzt aus [docs/en/reference.md](../en/reference.md) bei 7d84916, 2027-01-02. Bei Abweichungen gilt die englische Fassung.
 
 Jedes Konfigurationsfeld, jedes Flag und was das Werkzeug vor dem Start prüft. Wie man den Bericht
 liest, steht unter [Den Bericht lesen](../en/report.md#reading-the-report) (englisch).
@@ -1196,7 +1196,7 @@ unten den Typ „percentile?" hat.
 | `tail_wait_cause` | string? | Die Wartezeit auf Client-Seite, die das Ende der Verteilung bestimmt hat: `generator`, `stream`, `connection`; `null` — kein Urteil |
 | `generator_limit` | string? | An welche eigene Grenze der Generator in einem `generator_late`-Lauf stieß: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — der Lauf ist nicht `generator_late` |
 | `clock_step_ns` | int | Der Uhrenschritt des Hosts, ns: Jede Latenz und Wartezeit ist ± dieser Wert |
-| `stop_reason` | string? | `error_spike` bei einem Stopp durch `load.stop_on_errors`; `unexpected_spike`, wenn nur `load.stop_on_unexpected` ausgelöst hat (nicht veröffentlicht); `seq_overflow`, wenn `{{seq}}` nicht in sein Feld passte; sonst `null`. Lösen beide Prüfungen aus, hat `error_spike` Vorrang. |
+| `stop_reason` | string? | `error_spike` bei einem Stopp durch `load.stop_on_errors`; `unexpected_spike`, wenn nur `load.stop_on_unexpected` ausgelöst hat; `seq_overflow`, wenn `{{seq}}` nicht in sein Feld passte; sonst `null`. Lösen beide Prüfungen aus, hat `error_spike` Vorrang. |
 | `stop` | object? | Wo und auf welchen Zahlen `load.stop_on_errors` oder `load.stop_on_unexpected` den Lauf gestoppt hat; `null`, wenn keine Prüfung ausgelöst hat. |
 | `stop.method` | string | Die Methode, für die die Stoppregel ausgelöst hat, genau wie in `methods[].method` geschrieben, mit dem führenden `/`. |
 | `stop.failed` | int | Ihre fehlgeschlagenen RPCs in den letzten 5 Sekunden, einschließlich erwarteter Ablehnungen. |

@@ -2,7 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/en/stability.md](../en/stability.md)，对应 bf0bd3b，2027-01-02。如有出入，以英文版为准。
+> 译自 [docs/en/stability.md](../en/stability.md)，对应 7d84916，2027-01-02。如有出入，以英文版为准。
 
 自 v1.0.0 起生效。1.0 之前，次版本可能破坏兼容性，每一处破坏都写在[发布说明](https://github.com/yhgrwav/leettest/releases)的“Upgrading”部分。
 
