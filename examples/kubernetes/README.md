@@ -1,6 +1,6 @@
 # A one-shot Kubernetes Job
 
-[Русский](README.ru.md)
+[English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
 Run the wallet example against the reference stand in the **same Pod**. The stand listens only on loopback; there is no Service or Ingress. A startup probe makes a real trial RPC before measurement. The Job runs the existing 50 RPS, 10-second profile and does not retry a failed run. This demonstrates Job wiring, not the throughput of a separate service.
 
