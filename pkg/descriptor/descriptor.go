@@ -184,15 +184,18 @@ func splitMethod(method string) (service, name string, err error) {
 // A reflection failure may carry remote text or structured details. Keep its
 // code for diagnostics and its cause for errors.Is, but format neither payload.
 type reflectionFailure struct {
-	cause error
-	code  codes.Code
+	cause    error
+	category string
 }
 
-func (e *reflectionFailure) Error() string { return "server reflection failed: " + e.code.String() }
+func (e *reflectionFailure) Error() string { return "server reflection failed: " + e.category }
 func (e *reflectionFailure) Unwrap() error { return e.cause }
 
 // Only a failure that originally carried a gRPC status should report one.
-type reflectionStatusFailure struct{ reflectionFailure }
+type reflectionStatusFailure struct {
+	reflectionFailure
+	code codes.Code
+}
 
 func (e *reflectionStatusFailure) GRPCStatus() *status.Status {
 	return status.New(e.code, "server reflection failed")
@@ -210,9 +213,17 @@ func resolveError(err error, service string) error {
 		}
 		return fmt.Errorf("%w: service %s", ErrMethodNotFound, service)
 	default:
-		failure := reflectionFailure{cause: err, code: st.Code()}
+		failure := reflectionFailure{cause: err, category: st.Code().String()}
 		if hasStatus {
-			return &reflectionStatusFailure{failure}
+			return &reflectionStatusFailure{reflectionFailure: failure, code: st.Code()}
+		}
+		// Plain context errors have no gRPC status, but their known causes
+		// are more useful to the user than the generic Unknown fallback.
+		switch {
+		case errors.Is(err, context.Canceled):
+			failure.category = "context canceled"
+		case errors.Is(err, context.DeadlineExceeded):
+			failure.category = "context deadline exceeded"
 		}
 		return &failure
 	}

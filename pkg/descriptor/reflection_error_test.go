@@ -35,19 +35,25 @@ func TestReflectionDiagnostic(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name string
-		err  error
-		code codes.Code
+		name     string
+		err      error
+		code     codes.Code
+		category string
 	}{
-		{"refused", status.Error(codes.PermissionDenied, detail), codes.PermissionDenied},
-		{"wrapped", fmt.Errorf("%s: %w", detail, status.Error(codes.Unauthenticated, detail)), codes.Unauthenticated},
-		{"structured", withDetails.Err(), codes.ResourceExhausted},
-		{"plain", errors.New(detail), codes.Unknown},
-		{"canceled", fmt.Errorf("%s: %w", detail, context.Canceled), codes.Unknown},
+		{"refused", status.Error(codes.PermissionDenied, detail), codes.PermissionDenied, "PermissionDenied"},
+		{"wrapped", fmt.Errorf("%s: %w", detail, status.Error(codes.Unauthenticated, detail)), codes.Unauthenticated, "Unauthenticated"},
+		{"structured", withDetails.Err(), codes.ResourceExhausted, "ResourceExhausted"},
+		{"plain", errors.New(detail), codes.Unknown, "Unknown"},
+		{"canceled", context.Canceled, codes.Unknown, "context canceled"},
+		{"wrapped canceled", fmt.Errorf("%s: %w", detail, context.Canceled), codes.Unknown, "context canceled"},
+		{"deadline", context.DeadlineExceeded, codes.Unknown, "context deadline exceeded"},
+		{"wrapped deadline", fmt.Errorf("%s: %w", detail, context.DeadlineExceeded), codes.Unknown, "context deadline exceeded"},
+		{"status canceled", status.Error(codes.Canceled, detail), codes.Canceled, "Canceled"},
+		{"status deadline", status.Error(codes.DeadlineExceeded, detail), codes.DeadlineExceeded, "DeadlineExceeded"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			diagnostic := resolveError(tc.err, "example.Service")
-			if strings.Contains(diagnostic.Error(), detail) || !strings.Contains(diagnostic.Error(), tc.code.String()) {
+			if strings.Contains(diagnostic.Error(), detail) || !strings.Contains(diagnostic.Error(), tc.category) {
 				t.Error("reflection diagnostic must identify only the safe cause category")
 			}
 			st, hasStatus := status.FromError(diagnostic)
@@ -57,6 +63,9 @@ func TestReflectionDiagnostic(t *testing.T) {
 			}
 			if !errors.Is(diagnostic, tc.err) {
 				t.Error("reflection diagnostic lost the original cause")
+			}
+			if errors.Is(diagnostic, context.Canceled) != errors.Is(tc.err, context.Canceled) || errors.Is(diagnostic, context.DeadlineExceeded) != errors.Is(tc.err, context.DeadlineExceeded) {
+				t.Error("context cause classification changed")
 			}
 		})
 	}
