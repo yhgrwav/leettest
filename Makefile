@@ -148,7 +148,7 @@ fuzz:
 	go test ./pkg/config -run NONE -fuzz "^FuzzReadDataset$$" -fuzztime $(FUZZTIME)
 	go test ./pkg/metrics -run NONE -fuzz "^FuzzSnapshotUnmarshalBinary$$" -fuzztime $(FUZZTIME)
 	go test ./pkg/metrics -run NONE -fuzz "^FuzzUnmarshalHistograms$$" -fuzztime $(FUZZTIME)
-	go test ./internal/cli -run NONE -fuzz "^FuzzReadReport$$" -fuzztime $(FUZZTIME)
+	go test ./internal/cli -parallel=1 -run NONE -fuzz "^FuzzReadReport$$" -fuzztime $(FUZZTIME)
 	go test ./pkg/engine -run NONE -fuzz "^FuzzWeightedChooserIntervals$$" -fuzztime $(FUZZTIME)
 
 lint:
