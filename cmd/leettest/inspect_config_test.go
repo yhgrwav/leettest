@@ -93,7 +93,7 @@ func TestInspectConfig_RejectsConflictingSources(t *testing.T) {
 func TestInspectConfig_RoutingAndFileMetadata(t *testing.T) {
 	dir := t.TempDir()
 	cert := writePair(t, dir, "server", certSpec{dns: []string{"schema.test"}, notAfter: time.Now().Add(time.Hour)})
-	if err := os.WriteFile(filepath.Join(dir, "token.txt"), []byte(secretToken+"\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "token.txt"), []byte(secretToken+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	lis, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -157,11 +157,11 @@ func TestInspectConfig_RefusesBeforeReflection(t *testing.T) {
 func TestInspectConfig_IgnoresLoadResources(t *testing.T) {
 	dir, target := mutual(t)
 	path := guardedConfig(t, dir, target.addr, guardedApp+"  connections: 3\n  histograms_file: missing/output.lthist\n", "      dataset: missing-records.jsonl\n")
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = io.WriteString(file, "export:\n  prometheus:\n    listen: "+target.addr+"\n")
+	_, err = file.WriteString("export:\n  prometheus:\n    listen: " + target.addr + "\n")
 	file.Close()
 	if err != nil {
 		t.Fatal(err)

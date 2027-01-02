@@ -1433,7 +1433,7 @@ The schema source is exactly one: repeatable `-proto` (with optional repeatable 
 | `-import-path` | A directory imports are looked up in; repeat for several. `google/protobuf/…` needs no path (not released) |
 | `-protoset` | A descriptor set, as `protoc --include_imports --descriptor_set_out` writes it (not released) |
 | `-target` | A gRPC address to reflect over; reflection RPCs only, the service's methods are never called (not released) |
-| `-c` | A trusted scenario for online reflection using only `app.target`, its TLS credentials and a snapshot of its headers. Combines only with `-method`. Use file-source flags instead if the scenario sets `app.proto` or `app.protoset` (not released) |
+| `-c` | A trusted scenario for online reflection using only `app.target`, its TLS credentials and a snapshot of its headers. Combines only with `-method`. Use file-source flags instead if the scenario sets `app.proto` or `app.protoset`. |
 | `-tls` | TLS for `-target`, minimum version 1.2; without `-tls` the connection is insecure. Only with `-target` (not released) |
 | `-method` | One method `package.Service/Method`: its signature and reachable type definitions instead of the listing (not released) |
 

@@ -115,7 +115,7 @@ func inspectConfigured(ctx context.Context, f *inspectFlags, stdout io.Writer) e
 	defer cancel()
 	sender := grpcsender.New(opts)
 	defer func() { _ = sender.Close() }()
-	if err := sender.Connect(lookupCtx); err != nil {
+	if sender.Connect(lookupCtx) != nil {
 		if lookupCtx.Err() != nil {
 			return lookupCtx.Err()
 		}

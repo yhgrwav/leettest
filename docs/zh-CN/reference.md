@@ -1363,7 +1363,7 @@ p99 的增长按打印的 `ns` 计算和判定——即直方图桶的上沿，�
 | `-import-path` | 查找导入的目录；多个就重复该参数。`google/protobuf/…` 不需要路径（未发布） |
 | `-protoset` | 描述符集合，即 `protoc --include_imports --descriptor_set_out` 写出的那种（未发布） |
 | `-target` | 用于 reflection 的 gRPC 服务地址；只发 reflection RPC，不调用服务方法（未发布） |
-| `-c` | 使用可信场景配置进行在线 reflection；目标地址仅取自 `app.target`，使用配置中的 TLS 凭据和一次性读取的请求头。只能与 `-method` 搭配。若配置设置了 `app.proto` 或 `app.protoset`，请改用相应的文件参数（未发布） |
+| `-c` | 使用可信场景配置进行在线 reflection；目标地址仅取自 `app.target`，使用配置中的 TLS 凭据和一次性读取的请求头。只能与 `-method` 搭配。若配置设置了 `app.proto` 或 `app.protoset`，请改用相应的文件参数。 |
 | `-tls` | 为 `-target` 启用 TLS，最低版本 1.2；不带 `-tls` 时连接不加密。只能与 `-target` 一起用（未发布） |
 | `-method` | 一个方法 `package.Service/Method`：打印签名和可达的类型定义，而不是列表（未发布） |
 

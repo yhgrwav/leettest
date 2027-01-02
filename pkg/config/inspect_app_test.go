@@ -30,7 +30,7 @@ func TestReflectionApp_RefusesExplicitNullSource(t *testing.T) {
 		t.Run(selector, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "scenario.yaml")
 			raw := "app:\n  target: {ip: 127.0.0.1, port: 12345}\n  " + selector + "\nload:\n  calls: [{method: 'test.S/M', rps: 1, duration: 1s}]\n"
-			if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+			if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := config.LoadReflectionApp(path); !errors.Is(err, config.ErrProtoSource) {
@@ -46,7 +46,7 @@ func TestReflectionApp_UTF8BOM(t *testing.T) {
 	for _, selector := range []string{"", "  proto: null\n", "  <<: {protoset: null}\n"} {
 		raw := "\ufeffapp:\n  target: {ip: 127.0.0.1, port: 12345}\n" + selector + "load:\n  calls: [{method: 'test.S/M', rps: 1, duration: 1s}]\n"
 		path := filepath.Join(t.TempDir(), "scenario.yaml")
-		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		_, err := config.LoadReflectionApp(path)
