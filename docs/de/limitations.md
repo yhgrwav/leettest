@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/en/limitations.md](../en/limitations.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/limitations.md](../ru/limitations.md) abgeglichen (Stand: `f1b90764f65fdd780f460c4916ec80ab0cb2f2b6`). Bei Abweichungen gilt die englische Fassung.
 
 LeetTest sieht nur die Clientseite: seine eigene Maschine (den Generator) und die Antworten. Die
 Ressourcen des Dienstes kennt und errät es nicht. Hier steht, wann die Zahlen des Berichts nicht vom
@@ -60,7 +60,7 @@ Dienst handeln und was LeetTest noch nicht kann.
 - **Die Obergrenze für Aufrufe im Flug.** `-max-in-flight` (Standard 5000) begrenzt die Aufrufe, die
   auf eine Antwort warten. Die Summe `rps × timeout` über die Methoden plus Reserve wird vor dem
   Start damit abgeglichen, daher stößt ein hängendes Ziel nicht an die Grenze. Ist sie trotzdem
-  erschöpft, haben den Slot der Generator gehalten (ihm fehlte Prozessor), und der Lauf ist
+  erschöpft, hat der Generator die Slots belegt (ihm fehlte Prozessor), und der Lauf ist
   ungültig.
 - **Was ein ungültiger Lauf nennt und was nicht.** Er nennt die Ursache aus einer geschlossenen
   Liste und die Methode. Er nennt keinen Engpass des Ziels, unterscheidet nicht die CPU des Ziels
@@ -131,7 +131,7 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
   den Namen auf und alles geht an ein Backend. Bei einem `target` mit Schema (`dns:///host:443`)
   löst der Generator den Namen nicht auf: Jede Verbindung nutzt ihren eigenen Resolver, und alle
   können auf demselben Backend landen. `app.dns_refresh_interval` hebt das
-  für zwei oder mehr Verbindungen zu einem nackten `host:port` auf: Der Name wird jeden Intervall
+  für zwei oder mehr Verbindungen zu einem reinen `host:port` auf: Der Name wird in jedem Intervall
   erneut gesucht, und die Slots wechseln einzeln auf die neuen Adressen. Der Cache des
   Systemresolvers gilt weiterhin, eine Änderung erreicht den Pool also nicht früher, als der
   Resolver sie sieht; eine fehlgeschlagene Auflösung behält den letzten Pool, und bereits laufende
@@ -179,7 +179,7 @@ der ru-Seite.
 
 ## Wohin als Nächstes
 
-- [Wie man den Bericht liest](../en/report.md#reading-the-report) (englisch) — Erwartungen auf
+- [Wie man den Bericht liest](../en/report.md#reading-the-report) (englisch) — Wartezeiten auf
   der Clientseite, Kategorien, Uhren.
 - [Wann ein Lauf ungültig ist](../en/report.md#when-a-run-is-invalid) (englisch) — die vollständige
   Liste der Ursachen.

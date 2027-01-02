@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/first-run.md](../../en/guide/first-run.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 Wir installieren LeetTest, beschreiben Last auf zwei Methoden, starten und lesen den Bericht. Ein
 eigener Dienst ist nicht nötig, ein Testdienst gehört zu LeetTest. Wenn Sie mit einem KI-Agenten
@@ -16,7 +16,7 @@ Beispiel erhöht sie spürbar ([Messungen](../../measurements.md)).
 
 Windows taugt zum Ausprobieren, nicht zum Messen: Der Uhrenschritt liegt dort bei etwa 0,5 ms, und ein
 Lauf gegen einen schnellen Dienst kann ungültig enden (`clock_step`, Code 2). Mehr in der
-[Referenz](../../en/reference.md#where-to-run) (englisch).
+[Referenz](../reference.md#wo-man-es-ausführt).
 
 ## Installation
 
@@ -151,9 +151,9 @@ Wichtigste:
   gRPC-Codes unter dem Bericht stehen in zwei Zeilen: „sent by the target“ — der Dienst oder ein Proxy
   hat den Status geschickt, „set by the client“ — es kam keine Antwort, den Status setzte LeetTest.
 - Code `0` heißt „der Plan lief durch“, nicht „der Dienst ist gesund“. Für ein Urteil setzen Sie
-  [Grenzen](../../en/report.md#pass-limits-a-run-as-a-check) (englisch).
+  [Grenzen](../report.md#grenzen-ein-lauf-als-prüfung).
 
-Ausführlich in [Den Bericht lesen](../../en/report.md#reading-the-report) (englisch).
+Ausführlich in [Den Bericht lesen](../report.md#den-bericht-lesen).
 
 Die Sprache des Berichts wählen Sie im Terminal-Menü oder mit `--lang`:
 
@@ -350,5 +350,5 @@ bin/leettest -c examples/leettest.yaml -fake -fake-delay 30ms -fake-jitter 10ms
 
 - [Verbindung](connection.md) — TLS, Header, Token.
 - [Last](load.md) — Methoden, Tempo, Anlauf, Body der Anfrage.
-- [Referenz](../../en/reference.md) (englisch) — jedes Feld und jedes Flag.
+- [Referenz](../reference.md) — jedes Feld und jedes Flag.
 - [Stolpersteine](../pitfalls.md) — was Messungen verdirbt.
