@@ -3,7 +3,7 @@
 [English](reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at 1e4f109, 2027-01-02. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at b2c27c4, 2027-01-02. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report —
@@ -777,6 +777,10 @@ part with `take` reads records from it. Each part is its own row in the report.
 The report prints a block per flow: `pool wallets: 40 put, 76 taken, 0 replaced, 2 ticks skipped (no record), most held 40 of 100`.
 
 ## Flags
+
+(Not released.) `leettest -h` lists the commands and run flags. `leettest help compare` prints help for one command without running it. `leettest version` is the same offline version query as `leettest -version`. A unique near-match for an unrecognized command is suggested, never executed automatically.
+
+Unknown configuration keys may receive a suggestion drawn only from the known fields of the corresponding object with a fixed set of fields; arbitrary request-data keys receive no such suggestions. The extra suggestion for an unknown key refused by the strict YAML decoder is disabled for configs larger than 1 MiB, without changing validation itself. A misspelled method in a local schema or a service already resolved through reflection may receive a suggestion without issuing extra server requests. Method hints are disabled when the local schema or resolved service contains more than 4096 methods. Names longer than 128 bytes are not used for suggestions.
 
 | Flag | What it does |
 |---|---|
