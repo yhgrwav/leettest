@@ -239,7 +239,10 @@ func knownJUnitKey(key, mode string) bool {
 		return key == "held_rps"
 	}
 	switch key {
-	case "p50", "p90", "p95", "p99", "p999", "errors":
+	case "p50", "p90", "p95", "p99", "p999", "errors",
+		"streaming.first_message_p99_max", "streaming.duration_p99_max",
+		"streaming.gap_p50_max", "streaming.gap_p95_max", "streaming.gap_p99_max",
+		"streaming.messages_per_second_min", "streaming.unexpected_breaks_max", "streaming.stalled_max":
 		return true
 	}
 	return false
