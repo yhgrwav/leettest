@@ -86,9 +86,9 @@ load:
 
 ## Schema prüfen: `leettest inspect` (nicht veröffentlicht)
 
-Bevor Sie eine Konfiguration schreiben, lässt sich das Schema mit `leettest inspect` prüfen. Der Befehl
-ruft nichts auf und schreibt keine Konfiguration; es gibt genau eine Schema-Quelle — `-proto`,
-`-protoset` oder `-target`.
+`leettest inspect` liest das Schema, ohne eine Konfiguration zu schreiben oder Anwendungsmethoden aufzurufen.
+Wählen Sie eine Quelle: Mit `-proto` oder `-protoset` liest der Befehl lokale Dateien; mit `-target` fragt er
+den Server über gRPC-Reflection ab.
 
 Methodenliste aus Dateien (lexikalische Reihenfolge, RPC-Art bei jeder Methode):
 

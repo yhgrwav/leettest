@@ -112,6 +112,16 @@ func (l ReportLanguage) format(format string, args ...any) string {
 	return fmt.Sprintf(l.text(format), args...)
 }
 
+// connectionsSetting retains the count label of the settings line. German
+// uses a counted noun instead and therefore needs singular/plural forms.
+func (l ReportLanguage) connectionsSetting(n int) string {
+	if l == German {
+		return l.plural(n, "connection")
+	}
+
+	return l.format("connections %d", n)
+}
+
 var reportTranslations = map[string]translations{
 	"\nstages of %s (call %d), by planned time\n":                 {"\nэтапы %s (вызов %d), по запланированному времени\n", "\nStufen von %s (Aufruf %d), nach geplanter Zeit\n", "\n%s（调用 %d）的阶段，按计划时间\n"},
 	"  * fewer than %d samples: too few observations for a p95\n": {"  * меньше %d замеров: мало наблюдений для p95\n", "  * weniger als %d Messungen: zu wenige Messwerte für ein p95\n", "  * 样本少于 %d：不足以得出 p95\n"},
@@ -155,7 +165,8 @@ var reportTranslations = map[string]translations{
 	"run finished: %s in %s\n": {"прогон завершён: %s за %s\n", "Lauf beendet: %s in %s\n", "运行结束：%s，用时 %s\n"},
 	"name: %s\n":               {"имя: %s\n", "Name: %s\n", "名称：%s\n"},
 	"mode: %s\n":               {"режим: %s\n", "Modus: %s\n", "模式：%s\n"},
-	"settings: warm-up %s%s, max in flight %d, connections %d%s%s\n": {"настройки: прогрев %s%s, максимум в полёте %d, соединений %d%s%s\n", "Einstellungen: Aufwärmphase %s%s, maximal %d laufende Anfragen, %d Verbindungen%s%s\n", "设置：预热 %s%s，最大并发请求数 %d，连接数 %d%s%s\n"},
+	"connections %d":           {"соединений %d", "%d Verbindungen", "连接数 %d"},
+	"settings: warm-up %s%s, max in flight %d, %s%s%s\n": {"настройки: прогрев %s%s, максимум в полёте %d, %s%s%s\n", "Einstellungen: Aufwärmphase %s%s, maximal %d laufende Anfragen, %s%s%s\n", "设置：预热 %s%s，最大并发请求数 %d，%s%s%s\n"},
 	"sent %d, failed %d": {"отправлено %d, ошибок %d", "gesendet %d, fehlgeschlagen %d", "已发送 %d，失败 %d"},
 	", not sent %d":      {", не отправлено %d", ", nicht gesendet %d", "，未发送 %d"},
 	", aborted %d":       {", прервано %d", ", abgebrochen %d", "，已中止 %d"},
@@ -168,7 +179,7 @@ var reportTranslations = map[string]translations{
 	"  response: %.0f B per call\n":                                                          {"  ответ: %.0f Б на вызов\n", "  Antwort: %.0f B pro Aufruf\n", "  响应：每次调用 %.0f 字节\n"},
 	"breaking point: %s\n":                                                                   {"точка отказа: %s\n", "Bruchpunkt: %s\n", "断点：%s\n"},
 	"breaking point: scenario %s, %d steps; rates are iterations per second\n":               {"точка отказа: сценарий %s, ступеней %d; нагрузка в итерациях в секунду\n", "Bruchpunkt: Szenario %s, %d Stufen; Last in Iterationen pro Sekunde\n", "断点：场景 %s，共 %d 个阶段；负载单位为迭代/秒\n"},
-	"settings: settle %s, hold %s, %smax in flight %s, connections %d%s\n":                   {"настройки: стабилизация %s, выдержка %s, %sмаксимум в полёте %s, соединений %d%s\n", "Einstellungen: Stabilisierung %s, Haltezeit %s, %smaximal %s laufende Anfragen, %d Verbindungen%s\n", "设置：稳定期 %s，保持期 %s，%s最大并发请求数 %s，连接数 %d%s\n"},
+	"settings: settle %s, hold %s, %smax in flight %s, %s%s\n":                               {"настройки: стабилизация %s, выдержка %s, %sмаксимум в полёте %s, %s%s\n", "Einstellungen: Stabilisierung %s, Haltezeit %s, %smaximal %s laufende Anfragen, %s%s\n", "设置：稳定期 %s，保持期 %s，%s最大并发请求数 %s，%s%s\n"},
 	"method":               {"метод", "Methode", "方法"},
 	"sent":                 {"отпр.", "gesendet", "发送"},
 	"failed":               {"ошибок", "Fehler", "失败"},

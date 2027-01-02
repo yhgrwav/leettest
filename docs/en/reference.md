@@ -3,7 +3,7 @@
 [English](reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at c449b78, 2026-12-23. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at fa401e26136733c841d09aa79c87b237418fe0a7, 2027-01-02. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report —
@@ -896,6 +896,7 @@ target, opening a metrics port or writing a report. A config that normally uses 
 without a local schema: the load settings, dataset syntax and record counts are checked, but methods and request
 fields are not. Supply `app.proto` or `app.protoset` to check call, step and flow methods and validate payloads
 against the schema. An invalid local schema is an error. Neither mode checks connectivity or credentials.
+Pass the scenario path with `-c`; `check` accepts no positional arguments.
 
 ```console
 $ leettest check -c examples/proto.yaml
@@ -916,7 +917,7 @@ config OK: no local schema; methods and request fields were not checked
   fits — all rows, so a broken last line fails the file — and the export and histogram settings are validated as settings only: an occupied
   `export.prometheus.listen` or a taken `-histograms-file` path is not noticed here because nothing listens and no file is opened.
 - **A search** (`load.breakpoint`) is measured through its first run, the way the run itself checks the engine options; the rest of the ladder
-  is the run's business, and check says nothing about it.
+  is the run's business, and `check` says nothing about it.
 
 ## Stopping
 

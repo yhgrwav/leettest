@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/ci.md](../ru/ci.md) at 74843c4, 2026-12-20. If they differ, the Russian
+> Translated from [docs/ru/ci.md](../ru/ci.md) at 77867a46ce62d9dbd383d2a46a8e607d1eefec7a, 2027-01-02. If they differ, the Russian
 > one is right.
 
 This page shows how to run a load test on every change to a service and fail the build when the
@@ -131,8 +131,8 @@ The step by step:
   failed load, whenever the file exists.
 - **Keep the report.** `if: always()` uploads it for a failed run too. A run that did not start
   (exit code `1`) leaves no file, hence `if-no-files-found: ignore`.
-- **Put the report on the page.** `leettest summary report.json` turns the JSON into a Markdown table
-  of methods and limits (not released; see [the reference](reference.md#markdown-summary-leettest-summary)).
+- **Put the report on the page.** `leettest summary report.json` turns the JSON into Markdown tables
+  of methods and limits (not released; see [the reference](reference.md#markdown-summary-leettest-summary-not-released)).
   The load's verdict is already the build's exit code, so the step only appends: a summary of a missed
   limit still exits `0`, and an unreadable report fails this step alone without changing the verdict.
 

@@ -169,7 +169,7 @@ func printRunHeader(w io.Writer, target string, run RunReport) {
 		if s.Ramp > 0 {
 			ramp = fmt.Sprintf(", ramp %s", s.Ramp)
 		}
-		reportf(w, "settings: warm-up %s%s, max in flight %d, connections %d%s%s\n", s.Warmup, ramp, s.MaxInFlight, s.Connections, compressionSuffix(s.Compression), idleSuffix(s.IdleTimeout))
+		reportf(w, "settings: warm-up %s%s, max in flight %d, %s%s%s\n", s.Warmup, ramp, s.MaxInFlight, reportLang(w).connectionsSetting(s.Connections), compressionSuffix(s.Compression), idleSuffix(s.IdleTimeout))
 		printMetadataRefresh(w, run.MetadataRefresh)
 		if line := reportLang(w).stopLimitLine(s.StopOnErrors); line != "" {
 			fmt.Fprintln(w, line)

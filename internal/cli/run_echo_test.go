@@ -381,3 +381,44 @@ func TestEcho_EachSearchRunHasItsOwnSettings(t *testing.T) {
 		}
 	}
 }
+
+// Ground: contract — the settings report must name a single connection in the
+// singular in German. Runs and searches share the connection count's grammar;
+// other languages retain their existing count labels.
+func TestEcho_ConnectionsSettingsGrammar(t *testing.T) {
+	for _, tc := range []struct {
+		language ReportLanguage
+		count    int
+		prefix   string
+		want     string
+	}{
+		{German, 0, "Einstellungen:", ", 0 Verbindungen"},
+		{German, 1, "Einstellungen:", ", 1 Verbindung"},
+		{German, 2, "Einstellungen:", ", 2 Verbindungen"},
+		{English, 1, "settings:", ", connections 1"},
+		{English, 2, "settings:", ", connections 2"},
+		{Russian, 1, "настройки:", ", соединений 1"},
+		{Russian, 2, "настройки:", ", соединений 2"},
+		{SimplifiedChinese, 1, "设置：", "，连接数 1"},
+		{SimplifiedChinese, 2, "设置：", "，连接数 2"},
+	} {
+		check := func(kind string, lines []string) {
+			t.Helper()
+			idx := indexOfPrefix(lines, tc.prefix)
+			if idx < 0 {
+				t.Errorf("%s %s: missing settings line", tc.language, kind)
+				return
+			}
+			if !strings.HasSuffix(lines[idx], tc.want) {
+				t.Errorf("%s %s: settings line %q, want suffix %q", tc.language, kind, lines[idx], tc.want)
+			}
+		}
+		check("run", echoLines(RunReport{
+			Language: tc.language, Report: echoReport(),
+			Settings: &RunSettings{MaxInFlight: 5000, Connections: tc.count},
+		}))
+		search := echoSearch(bpPlan, tc.count)
+		search.Language = tc.language
+		check("search", strings.Split(echoSearchText(search), "\n"))
+	}
+}

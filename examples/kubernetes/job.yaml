@@ -1,0 +1,56 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: leettest-recipe
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: stand
+          image: leettest-recipe:local
+          imagePullPolicy: Never
+          restartPolicy: Always
+          command: ["/usr/local/bin/stand"]
+          args: ["-addr", "127.0.0.1:50051", "-delay", "20ms"]
+          workingDir: /case
+          startupProbe:
+            exec:
+              command: ["/usr/local/bin/leettest", "-dry-run", "-c", "protoset.yaml"]
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 10
+          resources:
+            requests: {cpu: 100m, memory: 32Mi}
+            limits: {cpu: "1", memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: recipe, mountPath: /case, readOnly: true}
+      containers:
+        - name: run
+          image: leettest-recipe:local
+          imagePullPolicy: Never
+          args: ["-plain", "-c", "protoset.yaml"]
+          workingDir: /case
+          resources:
+            requests: {cpu: 100m, memory: 32Mi}
+            limits: {cpu: "1", memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: recipe, mountPath: /case, readOnly: true}
+      volumes:
+        - name: recipe
+          configMap: {name: leettest-recipe}

@@ -420,8 +420,8 @@ func PrintBreakpoint(w io.Writer, run BreakpointRun) {
 	if run.Ramp > 0 {
 		ramp = reportLang(w).format("first step after a %s ramp, ", run.Ramp)
 	}
-	reportf(w, "settings: settle %s, hold %s, %smax in flight %s, connections %d%s\n",
-		run.Plan.Settle, run.Plan.Hold, ramp, reportLang(w).searchCap(run.Plan), run.Connections, compressionSuffix(run.Compression))
+	reportf(w, "settings: settle %s, hold %s, %smax in flight %s, %s%s\n",
+		run.Plan.Settle, run.Plan.Hold, ramp, reportLang(w).searchCap(run.Plan), reportLang(w).connectionsSetting(run.Connections), compressionSuffix(run.Compression))
 	printMetadataRefresh(w, run.MetadataRefresh)
 	printDNSRefresh(w, run.DNSRefresh)
 	fmt.Fprintln(w)
