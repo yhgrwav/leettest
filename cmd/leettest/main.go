@@ -1195,13 +1195,24 @@ func withBudgetAdvice(err error, opts engine.Options) error {
 // are the values the ${file:PATH} of app.metadata held; dryRun turns the
 // refresh of the metadata off.
 func senderOptions(app *config.App, dryRun bool) (grpcsender.Options, []config.FileValue, error) {
-	opts, files, err := cli.ConnectionOptions(app)
+	// The error of this first read keeps config.ErrInvalidMetadata: exit 1,
+	// before any connection.
+	metadata, files, err := app.ReadMetadata()
 	if err != nil {
-		return opts, nil, err
+		return grpcsender.Options{}, nil, err
 	}
-	opts.Connections = app.Connections
-	opts.Compression = app.Compression
-	opts.IdleTimeout = app.IdleTimeout
+
+	opts := grpcsender.Options{
+		Target:           string(app.Address),
+		TLS:              app.UseTLS,
+		Metadata:         metadata,
+		ServerName:       app.ServerName,
+		Authority:        app.Authority,
+		MaxResponseBytes: app.MaxResponseBytes,
+		Connections:      app.Connections,
+		Compression:      app.Compression,
+		IdleTimeout:      app.IdleTimeout,
+	}
 
 	if app.DNSRefresh > 0 && !dryRun {
 		opts.DNSRefresh = &grpcsender.DNSRefresh{Interval: app.DNSRefresh}
@@ -1227,6 +1238,10 @@ func senderOptions(app *config.App, dryRun bool) (grpcsender.Options, []config.F
 			},
 		}
 	}
+	if err := cli.LoadTLSFiles(app, &opts); err != nil {
+		return opts, nil, err
+	}
+
 	return opts, files, nil
 }
 

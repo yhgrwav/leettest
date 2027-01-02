@@ -58,7 +58,11 @@ func LoadReflectionApp(path string) (*App, error) {
 	if cfg.App.Proto != nil || cfg.App.RawProtoset != nil {
 		return nil, ErrProtoSource
 	}
-	if err := refuseLocalSelectors(raw); err != nil {
+	normalized, err := UTF8Text(raw, path)
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseLocalSelectors(normalized); err != nil {
 		return nil, err
 	}
 	return &cfg.App, nil

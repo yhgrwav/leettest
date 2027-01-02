@@ -107,7 +107,7 @@ func inspectConfigured(ctx context.Context, f *inspectFlags, stdout io.Writer) e
 	if err != nil {
 		return errors.New("inspect: cannot read the scenario; check the file and its settings")
 	}
-	opts, _, err := ConnectionOptions(app)
+	opts, err := inspectConnectionOptions(app)
 	if err != nil {
 		return errors.New("inspect: cannot read connection credentials; check app.ca, app.cert, app.key and app.metadata")
 	}

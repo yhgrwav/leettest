@@ -39,3 +39,19 @@ func TestReflectionApp_RefusesExplicitNullSource(t *testing.T) {
 		})
 	}
 }
+
+// Ground: boundary — a single UTF-8 BOM is accepted for ordinary reflection,
+// but never hides an explicitly configured local source.
+func TestReflectionApp_UTF8BOM(t *testing.T) {
+	for _, selector := range []string{"", "  proto: null\n", "  <<: {protoset: null}\n"} {
+		raw := "\ufeffapp:\n  target: {ip: 127.0.0.1, port: 12345}\n" + selector + "load:\n  calls: [{method: 'test.S/M', rps: 1, duration: 1s}]\n"
+		path := filepath.Join(t.TempDir(), "scenario.yaml")
+		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := config.LoadReflectionApp(path)
+		if selector == "" && err != nil || selector != "" && !errors.Is(err, config.ErrProtoSource) {
+			t.Fatalf("BOM plus selector %q: %v", selector, err)
+		}
+	}
+}

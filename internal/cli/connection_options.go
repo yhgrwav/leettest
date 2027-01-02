@@ -26,50 +26,46 @@ import (
 	"github.com/yhgrwav/leettest/pkg/grpcsender"
 )
 
-// ConnectionOptions reads one snapshot of the configured TLS credentials and
-// headers. A schema lookup and a run must authenticate the same way.
-func ConnectionOptions(app *config.App) (grpcsender.Options, []config.FileValue, error) {
-	// The error of this first read keeps config.ErrInvalidMetadata: exit 1,
-	// before any connection.
-	metadata, files, err := app.ReadMetadata()
+// inspectConnectionOptions reads a single snapshot of credentials. Scheduling,
+// connection pools, and refresh options belong to a run, not to reflection.
+func inspectConnectionOptions(app *config.App) (grpcsender.Options, error) {
+	md, _, err := app.ReadMetadata()
 	if err != nil {
-		return grpcsender.Options{}, nil, err
+		return grpcsender.Options{}, err
 	}
+	opts := grpcsender.Options{Target: string(app.Address), TLS: app.UseTLS, Metadata: md, ServerName: app.ServerName, Authority: app.Authority}
+	err = LoadTLSFiles(app, &opts)
+	return opts, err
+}
 
-	opts := grpcsender.Options{
-		Target:           string(app.Address),
-		TLS:              app.UseTLS,
-		Metadata:         metadata,
-		ServerName:       app.ServerName,
-		Authority:        app.Authority,
-		MaxResponseBytes: app.MaxResponseBytes,
-	}
-
+// LoadTLSFiles loads the configured trust roots and client key pair into
+// opts before dialing. Runs and schema inspection use the same credentials.
+func LoadTLSFiles(app *config.App, opts *grpcsender.Options) error {
 	if app.CA != "" {
 		raw, err := os.ReadFile(app.CA)
 		if err != nil {
-			return opts, nil, fmt.Errorf("app.ca: %w", err)
+			return fmt.Errorf("app.ca: %w", err)
 		}
 
 		opts.RootCAs = x509.NewCertPool()
 		if !opts.RootCAs.AppendCertsFromPEM(raw) {
-			return opts, nil, fmt.Errorf("app.ca: %s holds no PEM certificate", app.CA)
+			return fmt.Errorf("app.ca: %s holds no PEM certificate", app.CA)
 		}
 	}
 
 	if app.Cert != "" {
 		if err := refuseEncryptedKey(app.Key); err != nil {
-			return opts, nil, err
+			return err
 		}
 
 		cert, err := tls.LoadX509KeyPair(app.Cert, app.Key)
 		if err != nil {
-			return opts, nil, fmt.Errorf("app.cert %s, app.key %s: %w", app.Cert, app.Key, err)
+			return fmt.Errorf("app.cert %s, app.key %s: %w", app.Cert, app.Key, err)
 		}
 		opts.Certificates = []tls.Certificate{cert}
 	}
 
-	return opts, files, nil
+	return nil
 }
 
 // refuseEncryptedKey names a password-protected key for what it is; the
