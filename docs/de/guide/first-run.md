@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/first-run.md](../../en/guide/first-run.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) abgeglichen (Stand: `111338fb6191d15b3e5faedc75ac08e6dae85abd`). Bei Abweichungen gilt die englische Fassung.
 
 Wir installieren LeetTest, beschreiben Last auf zwei Methoden, starten und lesen den Bericht. Ein
 eigener Dienst ist nicht nötig, ein Testdienst gehört zu LeetTest. Wenn Sie mit einem KI-Agenten
@@ -16,7 +16,7 @@ Beispiel erhöht sie spürbar ([Messungen](../../measurements.md)).
 
 Windows taugt zum Ausprobieren, nicht zum Messen: Der Uhrenschritt liegt dort bei etwa 0,5 ms, und ein
 Lauf gegen einen schnellen Dienst kann ungültig enden (`clock_step`, Code 2). Mehr in der
-[Referenz](../../en/reference.md#where-to-run) (englisch).
+[Referenz](../reference.md#wo-man-es-ausführt).
 
 ## Installation
 
@@ -119,8 +119,7 @@ Der Start:
 leettest -c leettest.yaml
 ```
 
-Vor dem Start prüft LeetTest die Methoden und Anfrage-Bodys. Stimmt etwas nicht, ist der Exit-Code 1,
-und es wird nichts gesendet. Mehr zum Zugang in [Verbindung](connection.md#gut-zu-wissen).
+Vor dem Start prüft LeetTest die Methoden und Anfrage-Bodys. Schlägt die Prüfung fehl, ist der Exit-Code 1. Es werden keine Lastanfragen gesendet; die Schemaprüfung kann den Dienst jedoch per gRPC-Reflection kontaktieren. Mehr zum Zugang in [Verbindung](connection.md#gut-zu-wissen).
 
 Im Terminal läuft ein Live-Bildschirm: RPS, Anfragen ohne Antwort, Fehler und Perzentile je Sekunde,
 ein Reiter je Methode, `?` für die Hilfe. Das erste `q` (oder Strg+C) stoppt neue Anfragen, das zweite
@@ -151,9 +150,9 @@ Wichtigste:
   gRPC-Codes unter dem Bericht stehen in zwei Zeilen: „sent by the target“ — der Dienst oder ein Proxy
   hat den Status geschickt, „set by the client“ — es kam keine Antwort, den Status setzte LeetTest.
 - Code `0` heißt „der Plan lief durch“, nicht „der Dienst ist gesund“. Für ein Urteil setzen Sie
-  [Grenzen](../../en/report.md#pass-limits-a-run-as-a-check) (englisch).
+  [Grenzen](../report.md#grenzen-ein-lauf-als-prüfung).
 
-Ausführlich in [Den Bericht lesen](../../en/report.md#reading-the-report) (englisch).
+Ausführlich in [Den Bericht lesen](../report.md#den-bericht-lesen).
 
 Die Sprache des Berichts wählen Sie im Terminal-Menü oder mit `--lang`:
 
@@ -215,9 +214,7 @@ load:
 ```
 
 - `name` — der Name des Laufs im Kopf des Berichts und im JSON.
-- `metadata` — Header der Anfragen. `${LEETTEST_TOKEN}` kommt aus der Umgebung, das Token steht also
-  weder in der Konfiguration noch in der Shell-Historie noch im Bericht. Eine nicht gesetzte Variable
-  ist ein Fehler vor dem Start.
+- `metadata` — Header der Anfragen. `${LEETTEST_TOKEN}` kommt aus der Umgebung. Es muss nicht in der Konfiguration stehen und erscheint nicht im Bericht. Geben Sie echte Tokens nicht auf der Kommandozeile ein: Die Shell kann sie im Verlauf speichern. Fehlt die Variable, startet der Lauf nicht.
 - `max_response_size` — eine Antwort über dem Limit gilt als `bad response`.
 - `timeout` — wie lange auf eine Antwort gewartet wird, Standard 2 s.
 - `data` — der Body der Anfrage in YAML.
@@ -350,5 +347,5 @@ bin/leettest -c examples/leettest.yaml -fake -fake-delay 30ms -fake-jitter 10ms
 
 - [Verbindung](connection.md) — TLS, Header, Token.
 - [Last](load.md) — Methoden, Tempo, Anlauf, Body der Anfrage.
-- [Referenz](../../en/reference.md) (englisch) — jedes Feld und jedes Flag.
+- [Referenz](../reference.md) — jedes Feld und jedes Flag.
 - [Stolpersteine](../pitfalls.md) — was Messungen verdirbt.

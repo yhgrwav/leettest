@@ -2,7 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/en/feedback.md](../en/feedback.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/feedback.md](../ru/feedback.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 Rückmeldung ist gerade mehr wert als Code: Solange die Schnittstelle nicht feststeht, lässt sich eine
 schlechte Entscheidung leicht ändern.

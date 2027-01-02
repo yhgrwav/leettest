@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/invalid.md](../../ru/guide/invalid.md) at f0cea0f, 2026-12-20.
+> Translated from [docs/ru/guide/invalid.md](../../ru/guide/invalid.md) at 5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f, 2027-01-02.
 > If they differ, the Russian one is right.
 
 Sometimes LeetTest prints a report but warns that its numbers cannot be trusted: exit code `2`,
@@ -16,8 +16,8 @@ The causes:
   cannot hit it. If it was hit, the generator ran short of CPU.
 - **Every request of a method is a request error, a client error or a bad response.** Such a method
   measured nothing about the load. The note names the method, the cause and what to do.
-- **The host clock is coarser than a quarter of some method's p50**, or the clock step grew to 1 µs
-  or more during the run. Measure from Linux.
+- **The host clock is coarser than a quarter of some method's p50**, or the final clock step was at least 1 µs
+  and at least 25% larger than the initial reading. Measure from Linux.
 - **The p99 tail is the generator's lag, not the service.** Give the generator more CPU, lower the
   rate or split it over several machines. A method is judged once it has at least 100 observations.
   A run is also invalid when the generator did not send 1% or more of a method's requests.

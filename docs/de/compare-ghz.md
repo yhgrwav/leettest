@@ -1,6 +1,6 @@
 # Ein Lasttest kann Sie belügen: LeetTest und ghz auf demselben Stand
 
-> Übersetzt aus [docs/en/compare-ghz.md](../en/compare-ghz.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/compare-ghz.md](../ru/compare-ghz.md) abgeglichen (Stand: `feb2d1d88e6ee91ef8570f71ac259cf25a9cc324`). Bei Abweichungen gilt die englische Fassung.
 
 Diese Seite vergleicht LeetTest mit [ghz](https://ghz.sh) auf einem Testserver mit bekanntem
 Verhalten. Die Frage ist eng: Wenn der Server stockt oder langsamer wird, zeigt der Bericht das?

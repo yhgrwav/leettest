@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/data.md](../../ru/guide/data.md) at f0cea0f, 2026-12-20.
+> Translated from [docs/ru/guide/data.md](../../ru/guide/data.md) at 1b104bf04376be0ebdfbc87c31566ceb807908f4, 2027-01-02.
 > If they differ, the Russian one is right.
 
 By default all requests of a method go out with one `data` body. If the method has an idempotency
@@ -66,7 +66,7 @@ load:
 ```
 
 Two generators started together would both send order numbers 1, 2, 3. To keep them apart, give each its own
-offset: `"{{seq+1000000}}"` in the second config. More placeholders are in the
+offset: `"{{seq+1000000}}"` in the second config if the first generator uses at most a million numbers. More placeholders are in the
 [reference](../reference.md#a-request-that-changes-templates).
 
 `data` is plain YAML in the shape of the message: enums by name, `bytes` as a base64 string. LeetTest
@@ -88,7 +88,7 @@ are in the [reference](../reference.md#request-body).
 ## Common mistakes
 
 - **A placeholder without quotes.** YAML reads `{{` as the start of a mapping. Write `"{{seq}}"`.
-- **`{{uuid}}` in a numeric field.** Only `"{{seq}}"` fits a number; a uuid is an error.
+- **`{{uuid}}` in a numeric field.** Use a string field for a UUID. An integer field can take, for example, `"{{seq}}"` or `"{{int:1:500}}"` if the range fits.
 - **`data` and `dataset` together.** A config error: a body or a file, not both.
 - **Not enough lines for the run with `dataset_reuse: false`.** An error before the start, with both
   numbers.

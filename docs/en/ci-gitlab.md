@@ -1,7 +1,6 @@
 # LeetTest in GitLab CI
 
-> Translated from [docs/ru/ci-gitlab.md](../ru/ci-gitlab.md) at f0cea0f,
-> 2026-12-20. If they differ, the Russian one is right.
+> Translated from [docs/ru/ci-gitlab.md](../ru/ci-gitlab.md) at 52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7, 2027-01-02. If they differ, the Russian one is right.
 
 [← Back to docs](README.md)
 
@@ -49,7 +48,9 @@ leettest:
 ## Verdict and report
 
 - A non-zero `leettest` code fails the job. `case` prints a readable message instead of a bare code.
-- Without `pass` in the config the run returns `0` however the service answered.
+- Without `pass`, a valid run that completes its plan returns `0` regardless of the service responses.
+  An invalid run returns `2` even if it did not finish its plan. A valid run stopped before the end
+  of its plan that produced a report returns `3`.
 - `artifacts.when: always` keeps `report.json` even when the job fails on a limit. If the run never
   started (code `1`), there is no file.
 

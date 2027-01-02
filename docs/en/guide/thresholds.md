@@ -2,10 +2,10 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/thresholds.md](../../ru/guide/thresholds.md) at f0cea0f, 2026-12-20.
+> Translated from [docs/ru/guide/thresholds.md](../../ru/guide/thresholds.md) at 5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f, 2027-01-02.
 > If they differ, the Russian one is right.
 
-How to turn a run into a check, for example for CI. Without `pass` a finished run returns `0`
+How to turn a run into a check, for example for CI. Without `pass` a valid run that completes its plan returns `0`
 however the service answered. With `pass` under a call, the run checks every limit and gives a
 verdict.
 

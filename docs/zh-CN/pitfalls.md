@@ -2,7 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/en/pitfalls.md](../en/pitfalls.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/pitfalls.md](../ru/pitfalls.md) 核对（提交 `f0cea0f`）。
 
 已知的压测测量误差，以及 LeetTest 对它们的处理。各工具有哪些问题见[对比](why.md#与-ghzk6-和-jmeter-的对比)。
 
@@ -92,7 +92,7 @@ nothing at all`。如果上限仍被耗尽，责任在压测机：运行停止�
 ## 按类别区分错误
 
 限流器返回的 `RESOURCE_EXHAUSTED` 与超时或服务崩溃不是一回事，“错误：12%”什么也说明不了。报告按类别、
-方法和秒拆分调用：`overload` 与 `timed_out`、`failure` 分开，见[类别](../en/report.md#reading-the-report)。
+方法和秒拆分调用：`overload` 与 `timed_out`、`failure` 分开，见[类别](report.md#如何阅读报告)。
 
 ## 可见性
 

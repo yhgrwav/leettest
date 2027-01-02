@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/invalid.md](../../en/guide/invalid.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/invalid.md](../../ru/guide/invalid.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
 
 Manchmal druckt LeetTest einen Bericht, warnt aber, dass seinen Zahlen nicht zu trauen ist: Exit-Code
 `2`, im JSON `outcome: "invalid"`. Die Ursache wird immer genannt. Richten Sie die Umgebung, nicht die
@@ -16,8 +16,7 @@ Die Ursachen:
   hängender Dienst sie nicht erreicht. Wurde sie erreicht, fehlte dem Generator CPU.
 - **Alle Anfragen einer Methode sind Anfragefehler, Client-Fehler oder schlechte Antworten.** Über
   die Last hat so eine Methode nichts gemessen. Die Notiz nennt Methode, Ursache und was zu tun ist.
-- **Die Uhr des Hosts ist gröber als ein Viertel des p50 einer Methode**, oder der Uhrenschritt wuchs
-  während des Laufs auf 1 µs oder mehr. Messen Sie von Linux aus.
+- **Die Uhr des Hosts ist gröber als ein Viertel des p50 einer Methode**, oder der nach dem Lauf gemessene Uhrenschritt beträgt mindestens 1 µs und ist gegenüber der Anfangsmessung um mindestens 25 % gestiegen. Messen Sie von Linux aus.
 - **Das p99-Ende ist die Verspätung des Generators, nicht der Dienst.** Geben Sie dem Generator mehr
   CPU, senken Sie das Tempo oder verteilen Sie es auf mehrere Maschinen. Beurteilt wird eine Methode
   ab 100 Beobachtungen. Ungültig ist ein Lauf auch, wenn der Generator 1 % oder mehr der Anfragen
@@ -33,8 +32,8 @@ Die Ursachen:
 - Hinkt der Generator dem Zeitplan hinterher, warnt eine Zeile in stderr schon während des Laufs.
 
 Die vollständige Liste der Ursachen und was zu tun ist, steht im
-[Bericht](../../en/report.md#when-a-run-is-invalid) (englisch) und in der
-[Referenz](../../en/reference.md#where-to-run) (englisch).
+[Bericht](../report.md#wann-ein-lauf-ungültig-ist) und in der
+[Referenz](../reference.md#wo-man-es-ausführt).
 
 ## Häufige Fehler
 
@@ -49,9 +48,9 @@ Die vollständige Liste der Ursachen und was zu tun ist, steht im
 
 ## Weiter
 
-- [Bericht, wann ein Lauf ungültig ist](../../en/report.md#when-a-run-is-invalid) (englisch) — alle
+- [Bericht, wann ein Lauf ungültig ist](../report.md#wann-ein-lauf-ungültig-ist) — alle
   Ursachen.
-- [Referenz, wo man es ausführt](../../en/reference.md#where-to-run) (englisch) — Ort der Messung und
+- [Referenz, wo man es ausführt](../reference.md#wo-man-es-ausführt) — Ort der Messung und
   Uhr.
 - [Stolpersteine](../pitfalls.md) — bekannte Messfehler.
 - [CI](ci.md) — warum Code `2` den Build scheitern lässt.

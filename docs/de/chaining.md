@@ -2,7 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/en/chaining.md](../en/chaining.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/chaining.md](../ru/chaining.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 Funktioniert ab v0.9: `scenario`, `steps` und `extract`, siehe
 [Referenz](reference.md#szenario-schritte-nach-dem-aufruf).

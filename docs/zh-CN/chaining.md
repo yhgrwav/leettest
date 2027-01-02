@@ -2,7 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/en/chaining.md](../en/chaining.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/chaining.md](../ru/chaining.md) 核对（提交 `f0cea0f`）。
 
 自 v0.9 起可用：`scenario`、`steps` 和 `extract`，见[参考手册](reference.md#场景调用之后的步骤)。
 

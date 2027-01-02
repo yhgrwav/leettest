@@ -2,11 +2,12 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/connection.md](../../ru/guide/connection.md) at f0cea0f, 2026-12-20.
+> Translated from [docs/ru/guide/connection.md](../../ru/guide/connection.md) at 52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7, 2027-01-02.
 > If they differ, the Russian one is right.
 
 The service address, encryption, headers with a token and the methods' schema. All of it is checked
-before the start: on an error the exit code is 1 and nothing is sent.
+before the run starts. A failed check exits with code 1 before any load requests are sent.
+The schema check can contact the service via gRPC reflection.
 
 ## Minimal config
 
@@ -45,16 +46,17 @@ Every field is in the [reference](../reference.md#config).
 `${NAME}` is substituted from an environment variable, inside a value too: `Bearer ${TOKEN}`.
 
 ```sh
-export PAYMENTS_TOKEN=token-value
-export PAYMENTS_KEY=key-value
+# PAYMENTS_TOKEN and PAYMENTS_KEY are already set, for example by your CI secret store.
 leettest -c leettest.yaml
 ```
 
 - An unset or empty variable is an error before the start, naming it. Otherwise an empty `Bearer `
   would go out and you would get 100% failures.
-- Substitution works only in `metadata`. There is no flag for headers, so the token stays out of
-  `ps` and the shell history.
-- Header values are never printed: not in the report, the progress or the errors.
+- Substitution works only in `metadata`. The token need not appear in the `leettest` arguments.
+  Do not type a real token into an `export` command: the shell can save the command in its history.
+- The ordinary report does not print header values. In `-dry-run`, the `metadata:` line displays
+  ordinary headers as written in YAML: `${PAYMENTS_TOKEN}` stays a reference, but a token written
+  as a literal is visible. Values of `-bin` headers are masked.
 - To write `${` literally, double the dollar: `$${`.
 - Header names are lowercased. A config error: a key starting with `grpc-`, pseudo-headers such as
   `:path`, `content-type`, `te`, `connection`, `keep-alive`,

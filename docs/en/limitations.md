@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/limitations.md](../ru/limitations.md) at 8a7b48b, 2026-12-20. If they
+> Translated from [docs/ru/limitations.md](../ru/limitations.md) at 5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f, 2027-01-02. If they
 > differ, the Russian one is right.
 
 LeetTest sees only the client side: its own machine (the generator) and the replies. It does not
@@ -26,7 +26,7 @@ the service and what LeetTest cannot do yet.
   with a CPU quota under two cores, rare start lags up to the quota period (usually 100 ms) are
   possible; the report shows them. On Windows the clock steps about 0.5 ms, and a run against a
   fast service is declared invalid (`clock_step`, exit code 2): the clock is coarser than a quarter
-  of the p50, or the step grew to 1 µs or more during the run. Measure from Linux next to the
+  of the p50, or the final step was at least 1 µs and at least 25% larger than the initial reading. Measure from Linux next to the
   target.
 - **A connection reset without an RST.** A NAT or a firewall can silently forget an idle
   connection: the client learns of it only at the next call, and that call looks like `timed_out`,
@@ -113,7 +113,7 @@ Run, command, and raw numbers — [measurements](../measurements.md#throughput-b
 - **Unary calls only.** Streaming methods are rejected at load.
 - ~~**Call chaining.** A field from one method's reply cannot go into another's request.~~ It can,
   inside a scenario, one iteration at a time: see [call chaining](chaining.md).
-  A pool of values shared by calls at different rates is not there.
+  Parts of the same flow in `load.flows` can exchange records at different `rps`: one part writes to a pool with `put`, another reads from it with `take`. See the [example](../../examples/flows.yaml).
 - **Token refresh** during a long run: `app.metadata_refresh` re-reads `${file:PATH}` header
   files at the configured interval. Fetching a token from an OAuth/IdP endpoint is not supported yet,
   see the [roadmap](roadmap.md).
@@ -137,10 +137,7 @@ Run, command, and raw numbers — [measurements](../measurements.md#throughput-b
 - **Keepalive** (pings on the connection) is off unless `app.keepalive` is set. The client cannot learn the other side's ping policy in advance: `server_min_time` is your own statement. The cure for idle remains `app.idle_timeout`:
   the client closes an idle connection itself, before the proxy does, and opens a new one at the
   next call.
-- **Every call of a method goes out with the same body** unless a `dataset` is set. With a
-  `dataset` the requests differ, but that does not mean the target saw as many distinct requests:
-  the `data:` line of the report shows how many requests of the file were used.
-  Without a `dataset` the target may cache identical requests, and the latencies will look better than with varied requests.
+- **Repeated request bodies may hit the target’s cache** and show lower latency than varied requests. Templates, values from earlier calls or a `dataset` can vary the body. For a `dataset`, the `data:` line counts records used by the generator, not distinct requests received by the target.
 - **A password-protected private key** is not supported: decrypt it beforehand.
 - **A proxy in the environment carries the load.** The gRPC client reads `HTTPS_PROXY` and `NO_PROXY` like any Go program.
   An address other than `127.0.0.1` goes through the proxy when `HTTPS_PROXY` is set and the address is not in `NO_PROXY`,

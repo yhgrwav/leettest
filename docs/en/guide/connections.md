@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/connections.md](../../ru/guide/connections.md) at f0cea0f, 2026-12-20.
+> Translated from [docs/ru/guide/connections.md](../../ru/guide/connections.md) at 5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f, 2027-01-02.
 > If they differ, the Russian one is right.
 
 By default LeetTest opens one connection, and it lands on one server. Behind an L4 balancer
@@ -30,9 +30,10 @@ load:
 leettest -c leettest.yaml
 ```
 
-`connections` is 1 to 256, 1 by default. Requests go over the connections in turn. A DNS name is
-resolved once before the start, and connections are spread over the addresses in turn: three
-connections over two addresses give two and one.
+`connections` is 1 to 256, 1 by default. Requests go over the connections in turn. With at least two connections to a bare `host:port` hostname,
+LeetTest resolves the name before the run and spreads connections across the addresses in turn:
+three over two addresses gives two and one. Those addresses are fixed by default; set
+`app.dns_refresh_interval` to refresh them during the run. With one connection, grpc-go handles name resolution.
 
 An L7 balancer (Envoy, a gRPC ingress) does not need this: it spreads requests, not connections.
 

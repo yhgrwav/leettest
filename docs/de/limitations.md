@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/en/limitations.md](../en/limitations.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/limitations.md](../ru/limitations.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
 
 LeetTest sieht nur die Clientseite: seine eigene Maschine (den Generator) und die Antworten. Die
 Ressourcen des Dienstes kennt und errät es nicht. Hier steht, wann die Zahlen des Berichts nicht vom
@@ -27,8 +27,7 @@ Dienst handeln und was LeetTest noch nicht kann.
   einem Container mit einer CPU-Quota unter zwei Kernen sind seltene Startverspätungen bis zur
   Länge der Quota-Periode (meist 100 ms) möglich; der Bericht zeigt sie. Unter Windows tickt die
   Uhr in Schritten von etwa 0,5 ms, und ein Lauf gegen einen schnellen Dienst wird für ungültig
-  erklärt (`clock_step`, Exit-Code 2): Die Uhr ist gröber als ein Viertel des p50, oder der Schritt
-  ist im Lauf auf 1 µs oder mehr gewachsen. Messen Sie von Linux aus, neben dem Ziel.
+  erklärt (`clock_step`, Exit-Code 2): Die Uhr ist gröber als ein Viertel des p50, oder der nach dem Lauf gemessene Uhrenschritt beträgt mindestens 1 µs und ist gegenüber der Anfangsmessung um mindestens 25 % gestiegen. Messen Sie von Linux aus, neben dem Ziel.
 - **Eine Verbindung, die ohne RST zurückgesetzt wird.** Ein NAT oder eine Firewall kann eine
   leerlaufende Verbindung still vergessen: Der Client erfährt es erst beim nächsten Aufruf, und der
   sieht aus wie `timed_out`, nicht wie ein Schließen. Die Abhilfe ist
@@ -60,7 +59,7 @@ Dienst handeln und was LeetTest noch nicht kann.
 - **Die Obergrenze für Aufrufe im Flug.** `-max-in-flight` (Standard 5000) begrenzt die Aufrufe, die
   auf eine Antwort warten. Die Summe `rps × timeout` über die Methoden plus Reserve wird vor dem
   Start damit abgeglichen, daher stößt ein hängendes Ziel nicht an die Grenze. Ist sie trotzdem
-  erschöpft, haben den Slot der Generator gehalten (ihm fehlte Prozessor), und der Lauf ist
+  erschöpft, hat der Generator die Slots belegt (ihm fehlte Prozessor), und der Lauf ist
   ungültig.
 - **Was ein ungültiger Lauf nennt und was nicht.** Er nennt die Ursache aus einer geschlossenen
   Liste und die Methode. Er nennt keinen Engpass des Ziels, unterscheidet nicht die CPU des Ziels
@@ -118,8 +117,7 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
 
 - **Nur Unary-Aufrufe.** Methoden mit Streaming werden beim Laden abgelehnt.
 - ~~**Verkettung von Aufrufen.** Ein Feld aus der Antwort einer Methode lässt sich nicht in die
-  Anfrage einer anderen einsetzen.~~ Das geht, innerhalb eines Szenarios und einer Iteration: siehe [Verkettung von Aufrufen](chaining.md). Einen gemeinsamen Pool von Werten
-  für Aufrufe mit verschiedenem Tempo gibt es nicht.
+  Anfrage einer anderen einsetzen.~~ Das geht, innerhalb eines Szenarios und einer Iteration: siehe [Verkettung von Aufrufen](chaining.md). Teile desselben Flows unter `load.flows` können bei unterschiedlichen `rps` Datensätze austauschen: Ein Teil schreibt mit `put` in einen Pool, ein anderer liest mit `take` daraus. Siehe das [Beispiel](../../examples/flows.yaml).
 - **Token-Erneuerung** in einem langen Lauf: `app.metadata_refresh` liest Header-Dateien `${file:PATH}`
   im konfigurierten Intervall erneut. Das Abrufen eines Tokens von einem OAuth/IdP-Endpunkt wird
   noch nicht unterstützt, siehe [Plan](roadmap.md).
@@ -132,7 +130,7 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
   den Namen auf und alles geht an ein Backend. Bei einem `target` mit Schema (`dns:///host:443`)
   löst der Generator den Namen nicht auf: Jede Verbindung nutzt ihren eigenen Resolver, und alle
   können auf demselben Backend landen. `app.dns_refresh_interval` hebt das
-  für zwei oder mehr Verbindungen zu einem nackten `host:port` auf: Der Name wird jeden Intervall
+  für zwei oder mehr Verbindungen zu einem reinen `host:port` auf: Der Name wird in jedem Intervall
   erneut gesucht, und die Slots wechseln einzeln auf die neuen Adressen. Der Cache des
   Systemresolvers gilt weiterhin, eine Änderung erreicht den Pool also nicht früher, als der
   Resolver sie sieht; eine fehlgeschlagene Auflösung behält den letzten Pool, und bereits laufende
@@ -144,11 +142,7 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
 - **Keepalive** (Pings auf der Verbindung) ist aus, solange `app.keepalive` nicht gesetzt ist. Die Ping-Richtlinie der Gegenseite kann der Client nicht vorab erfahren: `server_min_time` ist Ihre eigene Angabe. Der Schutz gegen Leerlauf ist weiterhin
   `app.idle_timeout`: Der Client schließt eine leerlaufende Verbindung
   selbst, vor dem Proxy, und öffnet beim nächsten Aufruf eine neue.
-- **Jeder Aufruf einer Methode geht mit demselben Body raus,** solange kein `dataset` gesetzt ist.
-  Mit `dataset` sind die Anfragen verschieden, doch das heißt nicht, dass das Ziel ebenso viele
-  verschiedene Anfragen gesehen hat: Die Zeile `data:` im Bericht zeigt, wie viele Anfragen der
-  Datei benutzt wurden.
-  Ohne `dataset` kann das Ziel identische Anfragen zwischenspeichern, und die Latenzen sehen besser aus als bei unterschiedlichen Anfragen.
+- **Identische Request-Bodys können aus dem Cache des Ziels beantwortet werden** und niedrigere Latenzen zeigen als unterschiedliche Anfragen. Templates, Werte aus vorherigen Aufrufen oder ein `dataset` können den Body verändern. Bei einem `dataset` zählt die Zeile `data:` die vom Generator verwendeten Datensätze, nicht die beim Ziel eingegangenen unterschiedlichen Anfragen.
 - **Ein privater Schlüssel mit Passwort** wird nicht unterstützt: Entschlüsseln Sie ihn vorher.
 - **Ein Proxy aus der Umgebung trägt die Last.** Der gRPC-Client liest `HTTPS_PROXY` und `NO_PROXY` wie jedes Go-Programm.
   Eine andere Adresse als `127.0.0.1` geht über den Proxy, wenn `HTTPS_PROXY` gesetzt ist und die Adresse nicht in `NO_PROXY` steht;
@@ -184,7 +178,7 @@ der ru-Seite.
 
 ## Wohin als Nächstes
 
-- [Wie man den Bericht liest](../en/report.md#reading-the-report) (englisch) — Erwartungen auf
+- [Wie man den Bericht liest](../en/report.md#reading-the-report) (englisch) — Wartezeiten auf
   der Clientseite, Kategorien, Uhren.
 - [Wann ein Lauf ungültig ist](../en/report.md#when-a-run-is-invalid) (englisch) — die vollständige
   Liste der Ursachen.

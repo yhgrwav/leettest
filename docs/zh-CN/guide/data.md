@@ -2,7 +2,7 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/en/guide/data.md](../../en/guide/data.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/guide/data.md](../../ru/guide/data.md) 核对（提交 `1b104bf`）。
 
 默认同一方法的所有请求都用同一个 `data` 请求体。如果方法有幂等键，只有第一个请求会创建记录，你测到的是
 重复请求。两个键能让请求各不相同：`dataset`，一个装请求体的文件；`templates: true`，`{{uuid}}` 和
@@ -62,12 +62,12 @@ load:
         comment: "{{str:12}} {{now}}"      # 字符串：12 个随机字符和时间
 ```
 
-两个一起启动的生成器都会发出订单号 1、2、3。要把它们分开，给每个设置各自的偏移量：第二份配置里写 `"{{seq+1000000}}"`。
+两个一起启动的生成器都会发出订单号 1、2、3。要把它们分开，给每个设置各自的偏移量：若第一个生成器使用的编号不超过一百万，可在第二份配置里写 `"{{seq+1000000}}"`。
 更多占位符见[参考手册](../reference.md#会变化的请求模板)。
 
 `data` 用普通 YAML 按消息形状书写：enum 用名称，`bytes` 用 base64 字符串。LeetTest 通过 reflection 从
 服务获取 schema，没有 reflection 时[从 `.proto` 获取](proto.md)。全部规则见
-[参考](../../en/reference.md#request-body)（英文）。
+[参考](../reference.md#请求体)。
 
 ## 报告里会出现什么
 
@@ -81,7 +81,7 @@ load:
 ## 常见错误
 
 - **占位符没加引号。** YAML 会把 `{{` 当成映射的开始。请写成 `"{{seq}}"`。
-- **数字字段里用 `{{uuid}}`。** 数字里只能放 `"{{seq}}"`，uuid 会报错。
+- **数字字段里用 `{{uuid}}`。** UUID 应放在字符串字段中。整数字段可以使用 `"{{seq}}"` 或 `"{{int:1:500}}"` 等占位符，但取值范围不能超出字段容量。
 - **`data` 和 `dataset` 同时使用。** 配置错误：请求体或文件，不能两者都要。
 - **`dataset_reuse: false` 时行数不够这次运行。** 启动前报错，并给出两个数字。
 - **32 位字段里用 `{{seq}}`，而请求数超过它能容纳的。** 启动前报错。请用 64 位字段或字符串。
@@ -89,8 +89,8 @@ load:
 
 ## 接下来
 
-- [参考：请求体](../../en/reference.md#request-body)（英文）、
-  [模板](../../en/reference.md#a-request-that-changes-templates)（英文）、
-  [dataset](../../en/reference.md#a-different-request-each-call-a-dataset)（英文）——全部规则。
+- [参考：请求体](../reference.md#请求体)、
+  [模板](../reference.md#会变化的请求模板)、
+  [dataset](../reference.md#每次调用不同的请求dataset)——全部规则。
 - [负载](load.md)——方法、速率、时长。
 - 示例文件：[`examples/wallets.jsonl`](../../../examples/wallets.jsonl)。

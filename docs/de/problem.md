@@ -2,7 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/en/problem.md](../en/problem.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/problem.md](../ru/problem.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 Ein Lasttest beantwortet die Frage: **ab welcher Last hält der Dienst nicht mehr mit, und wo liegt der
 Engpass.** Damit geht man zu den Entwicklern.

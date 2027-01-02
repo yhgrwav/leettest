@@ -2,7 +2,7 @@
 
 [← 返回文档](README.md)
 
-> 译自 [docs/en/stability.md](../en/stability.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/stability.md](../ru/stability.md) 核对（提交 `0af74eb`）。
 
 自 v1.0.0 起生效。1.0 之前，次版本可能破坏兼容性，每一处破坏都写在[发布说明](https://github.com/yhgrwav/leettest/releases)的“Upgrading”部分。
 
@@ -23,7 +23,7 @@
 | `130` | 按 Ctrl+C 后无报告地异常退出 |
 | `143` | 收到 SIGTERM 后无报告地异常退出 |
 
-完整说明见[退出码](../en/report.md#exit-codes)（英文）。
+完整说明见[退出码](report.md#退出码)。
 
 ### 报告 JSON：`-output json`，`schema_version` 1
 
@@ -42,8 +42,8 @@
   `invalid_reasons`、`thresholds`；
   `metadata_refresh`、`closes`。
 
-嵌套字段、类型和含义见 [JSON 字段](../en/reference.md#json-fields)（英文）。模式的规则（单位、用 `null`
-代替 `0`、遇到未知字段怎么办）见 [JSON：用于脚本和 CI](../en/report.md#json-for-scripts-and-ci)（英文）。
+嵌套字段、类型和含义见 [JSON 字段](reference.md#json-字段)。模式的规则（单位、用 `null`
+代替 `0`、遇到未知字段怎么办）见 [JSON：用于脚本和 CI](report.md#供脚本和-ci-使用的-json)。
 `notes` 和 `unchecked[].error` 是给人看的文字，可能改动，不要解析。枚举（`outcome`、`invalid_reasons`、
 `stop_reason`、`unchecked[].reason`、`failure_codes` 中的代码）可能增加取值，脚本不得因此崩溃。
 
@@ -51,13 +51,13 @@
 
 `success`、`request_error`、`overload`、`failure`、`timed_out`、`cut_off`、`unreachable`、
 `client_error`、`bad_response`、`aborted`、`unclassified`。它们同时也是 JSON 中的字段名和 Prometheus 中
-标签 `category` 的取值。每个的含义见[如何阅读报告](../en/report.md#reading-the-report)（英文）。
+标签 `category` 的取值。每个的含义见[如何阅读报告](report.md#如何阅读报告)。
 
 ### 配置键和命令行标志
 
 1.0 中存在的每个配置键和每个标志：名称、含义和允许的取值。完整列表见
-[配置](../en/reference.md#config)、[标志](../en/reference.md#flags)，以及带有各自标志的
-[比较报告](../en/reference.md#comparing-reports-leettest-compare)（均为英文）。
+[配置](reference.md#配置)、[标志](reference.md#命令行参数)，以及带有各自标志的
+[比较报告](reference.md#比较报告leettest-compare)。
 
 ### Prometheus 指标
 
@@ -69,7 +69,7 @@
 `leettest_warmup`。
 
 标签：`method`、`category`、`cause`、`le`。直方图带有常规的 `_bucket`、`_sum`、`_count`。每个序列统计
-什么、有哪些标签和什么类型，见 [Prometheus 指标](../en/reference.md#prometheus-metrics)（英文）。
+什么、有哪些标签和什么类型，见 [Prometheus 指标](reference.md#prometheus-指标)。
 
 ## 可以在次版本中改变
 
@@ -86,6 +86,6 @@
 
 ## 接下来看哪里
 
-- [参考](../en/reference.md)（英文）——每个键、标志、序列和 JSON 字段。
-- [报告、退出码、JSON](../en/report.md)（英文）——如何阅读报告，以及其中哪些内容可以用脚本解析。
+- [参考](reference.md)——每个键、标志、序列和 JSON 字段。
+- [报告、退出码、JSON](report.md)——如何阅读报告，以及其中哪些内容可以用脚本解析。
 - [LeetTest 不做什么](limitations.md)——报告中的数字不再说的是目标服务的那些边界。

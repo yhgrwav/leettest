@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/search.md](../../en/guide/search.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/search.md](../../ru/guide/search.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 Wie man die Last findet, ab der der Dienst nicht mehr mithält. Der Abschnitt `load.breakpoint` hebt
 das Tempo in Stufen und sagt, welche Stufe der Dienst gehalten hat und bei welcher er brach. Die
@@ -50,14 +50,14 @@ Anfragen gesendet hat. Sonst stieß der Generator an seine Grenze, nicht der Die
 - Ein Block `ramp by second` für die erste Stufe: das geplante Tempo, die gesendeten Anfragen und der
   Fehleranteil je Sekunde.
 - Im JSON — ein anderes Objekt: `mode: "breakpoint"`, das Ergebnis in `breakpoint.outcome`, die
-  Ursache in `breakpoint.why`, die Tempos in `breakpoint.held_rps` und `breakpoint.broke_rps`. Jeder
+  Ursache in `breakpoint.why`, die Anfrageraten in `breakpoint.held_rps` und `breakpoint.broke_rps`. Jeder
   Lauf mit seinem vollständigen Bericht liegt in `breakpoint.runs`.
 - Exit-Codes: `0` für die Befunde (`broke`, `broke_at_first`, `held_all`, `run_limit`), `2` für einen
   ungültigen Lauf, `3` für das Anhalten, `4` — die Suche hielt weniger als `breakpoint.pass.held_rps`.
 
 Alle Schlüssel, Ergebnisse und Ursachen stehen im
-[Bericht](../../en/report.md#breaking-point-search) (englisch) und in der
-[Referenz](../../en/reference.md#config) (englisch). Die Grenze der Suche — [Grenzen](thresholds.md).
+[Bericht](../report.md#suche-nach-dem-bruchpunkt) und in der
+[Referenz](../reference.md#konfiguration). Die Grenze der Suche — [Grenzen](thresholds.md).
 
 ## Häufige Fehler
 
@@ -75,9 +75,9 @@ Alle Schlüssel, Ergebnisse und Ursachen stehen im
 
 ## Weiter
 
-- [Bericht, Suche nach dem Bruchpunkt](../../en/report.md#breaking-point-search) (englisch) — die
+- [Bericht, Suche nach dem Bruchpunkt](../report.md#suche-nach-dem-bruchpunkt) — die
   vollständige Auflösung.
 - [Läufe vergleichen](compare.md) — zwei Suchen vor und nach einer Änderung.
 - Beispiele: [`examples/breakpoint.yaml`](../../../examples/breakpoint.yaml) (Schritt × `factor`),
   [`examples/breakpoint-step.yaml`](../../../examples/breakpoint-step.yaml) (Schritt + `step`).
-- [Referenz](../../en/reference.md) (englisch) — jedes Feld und jedes Flag.
+- [Referenz](../reference.md) — jedes Feld und jedes Flag.

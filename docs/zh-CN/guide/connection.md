@@ -2,9 +2,9 @@
 
 [← 返回文档](../README.md)
 
-> 译自 [docs/en/guide/connection.md](../../en/guide/connection.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 已与俄文原文 [docs/ru/guide/connection.md](../../ru/guide/connection.md) 核对（提交 `52d4efc`）。
 
-服务地址、加密、带令牌的请求头和方法的 schema。这些都在启动前检查：出错时退出码为 1，什么都不会发出。
+服务地址、加密、带令牌的请求头和方法的 schema。这些都在启动前检查：检查失败时退出码为 1，不会发送压测请求；检查 schema 时仍可能通过 gRPC reflection 访问服务。
 
 ## 最小配置
 
@@ -35,21 +35,20 @@ load:
 - `server_name`——证书里没有 `target` 中的地址时，用来验证证书的名称。
 - `metadata`——每个请求的请求头：`authorization`、`x-api-key` 等。
 
-每个字段见[参考](../../en/reference.md#config)（英文）。
+每个字段见[参考](../reference.md#配置)。
 
 ## 令牌和机密
 
 `${NAME}` 会从环境变量中替换，也包括值的内部：`Bearer ${TOKEN}`。
 
 ```sh
-export PAYMENTS_TOKEN=令牌的值
-export PAYMENTS_KEY=密钥的值
+# 事先设置 PAYMENTS_TOKEN 和 PAYMENTS_KEY，例如通过 CI 的机密存储。
 leettest -c leettest.yaml
 ```
 
 - 变量未设置或为空——启动前报错并给出变量名。否则会发出空的 `Bearer `，你会得到 100% 的失败。
-- 替换只在 `metadata` 中生效。请求头没有命令行标志，所以令牌不会出现在 `ps` 和 shell 历史里。
-- 请求头的值在任何地方都不会打印：报告、进度和错误里都没有。
+- 替换只在 `metadata` 中生效。无需在 `leettest` 的命令行参数中写入令牌。不要在 `export` 命令中直接输入真实令牌，shell 可能会将命令写入历史记录。
+- 常规报告不显示请求头的值。在 `-dry-run` 的 `metadata:` 行中，普通请求头按 YAML 原样显示：`${PAYMENTS_TOKEN}` 仍是引用，但直接写进配置的真实令牌会暴露。以 `-bin` 结尾的请求头会被遮盖。
 - 要字面写出 `${`，把美元符号写两遍：`$${`。
 - 请求头名称会转为小写。以下属于配置错误：带 `grpc-` 的键、形如 `:path` 的伪请求头、
   `content-type`、`te`、`connection`、`keep-alive`、`proxy-connection`、`transfer-encoding`、`upgrade`，
@@ -64,7 +63,7 @@ leettest -c leettest.yaml
   `PermissionDenied` 不会中止运行：令牌被接受，但方法标为未检查。没设请求头时的 `Unauthenticated` 也不会中止，
   报告里会有说明“target requires credentials; app.metadata is not set”。
 - 一条连接只落在一个服务器上。在 L4 负载均衡器后面需要[多条连接](connections.md)，详见
-  [参考](../../en/reference.md#access-to-the-service)（英文）。
+  [参考](../reference.md#访问服务)。
 
 ## 方法的 schema：reflection 还是 .proto
 
