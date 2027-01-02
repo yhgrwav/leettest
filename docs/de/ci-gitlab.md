@@ -1,6 +1,6 @@
 # LeetTest im GitLab CI
 
-> Übersetzt aus [docs/en/ci-gitlab.md](../en/ci-gitlab.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/ci-gitlab.md](../ru/ci-gitlab.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 [← Zurück zur Dokumentation](README.md)
 
