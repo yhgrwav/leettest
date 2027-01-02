@@ -3,7 +3,7 @@
 [English](reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at c449b78, 2026-12-23. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at 1e4f109, 2027-01-02. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report —
@@ -63,6 +63,8 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `app.protoset` | A descriptor set file instead of `.proto` files, built with `protoc --include_imports --descriptor_set_out=FILE`. The path is relative to the config file's directory. Not together with `app.proto`; if neither is set, the methods are taken through reflection |
 | `load.warmup` | The first N seconds stay out of the percentiles and out of `sent`: cold caches spoil them. Warm-up calls go to the target; the report prints them on a line `warm-up N sent (M failed), excluded from stats` — `sent` plus that equals all calls the generator tried to send. The target got all of them except those counted as unreachable and client error; `cut off` and timed-out calls may not have reached it completely: a target that does not open the HTTP/2 window (flow control) receives only the headers, and its counters may not see the call. It is part of `duration` and shorter than any call |
 | `load.ramp` | Raise each call linearly from 0 to its `rps` over this time, before its `duration` begins: the run lasts `ramp` + `duration`, and `duration` means the same as before (the time at `rps`). Not set or `0s` — no ramp. Ramp calls stay out of the percentiles and out of `sent`, like the warm-up, which begins when the ramp ends; the report prints both on one line `ramp and warm-up N sent, excluded from stats`. The `pass` limits and the failure share are counted only over the hold: a target that failed during the ramp and then recovered will pass, and this is visible only on that line. The ramp starts with one call at moment 0. With `load.breakpoint` the ramp goes from 0 to `breakpoint.from` once, before the first step, and is part of its excluded window together with `settle`; later steps and the repeat of the first step start right away at their rate, without a ramp |
+| `load.calls[].expected_statuses` | Full set of acceptable network statuses for this unary call. A matching refusal is still a failed RPC; mismatches are counted separately. Example: `[OK, NOT_FOUND]`. (not released) |
+| `load.stop_on_unexpected` | Optional positive percent; stops on unexpected outcomes within a configured call row. Five preceding whole seconds, at least two unexpected outcomes, strictly over the limit; `100%` disables it. Independent of `stop_on_errors`, which still counts all failed RPCs. (not released) |
 | `load.stop_on_errors` | A percentage like `5%` or `0.5%`, up to three decimal places, at most `100%`, but more than zero (`0%` is an error). The run stops when the share of failed calls of one method over the last 5 whole seconds is strictly greater than the limit and there are at least two failed calls; methods are counted each on its own, and the method is named in the stop line. A failed call is any category except `success` and `aborted`; calls that were not sent are not counted. The window is counted by the second in which a call ended and is checked once a second; the current second is not in it; the ramp and the warm-up are included. A hung target becomes visible no earlier than the first call that ended by timeout, and about `timeout` + a 5 s window later. The stop is soft, like Ctrl-C: exit 3, `incomplete`; it outranks `pass`, which then becomes `unknown/incomplete`, and `pass` and `stop_on_errors` do not depend on each other. `100%` — off: the report prints `stop_on_errors: off (100%)`, the key passes the check and stops nothing. Not set — no watching at all. Required for `app.mode: real` (except for a search); with `load.breakpoint` it is an error, since the search has its own `breakpoint.errors_limit` |
 | `load.calls[].method` | The full method name: `package.Service/Method` |
 | `load.calls[].rps` | Requests per second for this method |
@@ -1040,11 +1042,11 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `tail_wait_cause` | string? | The client-side wait that set the tail: `generator`, `stream`, `connection`; `null` — there is no verdict |
 | `generator_limit` | string? | Which of its own limits the generator hit, in a `generator_late` run: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — the run is not `generator_late` |
 | `clock_step_ns` | int | The host clock's step, in ns: every latency and wait is ± this |
-| `stop_reason` | string? | `error_spike` if `load.stop_on_errors` stopped the run; otherwise `null`. |
-| `stop` | object? | Where and on which numbers `load.stop_on_errors` stopped the run; `null` if it did not stop it. |
-| `stop.method` | string | The method whose share of failed calls exceeded the limit, written exactly as in `methods[].method`, with the leading `/`. |
-| `stop.failed` | int | Its failed calls in the last 5 seconds. |
-| `stop.total` | int | Its calls in the same seconds (failed and successful). |
+| `stop_reason` | string? | `error_spike` for a stop by `load.stop_on_errors`; `unexpected_spike` if only `load.stop_on_unexpected` tripped; `seq_overflow` if `{{seq}}` did not fit; otherwise `null`. When both guards trip, `error_spike` takes priority. |
+| `stop` | object? | Where and on which numbers `load.stop_on_errors` or `load.stop_on_unexpected` stopped the run; `null` if neither tripped. |
+| `stop.method` | string | The method whose guard tripped, written exactly as in `methods[].method`, with the leading `/`. |
+| `stop.failed` | int | Its failed RPCs in the last 5 seconds, including matching expected refusals. |
+| `stop.total` | int | Number of calls in the tripped guard’s window (for `unexpected_spike`, completed outcomes of the configured row, excluding unsent and aborted calls). |
 | `stop.limit` | string | The limit as written in the config: `"5%"`. |
 | `stop.at_us` | int | How much time passed from the start of the run to the stop, in whole microseconds. |
 | `stop.in_flight` | int | Calls in flight at that moment (started and not finished): for a hung target this is what the window does not show. |
@@ -1222,6 +1224,13 @@ The others are plain counters.
 | `methods[].expect_failures[].path` | string | Protobuf field path (not released) |
 | `methods[].expect_failures[].operator` | string | `equal`, `not_empty`, or `regex` (not released) |
 | `methods[].expect_failures[].count` | int | Measured replies failing this rule; do not sum these counts as additional failed calls (not released) |
+| `stop.unexpected` | int | Number of unexpected outcomes for the selected row in the stop window; present only when that row has configured expectations. (not released) The optional counter `leettest_expected_status_total{method,code}` overlaps the existing outcome series; do not sum them. |
+| `settings.stop_on_unexpected` | string | Configured limit exactly as written; absent when disabled by omission. (not released) |
+| `methods[].expected_statuses[].code` | string | Canonical gRPC status name; only confirmed target refusals qualify. (not released) |
+| `methods[].expected_statuses[].count` | int | Number of matching target refusals in the measured window. (not released) |
+| `methods[].expected_statuses[].p50`, `methods[].expected_statuses[].p90`, `methods[].expected_statuses[].p95`, `methods[].expected_statuses[].p99`, `methods[].expected_statuses[].max` | percentile? | Latency from scheduled time to completion for this status only. (not released) |
+| `methods[].unexpected` | int | Measured mismatches for this configured call. A missing field means no expectation was configured. (not released) |
+| `methods[].expected_statuses` | []object | Expected remote refusals grouped by status: `code`, `count`, p50/p90/p95/p99/max. Insufficient percentile samples produce `null`. (not released) |
 | `methods[].failure_codes` | []object | The failed calls by gRPC codes |
 | `methods[].failure_codes[].code` | string | The canonical name of the code (`UNAVAILABLE`); the list may grow |
 | `methods[].failure_codes[].count` | int | How many |
@@ -1476,3 +1485,9 @@ custom options are not printed.
 Exit codes: `0` — a complete result, `1` — an error (unknown method, malformed name, missing import,
 reflection off, timeout, write failure); on an error stdout is empty and the diagnostic goes to
 stderr. A reflection lookup is bounded by 3 seconds, as `init`'s is.
+
+### Expected gRPC statuses
+
+Use a full list on one plain unary call, not on scenarios, flows, or a breakpoint search. Include `OK` to allow a successful reply; it is required with reply checks or `pass.p99`. A matching refusal, a timeout and a locally rejected reply remain distinct. The `failed` count, outcome categories, `pass.errors`, and `stop_on_errors` do not change. The new guard includes warm-up; the report excludes it. In real mode the original guard remains mandatory. Use a constant Prometheus label other than `code` when expectations are enabled.
+
+`OK`, `INVALID_ARGUMENT`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `UNAUTHENTICATED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE`, `UNIMPLEMENTED`, `RESOURCE_EXHAUSTED`.

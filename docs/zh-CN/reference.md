@@ -3,7 +3,7 @@
 [English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](reference.md)
 [← 首页](README.md)
 
-> 译自 [docs/en/reference.md](../en/reference.md)，对应 1da8ba0，2026-12-20。如有出入，以英文版为准。
+> 译自 [docs/en/reference.md](../en/reference.md)，对应 7d84916，2027-01-02。如有出入，以英文版为准。
 
 每个配置字段、每个命令行参数，以及工具在启动前检查什么。如何阅读报告见
 [阅读报告](../en/report.md#reading-the-report)（英文）。
@@ -60,6 +60,8 @@ load:
 | `app.protoset` | 用描述符集文件代替 `.proto` 文件，由 `protoc --include_imports --descriptor_set_out=FILE` 生成。路径从配置文件所在目录算起。不能与 `app.proto` 同时使用；两者都没有时，方法通过 reflection 获取 |
 | `load.warmup` | 前 N 秒不计入百分位和 `sent`：冷缓存会扭曲它们。预热调用确实会到达目标；报告用一行 `warm-up N sent (M failed), excluded from stats` 输出它们——`sent` 加上这一行就是压测机尝试过的全部调用。除计为 unreachable 或 client error 的调用外，目标都收到了；`cut off` 和超时的调用可能没有完整到达：不打开 HTTP/2 窗口（流量控制）的目标只会收到请求头，它的计数器可能看不到这次调用。计入 `duration`，必须短于每个调用 |
 | `load.ramp` | 在此时间内把每个调用从 0 线性提升到它的 `rps`，之后才开始它的 `duration`：运行时长为 `ramp` + `duration`，而 `duration` 的含义和以前一样（以 `rps` 运行的时间）。不写或 `0s` 表示没有爬升。爬升期间的调用和预热一样不计入百分位和 `sent`，预热在爬升结束时才开始；报告把两者打印在同一行：`ramp and warm-up N sent, excluded from stats`。`pass` 限值和错误占比只按保持阶段计算：在爬升中垮掉后又恢复的目标会通过，只有这一行能看出来。爬升从时刻 0 的一次调用开始。配合 `load.breakpoint`，爬升只在第一级之前从 0 到 `breakpoint.from` 进行一次，并与 `settle` 一起算入它被排除的窗口；之后的各级以及第一级的重复直接按各自速率运行，没有爬升。 |
+| `load.calls[].expected_statuses` | 此一元调用允许的全部服务端状态码。即使拒绝符合预期，它仍然是一次失败的 RPC；不符合预期的结果另行统计。例如 `[OK, NOT_FOUND]`。 (未发布) |
+| `load.stop_on_unexpected` | 可选正百分比，对每个已配置的调用条目分别判断。最多查看之前五个完整秒；至少有两个意外结果，且占比严格超过阈值时才停止。`100%` 表示禁用。原有 `stop_on_errors` 仍统计所有失败的 RPC。 (未发布) |
 | `load.stop_on_errors` | 形如 `5%` 或 `0.5%` 的百分数，小数点后最多三位，不超过 `100%` 且大于 0（`0%` 是错误）。当某个方法在最近 5 个完整秒内失败调用的占比严格高于该限值，并且失败调用至少有两个时，运行停止；各方法分别判断，停止行会写出方法名。失败指除 `success` 和 `aborted` 之外的任何类别；没有发出的调用不计入。窗口按调用结束所在的秒计算，每秒检查一次，当前这一秒不在窗口内，爬升和预热在内。卡死的目标最早在第一个以超时结束的调用之后才能被发现，大约是 `timeout` 加 5 秒窗口。停止是软停止，和 Ctrl-C 一样：退出码 3，`incomplete`；它优先于 `pass`（此时 `pass` 为 `unknown/incomplete`），而 `pass` 和 `stop_on_errors` 相互独立。`100%` 表示关闭：报告打印 `stop_on_errors: off (100%)`，该键通过校验但什么也不停止。省略则完全不观察。`app.mode: real` 必须有它（搜索除外）；与 `load.breakpoint` 同用是错误，搜索有自己的 `breakpoint.errors_limit`。 |
 | `load.calls[].method` | 方法全名：`package.Service/Method` |
 | `load.calls[].rps` | 该方法每秒的请求数 |
@@ -978,11 +980,11 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `tail_wait_cause` | string? | 决定尾部的客户端侧等待：`generator`、`stream`、`connection`；`null`——没有结论 |
 | `generator_limit` | string? | 在 `generator_late` 运行中，生成器撞上了自身的哪个上限：`gomaxprocs`、`cpu_quota`、`cpu`、`schedule`、`unknown`；`null`——该运行不是 `generator_late` |
 | `clock_step_ns` | int | 主机时钟步长，纳秒：每个延迟和等待都有 ± 这个值的误差 |
-| `stop_reason` | string? | 由 `load.stop_on_errors` 停止运行时为 `error_spike`；否则为 `null`。 |
-| `stop` | object? | `load.stop_on_errors` 在何处、依据哪些数字停止了运行；没有停止则为 `null`。 |
-| `stop.method` | string | 失败调用占比超过限值的方法，写法与 `methods[].method` 完全相同，包括开头的 `/`。 |
-| `stop.failed` | int | 它在最近 5 秒内的失败调用数。 |
-| `stop.total` | int | 它在同样这几秒内的调用数（失败和成功）。 |
+| `stop_reason` | string? | 由 `load.stop_on_errors` 停止运行为 `error_spike`；只触发 `load.stop_on_unexpected` 为 `unexpected_spike`；`{{seq}}` 放不进字段为 `seq_overflow`；否则为 `null`。两条规则同时触发时，`error_spike` 优先。 |
+| `stop` | object? | `load.stop_on_errors` 或 `load.stop_on_unexpected` 在何处、依据哪些数字停止了运行；两条规则均未触发则为 `null`。 |
+| `stop.method` | string | 触发停止规则的方法，写法与 `methods[].method` 完全相同，包括开头的 `/`。 |
+| `stop.failed` | int | 它在最近 5 秒内失败的 RPC 数，包含符合预期的拒绝。 |
+| `stop.total` | int | 触发停止规则的窗口内调用数（对于 `unexpected_spike`，统计已配置条目的已完成结果，不含未发送和已中止的调用）。 |
 | `stop.limit` | string | 按配置书写的限值：`"5%"`。 |
 | `stop.at_us` | int | 从运行开始到停止所经过的时间，单位为整微秒。 |
 | `stop.in_flight` | int | 此刻在途的调用数（已开始、未结束）：目标卡死时，这是窗口看不到的数字。 |
@@ -1159,6 +1161,13 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 | `methods[].expect_failures[].path` | string | Protobuf 字段路径 (未发布) |
 | `methods[].expect_failures[].operator` | string | `equal`、`not_empty` 或 `regex` (未发布) |
 | `methods[].expect_failures[].count` | int | 违反本条规则的被测响应数；不要把这些计数累加为额外的失败调用 (未发布) |
+| `stop.unexpected` | int | 停止窗口内该调用条目的意外结果数；只有为该条目配置了预期状态时才有此字段。（未发布） 可选指标 `leettest_expected_status_total{method,code}` 与原有分类重叠，不要相加. |
+| `settings.stop_on_unexpected` | string | 配置中写入的阈值；未设置则没有此字段。 (未发布) |
+| `methods[].expected_statuses[].code` | string | 规范的 gRPC 状态名；只计入经确认来自目标的拒绝。 (未发布) |
+| `methods[].expected_statuses[].count` | int | 测量阶段内匹配的服务端拒绝次数。 (未发布) |
+| `methods[].expected_statuses[].p50`, `methods[].expected_statuses[].p90`, `methods[].expected_statuses[].p95`, `methods[].expected_statuses[].p99`, `methods[].expected_statuses[].max` | percentile? | 仅对此状态，从计划开始到完成的延迟。 (未发布) |
+| `methods[].unexpected` | int | 此条目在测量阶段不符合预期的结果数；未配置预期时没有此字段。 (未发布) |
+| `methods[].expected_statuses` | []object | 按状态码列出符合预期的服务端拒绝：`code`、`count`、p50/p90/p95/p99/max。样本不足的百分位数为 `null`。 (未发布) |
 | `methods[].failure_codes` | []object | 按 gRPC 代码统计的失败调用 |
 | `methods[].failure_codes[].code` | string | 规范的代码名（`UNAVAILABLE`）；列表可能扩充 |
 | `methods[].failure_codes[].count` | int | 数量 |
@@ -1403,3 +1412,9 @@ p99 的增长按打印的 `ns` 计算和判定——即直方图桶的上沿，�
 
 退出码：`0` — 结果完整，`1` — 出错（未知方法、名字不合法、缺少导入、reflection 关闭、超时、写入失败）；
 出错时 stdout 为空，诊断信息在 stderr。reflection 查找限时 3 秒，与 `init` 相同。
+
+### 预期 gRPC 状态
+
+对单个一元调用指定允许的完整状态列表。此设置不适用于场景、数据流或极限搜索。要允许成功响应，列表中必须有 `OK`；检查响应内容或使用 `pass.p99` 时同样如此。符合预期的拒绝与超时、本地拒绝仍是不同结果。`failed`、原分类、`pass.errors` 和 `stop_on_errors` 均保持不变。新停止规则计入预热阶段，测量报告则不计入。real 模式仍要求原有停止规则。启用预期状态时不要将 `code` 用作固定的 Prometheus 标签。
+
+`OK`, `INVALID_ARGUMENT`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `UNAUTHENTICATED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE`, `UNIMPLEMENTED`, `RESOURCE_EXHAUSTED`.

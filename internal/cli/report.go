@@ -111,7 +111,8 @@ type RunSettings struct {
 	Mode string
 	// StopOnErrors is load.stop_on_errors as written; empty when left out,
 	// which prints nothing.
-	StopOnErrors string
+	StopOnErrors     string
+	StopOnUnexpected string
 }
 
 // ramp is the ramp the run's config set; 0 without settings, which cannot tell
@@ -171,6 +172,9 @@ func printRunHeader(w io.Writer, target string, run RunReport) {
 		}
 		reportf(w, "settings: warm-up %s%s, max in flight %d, connections %d%s%s\n", s.Warmup, ramp, s.MaxInFlight, s.Connections, compressionSuffix(s.Compression), idleSuffix(s.IdleTimeout))
 		printMetadataRefresh(w, run.MetadataRefresh)
+		if s.StopOnUnexpected != "" {
+			fmt.Fprintln(w, "stop_on_unexpected: "+s.StopOnUnexpected)
+		}
 		if line := reportLang(w).stopLimitLine(s.StopOnErrors); line != "" {
 			fmt.Fprintln(w, line)
 		}
@@ -305,6 +309,13 @@ func printAnswerRows(w io.Writer, m *engine.MethodReport) {
 		r := sub.r
 		fmt.Fprintf(w, "%s %8s %8d %9s %9s %9s %9s %9s\n", padRight("  "+reportLang(w).text(sub.label), 44), "", r.Count, "",
 			formatQuantile(r.P50), formatQuantile(r.P90), formatQuantile(r.P95), formatQuantile(r.P99))
+	}
+	if s := m.StatusOutcomes; s != nil {
+		l := reportLang(w)
+		fmt.Fprintln(w, "  "+l.format("unexpected outcomes: %d", s.Unexpected))
+		for _, c := range s.Expected {
+			fmt.Fprintln(w, "  "+l.format("expected %s: %d; p50 %s, p90 %s, p95 %s, p99 %s, max %s", c.Code, c.Count, formatQuantile(c.P50), formatQuantile(c.P90), formatQuantile(c.P95), formatQuantile(c.P99), formatQuantile(c.Max)))
+		}
 	}
 	// The bad response row is last. Keep the config keywords in every language.
 	for _, f := range m.ExpectFailures {

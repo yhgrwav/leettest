@@ -79,6 +79,9 @@ func resolveExportSettings(cfg *config.MasterConfig, flags runFlags) (exportSett
 	merged := mergeLabels(cfg.Labels, flags.flagLabels)
 	labels := make([]prometheus.Label, 0, len(merged))
 	for _, key := range slices.Sorted(maps.Keys(merged)) {
+		if key == "code" && len(cfg.Load.StatusLists()) > 0 {
+			return exportSettings{}, fmt.Errorf("metrics export: label code conflicts with expected_statuses")
+		}
 		if err := prometheus.CheckLabelName(key); err != nil {
 			return exportSettings{}, fmt.Errorf("metrics export: %w", err)
 		}
@@ -221,11 +224,12 @@ func (e *metricsExport) read() prometheus.View {
 		src := &e.view.Methods[i]
 		dst := &e.pview.Methods[i]
 		*dst = prometheus.Method{
-			Name:       strings.TrimPrefix(src.Name, "/"),
-			PlannedRPS: src.PlannedRPS,
-			Calls:      src.Calls,
-			NotSent:    src.NotSent,
-			WarmupSent: src.WarmupSent,
+			Name:             strings.TrimPrefix(src.Name, "/"),
+			PlannedRPS:       src.PlannedRPS,
+			Calls:            src.Calls,
+			ExpectedStatuses: src.ExpectedStatuses,
+			NotSent:          src.NotSent,
+			WarmupSent:       src.WarmupSent,
 		}
 		dst.Latency.Count = src.Count
 		dst.Latency.SumSeconds = src.Sum.Seconds()

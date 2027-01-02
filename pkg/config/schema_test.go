@@ -180,7 +180,7 @@ func checkEditorShape(t *testing.T, root, n *editorNode, typ reflect.Type, at st
 		n.Properties["held_rps"].resolved(t, root, at+".held_rps").types(t, at+".held_rps", "integer")
 	case at == "labels":
 		n.mapValue(t, root, at).types(t, at+".*", "string")
-	case at == "load.stop_on_errors" || at == "load.breakpoint.errors_limit":
+	case at == "load.stop_on_errors" || at == "load.stop_on_unexpected" || at == "load.breakpoint.errors_limit":
 		n.types(t, at, "string")
 	case typ.Kind() == reflect.Struct:
 		checkEditorFields(t, root, n, typ, at)

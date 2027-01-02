@@ -243,7 +243,7 @@ func TestMarkdown_IncompleteLabelsPartialData(t *testing.T) {
 // Ground: contract — a stop reason is shown when present, for both reasons a
 // run can carry.
 func TestMarkdown_StopReasons(t *testing.T) {
-	for _, reason := range []string{"error_spike", "seq_overflow"} {
+	for _, reason := range []string{"error_spike", "seq_overflow", "unexpected_spike"} {
 		src := replace(t, runFixture, `"stop_reason": null`, `"stop_reason": "`+reason+`"`)
 		out, err := Render([]byte(src))
 		if err != nil {

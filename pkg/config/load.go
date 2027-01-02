@@ -177,6 +177,9 @@ func (m *MasterConfig) resolve() error {
 		return err
 	}
 
+	if err := m.Load.resolveUnexpectedStop(); err != nil {
+		return err
+	}
 	if err := m.resolveExport(); err != nil {
 		return err
 	}

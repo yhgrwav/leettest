@@ -70,9 +70,9 @@
 `leettest_planned_rps`, `leettest_calls_total`, `leettest_latency_seconds`,
 `leettest_censored_total`, `leettest_excluded_total`, `leettest_not_sent_total`,
 `leettest_in_flight`, `leettest_start_lag_seconds`, `leettest_warmup_sent_total`,
-`leettest_warmup`.
+`leettest_warmup`, `leettest_expected_status_total`.
 
-Метки: `method`, `category`, `cause`, `le`. У гистограмм — обычные `_bucket`, `_sum`, `_count`. Какая
+Метки: `method`, `category`, `code`, `cause`, `le`. У гистограмм — обычные `_bucket`, `_sum`, `_count`. Какая
 серия что считает, какие у неё метки и тип — в [метриках Prometheus](reference.md#метрики-prometheus).
 
 ## Можно менять в минорной версии

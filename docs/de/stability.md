@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/en/stability.md](../en/stability.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Übersetzt aus [docs/en/stability.md](../en/stability.md) bei 7d84916, 2027-01-02. Bei Abweichungen gilt die englische Fassung.
 
 Gilt ab v1.0.0. Vor 1.0 konnten Minor-Versionen die Kompatibilität brechen, jeder Bruch steht unter
 „Upgrading“ in den [Release Notes](https://github.com/yhgrwav/leettest/releases).
@@ -73,9 +73,9 @@ Die Namen der Serien und der Labels und ihre Bedeutung. Derzeit gibt es diese Se
 `leettest_planned_rps`, `leettest_calls_total`, `leettest_latency_seconds`,
 `leettest_censored_total`, `leettest_excluded_total`, `leettest_not_sent_total`,
 `leettest_in_flight`, `leettest_start_lag_seconds`, `leettest_warmup_sent_total`,
-`leettest_warmup`.
+`leettest_warmup`, `leettest_expected_status_total`.
 
-Labels: `method`, `category`, `cause`, `le`. Histogramme haben die üblichen `_bucket`, `_sum`,
+Labels: `method`, `category`, `code`, `cause`, `le`. Histogramme haben die üblichen `_bucket`, `_sum`,
 `_count`. Welche Serie was zählt, welche Labels und welchen Typ sie hat, steht in den
 [Prometheus-Metriken](../en/reference.md#prometheus-metrics) (englisch).
 

@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/stability.md](../ru/stability.md) at 8f3bbf4, 2026-12-20. If they
+> Translated from [docs/ru/stability.md](../ru/stability.md) at 1e4f109, 2027-01-02. If they
 > differ, the Russian one is right.
 
 In force from v1.0.0. Before 1.0 minor versions could break compatibility; every break is listed
@@ -73,9 +73,9 @@ The series names and the label names, and their meaning. The series are these no
 `leettest_planned_rps`, `leettest_calls_total`, `leettest_latency_seconds`,
 `leettest_censored_total`, `leettest_excluded_total`, `leettest_not_sent_total`,
 `leettest_in_flight`, `leettest_start_lag_seconds`, `leettest_warmup_sent_total`,
-`leettest_warmup`.
+`leettest_warmup`, `leettest_expected_status_total`.
 
-The labels are `method`, `category`, `cause`, `le`. The histograms have the usual `_bucket`, `_sum`
+The labels are `method`, `category`, `code`, `cause`, `le`. The histograms have the usual `_bucket`, `_sum`
 and `_count`. What each series counts, its labels and type are in
 [Prometheus metrics](reference.md#prometheus-metrics).
 

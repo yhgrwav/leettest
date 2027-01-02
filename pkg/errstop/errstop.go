@@ -42,9 +42,13 @@ type Trip struct {
 	// Method, Failed and Total are the method whose share passed the limit
 	// and its counts over the window.
 	Method string
-	Failed int
-	Total  int
-	Limit  share.Percent
+	// Unexpected is the separate mismatch count for a monitored method, when available.
+	Unexpected *int
+	// UnexpectedStop is true only when the separate expectation guard tripped.
+	UnexpectedStop bool
+	Failed         int
+	Total          int
+	Limit          share.Percent
 	// At is the time since the run started.
 	At time.Duration
 	// InFlight is the calls begun and not finished at that moment: on a stand
@@ -89,11 +93,14 @@ func larger(a, b engine.Recent) bool {
 // Watch judges a run once a tick. It is for one goroutine: Tick and Run do
 // not lock.
 type Watch struct {
-	src     Source
-	limit   share.Percent
-	onTrip  func(Trip)
-	window  []engine.Recent
-	tripped bool
+	src         Source
+	limit       share.Percent
+	onTrip      func(Trip)
+	window      []engine.Recent
+	tripped     bool
+	extra       OutcomeSource
+	extraLimit  share.Percent
+	extraWindow []engine.Recent
 }
 
 // scale is 100% in thousandths of a percent, the limit that no share is above.
@@ -117,9 +124,12 @@ func (w *Watch) Tick(now time.Time) bool {
 		return true
 	}
 
+	if w.extra != nil {
+		return w.judgeBoth(now)
+	}
+
 	w.window = w.src.Recent(w.window, now, Window)
 	progress := w.src.Progress(now)
-
 	worst, found := Judge(w.window, w.limit)
 	if !found {
 		return false

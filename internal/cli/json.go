@@ -151,7 +151,8 @@ type jsonSettings struct {
 	Compression *string `json:"compression"`
 	// StopOnErrors is load.stop_on_errors as written in the config ("5%",
 	// "100%"), null when left out.
-	StopOnErrors *string `json:"stop_on_errors"`
+	StopOnErrors     *string `json:"stop_on_errors"`
+	StopOnUnexpected *string `json:"stop_on_unexpected,omitzero"`
 	// IdleTimeoutUS is app.idle_timeout in whole microseconds, null when left
 	// out: 0 would read as a timeout of 0.
 	IdleTimeoutUS *int64 `json:"idle_timeout_us"`
@@ -164,7 +165,7 @@ func settingsOf(s *RunSettings) jsonSettings {
 		return jsonSettings{}
 	}
 
-	out := jsonSettings{Mode: s.Mode, MaxInFlight: s.MaxInFlight, Connections: s.Connections, WarmupUS: micros(s.Warmup), RampUS: micros(s.Ramp), Compression: compressionOf(s.Compression), StopOnErrors: writtenLimit(s.StopOnErrors)}
+	out := jsonSettings{Mode: s.Mode, MaxInFlight: s.MaxInFlight, Connections: s.Connections, WarmupUS: micros(s.Warmup), RampUS: micros(s.Ramp), Compression: compressionOf(s.Compression), StopOnErrors: writtenLimit(s.StopOnErrors), StopOnUnexpected: writtenLimit(s.StopOnUnexpected)}
 	if s.IdleTimeout > 0 {
 		us := micros(s.IdleTimeout)
 		out.IdleTimeoutUS = &us
@@ -384,7 +385,19 @@ type jsonExpectFailure struct {
 	Count    int    `json:"count"`
 }
 
+type jsonExpectedStatus struct {
+	Code  string        `json:"code"`
+	Count int           `json:"count"`
+	P50   *jsonQuantile `json:"p50"`
+	P90   *jsonQuantile `json:"p90"`
+	P95   *jsonQuantile `json:"p95"`
+	P99   *jsonQuantile `json:"p99"`
+	Max   *jsonQuantile `json:"max"`
+}
+
 type jsonMethod struct {
+	Unexpected       *int                 `json:"unexpected,omitzero"`
+	ExpectedStatuses []jsonExpectedStatus `json:"expected_statuses,omitzero"`
 	// Method is the row's key: the gRPC method, with the scenario and step
 	// added when the method is in the run more than once. GRPCMethod is the
 	// method the row called; Scenario and Step are null for a plain call.
@@ -864,6 +877,13 @@ func jsonMethodOf(m *engine.MethodReport, warmup time.Duration) jsonMethod {
 		SilentFromS:  m.SilentFrom,
 		Seconds:      make([]jsonSecond, 0, len(m.Seconds)),
 		Windows:      make([]jsonWindow, 0, len(m.Windows)),
+	}
+	if s := m.StatusOutcomes; s != nil {
+		out.Unexpected = &s.Unexpected
+		out.ExpectedStatuses = make([]jsonExpectedStatus, 0, len(s.Expected))
+		for _, c := range s.Expected {
+			out.ExpectedStatuses = append(out.ExpectedStatuses, jsonExpectedStatus{Code: c.Code, Count: c.Count, P50: quantile(c.P50), P90: quantile(c.P90), P95: quantile(c.P95), P99: quantile(c.P99), Max: quantile(c.Max)})
+		}
 	}
 	if m.Scenario != "" {
 		out.Scenario, out.Step = &m.Scenario, &m.Step

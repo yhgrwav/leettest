@@ -57,8 +57,9 @@ type Histogram struct {
 
 // Method is the counters of one method of the plan.
 type Method struct {
-	Name       string
-	PlannedRPS float64
+	ExpectedStatuses map[string]int64
+	Name             string
+	PlannedRPS       float64
 	// Calls is indexed like Categories.
 	Calls   [11]int64
 	Latency Histogram

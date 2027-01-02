@@ -470,7 +470,7 @@ func run(ctx context.Context, stops, aborts <-chan struct{}, args []string, stdo
 
 	// A watch is made only for a limit that can trip; without one nothing runs
 	// beside the engine.
-	watch := errstop.New(eng, cfg.Load.StopOnErrors, func(t errstop.Trip) {
+	watch := errstop.NewGuards(eng, cfg.Load.StopOnErrors, cfg.Load.StopOnUnexpected, func(t errstop.Trip) {
 		if tripped.Trip(t) {
 			eng.Stop()
 		}
@@ -732,6 +732,9 @@ func buildSender(cfg *config.MasterConfig, flags runFlags,
 		// The fake target produces timings, not protobuf response messages.
 		for i := range cfg.Load.Calls {
 			c := &cfg.Load.Calls[i]
+			if c.ExpectedStatuses != nil {
+				return nil, nil, "", start, fmt.Errorf("load.calls[%d].expected_statuses: -fake cannot attest a network status", i)
+			}
 			if len(c.Expect) > 0 {
 				return nil, nil, "", start, fmt.Errorf("load.calls[%d].expect: -fake has no response to check", i)
 			}
@@ -780,13 +783,14 @@ func engineOptions(cfg *config.MasterConfig, sender engine.Sender, maxInFlight i
 	}
 
 	opts := engine.Options{
-		Calls:       calls,
-		Sender:      sender,
-		MaxInFlight: maxInFlight,
-		Warmup:      cli.ExcludedWindow(cfg),
-		WaitFloor:   engine.WaitFloorFor(stepBefore),
-		ClockStep:   stepBefore,
-		Windows:     cfg.Load.Breakpoint == nil,
+		Calls:            calls,
+		Sender:           sender,
+		MaxInFlight:      maxInFlight,
+		Warmup:           cli.ExcludedWindow(cfg),
+		ExpectedStatuses: cfg.Load.StatusLists(),
+		WaitFloor:        engine.WaitFloorFor(stepBefore),
+		ClockStep:        stepBefore,
+		Windows:          cfg.Load.Breakpoint == nil,
 	}
 
 	// A config error does not wait for the network: checked before connecting.
@@ -1056,7 +1060,7 @@ func buildReport(p reportParts) cli.RunReport {
 		Settings: &cli.RunSettings{
 			MaxInFlight: p.maxInFlight, Connections: p.cfg.App.Connections, Warmup: p.cfg.Load.Warmup,
 			Ramp: p.cfg.Load.Ramp, Compression: p.cfg.App.Compression, Mode: p.cfg.App.Mode,
-			StopOnErrors: p.cfg.Load.StopOnErrors.Text, IdleTimeout: p.cfg.App.IdleTimeout,
+			StopOnErrors: p.cfg.Load.StopOnErrors.Text, StopOnUnexpected: p.cfg.Load.StopOnUnexpected.Text, IdleTimeout: p.cfg.App.IdleTimeout,
 		},
 		MetadataRefresh: metadataRefreshOf(p.refresh, p.cfg.App.MetadataRefresh),
 		DNSRefresh:      dnsRefreshOf(p.dns, p.cfg.App.DNSRefresh),

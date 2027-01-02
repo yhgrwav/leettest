@@ -291,8 +291,10 @@ type Load struct {
 	// written with no value is refused before). StopOnErrors is it read; zero
 	// when left out; 100% is kept as written (100000 thousandths) and the
 	// watch for it is not made.
-	RawStopOnErrors any           `yaml:"stop_on_errors"`
-	StopOnErrors    share.Percent `yaml:"-"`
+	RawStopOnErrors     any           `yaml:"stop_on_errors"`
+	StopOnErrors        share.Percent `yaml:"-"`
+	RawStopOnUnexpected any           `yaml:"stop_on_unexpected,omitempty"`
+	StopOnUnexpected    share.Percent `yaml:"-"`
 }
 
 // Breakpoint is the search's profile: rates from From to To, each step Factor
@@ -621,7 +623,8 @@ type Call struct {
 	// {{extract.<name>}}. Nil when left out; only a call with steps has it.
 	Extract map[string]string `yaml:"extract"`
 	// Expect maps reply field paths to typed scalar equality, not_empty or regex checks.
-	Expect map[string]any `yaml:"expect"`
+	Expect           map[string]any `yaml:"expect"`
+	ExpectedStatuses []string       `yaml:"expected_statuses,omitempty"`
 	// RawTimeout is the field as written; nil means it was left out.
 	RawTimeout *time.Duration `yaml:"timeout"`
 	Timeout    time.Duration  `yaml:"-"`
@@ -864,6 +867,9 @@ func (l Load) Validate() error {
 	}
 	errs = append(errs, names.refuseScenarioNamesOfMethods()...)
 	errs = append(errs, l.validateFlows()...)
+	if err := l.validateExpectedStatuses(); err != nil {
+		errs = append(errs, err)
+	}
 
 	return errors.Join(errs...)
 }

@@ -151,6 +151,8 @@ type SeqOverflow struct {
 }
 
 type MethodReport struct {
+	// StatusOutcomes is nil unless the corresponding call declares expected statuses.
+	StatusOutcomes *StatusOutcomes
 	// Method is the row's key (RowKeys): the call's gRPC method for a plain call
 	// and for a method that appears once in the run, otherwise the method with
 	// the scenario and step that tell the rows apart. Unique among the rows.

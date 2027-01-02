@@ -3,7 +3,7 @@
 [English](../en/reference.md) · [Русский](../ru/reference.md) · [Deutsch](reference.md) · [简体中文](../zh-CN/reference.md)
 [← Startseite](README.md)
 
-> Übersetzt aus [docs/en/reference.md](../en/reference.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Übersetzt aus [docs/en/reference.md](../en/reference.md) bei 7d84916, 2027-01-02. Bei Abweichungen gilt die englische Fassung.
 
 Jedes Konfigurationsfeld, jedes Flag und was das Werkzeug vor dem Start prüft. Wie man den Bericht
 liest, steht unter [Den Bericht lesen](../en/report.md#reading-the-report) (englisch).
@@ -60,6 +60,8 @@ Die Konfiguration, ein Dataset, ein Bericht für `compare` und die Einstellungsd
 | `app.protoset` | Eine Deskriptorsatz-Datei statt `.proto`-Dateien, gebaut mit `protoc --include_imports --descriptor_set_out=FILE`. Der Pfad gilt ab dem Verzeichnis der Konfigurationsdatei. Nicht zusammen mit `app.proto`; ist keines von beiden gesetzt, werden die Methoden über Reflection geholt |
 | `load.warmup` | Die ersten N Sekunden bleiben aus den Perzentilen und aus `sent`: kalte Caches verderben sie. Aufwärm-Aufrufe erreichen das Ziel durchaus; der Bericht gibt sie auf einer Zeile `warm-up N sent (M failed), excluded from stats` aus — `sent` plus diese Zeile ist jeder Aufruf, den der Generator versucht hat. Das Ziel bekam sie alle bis auf die als unreachable oder client error gezählten; `cut off` und abgelaufene haben es vielleicht nicht vollständig erreicht: Ein Ziel, das sein HTTP/2-Fenster nicht öffnet (Flusskontrolle), bekommt nur die Header, und seine Zähler sehen den Aufruf womöglich nicht. Zählt zu `duration`, kürzer als jeder Aufruf |
 | `load.ramp` | Jeden Aufruf in dieser Zeit linear von 0 auf sein `rps` anheben, bevor sein `duration` beginnt: der Lauf dauert `ramp` + `duration`, und `duration` bedeutet dasselbe wie vorher (die Zeit auf `rps`). Fehlt der Schlüssel oder `0s` — kein Anlauf. Die Aufrufe des Anlaufs bleiben aus Perzentilen und `sent`, wie die des Aufwärmens, das erst danach beginnt, wenn der Anlauf endet; der Bericht gibt beide in einer Zeile aus, `ramp and warm-up N sent, excluded from stats`. Die `pass`-Grenzen und der Fehleranteil zählen nur die Haltephase: Ein Ziel, das im Anlauf fiel und sich erholte, besteht, und das ist nur an dieser Zeile zu sehen. Der Anlauf beginnt mit einem Aufruf im Moment 0. Mit `load.breakpoint` geht der Anlauf einmal von 0 auf `breakpoint.from`, vor dem ersten Schritt, und gehört mit `settle` zu dessen ausgeschlossenem Fenster; spätere Schritte und die Wiederholung des ersten Schritts gehen sofort auf ihre Rate, ohne Anlauf. |
+| `load.calls[].expected_statuses` | Vollständige Liste der zulässigen gRPC-Status dieses einzelnen Unary-Aufrufs. Eine erwartete Ablehnung bleibt ein fehlgeschlagener RPC. Abweichungen werden separat gezählt. Beispiel: `[OK, NOT_FOUND]`. (nicht veröffentlicht) |
+| `load.stop_on_unexpected` | Optionaler positiver Prozentsatz unerwarteter Ergebnisse pro konfigurierter Aufrufzeile. Der Lauf stoppt ab zwei solchen Ergebnissen in den letzten bis zu fünf vollen Sekunden, wenn ihr Anteil die Grenze überschreitet. `100%` schaltet die Prüfung aus. `stop_on_errors` zählt weiterhin alle fehlgeschlagenen RPCs. (nicht veröffentlicht) |
 | `load.stop_on_errors` | Ein Prozentwert wie `5%` oder `0.5%`, bis zu drei Stellen nach dem Punkt, höchstens `100%`, aber über null (`0%` ist ein Fehler). Der Lauf stoppt, wenn der Anteil fehlgeschlagener Aufrufe einer Methode in den letzten 5 ganzen Sekunden strikt über der Grenze liegt und mindestens zwei Aufrufe fehlschlugen; jede Methode wird für sich beurteilt, die Stopp-Zeile nennt sie. Fehlgeschlagen ist jede Kategorie außer `success` und `aborted`; Aufrufe, die nicht hinausgingen, zählen nicht. Das Fenster richtet sich nach der Sekunde, in der ein Aufruf endete, und wird einmal pro Sekunde geprüft; die laufende Sekunde gehört nicht dazu, Anlauf und Aufwärmen schon. Ein hängendes Ziel fällt frühestens beim ersten Aufruf auf, der mit Timeout endete, etwa nach `timeout` plus dem 5-s-Fenster. Der Stopp ist weich wie Strg-C: Exit 3, `incomplete`; er geht vor `pass`, das dann `unknown/incomplete` lautet, während `pass` und `stop_on_errors` voneinander unabhängig sind. `100%` bedeutet aus: Der Bericht druckt `stop_on_errors: off (100%)`, der Schlüssel besteht die Prüfung und stoppt nichts. Fehlt der Schlüssel, wird nichts beobachtet. Für `app.mode: real` Pflicht (außer bei einer Suche); zusammen mit `load.breakpoint` ein Fehler, die Suche hat ihr eigenes `breakpoint.errors_limit`. |
 | `load.calls[].method` | Der volle Methodenname: `package.Service/Method` |
 | `load.calls[].rps` | Anfragen pro Sekunde für diese Methode |
@@ -1196,11 +1198,11 @@ unten den Typ „percentile?" hat.
 | `tail_wait_cause` | string? | Die Wartezeit auf Client-Seite, die das Ende der Verteilung bestimmt hat: `generator`, `stream`, `connection`; `null` — kein Urteil |
 | `generator_limit` | string? | An welche eigene Grenze der Generator in einem `generator_late`-Lauf stieß: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — der Lauf ist nicht `generator_late` |
 | `clock_step_ns` | int | Der Uhrenschritt des Hosts, ns: Jede Latenz und Wartezeit ist ± dieser Wert |
-| `stop_reason` | string? | `error_spike`, wenn `load.stop_on_errors` den Lauf gestoppt hat; sonst `null`. |
-| `stop` | object? | Wo und auf welchen Zahlen `load.stop_on_errors` den Lauf gestoppt hat; `null`, wenn nicht. |
-| `stop.method` | string | Die Methode, deren Anteil fehlgeschlagener Aufrufe die Grenze überschritten hat, genau so geschrieben wie in `methods[].method`, mit dem führenden `/`. |
-| `stop.failed` | int | Ihre fehlgeschlagenen Aufrufe in den letzten 5 Sekunden. |
-| `stop.total` | int | Ihre Aufrufe in denselben Sekunden (fehlgeschlagene und erfolgreiche). |
+| `stop_reason` | string? | `error_spike` bei einem Stopp durch `load.stop_on_errors`; `unexpected_spike`, wenn nur `load.stop_on_unexpected` ausgelöst hat; `seq_overflow`, wenn `{{seq}}` nicht in sein Feld passte; sonst `null`. Lösen beide Prüfungen aus, hat `error_spike` Vorrang. |
+| `stop` | object? | Wo und auf welchen Zahlen `load.stop_on_errors` oder `load.stop_on_unexpected` den Lauf gestoppt hat; `null`, wenn keine Prüfung ausgelöst hat. |
+| `stop.method` | string | Die Methode, für die die Stoppregel ausgelöst hat, genau wie in `methods[].method` geschrieben, mit dem führenden `/`. |
+| `stop.failed` | int | Ihre fehlgeschlagenen RPCs in den letzten 5 Sekunden, einschließlich erwarteter Ablehnungen. |
+| `stop.total` | int | Anzahl der Aufrufe im Fenster der ausgelösten Stoppregel (bei `unexpected_spike` abgeschlossene Ergebnisse der konfigurierten Zeile, ohne ungesendete und abgebrochene Aufrufe). |
 | `stop.limit` | string | Die Grenze, wie in der Konfiguration geschrieben: `"5%"`. |
 | `stop.at_us` | int | Die Zeit vom Start des Laufs bis zum Stopp, in ganzen Mikrosekunden. |
 | `stop.in_flight` | int | Die Aufrufe im Flug in diesem Moment (begonnen, nicht beendet): bei einem hängenden Ziel das, was das Fenster nicht zeigt. |
@@ -1378,6 +1380,13 @@ Die übrigen sind einfache Zähler.
 | `methods[].expect_failures[].path` | string | Protobuf-Feldpfad (nicht veröffentlicht) |
 | `methods[].expect_failures[].operator` | string | `equal`, `not_empty` oder `regex` (nicht veröffentlicht) |
 | `methods[].expect_failures[].count` | int | Anzahl der gemessenen Antworten, die diese Regel verletzen; nicht als zusätzliche fehlgeschlagene Aufrufe zählen (nicht veröffentlicht) |
+| `stop.unexpected` | int | Anzahl unerwarteter Ergebnisse der ausgewählten Zeile im Stoppfenster; nur vorhanden, wenn für diese Zeile Erwartungen konfiguriert sind. (nicht veröffentlicht) Der optionale Zähler `leettest_expected_status_total{method,code}` überschneidet sich mit den bisherigen Ergebnissen; die Zähler nicht addieren. |
+| `settings.stop_on_unexpected` | string | Grenzwert wie konfiguriert; fehlt, wenn kein Wert gesetzt wurde. (nicht veröffentlicht) |
+| `methods[].expected_statuses[].code` | string | Kanonischer gRPC-Status; nur eine bestätigte Ablehnung des Ziels zählt. (nicht veröffentlicht) |
+| `methods[].expected_statuses[].count` | int | Anzahl passender Ablehnungen im Messzeitraum. (nicht veröffentlicht) |
+| `methods[].expected_statuses[].p50`, `methods[].expected_statuses[].p90`, `methods[].expected_statuses[].p95`, `methods[].expected_statuses[].p99`, `methods[].expected_statuses[].max` | percentile? | Latenz vom geplanten Start bis zum Abschluss für diesen Status. (nicht veröffentlicht) |
+| `methods[].unexpected` | int | Anzahl unerwarteter Ergebnisse dieser Aufrufzeile im Messzeitraum; fehlt ohne konfigurierte Erwartung. (nicht veröffentlicht) |
+| `methods[].expected_statuses` | []object | Erwartete Ablehnungen des Ziels nach Status: `code`, `count`, p50/p90/p95/p99/max. Bei zu kleiner Stichprobe ist das Perzentil `null`. (nicht veröffentlicht) |
 | `methods[].failure_codes` | []object | Fehlgeschlagene Aufrufe nach gRPC-Code |
 | `methods[].failure_codes[].code` | string | Der kanonische Codename (`UNAVAILABLE`); die Liste kann wachsen |
 | `methods[].failure_codes[].count` | int | Wie viele |
@@ -1642,3 +1651,9 @@ Kommentare, Standardwerte und Custom Options werden nicht gedruckt.
 Exit-Codes: `0` — vollständiges Ergebnis, `1` — Fehler (unbekannte Methode, ungültiger Name, fehlender
 Import, Reflection ausgeschaltet, Timeout, Schreibfehler); bei einem Fehler ist stdout leer, die Diagnose
 steht in stderr. Die Reflection-Suche ist auf 3 Sekunden begrenzt, wie bei `init`.
+
+### Erwartete gRPC-Statuscodes
+
+Die Liste gilt für einen einzelnen Unary-Aufruf, nicht für Szenarien, Flows oder die Grenzlastsuche. `OK` muss enthalten sein, wenn erfolgreiche Antworten zulässig sind oder der Antwortinhalt bzw. `pass.p99` geprüft wird. Eine erwartete Ablehnung, ein Timeout und eine lokale Ablehnung bleiben unterschiedliche Ergebnisse. `failed`, die bisherigen Kategorien, `pass.errors` und `stop_on_errors` bleiben unverändert. Für die neue Stoppregel zählt die Aufwärmphase, für den Ergebnisbericht nicht. Im Modus real bleibt die bisherige Stoppregel Pflicht. Nutzen Sie mit aktivierten Erwartungen ein anderes konstantes Prometheus-Label als `code`.
+
+`OK`, `INVALID_ARGUMENT`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `UNAUTHENTICATED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE`, `UNIMPLEMENTED`, `RESOURCE_EXHAUSTED`.
