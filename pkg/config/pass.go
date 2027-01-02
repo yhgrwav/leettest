@@ -22,6 +22,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/yhgrwav/leettest/internal/typo"
 	"github.com/yhgrwav/leettest/pkg/share"
 	"github.com/yhgrwav/leettest/pkg/threshold"
 )
@@ -163,7 +164,7 @@ func readLimits(raw map[string]any, plan passPlan) (threshold.Limits, error) {
 
 	for _, key := range sortedKeys(raw) {
 		if key != string(threshold.Errors) && !slices.Contains(latencyKeys, threshold.Key(key)) {
-			errs = append(errs, passErr("pass.%s is not a limit; the keys are p50, p90, p95, p99, p999 and errors", key))
+			errs = append(errs, passErr("pass.%s is not a limit; the keys are p50, p90, p95, p99, p999 and errors%s", key, typo.Hint(key, []string{"p50", "p90", "p95", "p99", "p999", "errors"})))
 		}
 	}
 	if len(errs) > 0 {
@@ -267,7 +268,7 @@ func (b *Breakpoint) resolvePass(timeout time.Duration, unit string) (threshold.
 
 	for _, key := range sortedKeys(raw) {
 		if key != "held_rps" {
-			errs = append(errs, passErr("breakpoint.pass.%s is not a limit of a search; the only one is held_rps", key))
+			errs = append(errs, passErr("breakpoint.pass.%s is not a limit of a search; the only one is held_rps%s", key, typo.Hint(key, []string{"held_rps"})))
 		}
 	}
 	if len(errs) > 0 {

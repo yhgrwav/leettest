@@ -17,11 +17,14 @@ package config
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
 
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
+
+	"github.com/yhgrwav/leettest/internal/typo"
 )
 
 // callDatasetPath and callTimeoutPath match a key of a call or of a part of a flow.
@@ -318,7 +321,7 @@ func (v *treeVisitor) visitScenarioKey(pair *ast.MappingValueNode, path string) 
 			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s is not supported in a step yet", line, ErrScenario, name))
 		} else {
 			v.errs = append(v.errs, fmt.Errorf("line %d: %w: %s is not a step key: a step has method, timeout, data, templates, "+
-				"extract, expect, dataset, dataset_order, dataset_seed and pass", line, ErrScenario, name))
+				"extract, expect, dataset, dataset_order, dataset_seed and pass%s", line, ErrScenario, name, typo.Hint(m[3], yamlFieldNames(reflect.TypeFor[Step]()))))
 		}
 
 		return
