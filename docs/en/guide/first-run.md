@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) at f0cea0f, 2026-12-20.
+> Translated from [docs/ru/guide/first-run.md](../../ru/guide/first-run.md) at 8f569e062a45a5eea02f79acaaebc58d5fe63172, 2027-01-02.
 > If they differ, the Russian one is right.
 
 We will install LeetTest, describe the load on two methods, run it and read the report. You do not
