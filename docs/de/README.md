@@ -686,6 +686,7 @@ die Warnungen in diesem Abschnitt.
 | Was kommt als Nächstes? | [Lesen](roadmap.md) |
 | Wie mache ich den ersten Lauf? | [Der erste Lauf](guide/first-run.md) |
 | Wie erzeuge ich eine Konfiguration ohne Handarbeit? | [Der Assistent init](guide/init.md) |
+| Wie importiere ich eine ghz-Konfiguration? | [ghz importieren](guide/import-ghz.md) |
 | Wie setze ich Adresse, TLS, Header und Token? | [Verbindung](guide/connection.md) |
 | Wie setze ich Methoden, Last und Dauer? | [Last](guide/load.md) |
 | Ab welcher Last hält der Dienst nicht mehr mit? | [Suche nach dem Bruchpunkt](guide/search.md) |
