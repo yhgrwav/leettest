@@ -3,7 +3,7 @@
 [English](reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at 52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7, 2027-01-02. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at 8637e06767eefe1dca7a6b6f41928df33acb47b4, 2027-01-02. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report —
@@ -517,8 +517,8 @@ A working example on the reference stand — [`examples/ru/scenario-extract.yaml
   its value (a number that is not in the schema — in decimal), `float` and `double` with the fewest digits that read
   back to the same number.
 - **Where it is substituted.** A string field takes `{{extract.<name>}}` among other text and placeholders. A numeric
-  field takes only a whole `"{{extract.<name>}}"`, and only from an integer that always fits: the same sign and no
-  wider (`uint32` into `int64` fits; `int64` into `int32`, `uint64` into `int64`, a signed into an unsigned, and any
+  field takes only a whole `"{{extract.<name>}}"` from an integer whose entire range fits in the destination field
+  (`uint32` into `int64` fits; `int64` into `int32`, `uint64` into `int64`, a signed into an unsigned, and any
   float — do not). So a value is never cut or wrapped, and a combination where that is possible is refused before the
   load. A bool, enum, float or bytes field does not take a placeholder, as before.
 - **A step needs `templates: true`** (and the call too), as for `{{seq}}`; `{{extract.<name>}}` in a step without it is
@@ -933,7 +933,8 @@ SIGTERM (`docker stop`, Kubernetes, a CI job cancel) cuts the requests in flight
 orchestrator kills the process after a few seconds, and the report has to get out in time. If a cut-off is already under way, SIGTERM does not
 interrupt it.
 
-A stopped run is marked in the report as incomplete (code 3): its numbers are honest, but they cover less than was planned.
+A valid run stopped before the end of its plan is marked incomplete (code 3): the report covers only the part that ran.
+If the run is also invalid, code 2 takes precedence.
 
 ## Where to run
 
