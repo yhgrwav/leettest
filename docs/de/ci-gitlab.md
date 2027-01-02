@@ -1,6 +1,6 @@
 # LeetTest im GitLab CI
 
-> Übersetzt aus [docs/en/ci-gitlab.md](../en/ci-gitlab.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/ci-gitlab.md](../ru/ci-gitlab.md) abgeglichen (Stand: `52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7`). Bei Abweichungen gilt die englische Fassung.
 
 [← Zurück zur Dokumentation](README.md)
 
@@ -51,7 +51,7 @@ leettest:
 
 - Ein Exit-Code ungleich null lässt den Job scheitern. `case` druckt eine lesbare Meldung statt eines
   nackten Codes.
-- Ohne `pass` in der Konfiguration gibt der Lauf `0` zurück, egal wie der Dienst antwortete.
+- Ohne `pass` gibt ein gültiger, planmäßig abgeschlossener Lauf `0` zurück, unabhängig von den Antworten des Dienstes. Ein ungültiger Lauf endet mit `2`, auch wenn der Plan nicht abgeschlossen wurde. Ein gültiger, vorzeitig gestoppter Lauf mit Bericht endet mit `3`.
 - `artifacts.when: always` behält `report.json`, auch wenn der Job an einer Grenze scheitert. Startete
   der Lauf nie (Code `1`), gibt es keine Datei.
 

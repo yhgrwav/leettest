@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/en/stability.md](../en/stability.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/stability.md](../ru/stability.md) abgeglichen (Stand: `0af74eb0c47ed218d59f8b5948ccae3de74202b4`). Bei Abweichungen gilt die englische Fassung.
 
 Gilt ab v1.0.0. Vor 1.0 konnten Minor-Versionen die Kompatibilität brechen, jeder Bruch steht unter
 „Upgrading“ in den [Release Notes](https://github.com/yhgrwav/leettest/releases).
@@ -25,7 +25,7 @@ Textbericht gehört nicht dazu, Skripte lesen das JSON und den Exit-Code.
 | `130` | Abbruch ohne Bericht nach Strg+C |
 | `143` | Abbruch ohne Bericht nach SIGTERM |
 
-Die vollständige Beschreibung — [Exit-Codes](../en/report.md#exit-codes) (englisch).
+Die vollständige Beschreibung — [Exit-Codes](report.md#exit-codes).
 
 ### Bericht als JSON: `-output json`, `schema_version` 1
 
@@ -45,9 +45,8 @@ Major-Version. Felder der obersten Ebene:
   `invalid_reasons`, `thresholds`,
   `metadata_refresh`, `closes`.
 
-Verschachtelte Felder, ihre Typen und ihre Bedeutung stehen in den [JSON-Feldern](../en/reference.md#json-fields)
-(englisch). Die Regeln des Schemas (Einheiten, `null` statt `0`, was mit unbekannten Feldern zu tun
-ist) stehen in [JSON für Skripte und CI](../en/report.md#json-for-scripts-and-ci) (englisch). `notes`
+Verschachtelte Felder, ihre Typen und ihre Bedeutung stehen in den [JSON-Feldern](reference.md#json-felder). Die Regeln des Schemas (Einheiten, `null` statt `0`, was mit unbekannten Feldern zu tun
+ist) stehen in [JSON für Skripte und CI](report.md#json-für-skripte-und-ci). `notes`
 und `unchecked[].error` sind Text für Menschen; er kann sich ändern, werten Sie ihn nicht aus. Zu den
 Aufzählungen (`outcome`, `invalid_reasons`, `stop_reason`, `unchecked[].reason`, die Codes in
 `failure_codes`) können Werte hinzukommen, ein Skript darf daran nicht scheitern.
@@ -57,14 +56,13 @@ Aufzählungen (`outcome`, `invalid_reasons`, `stop_reason`, `unchecked[].reason`
 `success`, `request_error`, `overload`, `failure`, `timed_out`, `cut_off`, `unreachable`,
 `client_error`, `bad_response`, `aborted`, `unclassified`. Sie sind auch die Feldnamen im JSON und
 die Werte des Labels `category` in Prometheus. Was jede bedeutet, steht in
-[Den Bericht lesen](../en/report.md#reading-the-report) (englisch).
+[Den Bericht lesen](report.md#den-bericht-lesen).
 
 ### Konfigurationsschlüssel und Flags
 
 Jeder Konfigurationsschlüssel und jedes Flag, die es in 1.0 gibt: Name, Bedeutung und zulässige
-Werte. Die vollständige Liste — [Konfiguration](../en/reference.md#config), [Flags](../en/reference.md#flags) und
-[Berichte vergleichen](../en/reference.md#comparing-reports-leettest-compare) mit ihren eigenen Flags
-(alle englisch).
+Werte. Die vollständige Liste — [Konfiguration](reference.md#konfiguration), [Flags](reference.md#flags) und
+[Berichte vergleichen](reference.md#berichte-vergleichen-leettest-compare) mit ihren eigenen Flags.
 
 ### Prometheus-Metriken
 
@@ -77,7 +75,7 @@ Die Namen der Serien und der Labels und ihre Bedeutung. Derzeit gibt es diese Se
 
 Labels: `method`, `category`, `cause`, `le`. Histogramme haben die üblichen `_bucket`, `_sum`,
 `_count`. Welche Serie was zählt, welche Labels und welchen Typ sie hat, steht in den
-[Prometheus-Metriken](../en/reference.md#prometheus-metrics) (englisch).
+[Prometheus-Metriken](reference.md#prometheus-metriken).
 
 ## In einer Minor-Version änderbar
 
@@ -97,9 +95,9 @@ Warnung auf stderr aus und funktioniert bis zum Ende der Major-Version. Derzeit 
 
 ## Wohin als Nächstes
 
-- [Referenz](../en/reference.md) (englisch) — jeder Schlüssel, jedes Flag, jede Serie und jedes
+- [Referenz](reference.md) — jeder Schlüssel, jedes Flag, jede Serie und jedes
   JSON-Feld.
-- [Bericht, Exit-Codes, JSON](../en/report.md) (englisch) — wie man den Bericht liest und was man
+- [Bericht, Exit-Codes, JSON](report.md) — wie man den Bericht liest und was man
   darin per Skript auswerten kann.
 - [Was LeetTest nicht tut](limitations.md) — die Grenzen, an denen die Zahlen des Berichts nicht
   mehr vom Ziel handeln.

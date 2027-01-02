@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/en/limitations.md](../en/limitations.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/limitations.md](../ru/limitations.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
 
 LeetTest sieht nur die Clientseite: seine eigene Maschine (den Generator) und die Antworten. Die
 Ressourcen des Dienstes kennt und errät es nicht. Hier steht, wann die Zahlen des Berichts nicht vom
@@ -27,8 +27,7 @@ Dienst handeln und was LeetTest noch nicht kann.
   einem Container mit einer CPU-Quota unter zwei Kernen sind seltene Startverspätungen bis zur
   Länge der Quota-Periode (meist 100 ms) möglich; der Bericht zeigt sie. Unter Windows tickt die
   Uhr in Schritten von etwa 0,5 ms, und ein Lauf gegen einen schnellen Dienst wird für ungültig
-  erklärt (`clock_step`, Exit-Code 2): Die Uhr ist gröber als ein Viertel des p50, oder der Schritt
-  ist im Lauf auf 1 µs oder mehr gewachsen. Messen Sie von Linux aus, neben dem Ziel.
+  erklärt (`clock_step`, Exit-Code 2): Die Uhr ist gröber als ein Viertel des p50, oder der nach dem Lauf gemessene Uhrenschritt beträgt mindestens 1 µs und ist gegenüber der Anfangsmessung um mindestens 25 % gestiegen. Messen Sie von Linux aus, neben dem Ziel.
 - **Eine Verbindung, die ohne RST zurückgesetzt wird.** Ein NAT oder eine Firewall kann eine
   leerlaufende Verbindung still vergessen: Der Client erfährt es erst beim nächsten Aufruf, und der
   sieht aus wie `timed_out`, nicht wie ein Schließen. Die Abhilfe ist
@@ -60,7 +59,7 @@ Dienst handeln und was LeetTest noch nicht kann.
 - **Die Obergrenze für Aufrufe im Flug.** `-max-in-flight` (Standard 5000) begrenzt die Aufrufe, die
   auf eine Antwort warten. Die Summe `rps × timeout` über die Methoden plus Reserve wird vor dem
   Start damit abgeglichen, daher stößt ein hängendes Ziel nicht an die Grenze. Ist sie trotzdem
-  erschöpft, haben den Slot der Generator gehalten (ihm fehlte Prozessor), und der Lauf ist
+  erschöpft, hat der Generator die Slots belegt (ihm fehlte Prozessor), und der Lauf ist
   ungültig.
 - **Was ein ungültiger Lauf nennt und was nicht.** Er nennt die Ursache aus einer geschlossenen
   Liste und die Methode. Er nennt keinen Engpass des Ziels, unterscheidet nicht die CPU des Ziels
@@ -131,7 +130,7 @@ Lauf, Befehl und Rohzahlen — [Messungen](../measurements.md#throughput-by-gene
   den Namen auf und alles geht an ein Backend. Bei einem `target` mit Schema (`dns:///host:443`)
   löst der Generator den Namen nicht auf: Jede Verbindung nutzt ihren eigenen Resolver, und alle
   können auf demselben Backend landen. `app.dns_refresh_interval` hebt das
-  für zwei oder mehr Verbindungen zu einem nackten `host:port` auf: Der Name wird jeden Intervall
+  für zwei oder mehr Verbindungen zu einem reinen `host:port` auf: Der Name wird in jedem Intervall
   erneut gesucht, und die Slots wechseln einzeln auf die neuen Adressen. Der Cache des
   Systemresolvers gilt weiterhin, eine Änderung erreicht den Pool also nicht früher, als der
   Resolver sie sieht; eine fehlgeschlagene Auflösung behält den letzten Pool, und bereits laufende
@@ -179,7 +178,7 @@ der ru-Seite.
 
 ## Wohin als Nächstes
 
-- [Wie man den Bericht liest](../en/report.md#reading-the-report) (englisch) — Erwartungen auf
+- [Wie man den Bericht liest](../en/report.md#reading-the-report) (englisch) — Wartezeiten auf
   der Clientseite, Kategorien, Uhren.
 - [Wann ein Lauf ungültig ist](../en/report.md#when-a-run-is-invalid) (englisch) — die vollständige
   Liste der Ursachen.

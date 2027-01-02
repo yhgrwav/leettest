@@ -2,10 +2,10 @@
 
 [← Zur Dokumentation](README.md)
 
-> Übersetzt aus [docs/en/report.md](../en/report.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/report.md](../ru/report.md) abgeglichen (Stand: `52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7`). Bei Abweichungen gilt die englische Fassung.
 
 Wie man den Bericht liest, Grenzen, Exit-Codes, JSON, die Suche nach dem Bruchpunkt und der Vergleich
-von Läufen. Jedes Feld und jedes Flag steht in der [Referenz](../en/reference.md) (englisch).
+von Läufen. Jedes Feld und jedes Flag steht in der [Referenz](reference.md).
 
 ## Den Bericht lesen
 
@@ -23,9 +23,7 @@ Am Ende steht der Bericht je Methode: gesendet, Fehlschläge, `sent/s`, p50/p90/
   und p99 mit zwei signifikanten Stellen, daher kann das p50 der Zeile vom p50 der Tabelle in der
   letzten Stelle abweichen. Die Zeile `no calls` heißt, dass in diesem Fenster kein einziger Aufruf
   rausging. Liegt das Tempo unter einem Aufruf je Fenster, ist das vom Plan so gewollt und nicht
-  kaputt: Gleichen Sie mit `plan:` der Methode ab. Bei `ramp` sind die ersten Zeilen der Anlauf: Ein
-  niedriges `sent/s` ist dort der Plan, kein Ausfall; suchen Sie die Zeile, in der p99 oder der
-  Fehleranteil wachsen, bevor das Tempo das Plateau erreicht hat.
+  kaputt: Gleichen Sie mit `plan:` der Methode ab. Der Anlauf wird getrennt vor `over time` angezeigt.
 - Bei `ramp` hat der Bericht für jede Methode außerdem den Block `ramp by second`: die Sekunden des ausgeschlossenen Fensters, in jeder — das Plantempo, die
   rausgegangenen Aufrufe, die auf sie geplant waren, und der Anteil der fehlgeschlagenen unter
   ihnen. Nur ganze Sekunden, höchstens 20 Zeilen. Der Fehleranteil ist eine untere Grenze: Aufrufe,
@@ -49,7 +47,7 @@ Am Ende steht der Bericht je Methode: gesendet, Fehlschläge, `sent/s`, p50/p90/
   verbunden hat und welches Limit gleichzeitiger Streams das Ziel angegeben hat.
 
 **Kategorien.** Antworten außer den erfolgreichen sind nach Zeilen getrennt, jede mit eigenen
-Perzentilen. Den Status konnte nicht das Ziel geschickt haben, sondern ein Proxy davor: nginx ohne
+Perzentilen. Der Status kann vom Ziel stammen oder von einem vorgeschalteten Proxy: nginx ohne
 lebendes Backend antwortet `UNAVAILABLE`, und der Client unterscheidet das eine nicht vom anderen.
 
 - `request error` — der Aufruf wäre bei jedem Tempo gescheitert: eine falsche Anfrage oder eine
@@ -125,7 +123,7 @@ machine: linux/amd64, 8 CPU, GOMAXPROCS 8, quota 4, go1.27.1; config sha256:3f9a
 labels: commit=abc123, env=staging
 ```
 
-- `quota` — das CPU-Limit des Containers (cgroup), wie es gesetzt ist; ohne Limit fehlt die Zeile.
+- `quota` ist das konfigurierte CPU-Limit des Containers (cgroup). Ohne Limit fehlt nur das Feld `quota` in der Zeile `machine:`.
 - Der Hash — SHA-256 der Konfigurationsdatei, wie sie auf der Platte liegt; ihn zeigt auch
   `sha256sum load.yaml`; im Text die ersten 12 Ziffern, im JSON alle. Jede Änderung der Datei, auch
   eines Kommentars, ändert den Hash. Der Hash wird vor dem Einsetzen von `${ENV}` genommen:
@@ -141,7 +139,7 @@ Der Schlüssel — lateinische Buchstaben, Ziffern und `_.-`, bis zu 64 Zeichen;
 Zeichenkette bis zu 256 Byte, in YAML setzen Sie eine Zahl in Anführungszeichen (`build: "1.10"`).
 Eine Verletzung — Code `1` vor dem Start. Im JSON ist der Pass das Feld `passport`, beim Dataset
 steht neben `file` der `sha256`; alle Felder stehen in der
-[Referenz](../en/reference.md#json-fields) (englisch).
+[Referenz](reference.md#json-felder).
 
 ## Wann ein Lauf ungültig ist
 
@@ -152,8 +150,7 @@ Ein Bericht ist da, aber die Zahlen handeln nicht von der Last auf dem Ziel (Cod
   Prozessor fehlte.
 - **alle gemessenen Aufrufe einer Methode `request error`, `client error` oder `bad response`
   sind.** Der Hinweis nennt die Methode, die Ursache und was zu tun ist.
-- **die Uhr des Hosts gröber ist als ein Viertel von p50** irgendeiner Methode oder der Schritt im
-  Lauf auf 1 µs und mehr gewachsen ist (`clock_step`). Messen Sie von Linux aus.
+- **die Uhr des Hosts gröber ist als ein Viertel von p50** irgendeiner Methode oder der nach dem Lauf gemessene Uhrenschritt mindestens 1 µs beträgt und gegenüber der Anfangsmessung um mindestens 25 % gestiegen ist (`clock_step`). Messen Sie von Linux aus.
 - **die Verspätung des Generators den p99-Schwanz entschied** (`generator_late`): Die Latenzen
   enthalten die Verspätung dieser Maschine und messen nicht das Ziel. Geben Sie dem Generator mehr
   CPU, senken Sie die Rate oder verteilen Sie sie auf Maschinen. Beurteilt wird eine Methode ab 100
@@ -164,7 +161,7 @@ Ein Bericht ist da, aber die Zahlen handeln nicht von der Last auf dem Ziel (Cod
 
 ## Grenzen: ein Lauf als Prüfung
 
-Ohne `pass` liefert ein Lauf, der bis zum Ende kommt, `0` zurück, egal wie das Ziel antwortet.
+Ohne `pass` gibt ein gültiger, planmäßig abgeschlossener Lauf `0` zurück, egal wie das Ziel antwortet.
 Damit der Lauf selbst sagt „hält / hält nicht“, setzen Sie Grenzen unter dem Aufruf:
 
 ```yaml
@@ -204,15 +201,15 @@ daneben, und `errors: 100%` hebt die Prüfung der Fehlschläge auf — dann ist 
 wert. Die Grenze der Suche nach dem Bruchpunkt ist `breakpoint.pass.held_rps`. Eine verfehlte Grenze
 ergibt Code `4`, eine Grenze, die sich nicht entscheiden lässt (zu wenige Beobachtungen, der
 Generator war verspätet, ein Schwanz aus Aufrufen ohne Antwort) — Code `2`. Alle Schlüssel, Urteile
-und Ursachen stehen in der [Referenz](../en/reference.md#pass-limits) (englisch); ein Beispiel mit
+und Ursachen stehen in der [Referenz](reference.md#grenzen-pass); ein Beispiel mit
 allen Schlüsseln — [`examples/pass.yaml`](../../examples/pass.yaml).
 
 ## Exit-Codes
 
-Ohne `pass` liefert ein Lauf, der bis zum Ende kommt, `0` zurück, wie auch immer das Ziel antwortet:
+Ohne `pass` gibt ein gültiger, planmäßig abgeschlossener Lauf `0` zurück, wie auch immer das Ziel antwortet:
 **`0` heißt nicht „der Dienst ist gesund“**. Mit `pass` heißt `0`, dass jede Grenze geprüft und
 eingehalten wurde. Die Codes sind gerankt: Ein ungültiger Lauf (`2`) wiegt schwerer als ein
-unvollständiger (`3`); ein Stopp, der den Bericht gedruckt hat, ist immer `3`; ein beendeter Lauf,
+unvollständiger (`3`); ein vorzeitig gestoppter Lauf mit Bericht ergibt `3`, wenn die Messung gültig ist; ein beendeter Lauf,
 der eine Grenze verfehlte, ist `4`, und die Grenzen machen einen ungültigen oder gestoppten Lauf
 nicht zu `4`.
 
@@ -226,7 +223,7 @@ nicht zu `4`.
 | `130` | Notausstieg ohne Bericht nach Strg+C |
 | `143` | Notausstieg ohne Bericht nach SIGTERM |
 
-Wie der Stopp funktioniert — in der [Referenz](../en/reference.md#stopping) (englisch).
+Wie der Stopp funktioniert — in der [Referenz](reference.md#anhalten).
 
 ## JSON für Skripte und CI
 
@@ -260,8 +257,7 @@ Text auf dem Bildschirm nicht — werten Sie das JSON aus, nicht den Bildschirm.
 - der Verbraucher muss unbekannte Felder überspringen und einen unbekannten Wert einer Aufzählung
   verarbeiten, ohne abzustürzen.
 
-Die Einheit steht im Feldnamen: `_us` — ganze Mikrosekunden, `_s` — ganze Sekunden; die Frequenz
-`rps` ist die einzige gebrochene Zahl. Ein Wert, den der Lauf nicht lieferte, ist `null`, nicht `0`.
+Die Einheit steht im Feldnamen: `_us` steht für ganze Mikrosekunden, `_s` für ganze Sekunden. Die Rate `rps` und zum Beispiel die mittlere Größe des Anfragekörpers können Nachkommastellen haben. Ein Wert, den der Lauf nicht lieferte, ist `null`, nicht `0`.
 Ein Perzentil ist ein Objekt `{"us": 1234, "ns": 1234567, "lower_bound": false}`: `ns` — der Wert des
 Histogramms in ganzen Nanosekunden, `us` — derselbe, auf Mikrosekunden abgeschnitten; `pass:` urteilt
 nach dem unteren Wert desselben Histogramm-Buckets (höchstens 0,1 % unter `ns`), `leettest compare` —
@@ -476,7 +472,7 @@ die Ursache in `reason` — ein Wert aus einer geschlossenen Liste:
 Nicht alle Felder sind gezeigt: Die leeren dieser Prüfung (`base_capacity` und andere `null`) und die
 Beschreibung der Berichte (`base`, `new`) sind weggelassen. Einen Prozentwert des Anstiegs gibt es im
 Objekt nicht — das Skript rechnet ihn aus `us`. Jedes Feld ist in der
-[Referenz, „Compare JSON“](../en/reference.md#compare-json) (englisch) beschrieben.
+[Referenz, „JSON des Vergleichs“](reference.md#json-des-vergleichs) beschrieben.
 
 ## Histogramme speichern und zusammenführen
 
@@ -531,7 +527,5 @@ sich der Dienst erkennen. Zieladresse, Pass, Einstellungen und Notizen enthält 
 
 ## Weiter
 
-[Referenz](../en/reference.md) (englisch) — jedes Feld der Konfiguration und jedes Flag. [Prometheus-Metriken](../en/reference.md#prometheus-metrics)
-(englisch) — der Lauf liefert `/metrics`, solange die Last läuft; die Adresse ist standardmäßig nicht
-gesetzt, und `linger` von 15 s verzögert den Ausstieg: Lesen Sie die Warnungen im Abschnitt. [Fahrplan](../en/roadmap.md)
-(englisch). Fehlt Ihnen eine Funktion — [schreiben Sie ein Issue](https://github.com/yhgrwav/leettest/issues/new/choose).
+[Referenz](reference.md) — jedes Feld der Konfiguration und jedes Flag. [Prometheus-Metriken](reference.md#prometheus-metriken) — der Lauf liefert `/metrics`, solange die Last läuft; die Adresse ist standardmäßig nicht
+gesetzt, und `linger` von 15 s verzögert den Ausstieg: Lesen Sie die Warnungen im Abschnitt. [Roadmap](roadmap.md). Fehlt Ihnen eine Funktion — [schreiben Sie ein Issue](https://github.com/yhgrwav/leettest/issues/new/choose).

@@ -1,6 +1,6 @@
 # LeetTest im Docker-Container
 
-> Übersetzt aus [docs/en/docker.md](../en/docker.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/docker.md](../ru/docker.md) abgeglichen (Stand: `5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f`). Bei Abweichungen gilt die englische Fassung.
 
 [← Zurück zur Dokumentation](README.md)
 
@@ -18,16 +18,17 @@ Ein Lauf mit Konfiguration und Bericht auf dem Host:
 ```sh
 curl -fLo stand.yaml https://raw.githubusercontent.com/yhgrwav/leettest/v1.0.0/examples/stand.yaml
 mkdir -p out
-docker run --rm -v "$PWD/stand.yaml:/work/load.yaml:ro" -v "$PWD/out:/work/out" \
-  leettest:local -c load.yaml -fake -plain -json-file out/report.json
+(set -C; docker run --rm -v "$PWD/stand.yaml:/work/load.yaml:ro" \
+  leettest:local -c load.yaml -fake -plain -output json > out/report.json)
 ```
 
 `-fake` belastet die eingebaute Attrappe. Ohne ihn geht die Last auf `app.target`. Einen Dienst auf
 dem Host erreichen Sie über `--add-host=host.docker.internal:host-gateway`, einen anderen Container
 über `--network container:<name>`.
 
-Der Bericht geht nach stdout, der Fortschritt nach stderr. `out/report.json` erscheint auf dem Host
-und gehört Ihnen, nicht root.
+Die Shell auf dem Host schreibt die JSON-Ausgabe in die neue Datei `out/report.json`. Der Fortschritt geht an stderr. `set -C` verhindert, dass die Shell einen vorhandenen Bericht überschreibt. Startet der Lauf nicht, kann die Datei leer bleiben. Prüfen Sie den Exit-Code.
+
+Wenn Sie stattdessen ein Verzeichnis unter `/work/out` einbinden und `-json-file` verwenden, muss der Containerprozess mit UID:GID `10001:10001` dort schreiben dürfen. `mkdir -p out` allein reicht nicht aus. Eigentümer und Berechtigungen auf dem Host hängen davon ab, wie Docker die Benutzer zuordnet. Fehlt das Schreibrecht, nutzen Sie die Umleitung oben. Dafür müssen Sie weder den Eigentümer ändern noch allen Schreibrechte geben.
 
 ## Zum Image
 
@@ -51,8 +52,7 @@ dem Plan gestoppt, 4 — eine Grenze verfehlt. Wie man sie in CI nutzt, steht in
 
 ## compose
 
-`examples/docker-compose.yml` startet den Stand, fährt eine kurze Last und legt den Bericht nach
-`./out`:
+`examples/docker-compose.yml` startet den Testdienst, erzeugt kurz Last und schreibt den Bericht über einen Bind-Mount nach `examples/out` auf dem Host. Bereiten Sie dafür ein eigenes Verzeichnis `examples/out` mit den oben beschriebenen Schreibrechten vor:
 
 ```sh
 docker compose -f examples/docker-compose.yml up --build

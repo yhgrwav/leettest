@@ -2,7 +2,7 @@
 
 [← Zurück zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/init.md](../../en/guide/init.md) bei cb6a78c, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/init.md](../../ru/guide/init.md) abgeglichen (Stand: `cb6a78c8ad8b9f206e65d637f7979f657a1e8c81`). Bei Abweichungen gilt die englische Fassung.
 
 Wenn Sie keine Konfiguration von Hand schreiben möchten, starten Sie den Assistenten. Er stellt einige kurze Fragen,
 schreibt `leettest.yaml` mit einem Kommentar in jeder Zeile, prüft die Datei und bietet an, sie sofort auszuführen.

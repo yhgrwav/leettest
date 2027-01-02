@@ -2,7 +2,7 @@
 
 [← Zur Übersicht](README.md)
 
-> Übersetzt aus [docs/en/pitfalls.md](../en/pitfalls.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/pitfalls.md](../ru/pitfalls.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 Bekannte Messfehler beim Lasttest und was LeetTest dagegen tut. Welche Werkzeuge woran leiden, steht
 im [Vergleich](why.md#vergleich-mit-ghz-k6-und-jmeter).
@@ -112,7 +112,7 @@ nicht gesendet hat. Während des Laufs warnt eine Zeile in stderr vor der Versp�
 `RESOURCE_EXHAUSTED` von einem Rate-Limiter ist nicht dasselbe wie ein Timeout oder ein Absturz, und
 „Fehler: 12 %“ erklärt nichts. Der Bericht teilt Aufrufe nach Kategorie, Methode und Sekunde auf:
 `overload` getrennt von `timed_out` und `failure`, siehe
-[Kategorien](../en/report.md#reading-the-report) (englisch).
+[Kategorien](report.md#den-bericht-lesen).
 
 ## Sichtbarkeit
 

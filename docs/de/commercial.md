@@ -2,7 +2,7 @@
 
 [← README](README.md)
 
-> Übersetzt aus [docs/en/commercial.md](../en/commercial.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/commercial.md](../ru/commercial.md) abgeglichen (Stand: `1ab5d86174d31a01c209d9e234ed2df47c317004`). Bei Abweichungen gilt die englische Fassung.
 
 Für Teams und Organisationen ist eine kostenpflichtige Enterprise-Version geplant.
 

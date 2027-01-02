@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/compare.md](../../en/guide/compare.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/compare.md](../../ru/guide/compare.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 Wie man sieht, was sich nach einer Änderung am Dienst getan hat. Nehmen Sie zwei Berichte auf, vorher
 und nachher: zwei Läufe oder zwei [Suchen nach dem Bruchpunkt](search.md). `leettest compare` zeigt
@@ -28,7 +28,7 @@ leettest compare -max-p99-rise 20% before.json after.json
 ```
 
 Eine Zeile je gemeinsamer Methode: p99 und Fehleranteil vorher und nachher, Anstieg und Urteil. Ein
-Beispiel am Testdienst aus dem [Bericht](../../en/report.md#compare-two-runs) (englisch):
+Beispiel am Testdienst aus dem [Bericht](../report.md#zwei-läufe-vergleichen):
 
 ```text
 grpc.health.v1.Health/Check: p99 21.2ms -> 31.3ms, rise 47.3%, limit 20%: FAIL
@@ -72,8 +72,8 @@ Ohne Grenze wird der Unterschied gedruckt, aber es gibt kein Urteil.
 
 ## Weiter
 
-- [Bericht: zwei Läufe vergleichen](../../en/report.md#compare-two-runs) (englisch) und
-  [zwei Suchen](../../en/report.md#compare-two-searches) (englisch) — vollständige Beispiele am
+- [Bericht: zwei Läufe vergleichen](../report.md#zwei-läufe-vergleichen) und
+  [zwei Suchen](../report.md#zwei-suchen-vergleichen) — vollständige Beispiele am
   Testdienst.
-- [Referenz, JSON des Vergleichs](../../en/reference.md#compare-json) (englisch) — jedes Feld.
+- [Referenz, JSON des Vergleichs](../reference.md#json-des-vergleichs) — jedes Feld.
 - [Suche nach dem Bruchpunkt](search.md) — wie man die Kapazität des Dienstes bekommt.
