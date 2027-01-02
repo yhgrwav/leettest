@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/report.md](../ru/report.md) at f1b90764f65fdd780f460c4916ec80ab0cb2f2b6, 2027-01-02. If they differ, the
+> Translated from [docs/ru/report.md](../ru/report.md) at 5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f, 2027-01-02. If they differ, the
 > Russian one is right.
 
 How to read the report, the limits, the exit codes, the JSON, the breaking-point search and the
@@ -23,9 +23,7 @@ At the end — a report for each method: sent, failures, `sent/s`, p50/p90/p95/p
   its planned moment, however it ended. A row shows `sent/s`, the failure share, p50 and p99 to two
   significant digits, so a row's p50 may differ from the table's p50 in the last digit. A `no calls`
   row means no call went out in that window. If the rate is below one call per window, that is the
-  plan's design, not a failure: check it against the method's `plan:`. With `ramp` the first rows are
-  the ramp-up itself: a low `sent/s` there is the plan, not a failure; look for the row where p99 or
-  the failure share rises before the rate reaches its plateau.
+  plan's design, not a failure: check it against the method's `plan:`. The ramp is shown separately before `over time`.
 - With `ramp` the report has one more block for each method, `ramp by second`: the seconds of the
   excluded window, in each — the planned rate, the calls sent, the calls planned for it, and the share
   of them that failed. Whole seconds only, no more than 20 rows. The failure share is a lower bound:
@@ -143,8 +141,8 @@ The report is there, but the numbers are not about the load on the target (code 
   hung target does not reach it; hitting it means the generator ran short of CPU.
 - **all measured calls of a method are `request error`, `client error` or `bad response`.** The note
   names the method, the cause and what to do.
-- **the host clock is coarser than a quarter of some method's p50**, or the step grew to 1 µs or more
-  during the run (`clock_step`). Measure from Linux.
+- **the host clock is coarser than a quarter of some method's p50**, or the final step was at least 1 µs and at least 25% larger
+  than the initial reading (`clock_step`). Measure from Linux.
 - **the generator's lag decided the p99 tail** (`generator_late`): the latencies include the lag of this
   machine and do not measure the target. Give the generator more CPU, lower the rate, or split it over
   several machines. A method is judged from 100 observations. The report names the methods.
@@ -154,7 +152,7 @@ The report is there, but the numbers are not about the load on the target (code 
 
 ## Pass limits: a run as a check
 
-Without `pass` a run that reached the end returns `0` however the target answered. To make the run
+Without `pass` a valid run that completes its plan returns `0` however the target answered. To make the run
 itself say "holds / does not hold", set limits under a call:
 
 ```yaml
@@ -198,7 +196,7 @@ an example with all the keys is [`examples/pass.yaml`](../../examples/pass.yaml)
 
 ## Exit codes
 
-Without `pass` a run that reached the end returns `0` however the target answered: **`0` does not mean
+Without `pass` a valid run that completes its plan returns `0` however the target answered: **`0` does not mean
 "the service is healthy"**. With `pass`, `0` means every limit was checked and held. The codes are
 ranked: an invalid run (`2`) outranks an incomplete one (`3`); a stop that printed a report is always
 `3`; a finished run that missed a limit is `4`, and limits never turn an invalid or stopped run into `4`.

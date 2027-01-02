@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/load.md](../../ru/guide/load.md) at f0cea0f, 2026-12-20. If they
+> Translated from [docs/ru/guide/load.md](../../ru/guide/load.md) at 5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f, 2027-01-02. If they
 > differ, the Russian one is right.
 
 Which methods to load, at what rate and for how long. The rate is set in requests per second.
@@ -66,17 +66,17 @@ first request creates a record and you measure the repeats. To vary requests, us
 - `sent/s` is the requests sent divided by the sending time. A service hanging at the end does not
   lower it.
 - If fewer requests went out than in `plan:`, a `not sent` line says how many and why.
-- The `over time` block shows rate, failure share, p50 and p99 per time window. With `ramp` the
-  first rows are the ramp-up, so a low `sent/s` there is expected. Look for the window where p99 or
-  failures climb before the rate reaches its plateau.
+- The `over time` block shows rate, failure share, p50 and p99 per time window. The ramp is shown separately before `over time`:
+  use the ramp rows to compare the planned rate and failure share.
 - If the service hung, a line under the table names the second after which no answers came.
 
 How to read each part — [Reading the report](../report.md#reading-the-report).
 
 ## Before the start
 
-The config is checked before the first request. An unknown field, a wrong value, a method the
-service does not have, a mistake in the request body — exit code 1, nothing is sent.
+The config and methods are checked before the first load request. An unknown field, a wrong value,
+a missing method or an invalid request body causes exit code 1. The schema check can contact the
+service via gRPC reflection.
 
 The cap on requests without an answer (in-flight) is checked too. A hung service piles up
 `rps × timeout` of them, and the sum over methods must fit in `-max-in-flight` (5000 by default). If

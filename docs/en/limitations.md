@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/limitations.md](../ru/limitations.md) at f1b90764f65fdd780f460c4916ec80ab0cb2f2b6, 2027-01-02. If they
+> Translated from [docs/ru/limitations.md](../ru/limitations.md) at 5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f, 2027-01-02. If they
 > differ, the Russian one is right.
 
 LeetTest sees only the client side: its own machine (the generator) and the replies. It does not
@@ -26,7 +26,7 @@ the service and what LeetTest cannot do yet.
   with a CPU quota under two cores, rare start lags up to the quota period (usually 100 ms) are
   possible; the report shows them. On Windows the clock steps about 0.5 ms, and a run against a
   fast service is declared invalid (`clock_step`, exit code 2): the clock is coarser than a quarter
-  of the p50, or the step grew to 1 µs or more during the run. Measure from Linux next to the
+  of the p50, or the final step was at least 1 µs and at least 25% larger than the initial reading. Measure from Linux next to the
   target.
 - **A connection reset without an RST.** A NAT or a firewall can silently forget an idle
   connection: the client learns of it only at the next call, and that call looks like `timed_out`,

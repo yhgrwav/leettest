@@ -3,7 +3,7 @@
 [English](reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at 1b104bf04376be0ebdfbc87c31566ceb807908f4, 2027-01-02. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at 695689670ce79d9c0b0185136f8caff1e346f5f7, 2027-01-02. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report —
@@ -74,9 +74,9 @@ at the start of the file, which Windows Notepad writes, is allowed. A UTF-16 fil
 | `load.calls[].timeout` | How long to wait for a reply. Not set — `2s`. Zero does not disable it, it is an error. Shorter than an hour: `59m59s` is accepted, `1h` is an error, because the histogram does not hold latency of an hour or more |
 | `load.calls[].data` | The request body, see [below](#request-body). Not set — an empty message |
 | `load.calls[].dataset` | A file with request bodies instead of `data`, see [below](#a-different-request-each-call-a-dataset). Not allowed together with `data` |
-| `load.calls[].dataset_order` | `file` (not set) or `random`: the order of requests from the file; the orders that draw a record for each request are described below. Needs `dataset` |
-| `load.calls[].dataset_weights` | A list of whole numbers from 0 to 9007199254740991, one per record of the file in the file's order — as `[3, 0, 1]`. Record `i` goes out `weight[i]` times as often as a record of weight 1; `0` keeps a record unused. The sum must be at least 1 and at most 9007199254740991. Needs `dataset_order: weighted` |
-| `load.calls[].dataset_seed` | A whole number from 0 to 9007199254740991, fixes the random order. Needs `dataset_order: random`. Not set — chosen by itself and printed in the report |
+| `load.calls[].dataset_order` | `file` (the default), `random`, `weighted` or `zipf`: how to choose records from the file; see below. Needs `dataset` |
+| `load.calls[].dataset_weights` | A list of whole numbers from 0 to 9007199254740991, one per record of the file in the file's order — as `[3, 0, 1]`. The probability of selecting record `i` is `weight[i]` divided by the sum of the weights; `0` keeps a record unused. The sum must be at least 1 and at most 9007199254740991. Needs `dataset_order: weighted` |
+| `load.calls[].dataset_seed` | A whole number from 0 to 9007199254740991, fixes the sequence of draws for `dataset_order: random`, `weighted` or `zipf`. Not set — chosen by itself and printed in the report |
 | `load.calls[].dataset_reuse` | `true` (not set) or `false`: with `false` no record goes out twice over the whole process. Needs `dataset` |
 | `load.calls[].templates` | `true` or `false` (not set — `false`; a key without a value is an error): turns on the substitutions `{{uuid}}` and `{{seq}}` in `data`, see [below](#a-request-that-changes-templates). Needs at least one placeholder — in its `data` or in the `data` of a step with `templates: true`; not together with `dataset` |
 | `load.calls[].scenario` | The scenario's name: the call itself becomes step 1, followed by `steps`. Needs `steps`, and the other way round. The name is not empty, printed in the report as is; it must not match the method. See [below](#scenario-steps-after-a-call) |
@@ -217,8 +217,8 @@ app:
 `Bearer ${TOKEN}`. A variable that is not set or set empty is an error before the start, naming it. Otherwise
 a `Bearer ` with no token would go out, and the run would show 100% failures as the target's fault. To write
 `${` literally, double the dollar: `$${`. A single `$` stays as it is. Substitution works only in
-`app.metadata`: in `data`, `target` and the other fields `${NAME}` goes out as written. There is no flag for
-headers, so the token gets into neither `ps` nor the shell history. The tool prints header values nowhere: not
+`app.metadata`: in `data`, `target` and the other fields `${NAME}` goes out as written. There is no header flag:
+the token need not appear in the `leettest` arguments. Do not type a secret directly into a shell command, which the shell may save in its history. The tool prints header values nowhere: not
 in the report, not during the run, not in errors.
 
 **A token from a file.** `${file:PATH}` is replaced with the file's content, including inside a value:
@@ -288,8 +288,10 @@ app:
 
 **Connections.** By default the generator holds one connection to one address. If DNS returns several addresses,
 or the target sits behind an L4 balancer, only one backend is loaded, and the report will not show it.
-`app.connections: N` opens N connections. A name that DNS expands into M addresses is resolved once before the
-start, and connection i goes to address i mod M: three connections over two addresses give two and one. An
+`app.connections: N` opens N connections. For N ≥ 2 and a bare `host:port` hostname,
+LeetTest resolves the name before the run and sends connection i to address i mod M, where M is
+the number of resolved addresses. These addresses are fixed by default; `app.dns_refresh_interval`
+enables updates during the run. With one connection, grpc-go handles name resolution. An
 address that the target does not serve (`localhost` resolving to `::1` while the server listens only on
 `127.0.0.1`) stops the start and is named in the error: give its IP. The report's block shows per connection the
 address, calls, failure share and p99, so a dead or slow backend behind a name is not averaged away. There are
@@ -356,8 +358,8 @@ the client certificate), TLS on while the target has none, or the other way roun
           since: "2026-01-01T00:00:00Z"       # google.protobuf.Timestamp
 ```
 
-`data` is plain YAML in the shape of the message. The tool takes the schema from the service through server
-reflection; no `.proto` is needed. The body is built once before the start, and any error in it — an unknown
+`data` is plain YAML in the shape of the message. By default the service supplies the schema via gRPC reflection.
+You can instead provide a local schema with `app.proto` or `app.protoset`. The body is built once before the start, and any error in it — an unknown
 field, a wrong type, a method that does not exist — is seen at once, with the method's and the field's name,
 before the first request. No `data` — an empty message goes out, and reflection is not needed for such a method.
 
@@ -378,12 +380,11 @@ The value rules are the standard protobuf JSON rules (`protojson`):
 - **`bytes` — a base64 string.** `signature: abcd` is not the four bytes `abcd` but three other bytes: `abcd` is by
   itself valid base64, and there is no error. Four bytes `abcd` are written as `signature: YWJjZA==`.
 
-**Checking the methods.** Each method in the config is checked against the service before the start: a typo in the
-name, or a method the service does not have, is an error before the first request, not a run where every call fails
-with `Unimplemented`. If reflection is off on the service, a method with `data` will not start — the error says so
-directly. A method without `data` works without reflection too: there is nothing to check it against, and a warning
-is printed about it — in stderr before the run and once more as a line in the report. The warning says why the check
-failed: reflection is off, it answered with a refusal, or it did not answer at all.
+**Checking the methods.** Before sending load, LeetTest looks up the method in the selected schema. If the schema is available
+but the method is missing, the check fails before the first load request. A local schema does not prove that the server
+implements the method. Without a local schema, a call with `data` needs working reflection. For a plain call with
+an empty body, unavailable reflection may result in a warning instead: the method has not been checked. The reason
+appears on stderr before the run and in the report.
 
 ## A request that changes: templates
 
@@ -409,10 +410,10 @@ More placeholders, written exactly (no spaces; a malformed one, such as `{{int:5
 | Placeholder | What the request gets | Where |
 |---|---|---|
 | `{{seq+1000000}}` | `seq` plus the offset (1 to 2^62): choose offsets so the number ranges used during the run do not overlap | as `{{seq}}` |
-| `{{int:1:100}}` | a random whole number from 1 to 100, both ends included; a number from -2^63 to 2^63-1 | a string, or a number field the whole range fits |
+| `{{int:1:100}}` | a random whole number from 1 to 100, both ends included; a number from -2^63 to 2^63-1 | a string, or an integer field that can hold the entire range |
 | `{{str:16}}` | 16 random characters `a-z`, `A-Z`, `0-9`; the length is 1 to 1024 | a string |
 | `{{now}}` | the time of the request in UTC, `2026-01-31T12:00:00Z` | a string |
-| `{{now:unix}}`, `{{now:unixms}}` | the time as whole seconds or milliseconds since 1970 | a string, or a 64-bit number field |
+| `{{now:unix}}`, `{{now:unixms}}` | the time as whole seconds or milliseconds since 1970 | a string, or a 64-bit integer field |
 
 Random values are not secret: do not use them as keys or passwords. In a 32-bit field the offset takes from its room:
 `{{seq+1000}}` in an `int32` holds up to 2147483647 − 1000 requests, and an offset as large as the field is an error.
@@ -533,7 +534,7 @@ A working example on the reference stand — [`examples/ru/scenario-extract.yaml
   answered this way, the run is invalid, and the report says that extract found nothing.
 - **The cost.** A step with extract keeps its reply and parses it in the worker; a call without `extract` pays nothing.
   The parsing and the building of the next body go into that step's start latency, as with any template.
-- `methods[].templates.placeholders` stays `seq` and `uuid`: the extract names are not listed, and a call that is a
+- `methods[].templates.placeholders` lists generators, not extract names; a call that is a
   template only for their sake shows an empty list.
 
 ### Dataset in a step
@@ -581,7 +582,7 @@ A step takes its body from a file, as a call does.
 `dataset` is a file with request bodies, one JSON per line, in the same form as `data`. A relative path is counted from
 the config file's directory. The first request goes out with the first line, the second with the second, and after the
 last line it starts again from the first. Empty lines are skipped. The file is read, and each line is checked against the
-method's message before the start — by the `data` rules and through reflection; an error names the line, `wallets.jsonl:3`,
+method's message before the start — by the `data` rules, using the schema from `app.proto` / `app.protoset` or from reflection; an error names the line, `wallets.jsonl:3`,
 and never prints what is written in it. A file with no requests is an error.
 
 Under the method's row the report says how much of the file was used:
@@ -608,9 +609,9 @@ a stop leaves records unsent.
 record can go out many times and another never. Both need `dataset_reuse` left out or `true`: with `false` every record is
 handed out at most once, which contradicts a draw. Neither is supported on a step yet.
 
-`dataset_weights` is the list of weights for `weighted`, one whole number per record, in the file's order. A record goes out
-as often as its weight divided by the sum of them all: `[3, 0, 1]` over three records sends the first in 3 of 4 requests,
-never the second, the third in 1 of 4. Weights that are all equal give the uniform order with replacement — unlike
+`dataset_weights` is the list of weights for `weighted`, one whole number per record, in the file's order. On each draw,
+a record is chosen with probability equal to its weight divided by the sum of the weights. With `[3, 0, 1]`,
+the probabilities are 3/4, 0 and 1/4; these are not quotas for each group of four requests. Weights that are all equal give the uniform order with replacement — unlike
 `random`, which hands every record out exactly once per pass.
 
 `zipf` needs no weights: rank 1 is the file's first line, and the share of a record falls with its rank (the exponent is
@@ -627,8 +628,8 @@ It does not say how much of the file went out, nor what the target received; in 
 are counted record by record. In JSON `methods[].dataset.order` is then `weighted` or `zipf` and `seed` is the seed of the draws.
 
 A weight that is not a whole number, a list whose length differs from the file's, a list of nothing but zeros, weights
-without `dataset_order: weighted` or an order without weights stop the run before it starts, naming the call and the index
-of the weight — never a record's body.
+without `dataset_order: weighted` or `weighted` without weights stop the run before it starts. `zipf` needs no weights.
+An error for an individual weight names its index; a wrong length or missing weights do not. Record bodies are not printed.
 
 ## Load profile: stages
 
@@ -984,7 +985,7 @@ schedule: not exact (no microsecond sleep on windows, clock step 1us or coarser,
 
 - The causes come in this order, each only if present: the host cannot sleep with microsecond precision (`no microsecond sleep on <os>`), the clock step is 1 µs or more, `GOMAXPROCS` is below 2. Without a passport the host is named `this host`.
 - A microsecond sleep exists only on Linux. On macOS and Windows the first cause is always present; on macOS it follows from the code (the sleep is built only for Linux), not from a measurement.
-- `clock_step` here is not the same as `clock_step` in `invalid_reasons`. Here it is a step of 1 µs and more, and it does not make the run invalid: a run on Windows with a 0.5 ms step and a p50 of 25 ms gives `invalid_reasons: []` and `not_exact_reasons: ["no_precise_sleep", "clock_step"]`. In `invalid_reasons` it is a step larger than a quarter of a method's p50, or a step that grew during the run by a quarter or more; with a p50 of 1 ms the name is in both lists.
+- `clock_step` here is not the same as `clock_step` in `invalid_reasons`. Here it is a step of 1 µs and more, and it does not make the run invalid: a run on Windows with a 0.5 ms step and a p50 of 25 ms gives `invalid_reasons: []` and `not_exact_reasons: ["no_precise_sleep", "clock_step"]`. In `invalid_reasons` it is a step larger than a quarter of a method's p50, or a final step of at least 1 µs that grew by a quarter or more from the initial reading; with a p50 of 1 ms the name is in both lists.
 - The call's latency is counted from the planned moment, so a late start is already in it. The p99 without client-side waits subtracts the start lag entirely and does not contain it.
 - The last sentence is the run's own start lag, the same numbers as in the note about start lag; without start lag this sentence is absent.
 - An exact schedule prints nothing.
@@ -1018,7 +1019,7 @@ The contract rules — the schema version, units, `null` instead of `0`, unknown
 | `tail_wait_cause` | string? | The client-side wait that set the tail: `generator`, `stream`, `connection`; `null` — there is no verdict |
 | `generator_limit` | string? | Which of its own limits the generator hit, in a `generator_late` run: `gomaxprocs`, `cpu_quota`, `cpu`, `schedule`, `unknown`; `null` — the run is not `generator_late` |
 | `clock_step_ns` | int | The host clock's step, in ns: every latency and wait is ± this |
-| `stop_reason` | string? | `error_spike` if `load.stop_on_errors` stopped the run; otherwise `null`. |
+| `stop_reason` | string? | `error_spike` if `load.stop_on_errors` stopped the run; `seq_overflow` if `{{seq}}` did not fit a field; otherwise `null`. |
 | `stop` | object? | Where and on which numbers `load.stop_on_errors` stopped the run; `null` if it did not stop it. |
 | `stop.method` | string | The method whose share of failed calls exceeded the limit, written exactly as in `methods[].method`, with the leading `/`. |
 | `stop.failed` | int | Its failed calls in the last 5 seconds. |
@@ -1211,11 +1212,11 @@ The others are plain counters.
 | `methods[].dataset.records` | int | Requests in the file |
 | `methods[].dataset.used` | int | How many of them were handed to the sender at least once |
 | `methods[].dataset.used_max` | int | How many times the most frequent one was handed to the sender; in a search — from its first step to the end of this run |
-| `methods[].dataset.order` | string | `file` or `random`: in which order the requests went out |
+| `methods[].dataset.order` | string | `file`, `random`, `weighted` or `zipf`: how the call chose its records |
 | `methods[].dataset.seed` | int? | The random order's seed, from 0 to 9007199254740991; `null` for the file's order |
 | `methods[].dataset.reuse` | bool | `false` — the call sends each record at most once (`dataset_reuse: false`); otherwise `true` |
 | `methods[].templates` | object? | The call's templates (`templates: true`); `null` — there are none. An object, not a list. |
-| `methods[].templates.placeholders` | []string | Which placeholders `data` uses, alphabetically: `seq`, `uuid`. |
+| `methods[].templates.placeholders` | []string | Names of the generators `data` uses, alphabetically: `int`, `now`, `seq`, `str`, `uuid`. `seq+N` is listed as `seq`; `now` variants are listed as `now`; extract names are omitted. |
 | `methods[].templates.last_seq` | int | How many requests of the call were handed to the sender over the process, the ramp and the warm-up included: the number of the last. In a search it counts the whole search. |
 | `methods[].seconds` | []object | The per-second scale, see below |
 | `methods[].windows` | []object | The measured part of the run in at most 60 windows, see below; `[]` when there are no windows (a breaking-point search step, nothing measured, or a method outside the eight fastest by plan — see `windows_omitted`). |
@@ -1296,7 +1297,7 @@ and there are no ordinary-run fields at the top level. Each run lies in `breakpo
 | `breakpoint.broke_rps` | int? | The lowest rate at which the target broke or the run hit its limit; `null` — it did not break |
 | `breakpoint.errors_limit` | string | The error limit the search ran with, as a percentage: `"1%"` by default. A step broke above it; `100%` — errors do not break a step |
 | `breakpoint.why` | string? | The cause of the run that ended the search, from the closed list: `errors`, `p99_limit`, `p99_vs_base`, `connection`, `no_recovery`, `generator`, `in_flight_cap`, `stream_limit`, `stream_wait`, `client_errors`, `clock_step`, `request_errors`; `null` — there is no cause. `client_errors`: the limit was crossed only by client-side errors, the target's own errors are within it; the result is `run_limit` |
-| `breakpoint.stop_reason` | string? | What ended the search: `dataset_exhausted` (the file ran out with `dataset_reuse: false`), `seq_overflow` (`{{seq}}` did not fit a field; only in builds newer than the last release), `requested` (the user stopped it); `null` — the search ended by itself |
+| `breakpoint.stop_reason` | string? | What ended the search: `dataset_exhausted` (the file ran out with `dataset_reuse: false`), `seq_overflow` (`{{seq}}` did not fit a field), `requested` (the user stopped it); `null` — the search ended by itself |
 | `breakpoint.scenario` | string? | The name of the scenario that was searched; `null` — a search of a single call |
 | `breakpoint.rate_unit` | string | What the search's rates count: `iterations` — the scenario's iterations per second, `calls` — calls per second |
 | `breakpoint.broke_step` | object? | The step that broke first in the run that ended the search; `null` — no call or step is named. `why` names the cause of the whole search, and `broke_step` — the step that first hit its knee or its errors, so they may name different steps: with `why: "errors"` and `broke_step.step: 1`, step 1 could have broken on its knee (p99 rose 3.4 times, no errors), while the 7% errors were at step 3 |
