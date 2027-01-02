@@ -40,10 +40,16 @@ func TestJavaMessageSizeLimits(t *testing.T) {
 	if cp == "" {
 		t.Fatal("set LEETTEST_GRPC_JAVA_CLASSPATH to the grpc-java jars and their dependencies")
 	}
+	// Fail visibly if the fixture starts inheriting Java options from the host.
+	t.Setenv("JAVA_TOOL_OPTIONS", "-Xinvalid-interop-test-option")
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "java", "-cp", cp, "testdata/grpcjava/SizeLimitServer.java")
-	cmd.Stderr = os.Stderr
+	// Do not inherit Java option variables, inject credentials through the
+	// environment, or echo VM diagnostics (they can contain local paths).
+	// Java and Netty can use this directory for transient files on each OS.
+	tmp := t.TempDir()
+	cmd.Env = []string{"TMPDIR=" + tmp, "TEMP=" + tmp, "TMP=" + tmp} // os/exec supplies SystemRoot on Windows
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +59,7 @@ func TestJavaMessageSizeLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
+		t.Fatal("could not start Java fixture; check the JDK on PATH")
 	}
 	defer func() {
 		_ = in.Close()

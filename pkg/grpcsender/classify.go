@@ -15,6 +15,7 @@
 package grpcsender
 
 import (
+	"strconv"
 	"strings"
 
 	"google.golang.org/grpc/codes"
@@ -26,9 +27,36 @@ import (
 // sizeLimit is how grpc-go words a message over a size limit, on either side
 // (v1.85.0): "grpc: received message larger than max (N vs. M)". Pinned by a
 // test, so an upgrade that rewords it goes red instead of silently turning
-// these calls back into overload. A target not on grpc-go words it otherwise,
-// and its refusal then reads as overload.
+// these calls back into overload.
 const sizeLimit = "larger than max"
+
+// javaSizeRefusal recognizes the exact size pair in grpc-java's inbound
+// message-limit status. This reports what the target said: an application
+// can send the same status and text as the transport.
+func javaSizeRefusal(msg string) bool {
+	const prefix = "gRPC message exceeds maximum size "
+	// Both values are nonnegative Java ints (at most ten decimal digits).
+	if len(msg) > len(prefix)+10+2+10 || !strings.HasPrefix(msg, prefix) {
+		return false
+	}
+	limit, actual, ok := strings.Cut(msg[len(prefix):], ": ")
+	if !ok {
+		return false
+	}
+	parse := func(s string) (uint64, bool) {
+		if s == "" || (len(s) > 1 && s[0] == '0') {
+			return 0, false
+		}
+		n, err := strconv.ParseUint(s, 10, 31)
+		return n, err == nil
+	}
+	l, ok := parse(limit)
+	if !ok {
+		return false
+	}
+	a, ok := parse(actual)
+	return ok && a > l
+}
 
 // replyRefusals are how our grpc-go words a reply it received and would not
 // accept, for its encoding or its shape (v1.85.0, rpc_util.go, stream.go, call.go). Only our
@@ -98,9 +126,12 @@ func categorize(err error, answered, wentOut bool) engine.Category {
 	}
 
 	// A request that does not fit will not fit at any rate: the request's
-	// fault, not the load's. Only a target on grpc-go is recognised.
-	if answered && code == codes.ResourceExhausted && strings.Contains(status.Convert(err).Message(), sizeLimit) {
-		return engine.CategoryClientFault
+	// fault, not the load's. Unknown wording keeps the status-code fallback.
+	if answered && code == codes.ResourceExhausted {
+		msg := status.Convert(err).Message()
+		if strings.Contains(msg, sizeLimit) || javaSizeRefusal(msg) {
+			return engine.CategoryClientFault
+		}
 	}
 
 	if !answered {

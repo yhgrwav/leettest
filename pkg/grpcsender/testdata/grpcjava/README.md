@@ -22,7 +22,7 @@ go test -tags=grpcjava ./pkg/grpcsender -run '^TestJavaMessageSizeLimits$' -coun
 | 1 byte | Handler sends 65 bytes; client limit is 64 | Bad response, client RESOURCE_EXHAUSTED |
 | 2 bytes | Handler refuses due to capacity, with "queue full" | Overload, target RESOURCE_EXHAUSTED |
 
-The transport-refusal case is a **known failing assertion**: the target's
-size rejection is currently reported as overload. The same status code can
-also mean actual overload, as the fourth case demonstrates. No Python or C++
-server is exercised; Java transport wording is not a cross-language contract.
+The size refusal and actual overload have the same status code. The sender
+recognizes the observed Java size description, not the server implementation.
+An application or proxy can return the same description. Python and C++
+transports and Java versions with different wording are not exercised.

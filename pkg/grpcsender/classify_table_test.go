@@ -110,10 +110,7 @@ func TestCategorize_TheCategoryNeverContradictsTheCodesSource(t *testing.T) {
 	}
 }
 
-// Size limits and undecodable bodies are told apart only by grpc-go's own
-// text. From our client that text is known; from a target not on grpc-go it
-// is not, and the call lands on overload — the wrong side, pinned here and
-// said in the README.
+// Unknown request-size wording keeps the ordinary overload fallback.
 func TestCategorize_MessagesThatDidNotFit(t *testing.T) {
 	for _, c := range []struct {
 		name     string
