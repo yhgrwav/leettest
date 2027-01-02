@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -494,5 +495,102 @@ func TestMCPServerLimitsProtoReads(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `"isError":true`) {
 		t.Errorf("an import outside -root must be refused: %s", out.String())
+	}
+}
+
+// Ground: contract — a staged warm-up is part of the stages, not extra
+// runtime. Preserve the existing conservative add-on for plain calls.
+func TestMCPPlan_StageWarmupAndMixedCalls(t *testing.T) {
+	staged := "  warmup: 10s\n  calls:\n    - method: a.B/C\n      stages:\n        - {from: 2, to: 5, duration: 10s}\n        - {from: 5, to: 5, duration: 20s}\n"
+	scenario := staged + "      scenario: scenario\n      steps:\n        - {method: a.B/D}\n"
+	for _, tc := range []struct {
+		name, body string
+		peak       int64
+		want       time.Duration
+		refused    bool
+	}{
+		{"staged", staged, 5, 30 * time.Second, false},
+		{"scenario profile", scenario, 10, 30 * time.Second, false},
+		{"over limit", strings.Replace(staged, "duration: 20s", "duration: 20.000000001s", 1), 5, 30*time.Second + 1, true},
+		{"mixed stage dominates", staged + "    - {method: a.B/E, rps: 3, duration: 15s}\n", 8, 30 * time.Second, false},
+		{"mixed plain dominates", staged + "    - {method: a.B/E, rps: 3, duration: 21s}\n", 8, 31 * time.Second, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := config.Parse([]byte(mcpConfig(mcpTarget, "load:\n"+tc.body)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			peak, duration, err := planOf(cfg)
+			if err != nil || peak != tc.peak || duration != tc.want {
+				t.Errorf("plan = %d, %s, %v; want %d, %s", peak, duration, err, tc.peak, tc.want)
+			}
+			tools := &mcpTools{limits: mcpLimited()}
+			if got := tools.gate(cfg); (got != nil) != tc.refused {
+				t.Errorf("gate = %v; want refusal %t", got, tc.refused)
+			}
+		})
+	}
+}
+
+// Ground: boundary — a plan's totals must fit the integers used for
+// permission checks before the child can be authorized.
+func TestMCPPlan_BoundedArithmetic(t *testing.T) {
+	limit := time.Duration(math.MaxInt64)
+	whole := config.Rate(1)
+	stage := func(d time.Duration, r config.Rate) config.LoadStage {
+		return config.LoadStage{Duration: &d, From: &r, To: &r}
+	}
+	ordinary := func(duration time.Duration, r config.Rate) config.Call {
+		return config.Call{Duration: duration, RPS: r}
+	}
+	for _, tc := range []struct {
+		name     string
+		load     config.Load
+		reject   bool
+		duration time.Duration
+		peak     int64
+	}{
+		{"rps exact", config.Load{Calls: []config.Call{ordinary(time.Nanosecond, math.MaxInt64-1), ordinary(time.Nanosecond, 1)}}, false, time.Nanosecond, math.MaxInt64},
+		{"total rate overflows", config.Load{Calls: []config.Call{ordinary(time.Nanosecond, math.MaxInt64), ordinary(time.Nanosecond, 1)}}, true, 0, 0},
+		{"scenario rate exact", config.Load{Calls: []config.Call{{RPS: math.MaxInt64 / 2, Duration: time.Nanosecond, Steps: []config.Step{{}}}}}, false, time.Nanosecond, math.MaxInt64 - 1},
+		{"scenario rate expansion overflows", config.Load{Calls: []config.Call{{RPS: math.MaxInt64/2 + 1, Duration: time.Nanosecond, Steps: []config.Step{{}}}}}, true, 0, 0},
+		{"stage sum exact", config.Load{Calls: []config.Call{{Stages: &[]config.LoadStage{stage(limit-1, whole), stage(1, whole)}}}}, false, limit, 1},
+		{"stage duration sum overflows", config.Load{Calls: []config.Call{{Stages: &[]config.LoadStage{stage(limit, whole), stage(1, whole)}}}}, true, 0, 0},
+		{"legacy duration exact", config.Load{Ramp: 1, Warmup: 1, Calls: []config.Call{ordinary(limit-2, whole)}}, false, limit, 1},
+		{"ramp overflow", config.Load{Ramp: 1, Calls: []config.Call{ordinary(limit, whole)}}, true, 0, 0},
+		{"legacy warmup overflow", config.Load{Ramp: 1, Warmup: 1, Calls: []config.Call{ordinary(limit-1, whole)}}, true, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			peak, duration, err := planOf(&config.MasterConfig{Load: tc.load})
+			if tc.reject {
+				if err == nil {
+					t.Errorf("unrepresentable plan returned %d, %s", peak, duration)
+				}
+				return
+			}
+			if err != nil || peak != tc.peak || duration != tc.duration {
+				t.Errorf("plan = %d, %s, %v; want %d, %s", peak, duration, err, tc.peak, tc.duration)
+			}
+		})
+	}
+}
+
+// Ground: boundary — the plan can be representable while the run deadline is not.
+func TestMCPPlan_TimeoutMargin(t *testing.T) {
+	for _, tc := range []struct {
+		duration time.Duration
+		refused  bool
+	}{
+		{math.MaxInt64 - mcpRunGrace, false},
+		{math.MaxInt64 - mcpRunGrace + 1, true},
+	} {
+		cfg, err := config.Parse([]byte(mcpConfig(mcpTarget, "load:\n  calls:\n    - {method: a.B/C, rps: 1, duration: "+tc.duration.String()+"}\n")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tools := &mcpTools{limits: mcpLimits{targets: []string{mcpTarget}, maxRPS: 1, maxDuration: math.MaxInt64}}
+		if got := tools.gate(cfg); (got != nil) != tc.refused {
+			t.Errorf("duration %s: gate = %v; want refusal %t", tc.duration, got, tc.refused)
+		}
 	}
 }
