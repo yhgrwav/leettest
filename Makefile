@@ -151,6 +151,7 @@ fuzz:
 	go test ./pkg/metrics -run NONE -fuzz "^FuzzUnmarshalHistograms$$" -fuzztime $(FUZZTIME)
 	go test ./internal/cli -parallel=1 -run NONE -fuzz "^FuzzReadReport$$" -fuzztime $(FUZZTIME)
 	go test ./internal/mcp -parallel=1 -run NONE -fuzz "^FuzzToolCallParams$$" -fuzztime $(FUZZTIME)
+	go test ./internal/authority -parallel=1 -run NONE -fuzz "^FuzzAuthority$$" -fuzztime $(FUZZTIME)
 	go test ./pkg/engine -run NONE -fuzz "^FuzzWeightedChooserIntervals$$" -fuzztime $(FUZZTIME)
 
 lint:
