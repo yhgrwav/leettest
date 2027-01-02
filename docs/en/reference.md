@@ -3,7 +3,7 @@
 [English](reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at c449b78, 2026-12-23. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at fa401e26136733c841d09aa79c87b237418fe0a7, 2027-01-02. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report —
@@ -748,7 +748,7 @@ part with `take` reads records from it. Each part is its own row in the report.
 - **An empty pool.** A tick of a `take`-part that finds too few records is skipped, not waited for, and is counted in the pool line
   of the report (`ticks skipped (no record)`) and in the JSON field `empty`. If a pool never got a record, or a
   part found too few at every tick and sent nothing, the run is invalid (exit code 2, `flow_starved` in `invalid_reasons`).
-- **Not supported yet:** a delayed start of a part (`start_after`) (a part that takes before the first reply starts with skipped ticks); the breaking-point search with flows (`load.breakpoint` with `flows` is an error).
+- **Not supported yet:** a delayed start of a part (`start_after`) (a part with `take` before the first reply starts with skipped ticks); the breaking-point search with flows (`load.breakpoint` with `flows` is an error).
 - `-dry-run` checks the methods and bodies of the parts against the schema and sends none of them. `-fake` runs flows without pools.
 - **Secrets.** Values from replies are not printed to the report, the logs or the JSON; the report has only counts.
 
@@ -905,9 +905,9 @@ $ leettest check -c examples/leettest.yaml
 config OK: no local schema; methods and request fields were not checked
 ```
 
-- **Flags.** Use `-c` exactly once. Other run flags such as `-dry-run`, `-output` and `-json-file` are rejected,
-  as is any positional argument (exit 1). `check -h` prints the usage and exits 0. A missing file, an unreadable config, an unknown key and a bad rate fail the
-  same way as at the start of a run.
+- **Flags.** Use `-c` exactly once. Any other flag (including `-dry-run`, `-output` and `-json-file`) or any positional
+  argument is rejected with exit 1. `check -h` prints the usage and exits 0. A missing file, an unreadable config, an unknown key and a bad rate
+  fail the same way as at the start of a run.
 - **Exit code.** `0` with one line on stdout describing the check. `1` when anything is wrong: stdout stays empty and stderr names the offending
   option, config path, method or dataset file and line — for example `check: load.calls[1].method wallet.Wallet/Ping: method not found`, or a
   bad last row of a dataset as `users.jsonl:3`. Payloads, metadata values and secrets are never echoed.
@@ -916,7 +916,7 @@ config OK: no local schema; methods and request fields were not checked
   fits — all rows, so a broken last line fails the file — and the export and histogram settings are validated as settings only: an occupied
   `export.prometheus.listen` or a taken `-histograms-file` path is not noticed here because nothing listens and no file is opened.
 - **A search** (`load.breakpoint`) is measured through its first run, the way the run itself checks the engine options; the rest of the ladder
-  is the run's business, and check says nothing about it.
+  is the run's business, and `check` says nothing about it.
 
 ## Stopping
 

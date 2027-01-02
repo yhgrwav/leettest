@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/mcp.md](../../ru/guide/mcp.md) at baec87b, 2026-12-30.
+> Translated from [docs/ru/guide/mcp.md](../../ru/guide/mcp.md) at 96cb2c817bec30c3f7472b7c6b1221cacef155bf, 2027-01-02.
 
 *(not released)*
 
@@ -38,7 +38,7 @@ The `run_test` tool appears only when you wrote all three flags in the AI tool's
 
 - `-allow-target host:port` — the only targets load may go to (repeat the flag for more);
 - `-max-rps` — a ceiling on the total rate of all the config's calls; the steps of a scenario count as requests of their own;
-- `-max-duration` — a ceiling on the time from start to end, ramp and warm-up included.
+- `-max-duration` — a ceiling on the time from start to end, ramp-up (`ramp`) and warm-up (`warmup`) included.
 
 A config that asks for more is refused as a whole, and `run_test` has no argument that widens the
 limits. Also refused: `app.mode: real` (it needs a person's yes on a terminal), `breakpoint` (the
