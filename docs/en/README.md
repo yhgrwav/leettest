@@ -27,6 +27,7 @@ which latency is the service's and which is the generator's. What comes next is 
 | How do I watch a run in real time? | [Grafana](guide/grafana.md) |
 | How do I make a run a check with a verdict? | [Thresholds](guide/thresholds.md) |
 | When does the report refuse its numbers, and why? | [Invalid run](guide/invalid.md) |
+| The CLI rejected my config or reported an invalid run. What do I fix? | [CLI error messages](guide/errors.md) |
 | How do I read the exit codes and the JSON in CI? | [CI](guide/ci.md) |
 | How do I read the report, the exit codes and the JSON, and compare two runs? | [Report](report.md) |
 | What does every config field and flag mean? | [Reference](reference.md) |
