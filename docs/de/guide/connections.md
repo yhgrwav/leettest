@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/connections.md](../../en/guide/connections.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/connections.md](../../ru/guide/connections.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 Standardmäßig öffnet LeetTest eine Verbindung, und sie landet auf einem Server. Hinter einem
 L4-Balancer (Kubernetes ClusterIP, NLB) oder wenn DNS mehrere Adressen liefert, wird nur dieser
@@ -31,7 +31,7 @@ leettest -c leettest.yaml
 ```
 
 `connections` liegt zwischen 1 und 256, Standard 1. Die Anfragen gehen der Reihe nach über die
-Verbindungen. Ein DNS-Name wird einmal vor dem Start aufgelöst, und die Verbindungen verteilen sich der
+Verbindungen. Ohne `app.dns_refresh_interval` wird ein DNS-Name einmal vor dem Start aufgelöst, und die Verbindungen verteilen sich der
 Reihe nach auf die Adressen: drei Verbindungen auf zwei Adressen ergeben zwei und eine.
 
 Ein L7-Balancer (Envoy, ein gRPC-Ingress) braucht das nicht: Er verteilt Anfragen, nicht Verbindungen.
@@ -44,9 +44,8 @@ Ein L7-Balancer (Envoy, ein gRPC-Ingress) braucht das nicht: Er verteilt Anfrage
   einer Verbindung erlaubt.
 - Im JSON — `connections.per_connection` und `connections.resolved`.
 
-Warteten Anfragen auf einen freien Stream in einer Verbindung, nennt der Bericht das als Ursache des
-Latenz-Endes. Die Kapazität über „Limit × Verbindungen" ist dann nicht gemessen. Mehr im
-[Bericht](../../en/report.md#reading-the-report) (englisch).
+Warteten Anfragen auf einen freien Stream in einer Verbindung, nennt der Bericht das als mögliche Ursache hoher Latenzen am oberen Ende der Verteilung. Die Kapazität über „Limit × Verbindungen" ist dann nicht gemessen. Mehr im
+[Bericht](../report.md#den-bericht-lesen).
 
 ## Häufige Fehler
 
@@ -60,7 +59,7 @@ Latenz-Endes. Die Kapazität über „Limit × Verbindungen" ist dann nicht geme
 ## Weiter
 
 - [Verbindung](connection.md) — Adresse, TLS, Header und Token.
-- [Referenz, Zugang zum Dienst](../../en/reference.md#access-to-the-service) (englisch) —
+- [Referenz, Zugang zum Dienst](../reference.md#zugang-zum-dienst) —
   Verbindungen und ihr Leerlauf.
-- [Bericht](../../en/report.md#reading-the-report) (englisch) — wie man den Block `Connections:`
+- [Bericht](../report.md#den-bericht-lesen) — wie man den Block `Connections:`
   liest.

@@ -2,7 +2,7 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/load.md](../../en/guide/load.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/load.md](../../ru/guide/load.md) abgeglichen (Stand: `f0cea0f6a58a847d89f4370a869aba7704c6e26c`). Bei Abweichungen gilt die englische Fassung.
 
 Welche Methoden mit welchem Tempo wie lange belastet werden. Das Tempo wird in Anfragen pro Sekunde
 angegeben. Anfragen gehen nach Plan raus und warten nicht auf frühere Antworten; die Latenz zählt ab
@@ -56,7 +56,7 @@ leettest -c leettest.yaml
 Alle Anfragen einer Methode gehen mit demselben Body raus. Hat die Methode einen
 Idempotenzschlüssel, legt nur die erste Anfrage einen Eintrag an, und Sie messen die Wiederholungen.
 Für unterschiedliche Anfragen gibt es die Datei `dataset` (ein JSON je Zeile) und `templates: true`
-mit `{{uuid}}` und `{{seq}}`, siehe [Referenz](../../en/reference.md#request-body) (englisch).
+mit `{{uuid}}` und `{{seq}}`, siehe [Referenz](../reference.md#anfrage-body).
 
 ## Was im Bericht erscheint
 
@@ -70,12 +70,12 @@ mit `{{uuid}}` und `{{seq}}`, siehe [Referenz](../../en/reference.md#request-bod
   p99 oder Fehler steigen, bevor das Tempo das Plateau erreicht.
 - Hing der Dienst, nennt eine Zeile unter der Tabelle die Sekunde, nach der keine Antworten mehr kamen.
 
-Wie man jeden Teil liest — [Den Bericht lesen](../../en/report.md#reading-the-report) (englisch).
+Wie man jeden Teil liest — [Den Bericht lesen](../report.md#den-bericht-lesen).
 
 ## Vor dem Start
 
 Die Konfiguration wird vor der ersten Anfrage geprüft. Ein unbekanntes Feld, ein falscher Wert, eine
-Methode, die der Dienst nicht hat, ein Fehler im Body — Exit-Code 1, es wird nichts gesendet.
+Methode, die der Dienst nicht hat, ein Fehler im Body — Exit-Code 1, es wird keine Last erzeugt.
 
 Geprüft wird auch die Obergrenze der Anfragen ohne Antwort (in-flight). Ein hängender Dienst sammelt
 `rps × timeout` davon an, und die Summe über die Methoden muss in `-max-in-flight` passen (Standard
@@ -87,7 +87,7 @@ Geprüft wird auch die Obergrenze der Anfragen ohne Antwort (in-flight). Ein hä
   Anfrage: Konfigurationsfehler.
 - **Gewünscht ist ein allmählicher Anstieg, gesetzt ist aber gleich `rps`.** Ohne `ramp` startet die
   Methode mit vollem Tempo. Wo der Dienst bricht, findet die
-  [Suche nach dem Bruchpunkt](../../en/report.md#breaking-point-search) (englisch).
+  [Suche nach dem Bruchpunkt](../report.md#suche-nach-dem-bruchpunkt).
 - **Das Timeout ist zu groß für die Obergrenze.** Fehler vor dem Start, siehe oben.
 - **Das Timeout ist zu kurz.** Langsame Antworten werden abgebrochen und sehen wie Fehlschläge des
   Dienstes aus. Ihr Perzentil wird als `>500ms` gedruckt, also „mindestens 500 ms“.
@@ -99,4 +99,4 @@ Geprüft wird auch die Obergrenze der Anfragen ohne Antwort (in-flight). Ein hä
 ## Weiter
 
 - [Verbindung](connection.md) — TLS, Header, Token.
-- [Referenz](../../en/reference.md) (englisch) — jedes Feld und jedes Flag.
+- [Referenz](../reference.md) — jedes Feld und jedes Flag.

@@ -2,10 +2,10 @@
 
 [← Zur Dokumentation](../README.md)
 
-> Übersetzt aus [docs/en/guide/connection.md](../../en/guide/connection.md) bei 1da8ba0, 2026-12-20. Bei Abweichungen gilt die englische Fassung.
+> Mit [docs/ru/guide/connection.md](../../ru/guide/connection.md) abgeglichen (Stand: `2706a953641ae6c4f1ca5f94207eaf4f7d82caa9`). Bei Abweichungen gilt die englische Fassung.
 
 Adresse des Dienstes, Verschlüsselung, Header mit Token und das Schema der Methoden. All das wird vor
-dem Start geprüft: Bei einem Fehler ist der Exit-Code 1, und es wird nichts gesendet.
+dem Start geprüft: Bei einem Fehler ist der Exit-Code 1; es werden keine Lastanfragen gesendet.
 
 ## Die minimale Konfiguration
 
@@ -38,7 +38,7 @@ load:
   enthält.
 - `metadata` — Header jeder Anfrage: `authorization`, `x-api-key` und andere.
 
-Jedes Feld steht in der [Referenz](../../en/reference.md#config) (englisch).
+Jedes Feld steht in der [Referenz](../reference.md#konfiguration).
 
 ## Token und Geheimnisse
 
@@ -52,8 +52,8 @@ leettest -c leettest.yaml
 
 - Ist die Variable nicht gesetzt oder leer, kommt vor dem Start ein Fehler mit ihrem Namen. Sonst
   ginge ein leeres `Bearer ` raus, und Sie bekämen 100 % Fehlschläge.
-- Die Ersetzung funktioniert nur in `metadata`. Ein Flag für Header gibt es nicht, also landet das
-  Token weder in `ps` noch in der Shell-Historie.
+- Die Ersetzung funktioniert nur in `metadata`. Ein Flag für Header gibt es nicht. LeetTest erwartet das
+  Token nicht als Kommandozeilenargument. Echte Tokens nicht in einen interaktiven `export`-Befehl schreiben: Die Shell kann ihn im Verlauf speichern.
 - Header-Werte werden nirgends gedruckt: nicht im Bericht, nicht im Fortschritt, nicht in Fehlern.
 - Um `${` wörtlich zu schreiben, verdoppeln Sie das Dollarzeichen: `$${`.
 - Die Namen der Header werden in Kleinbuchstaben umgesetzt. Ein Konfigurationsfehler sind: ein
@@ -74,7 +74,7 @@ leettest -c leettest.yaml
   ebenfalls nicht, im Bericht steht dann „target requires credentials; app.metadata is not set“.
 - Eine Verbindung landet auf einem Server. Hinter einem L4-Balancer brauchen Sie
   [mehrere Verbindungen](connections.md), mehr in der
-  [Referenz](../../en/reference.md#access-to-the-service) (englisch).
+  [Referenz](../reference.md#zugang-zum-dienst).
 
 ## Das Schema der Methoden: Reflection oder .proto
 
