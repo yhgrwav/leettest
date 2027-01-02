@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/load.md](../../ru/guide/load.md) at 5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f, 2027-01-02. If they
+> Translated from [docs/ru/guide/load.md](../../ru/guide/load.md) at 54dfd08a0d2b0e9476106f1a1bc9f6dffe56be6d, 2027-01-02. If they
 > differ, the Russian one is right.
 
 Which methods to load, at what rate and for how long. The rate is set in requests per second.
@@ -75,7 +75,7 @@ How to read each part — [Reading the report](../report.md#reading-the-report).
 ## Before the start
 
 The config and methods are checked before the first load request. An unknown field, a wrong value,
-a missing method or an invalid request body causes exit code 1. The schema check can contact the
+a method missing from the selected, available schema, or an invalid request body causes exit code 1. The schema check can contact the
 service via gRPC reflection.
 
 The cap on requests without an answer (in-flight) is checked too. A hung service piles up

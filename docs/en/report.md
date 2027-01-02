@@ -2,7 +2,7 @@
 
 [← Back to docs](README.md)
 
-> Translated from [docs/ru/report.md](../ru/report.md) at 5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f, 2027-01-02. If they differ, the
+> Translated from [docs/ru/report.md](../ru/report.md) at 52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7, 2027-01-02. If they differ, the
 > Russian one is right.
 
 How to read the report, the limits, the exit codes, the JSON, the breaking-point search and the
@@ -198,8 +198,8 @@ an example with all the keys is [`examples/pass.yaml`](../../examples/pass.yaml)
 
 Without `pass` a valid run that completes its plan returns `0` however the target answered: **`0` does not mean
 "the service is healthy"**. With `pass`, `0` means every limit was checked and held. The codes are
-ranked: an invalid run (`2`) outranks an incomplete one (`3`); a stop that printed a report is always
-`3`; a finished run that missed a limit is `4`, and limits never turn an invalid or stopped run into `4`.
+ranked: an invalid run (`2`) outranks an incomplete one (`3`); an early stop that produced a report returns
+`3` if the run is valid; a finished run that missed a limit is `4`, and limits never turn an invalid or stopped run into `4`.
 
 | Code | What happened |
 |---|---|
@@ -243,8 +243,8 @@ screen is not — parse the JSON, not the screen. The rules:
   grow without a version change;
 - a consumer must skip unknown fields and handle an unknown enumeration value without failing.
 
-The unit is in the field name: `_us` — whole microseconds, `_s` — whole seconds; the rate `rps` is the
-only fractional number. A value the run did not produce is `null`, not `0`. A percentile is an object
+The unit is in the field name: `_us` — whole microseconds, `_s` — whole seconds; the rate `rps` and, for example, the mean request body size
+can be fractional. A value the run did not produce is `null`, not `0`. A percentile is an object
 `{"us": 1234, "ns": 1234567, "lower_bound": false}`: `ns` is the histogram value in whole nanoseconds,
 `us` is the same value cut to microseconds; `pass:` judges by the lower end of the same histogram bucket
 (no more than 0.1% below `ns`), `leettest compare` judges by `ns`; in a report written before this field

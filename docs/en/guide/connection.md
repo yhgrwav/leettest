@@ -2,7 +2,7 @@
 
 [← Back to docs](../README.md)
 
-> Translated from [docs/ru/guide/connection.md](../../ru/guide/connection.md) at 5ed9a1247ce4ba2a351a084aa676c3e84e9ff57f, 2027-01-02.
+> Translated from [docs/ru/guide/connection.md](../../ru/guide/connection.md) at 52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7, 2027-01-02.
 > If they differ, the Russian one is right.
 
 The service address, encryption, headers with a token and the methods' schema. All of it is checked
@@ -54,7 +54,9 @@ leettest -c leettest.yaml
   would go out and you would get 100% failures.
 - Substitution works only in `metadata`. The token need not appear in the `leettest` arguments.
   Do not type a real token into an `export` command: the shell can save the command in its history.
-- Header values are never printed: not in the report, the progress or the errors.
+- The ordinary report does not print header values. In `-dry-run`, the `metadata:` line displays
+  ordinary headers as written in YAML: `${PAYMENTS_TOKEN}` stays a reference, but a token written
+  as a literal is visible. Values of `-bin` headers are masked.
 - To write `${` literally, double the dollar: `$${`.
 - Header names are lowercased. A config error: a key starting with `grpc-`, pseudo-headers such as
   `:path`, `content-type`, `te`, `connection`, `keep-alive`,

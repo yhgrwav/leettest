@@ -3,7 +3,7 @@
 [English](reference.md) · [Русский](../ru/reference.md) · [Deutsch](../de/reference.md) · [简体中文](../zh-CN/reference.md)
 [← Back to home](../../README.md)
 
-> Translated from [docs/ru/reference.md](../ru/reference.md) at 695689670ce79d9c0b0185136f8caff1e346f5f7, 2027-01-02. If they differ, the
+> Translated from [docs/ru/reference.md](../ru/reference.md) at 52d4efc6519287d83b00cb4d6a4d8abe3b1b66b7, 2027-01-02. If they differ, the
 > Russian one is right.
 
 Every config field, every flag, and what the tool checks before the start. How to read the report —
@@ -218,8 +218,9 @@ app:
 a `Bearer ` with no token would go out, and the run would show 100% failures as the target's fault. To write
 `${` literally, double the dollar: `$${`. A single `$` stays as it is. Substitution works only in
 `app.metadata`: in `data`, `target` and the other fields `${NAME}` goes out as written. There is no header flag:
-the token need not appear in the `leettest` arguments. Do not type a secret directly into a shell command, which the shell may save in its history. The tool prints header values nowhere: not
-in the report, not during the run, not in errors.
+the token need not appear in the `leettest` arguments. Do not type a secret directly into a shell command, which the shell may save in its history. The ordinary report does not print header values. In `-dry-run`, the `metadata:` line shows
+ordinary headers as written in YAML: an environment reference remains a reference, but a secret written
+as a literal is visible. Values of `-bin` headers are masked.
 
 **A token from a file.** `${file:PATH}` is replaced with the file's content, including inside a value:
 `Bearer ${file:token.txt}`. PATH is everything up to the first `}`, as written, without `${NAME}` and without
@@ -1216,7 +1217,7 @@ The others are plain counters.
 | `methods[].dataset.seed` | int? | The random order's seed, from 0 to 9007199254740991; `null` for the file's order |
 | `methods[].dataset.reuse` | bool | `false` — the call sends each record at most once (`dataset_reuse: false`); otherwise `true` |
 | `methods[].templates` | object? | The call's templates (`templates: true`); `null` — there are none. An object, not a list. |
-| `methods[].templates.placeholders` | []string | Names of the generators `data` uses, alphabetically: `int`, `now`, `seq`, `str`, `uuid`. `seq+N` is listed as `seq`; `now` variants are listed as `now`; extract names are omitted. |
+| `methods[].templates.placeholders` | []string | Distinct generator names from the `data` of the call and its templated steps, alphabetically: `int`, `now`, `seq`, `str`, `uuid`. `seq+N` is listed as `seq`; `now` variants are listed as `now`; extract names are omitted. |
 | `methods[].templates.last_seq` | int | How many requests of the call were handed to the sender over the process, the ramp and the warm-up included: the number of the last. In a search it counts the whole search. |
 | `methods[].seconds` | []object | The per-second scale, see below |
 | `methods[].windows` | []object | The measured part of the run in at most 60 windows, see below; `[]` when there are no windows (a breaking-point search step, nothing measured, or a method outside the eight fastest by plan — see `windows_omitted`). |
